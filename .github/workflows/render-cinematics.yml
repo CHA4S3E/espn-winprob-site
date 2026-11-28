@@ -1,0 +1,61 @@
+name: Re-record News Desk cinematics
+
+# Re-records the News Desk's set cinematics (docs/cinematics/) for teams whose
+# logo or color changed since they were last recorded, and opens a pull
+# request with the new clips. Teams without a matching clip use live 3D on
+# the desk until it's merged.
+#
+# Runs every Tuesday morning, or by hand from the Actions tab ("all" re-records
+# every team, e.g. after a change to how the emblems are made).
+on:
+  workflow_dispatch:
+    inputs:
+      all:
+        description: 'Re-record every team (not just changed logos)'
+        type: boolean
+        default: false
+  schedule:
+    - cron: '23 10 * * 2'
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install the renderer (Playwright Chromium + ffmpeg)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          npm install --no-save --no-package-lock playwright@1.48.2
+          npx playwright install --with-deps chromium
+
+      - name: Record
+        run: node scripts/render-cinematics.js ${{ inputs.all && '--all' || '' }}
+
+      - name: Open a pull request if anything changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- docs/cinematics && [ -z "$(git ls-files --others --exclude-standard docs/cinematics)" ]; then
+            echo "No team needed re-recording."; exit 0
+          fi
+          branch="auto/cinematics-$(date +%Y%m%d-%H%M)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add docs/cinematics
+          git commit -m "Re-record News Desk cinematics for changed logos"
+          git push -u origin "$branch"
+          gh pr create --base main --head "$branch" \
+            --title "Re-recorded News Desk cinematics" \
+            --body "New clips for teams whose logo or color changed (scripts/render-cinematics.js). Until this is merged those teams use live 3D on the desk." \
+            || echo "::warning::Pushed $branch but couldn't open the PR (allow it in Settings > Actions > General > 'Allow GitHub Actions to create and approve pull requests'), or open it by hand."
