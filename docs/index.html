@@ -1523,6 +1523,9 @@
   html[data-seasonal-theme="christmas"] body {
     background: radial-gradient(ellipse at center, transparent 55%, var(--fest-vignette) 100%), var(--fest-bg), var(--bg);
     background-attachment: fixed;
+    /* fill the screen even while the page is still short (before the charts load),
+       or the plain page color shows as a block under the holiday background */
+    min-height: 100vh; min-height: 100dvh; box-sizing: border-box;
   }
   /* Festive font: the page title, recap headings and team names only. Numbers
      (percentages, scores, chart labels) keep the normal font. */
