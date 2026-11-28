@@ -26,7 +26,7 @@ const { chromium } = require('playwright');
 const ROOT = path.join(__dirname, '..');
 const DOCS = path.join(ROOT, 'docs');
 const OUT = path.join(DOCS, 'cinematics');
-const SIZE = [1280, 720], FPS = 24;
+const SIZE = [1280, 720], RENDER = [1920, 1080], FPS = 24; // rendered at 1080p and scaled down: every edge smoothed twice
 const CLIPS = { closeup: 2600, wide: 3800, champion: 6000 };
 const ALL = process.argv.includes('--all');
 const ONLY = (process.argv.find((a) => a.startsWith('--team=')) || '').slice(7);
@@ -44,7 +44,7 @@ function serve(dir) {
 
 const PAGE = `<!doctype html><meta charset="utf-8">
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }</script>
-<style>html,body{margin:0;background:#000} #host{position:relative;width:${SIZE[0]}px;height:${SIZE[1]}px} .logo3d-canvas{position:absolute;inset:0;width:100%!important;height:100%!important}</style>
+<style>html,body{margin:0;background:#000} #host{position:relative;width:${RENDER[0]}px;height:${RENDER[1]}px} .logo3d-canvas{position:absolute;inset:0;width:100%!important;height:100%!important}</style>
 <div id="host"></div>
 <script src="config.js"></script><script src="wp-chart.js"></script><script src="desk-logo3d.js"></script>`;
 
@@ -58,9 +58,9 @@ const PAGE = `<!doctype html><meta charset="utf-8">
   const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'cine-'));
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   try {
-    const page = await browser.newPage({ viewport: { width: SIZE[0], height: SIZE[1] } });
+    const page = await browser.newPage({ viewport: { width: RENDER[0], height: RENDER[1] } });
     page.on('pageerror', (e) => console.warn('page error:', e.message));
-    await page.goto(`http://localhost:${server.address().port}/.cine-render.html?3d=full&3dsize=${SIZE[0]}x${SIZE[1]}`);
+    await page.goto(`http://localhost:${server.address().port}/.cine-render.html?3d=full&3dsize=${RENDER[0]}x${RENDER[1]}`);
     await page.waitForFunction(() => window.Logo3D && window.WPChart);
     // Teams from the public read-only API, with the same dark-background team colors the desk uses.
     const teams = await page.evaluate(async () => {
@@ -86,10 +86,10 @@ const PAGE = `<!doctype html><meta charset="utf-8">
         const t0 = Date.now();
         await page.evaluate(async ({ t, kind, ms, fps, dir }) => {
           const host = document.getElementById('host');
-          await Logo3D.play(host, { mode: kind, teams: [t], ms, record: { fps, onFrame: (cv, i) => window.saveFrame(dir, i, cv.toDataURL('image/jpeg', 0.93)) } });
+          await Logo3D.play(host, { mode: kind, teams: [t], ms, record: { fps, onFrame: (cv, i) => window.saveFrame(dir, i, cv.toDataURL('image/jpeg', 0.95)) } });
         }, { t, kind, ms, fps: FPS, dir });
         const file = `cinematics/${id8}-${kind}.mp4`;
-        execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(dir, '%04d.jpg'), '-c:v', 'libx264', '-preset', 'slow', '-crf', '23', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', path.join(DOCS, file)]);
+        execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(dir, '%04d.jpg'), '-vf', `scale=${SIZE[0]}:${SIZE[1]}:flags=lanczos`, '-c:v', 'libx264', '-preset', 'slow', '-crf', '23', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', path.join(DOCS, file)]);
         fs.rmSync(dir, { recursive: true, force: true });
         entry[kind] = file;
         console.log(`  ${kind}: ${((Date.now() - t0) / 1000).toFixed(0)}s, ${(fs.statSync(path.join(DOCS, file)).size / 1e6).toFixed(2)} MB`);
