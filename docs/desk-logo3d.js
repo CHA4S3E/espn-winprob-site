@@ -23,15 +23,16 @@
   let libs = null;
   async function loadLibs() {
     if (libs) return libs;
-    const [THREE, { RoomEnvironment }, { EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }] = await Promise.all([
+    const [THREE, { RoomEnvironment }, { EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }, { toCreasedNormals }] = await Promise.all([
       import('three'),
       import('three/addons/environments/RoomEnvironment.js'),
       import('three/addons/postprocessing/EffectComposer.js'),
       import('three/addons/postprocessing/RenderPass.js'),
       import('three/addons/postprocessing/UnrealBloomPass.js'),
       import('three/addons/postprocessing/OutputPass.js'),
+      import('three/addons/utils/BufferGeometryUtils.js'),
     ]);
-    libs = { THREE, RoomEnvironment, EffectComposer, RenderPass, UnrealBloomPass, OutputPass };
+    libs = { THREE, RoomEnvironment, EffectComposer, RenderPass, UnrealBloomPass, OutputPass, toCreasedNormals };
     return libs;
   }
   let canGL = null;
@@ -56,7 +57,7 @@
   // a cinematic running too slowly also drop a tier.
   // ?3d=full|lite|off in the URL forces one (and isn't remembered).
   const TIERS = {
-    full: { W: 1920, H: 1080, aa: true, bloom: true, physical: true, tex: 512, bevel: 4, curve: 6, keep: Infinity, preloadAll: true },
+    full: { W: 1920, H: 1080, aa: true, bloom: true, physical: true, tex: 1024, bevel: 4, curve: 6, keep: Infinity, preloadAll: true },
     lite: { W: 1024, H: 576, aa: false, bloom: false, physical: false, tex: 256, bevel: 2, curve: 4, keep: 4, preloadAll: false },
   };
   const STORE = 'winProbDesk3D';
@@ -83,19 +84,25 @@
     console.warn('3D logos:', why, '-> now', tierName);
   }
   addEventListener('pagehide', () => { const st = readStore(); if (st.busy) { st.busy = false; writeStore(st); } });
-  const T = () => TIERS[tierName] || TIERS.lite;
+  // ?3dsize=1280x720 renders at that size (used when recording the set cinematics).
+  const sizeQ = (/^(\d{3,4})x(\d{3,4})$/.exec(new URLSearchParams(location.search).get('3dsize') || '') || []).slice(1).map(Number);
+  const T = () => { const t = TIERS[tierName] || TIERS.lite; return sizeQ.length ? Object.assign({}, t, { W: sizeQ[0], H: sizeQ[1] }) : t; };
 
   // Wait for a quiet moment so building things never interrupts an animation.
   const idle = () => new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(() => r(), { timeout: 1500 }) : setTimeout(r, 60)));
 
   // ---------------------------------------------------------------- logo -> outline
-  const N = 192; // trace resolution
+  const N = 384; // trace resolution (fine enough that outlines don't wobble)
   function loadImage(src) {
     return new Promise((res) => { if (!src) return res(null); const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = () => res(null); im.src = src; setTimeout(() => res(null), 7000); });
   }
+  // The logo art at 1024px. Logos are stored at 200px, so it's upscaled as
+  // smoothly as possible and then lightly sharpened (unsharp mask) so lettering
+  // and outlines read crisp instead of soft.
   async function logoCanvas(team) {
-    const cv = document.createElement('canvas'); cv.width = cv.height = 512;
-    const x = cv.getContext('2d'); x.imageSmoothingQuality = 'high'; // logos are 200px: upscale as cleanly as possible
+    const cv = document.createElement('canvas'); cv.width = cv.height = 1024;
+    const x = cv.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high';
+    x.scale(2, 2); // drawn in 512 coordinates
     const img = await loadImage(team.logoUrl);
     if (img) { const k = Math.min(480 / img.width, 480 / img.height), w = img.width * k, h = img.height * k; x.drawImage(img, (512 - w) / 2, (512 - h) / 2, w, h); }
     else if (team.emoji) { x.font = '400px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(team.emoji, 256, 280); }
@@ -104,7 +111,29 @@
       x.fillStyle = '#fff'; x.font = '800 200px Inter, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
       x.fillText(String(team.name || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase(), 256, 266);
     }
+    x.setTransform(1, 0, 0, 1, 0, 0);
+    cv._fromImage = !!img; // finished per look in emblem(): sharpen (bold logos only) + smooth edge
     return cv;
+  }
+  // The cut-out edge of a stretched 200px logo is a row of little scallops
+  // (one per original pixel). Blur the transparency about half an original
+  // pixel and then tighten it again: the edge becomes a smooth, crisp curve.
+  function smoothEdge(x, S) {
+    const im = x.getImageData(0, 0, S, S), d = im.data, a = new Float32Array(S * S), t = new Float32Array(S * S), r = 3;
+    for (let i = 0; i < S * S; i++) a[i] = d[i * 4 + 3];
+    for (let pass = 0; pass < 2; pass++) {
+      for (let y = 0; y < S; y++) { let acc = 0; for (let k = -r; k <= r; k++) acc += a[y * S + Math.min(S - 1, Math.max(0, k))]; for (let xx = 0; xx < S; xx++) { t[y * S + xx] = acc / (2 * r + 1); acc += a[y * S + Math.min(S - 1, xx + r + 1)] - a[y * S + Math.max(0, xx - r)]; } }
+      for (let xx = 0; xx < S; xx++) { let acc = 0; for (let k = -r; k <= r; k++) acc += t[Math.min(S - 1, Math.max(0, k)) * S + xx]; for (let y = 0; y < S; y++) { a[y * S + xx] = acc / (2 * r + 1); acc += t[Math.min(S - 1, y + r + 1) * S + xx] - t[Math.max(0, y - r) * S + xx]; } }
+    }
+    for (let i = 0; i < S * S; i++) { const u = Math.min(1, Math.max(0, (a[i] / 255 - 0.35) / 0.3)); d[i * 4 + 3] = Math.round(255 * u * u * (3 - 2 * u)); }
+    x.putImageData(im, 0, 0);
+  }
+  function sharpen(x, S, amount) {
+    const im = x.getImageData(0, 0, S, S), d = im.data, b = new Float32Array(S * S * 3), t = new Float32Array(S * S * 3), r = 2;
+    for (let y = 0; y < S; y++) for (let c = 0; c < 3; c++) { let acc = 0; for (let k = -r; k <= r; k++) acc += d[(y * S + Math.min(S - 1, Math.max(0, k))) * 4 + c]; for (let xx = 0; xx < S; xx++) { t[(y * S + xx) * 3 + c] = acc / (2 * r + 1); acc += d[(y * S + Math.min(S - 1, xx + r + 1)) * 4 + c] - d[(y * S + Math.max(0, xx - r)) * 4 + c]; } }
+    for (let xx = 0; xx < S; xx++) for (let c = 0; c < 3; c++) { let acc = 0; for (let k = -r; k <= r; k++) acc += t[(Math.min(S - 1, Math.max(0, k)) * S + xx) * 3 + c]; for (let y = 0; y < S; y++) { b[(y * S + xx) * 3 + c] = acc / (2 * r + 1); acc += t[(Math.min(S - 1, y + r + 1) * S + xx) * 3 + c] - t[(Math.max(0, y - r) * S + xx) * 3 + c]; } }
+    for (let i = 0; i < S * S; i++) for (let c = 0; c < 3; c++) { const v = d[i * 4 + c] + amount * (d[i * 4 + c] - b[i * 3 + c]); d[i * 4 + c] = v < 0 ? 0 : v > 255 ? 255 : v; }
+    x.putImageData(im, 0, 0);
   }
   // Binary mask at N x N from alpha; if the logo has no transparent border (a square photo/badge) use a rounded square.
   function mask(cv) {
@@ -120,7 +149,7 @@
     if (opaqueEdge / edge > 0.6) return { m: null, square: true };
     // Close tiny gaps so the outline is one solid piece: dilate twice.
     let cur = m;
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < 4; k++) {
       const nx = new Uint8Array(N * N);
       for (let y = 1; y < N - 1; y++) for (let x2 = 1; x2 < N - 1; x2++) { const i = y * N + x2; nx[i] = cur[i] | cur[i - 1] | cur[i + 1] | cur[i - N] | cur[i + N]; }
       cur = nx;
@@ -151,10 +180,10 @@
     // k: how many main colors the logo is simplified to before finding its
     // shapes; clean: stray-pixel cleanup radius; minArea: specks smaller than
     // this share of the logo never get an edge; bevel: chisel width.
-    emblem: { colorEdges: true, k: 8, merge: 70, clean: 2, minArea: 0.0012, bevel: 0.012, faceMetal: 0.3, rough: 0.3, coat: 0.8 },
-    badge: { colorEdges: true, k: 6, merge: 85, clean: 3, minArea: 0.004, bevel: 0.012, faceMetal: 0.22, rough: 0.3, coat: 0.85 },
-    art: { colorEdges: false, bevel: 0.02, faceMetal: 0.06, rough: 0.3, coat: 1 },
-    photo: { colorEdges: false, bevel: 0.01, faceMetal: 0, rough: 0.45, coat: 1, circle: true },
+    emblem: { sharpen: 0.55, colorEdges: true, k: 8, merge: 70, clean: 2, minArea: 0.0012, bevel: 0.012, faceMetal: 0.3, rough: 0.3, coat: 0.8 },
+    badge: { sharpen: 0.45, colorEdges: true, k: 6, merge: 85, clean: 3, minArea: 0.004, bevel: 0.012, faceMetal: 0.22, rough: 0.3, coat: 0.85 },
+    art: { soften: 2.2, colorEdges: false, bevel: 0.02, faceMetal: 0.06, rough: 0.3, coat: 1 },
+    photo: { soften: 1.6, colorEdges: false, bevel: 0.01, faceMetal: 0, rough: 0.45, coat: 1, circle: true },
   };
   // Reviewed one by one (Nov 2026). Keyed by team id and the logo's upload
   // stamp, so a newly uploaded logo falls back to the automatic guess below.
@@ -168,7 +197,7 @@
     d1646220: ['emblem', '1790208241619'], // Jason's Scary Team: flat mask
     '073f8314': ['emblem', '1790201266056'], // Bababooey: flat snowman helmet
     '55c0d10f': ['emblem', '1790198426449'], // The All-Star Aces: bold badge
-    '1795509a': ['emblem', '1790208309093'], // Branford Blast: comic BOOM burst
+    '1795509a': ['emblem', '1790208309093', { rimGrow: 34, bandGrow: 14 }], // Branford Blast: comic BOOM burst (looser rim around the spikes)
     fbde0d2f: ['badge', '1790198897054'], // Raiderz: detailed viking illustration in a shield
     db198b3c: ['badge', '1790200423731'], // Branford Crabs: badge with a detailed beach scene
     dc7c7d80: ['badge', '1790198316830'], // The Howling Hurricanes: shaded football + swirl
@@ -203,6 +232,29 @@
   // distance-from-border is computed (two-pass chamfer), and height rises
   // over a short bevel and flattens on top -- then turned into a normal map
   // so the lighting rolls over each shape and dips into the grooves between.
+  // Exact Euclidean distance to the nearest edge pixel (Felzenszwalb &
+  // Huttenlocher, two 1-D passes). The quick 8-direction approximation it
+  // replaces made the bevel's angle jump in steps along curves -- on shiny
+  // metal every step showed up as a little stripe ("teeth" along edges).
+  function edt(dist, S) {
+    const f = new Float64Array(S), dOut = new Float64Array(S), v = new Int32Array(S), z = new Float64Array(S + 1), INF = 1e20;
+    const pass = (get, set) => {
+      for (let q = 0; q < S; q++) f[q] = get(q);
+      let k = 0; v[0] = 0; z[0] = -INF; z[1] = INF;
+      for (let q = 1; q < S; q++) {
+        let sx = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+        while (sx <= z[k]) { k--; sx = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]); }
+        k++; v[k] = q; z[k] = sx; z[k + 1] = INF;
+      }
+      k = 0;
+      for (let q = 0; q < S; q++) { while (z[k + 1] < q) k++; dOut[q] = (q - v[k]) * (q - v[k]) + f[v[k]]; set(q, dOut[q]); }
+    };
+    for (let i = 0; i < S * S; i++) dist[i] = dist[i] ? 1e12 : 0; // squared distances
+    for (let x = 0; x < S; x++) pass((q) => dist[q * S + x], (q, val) => { dist[q * S + x] = val; });
+    for (let y = 0; y < S; y++) pass((q) => dist[y * S + q], (q, val) => { dist[y * S + q] = val; });
+    for (let i = 0; i < S * S; i++) dist[i] = Math.sqrt(dist[i]);
+    return dist;
+  }
   function chamfer(dist, S) {
     const D = Math.SQRT2;
     for (let y = 0; y < S; y++) for (let xx = 0; xx < S; xx++) { const i = y * S + xx; let v = dist[i]; if (!v) continue;
@@ -219,7 +271,13 @@
   function reliefNormal(cv, S, look) {
     const c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d', { willReadFrequently: true });
     x.imageSmoothingQuality = 'high';
+    // The art is a 200px original stretched ~5x: split into regions as-is, every
+    // boundary traces each original pixel as a little scallop (a sawtooth edge).
+    // Softening by about half an original pixel first makes the boundaries
+    // smooth curves. (Only for finding shapes; the visible art stays sharp.)
+    if ('filter' in x) x.filter = `blur(${(S / 200 * 0.55).toFixed(2)}px)`;
     x.drawImage(cv, 0, 0, S, S);
+    x.filter = 'none';
     const d = x.getImageData(0, 0, S, S).data, n = S * S, INF = 1e6;
     const opaque = (i) => d[i * 4 + 3] >= 128;
     let lab = null;
@@ -280,13 +338,18 @@
       }
       dist[i] = edge ? 0 : INF;
     }
-    chamfer(dist, S);
+    edt(dist, S);
     const R = Math.max(2, S * look.bevel), h = new Float32Array(n);
     for (let i = 0; i < n; i++) h[i] = Math.min(1, dist[i] / R); // straight chisel up to a flat top
-    // 1px anti-aliasing only
-    const tmp = new Float32Array(n);
-    for (let y = 0; y < S; y++) for (let xx = 0; xx < S; xx++) { const i = y * S + xx; tmp[i] = (h[i] * 2 + h[xx > 0 ? i - 1 : i] + h[xx < S - 1 ? i + 1 : i]) / 4; }
-    for (let y = 0; y < S; y++) for (let xx = 0; xx < S; xx++) { const i = y * S + xx; h[i] = (tmp[i] * 2 + tmp[y > 0 ? i - S : i] + tmp[y < S - 1 ? i + S : i]) / 4; }
+    // The edges are measured from a pixel staircase, so right next to an edge
+    // the bevel's angle wobbles with every stair step (stripes on shiny metal).
+    // A small near-Gaussian smoothing (three box passes of ~S/512 px) averages
+    // the steps out; the chisel itself stays crisp.
+    const tmp = new Float32Array(n), br = Math.max(1, Math.round(S / 512));
+    for (let pass = 0; pass < 3; pass++) {
+      for (let y = 0; y < S; y++) { let acc = 0; for (let k = -br; k <= br; k++) acc += h[y * S + Math.min(S - 1, Math.max(0, k))]; for (let xx = 0; xx < S; xx++) { tmp[y * S + xx] = acc / (2 * br + 1); acc += h[y * S + Math.min(S - 1, xx + br + 1)] - h[y * S + Math.max(0, xx - br)]; } }
+      for (let xx = 0; xx < S; xx++) { let acc = 0; for (let k = -br; k <= br; k++) acc += tmp[Math.min(S - 1, Math.max(0, k)) * S + xx]; for (let y = 0; y < S; y++) { h[y * S + xx] = acc / (2 * br + 1); acc += tmp[Math.min(S - 1, y + br + 1) * S + xx] - tmp[Math.max(0, y - br) * S + xx]; } }
+    }
     const out = x.createImageData(S, S), o = out.data, str = R * 0.9; // ~42 degree bevel
     for (let y = 0; y < S; y++) for (let xx = 0; xx < S; xx++) {
       const i = y * S + xx;
@@ -320,7 +383,7 @@
       if (dmax > eps) { const l = rdp(pts.slice(0, idx + 1), eps), r = rdp(pts.slice(idx), eps); return l.slice(0, -1).concat(r); }
       return [a, b];
     };
-    let out = rdp(best, 1.4);
+    let out = rdp(best, 2.2);
     // Round off the pixel steps (Chaikin corner cutting, three times) so edges read as smooth curves.
     for (let it = 0; it < 3; it++) {
       const sm = [];
@@ -345,7 +408,7 @@
   // Glossy enamel: the logo's own colors, with the relief's normal map so
   // highlights follow every raised shape (the clear coat follows it too).
   const faceMat = (THREE, tex, nrm, look) => { const L = look || LOOKS.emblem; return T().physical
-    ? new THREE.MeshPhysicalMaterial({ map: tex, normalMap: nrm, metalness: L.faceMetal, roughness: L.rough, clearcoat: L.coat, clearcoatRoughness: 0.1, clearcoatNormalMap: nrm, envMapIntensity: 0.85, transparent: true, alphaTest: 0.05 })
+    ? new THREE.MeshPhysicalMaterial({ map: tex, normalMap: nrm, metalness: L.faceMetal, roughness: L.rough, clearcoat: L.coat, clearcoatRoughness: 0.1, clearcoatNormalMap: nrm, envMapIntensity: 0.85, transparent: true, alphaTest: 0.5 })
     : new THREE.MeshStandardMaterial({ map: tex, normalMap: nrm, metalness: L.faceMetal, roughness: Math.max(0.22, L.rough - 0.06), envMapIntensity: 0.85, transparent: true, alphaTest: 0.05 }); };
 
   // Wall art (grayscale, tinted by the wall material): faint triangular
@@ -453,7 +516,8 @@
       // extra full-size buffers); a brighter flare makes up for the glow.
       let composer = null, bloom = null;
       if (Q.bloom) {
-        composer = new EffectComposer(renderer);
+        // A multisampled buffer: without it the glow stage had no antialiasing at all (jagged edges).
+        composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 }));
         composer.addPass(new RenderPass(S.scene, camera));
         bloom = new UnrealBloomPass(new THREE.Vector2(W, H), 0.2, 0.35, 0.96); composer.addPass(bloom);
         composer.addPass(new OutputPass());
@@ -487,10 +551,21 @@
       const cv = await logoCanvas(team);
       await idle();
       const look = lookFor(team, cv);
+      // Bold logos get a light sharpen (crisp lettering); cartoons and photos
+      // don't -- on a stretched 200px ink line it brings the pixel steps back.
+      if (cv._fromImage) {
+        const cx = cv.getContext('2d', { willReadFrequently: true });
+        if (look.sharpen) sharpen(cx, 1024, look.sharpen);
+        // Cartoons and photos: the original ink lines are stair-stepped (no
+        // anti-aliasing); stretched 5x every step reads as a dash. Softening
+        // by about half an original pixel makes them solid, smooth lines.
+        if (look.soften && 'filter' in cx) { const tmp = document.createElement('canvas'); tmp.width = tmp.height = 1024; tmp.getContext('2d').drawImage(cv, 0, 0); cx.clearRect(0, 0, 1024, 1024); cx.filter = `blur(${look.soften}px)`; cx.drawImage(tmp, 0, 0); cx.filter = 'none'; }
+        smoothEdge(cx, 1024);
+      }
       const mk = mask(cv);
       const pts = mk.square ? null : contour(mk.m);
-      const bandPts = mk.square ? null : contour(dilate(mk.m, 3)); // a team-color enamel ring around the logo
-      const rimPts = mk.square ? null : contour(dilate(mk.m, 8)); // the chrome rim: the outline grown evenly
+      const bandPts = mk.square ? null : contour(dilate(mk.m, look.bandGrow || 6)); // a team-color enamel ring around the logo
+      const rimPts = mk.square ? null : contour(dilate(mk.m, look.rimGrow || 16)); // the chrome rim: the outline grown evenly
       await idle();
       const toShape = (p, grow) => {
         const sh = new THREE.Shape();
@@ -512,7 +587,7 @@
       const tex = new THREE.CanvasTexture(texCv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = T().bloom ? 4 : 1;
       // The relief comes from the simplified color regions, so it can be worked
       // out at full texture size and stay crisp.
-      const nrm = new THREE.CanvasTexture(reliefNormal(cv, T().bloom ? 512 : 256, look)); nrm.anisotropy = tex.anisotropy; // linear data, not a color
+      const nrm = new THREE.CanvasTexture(reliefNormal(cv, T().bloom ? 1024 : 256, look)); nrm.anisotropy = tex.anisotropy; // linear data, not a color
       await idle();
       const metal = gold ? E.mats.gold : E.mats.chrome;
       const seg = { bevelSegments: T().bevel, curveSegments: look.circle && mk.m ? (T().bloom ? 64 : 40) : T().curve }; // circles need many segments to stay round
@@ -520,6 +595,17 @@
       const geo2 = new THREE.ExtrudeGeometry(rimShape, Object.assign({ depth: 0.12, bevelEnabled: true, bevelThickness: 0.035, bevelSize: 0.024 }, seg, { bevelSegments: T().bevel + 2 }));
       const geo3 = new THREE.ExtrudeGeometry(bandShape, Object.assign({ depth: 0.06, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.008 }, seg));
       // Same centering for all three (each layer grows evenly, so they share a center).
+      // The outline is hundreds of tiny segments; shaded flat, each one shows as a
+      // stripe on shiny metal ("ladder" edges). Smooth the shading across
+      // shallow angles and keep real corners (over 35 degrees) crisp.
+      // Only the sides: the flat front and back faces (group 0) keep their exact
+      // flat normals -- bending them at the edges spread visible light streaks
+      // across their few large triangles.
+      for (const gg of [geo, geo2, geo3]) {
+        const cap = gg.groups[0], nb = gg.attributes.normal, keep = nb.array.slice(cap.start * 3, (cap.start + cap.count) * 3);
+        E.L3.toCreasedNormals(gg, 0.61);
+        gg.attributes.normal.array.set(keep, cap.start * 3); gg.attributes.normal.needsUpdate = true;
+      }
       geo2.computeBoundingBox(); const c0 = new THREE.Vector3(); geo2.boundingBox.getCenter(c0);
       // Stepped layers, front to back: enamel face (0.072) > team-color ring (0.058) > chrome rim (0.045).
       geo.translate(-c0.x, -c0.y, 0); geo3.translate(-c0.x, -c0.y, -0.012); geo2.translate(-c0.x, -c0.y, -0.11);
@@ -576,26 +662,33 @@
     if (!supported() || playing) return false;
     const e = await warm(); if (!e) return false;
     const { THREE } = e.L3;
+    // Modes: versus (two teams, three shots), single / champion (one team, three
+    // shots), and for recording the set cinematics: closeup (one glide across
+    // one emblem) and wide (one team's emblem on BOTH sides of the stage, so
+    // the desk can show team A's left half beside team B's right half).
     const mode = opts.mode || 'single', teams = (opts.teams || []).filter(Boolean), ms = opts.ms || 8000;
     const gold = mode === 'champion';
+    const pair = mode === 'versus' || mode === 'wide';
     const list = mode === 'versus' ? teams.slice(0, 2) : teams.slice(0, 1);
     const groups = [];
     for (const t of list) groups.push(await emblem(t, gold));
+    if (mode === 'wide' && groups[0]) groups.push(groups[0].clone());
     playing = true;
     setBusy(true);
     // Team colors on the set.
     const col = (i) => new THREE.Color(gold ? '#e0a93a' : ((list[i] || list[0] || {}).color || '#2f6bff'));
-    const cL = col(0), cR = mode === 'versus' ? col(1) : gold ? new THREE.Color((list[0] || {}).color || '#e0a93a') : col(0);
+    const cL = col(0), cR = mode === 'versus' ? col(1) : gold ? new THREE.Color((list[0] || {}).color || '#e0a93a') : col(0); // (wide: both sides the team's)
     // Walls: the team color deepened toward navy; the plus grid glows a light tint of it.
     const navy = new THREE.Color('#0b1430'), white = new THREE.Color('#ffffff');
     [[e.walls[0], cL], [e.walls[1], cR]].forEach(([w, c]) => { w.material.color.copy(c).lerp(navy, 0.2); w.material.emissive.copy(c).lerp(white, 0.6); });
     e.fills[0].color.copy(cL).lerp(white, 0.12); e.fills[1].color.copy(cR).lerp(white, 0.12); // the chrome picks up each team's color
     // Place the emblems (and their reflections).
     e.emblems.clear(); e.mirrorEmblems.clear();
-    if (mode === 'versus' && groups.length === 2) {
+    if (pair && groups.length === 2) {
       groups[0].position.set(-1.95, 0.3, 1.0); groups[0].scale.setScalar(2.0);
       groups[1].position.set(1.95, 0.3, 1.0); groups[1].scale.setScalar(2.0);
-    } else if (groups[0]) { groups[0].position.set(0, 0.45, 1.0); groups[0].scale.setScalar(2.5); }
+    } else if (mode === 'closeup' && groups[0]) { groups[0].position.set(0, 0.4, 1.0); groups[0].scale.setScalar(2.2); }
+    else if (groups[0]) { groups[0].position.set(0, 0.45, 1.0); groups[0].scale.setScalar(2.5); }
     groups.forEach((g) => g.rotation.set(0, 0, 0));
     e.emblems.add(...groups); // (the set is reflected in the floor; the floating emblems aren't, which reads cleaner)
 
@@ -609,7 +702,13 @@
     // the camera position and aim over its own 0..1, and a light sweep runs
     // across the metal in every shot.
     const shots = [];
-    if (mode === 'versus' && groups.length === 2) {
+    if (mode === 'closeup' && groups[0]) {
+      const p = groups[0].position;
+      shots.push({ len: 1, caption: 0, cam: (t) => { const e2 = ease(t); return { pos: V(lerp(-1.4, 0.7, e2), p.y + lerp(-0.1, 0.4, e2), p.z + lerp(4.0, 3.4, e2)), at: V(lerp(-0.15, 0.15, e2), p.y + 0.05, p.z) }; } });
+    } else if (mode === 'wide') {
+      // Straight down the middle (no orbit), so the two halves line up at the seam where the walls meet.
+      shots.push({ len: 1, caption: 2, cam: (t) => { const e2 = ease(t); return { pos: V(0, lerp(1.35, 0.8, e2), lerp(10.8, 8.6, e2)), at: V(0, 0.55, -1.2) }; } });
+    } else if (mode === 'versus' && groups.length === 2) {
       const close = (g, side) => (t) => { const p = g.position, e2 = ease(t);
         return { pos: V(p.x - side * lerp(1.3, -0.5, e2), p.y + lerp(-0.15, 0.35, e2), p.z + lerp(3.9, 3.4, e2)), at: V(p.x + side * 0.15, p.y + 0.05, p.z) }; };
       shots.push({ len: 0.27, cam: close(groups[0], 1), caption: 0 }, { len: 0.27, cam: close(groups[1], -1), caption: 1 });
@@ -620,11 +719,11 @@
         { len: 0.26, cam: (t) => { const e2 = ease(t); return { pos: V(lerp(1.1, 0.5, e2), p.y + lerp(-1.25, -0.9, e2), p.z + lerp(4.4, 3.8, e2)), at: V(0, p.y + 0.4, p.z) }; }, caption: 0 }); // low hero angle
     }
     const wideLen = 1 - shots.reduce((t, x) => t + x.len, 0);
-    shots.push({ len: wideLen, caption: 2, cam: (t) => { const e2 = ease(t), ang = -0.22 + e2 * 0.44, dist = mode === 'versus' ? 10.2 - e2 * 2.0 : 8.2 - e2 * 1.6; /* one emblem: a closer wide */ return { pos: V(Math.sin(ang) * dist, 0.7 + 0.7 * (1 - e2), Math.cos(ang) * dist), at: V(0, 0.55, -1.2) }; } });
+    if (wideLen > 0.01) shots.push({ len: wideLen, caption: 2, cam: (t) => { const e2 = ease(t), ang = -0.22 + e2 * 0.44, dist = mode === 'versus' ? 10.2 - e2 * 2.0 : 8.2 - e2 * 1.6; /* one emblem: a closer wide */ return { pos: V(Math.sin(ang) * dist, 0.7 + 0.7 * (1 - e2), Math.cos(ang) * dist), at: V(0, 0.55, -1.2) }; } });
     let shotIdx = -1, cutAt = 0;
     const baseExposure = e.renderer.toneMappingExposure;
-    await new Promise((resolve) => {
-      const frame = (now) => {
+    const rec = opts.record; // { fps, onFrame: async (canvas, i) } -- render frame by frame for recording
+    const step = (now) => {
         const el = Math.max(0, now - t0), u = Math.min(1, el / ms), k = ease(u), s = el / 1000;
         // Which shot, and how far through it.
         let acc = 0, si = 0;
@@ -637,21 +736,27 @@
         const fl = cutAt ? Math.exp(-(now - cutAt) / 110) : 0;
         e.renderer.toneMappingExposure = baseExposure * (1 + 1.6 * fl);
         groups.forEach((g, i) => {
-          const base = mode === 'versus' ? (i ? -0.32 : 0.32) : -0.45 + k * 0.9;
+          const base = pair ? (i ? -0.32 : 0.32) : mode === 'closeup' ? -0.22 + k * 0.44 : -0.45 + k * 0.9;
           g.rotation.y = base + Math.sin(s * 0.7 + i * 2) * 0.06; g.rotation.x = -0.05 + Math.sin(s * 0.5 + i) * 0.03;
-          g.position.y = (mode === 'versus' ? 0.3 : 0.45) + 0.05 * Math.sin(s * 1.1 + i);
+          g.position.y = (pair ? 0.3 : mode === 'closeup' ? 0.4 : 0.45) + 0.05 * Math.sin(s * 1.1 + i);
         });
         e.key.position.set(-7 + su * 14, 5, 6); // a light sweep across the metal in every shot
         e.flare.material.opacity = (T().bloom ? 0.42 : 0.55) + 0.06 * Math.sin(s * 1.3);
-        const fade = Math.min(1, el / 500, (ms - el) / 600); cv.style.opacity = Math.max(0, fade);
+        const fade = rec ? 1 : Math.min(1, el / 500, (ms - el) / 600); cv.style.opacity = Math.max(0, fade);
         e.draw();
-        if (last && ++frames > 10) { if (now - last > 45) slow++; }
-        last = now;
+        if (!rec) { if (last && ++frames > 10) { if (now - last > 45) slow++; } last = now; }
         if (opts.onFrame) opts.onFrame(u, cv); // test hook (read the canvas right after rendering)
-        if (u < 1) requestAnimationFrame(frame); else resolve();
-      };
-      requestAnimationFrame(frame);
-    });
+        return u;
+    };
+    if (rec) {
+      const n = Math.round(ms / 1000 * rec.fps);
+      for (let i = 0; i < n; i++) { step(t0 + (i * 1000) / rec.fps); await rec.onFrame(cv, i); }
+    } else {
+      await new Promise((resolve) => {
+        const frame = (now) => { if (step(now) < 1) requestAnimationFrame(frame); else resolve(); };
+        requestAnimationFrame(frame);
+      });
+    }
     cv.remove();
     e.renderer.toneMappingExposure = baseExposure;
     e.emblems.clear(); e.mirrorEmblems.clear();
@@ -663,5 +768,5 @@
     return true;
   }
 
-  window.Logo3D = { play, supported, warm, prepare, tier: () => tierName, preloadAll: () => T().preloadAll };
+  window.Logo3D = { _debug: { logoCanvas, reliefNormal, lookFor }, play, supported, warm, prepare, tier: () => tierName, preloadAll: () => T().preloadAll };
 })();
