@@ -417,12 +417,12 @@ async function pollLeagueWeek(league, year, week, teamIdByEspnId, { plottingOpen
         attachProTeamAbbrev(entry.playerPoolEntry.player);
       }
       const {
-        expected, actual, allDone, totalCount, doneCount, remainingFractionSum, lineupFingerprint, hasPendingPregamePlayer,
+        expected, modelExpected, replacedOut, actual, allDone, totalCount, doneCount, remainingFractionSum, varianceTotal, varianceLeft, lineupFingerprint, hasPendingPregamePlayer,
       } = teamExpected(side.rosterForCurrentScoringPeriod?.entries, nflStatusMap);
       const teamUuidForLineup = teamIdByEspnId[side.teamId];
       if (teamUuidForLineup) lineupByTeam.set(teamUuidForLineup, buildPlayers(side.rosterForCurrentScoringPeriod?.entries, nflStatusMap));
       const carry = carryByTeam.get(side.teamId) || 0; // multi-week matchups: earlier weeks' points
-      return { side, isHome, expected: expected + carry, allDone, actual: actual + carry, totalCount, doneCount, remainingFractionSum, lineupFingerprint, hasPendingPregamePlayer };
+      return { side, isHome, expected: expected + carry, modelExpected: modelExpected + carry, replacedOut, allDone, actual: actual + carry, totalCount, doneCount, remainingFractionSum, varianceTotal, varianceLeft, lineupFingerprint, hasPendingPregamePlayer };
     });
 
     // Hold a questionable/Out PREGAME starter's projection drop at its last
@@ -479,9 +479,21 @@ async function pollLeagueWeek(league, year, week, teamIdByEspnId, { plottingOpen
       (sum, c) => sum + c.remainingFractionSum,
       0
     );
+    // The original model's spread (stored as win_prob_raw), unchanged.
     const stddev = computeDynamicStddev(totalProjectedBoth, remainingProjectedBoth, DEFAULT_STDDEV, {
       totalPlayersBoth,
       remainingPlayerEquivalentsBoth,
+    });
+    // The live model: an Out pregame starter counts as his likely bench
+    // replacement, and the time share is weighted by how much each player
+    // left can swing (position and projection).
+    const modelTotalBoth = computed.reduce((sum, c) => sum + c.modelExpected, 0);
+    const modelRemainingBoth = computed.reduce((sum, c) => sum + Math.max(c.modelExpected - c.actual, 0), 0);
+    const modelStddev = computeDynamicStddev(modelTotalBoth, modelRemainingBoth, DEFAULT_STDDEV, {
+      totalPlayersBoth,
+      remainingPlayerEquivalentsBoth,
+      varianceTotalBoth: computed.reduce((sum, c) => sum + c.varianceTotal, 0),
+      varianceLeftBoth: computed.reduce((sum, c) => sum + c.varianceLeft, 0),
     });
 
     const [homeC, awayC] = computed;
@@ -491,15 +503,16 @@ async function pollLeagueWeek(league, year, week, teamIdByEspnId, { plottingOpen
       allDone: allStartersDone, homeAllDone: homeC.allDone, awayAllDone: awayC.allDone, stddev,
     });
     const homeWinProb = matchupWinProbability({
-      homeExpected: homeC.expected,
-      awayExpected: awayC.expected,
+      homeExpected: homeC.modelExpected,
+      awayExpected: awayC.modelExpected,
       homeActual: homeC.actual,
       awayActual: awayC.actual,
       allDone: allStartersDone,
       homeAllDone: homeC.allDone,
       awayAllDone: awayC.allDone,
-      stddev,
+      stddev: modelStddev,
     });
+    for (const c of computed) if (c.replacedOut) console.log(`[${league.slug}] matchup ${matchup.id}: win % counts ${c.replacedOut} Out starter(s) as their best healthy bench replacement`);
     const awayWinProb = 100 - homeWinProb;
 
     if (!plottingOpen) continue; // computed above for visibility; not written

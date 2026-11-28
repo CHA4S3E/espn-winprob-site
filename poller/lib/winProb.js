@@ -17,6 +17,21 @@ const STAT_SOURCE_ACTUAL = 0;
 // player) got compared against a stddev far smaller than real full-team
 // variance, producing 90%+ results before most rosters had even played.
 const DEFAULT_STDDEV = 21;
+const OUT_STATUSES = new Set(['OUT', 'INJURY_RESERVE', 'SUSPENSION']);
+const POSITION_BY_ID = { 1: 'QB', 2: 'RB', 3: 'WR', 4: 'TE', 5: 'K', 16: 'DST' };
+// How much a player's score typically swings, as a share of his projection
+// (coefficient of variation), by position. Starting values from typical
+// half-PPR weekly spreads -- receivers and tight ends are boom-or-bust,
+// quarterbacks steadier, defenses swing the most for their size. Refit with
+// tools/position-variance.js as weeks of saved lineups accumulate.
+const POSITION_CV = { QB: 0.42, RB: 0.6, WR: 0.66, TE: 0.72, K: 0.55, DST: 0.85 };
+const MIN_PLAYER_SD = 2; // even a tiny projection can swing a couple of points
+function playerVariance(player) {
+  const proj = Math.max(0, getStatPoints(player, STAT_SOURCE_PROJECTED));
+  const cv = POSITION_CV[POSITION_BY_ID[player.defaultPositionId]] ?? 0.6;
+  const sd = Math.max(MIN_PLAYER_SD, cv * proj);
+  return sd * sd;
+}
 const MIN_STDDEV = 1.5; // safety floor so variance never hits ~0 and breaks the CDF
 
 // Standard normal CDF via Abramowitz & Stegun erf approximation.
@@ -64,6 +79,8 @@ function playerExpected(player, nflStatusMap) {
 
   if (isFinished || isBye) return { expected: actual, done: true, remainingFraction: 0 };
 
+  // Ruled out during his game (left injured): he adds nothing more.
+  if (status.state === 'in' && OUT_STATUSES.has(player.injuryStatus)) return { expected: actual, done: false, remainingFraction: 0 };
   const remainingFraction = status.remainingFraction ?? 1;
   // Points so far, plus the projection's rate for the time left. (ESPN's
   // projection stays at the pregame number during the game.) The earlier
@@ -134,13 +151,40 @@ function teamExpected(roster, nflStatusMap) {
   let totalCount = 0;
   let doneCount = 0;
   let remainingFractionSum = 0; // time-weighted "remaining player-equivalents" -- see computeDynamicStddev
+  let varianceTotal = 0, varianceLeft = 0; // the same, weighted by how much each player can swing (position)
   let hasPendingPregamePlayer = false; // see isPlayerPending -- used by the dedupe/hold-steady logic
-  for (const entry of roster || []) {
-    if (entry.lineupSlotId === LINEUP_SLOT_BENCH || entry.lineupSlotId === LINEUP_SLOT_IR) continue;
+  // Starters ruled Out before kickoff: managers almost always swap them, so
+  // for the win % the best healthy bench player who can fill that slot (and
+  // whose game hasn't started) takes the spot. The stored expected score
+  // isn't changed by this (the database's guard on pregame drops still sees
+  // the same numbers); only modelExpected / the win % are.
+  const bench = (roster || []).filter((e) => e.lineupSlotId === LINEUP_SLOT_BENCH && e.playerPoolEntry && e.playerPoolEntry.player)
+    .map((e) => e.playerPoolEntry.player)
+    .filter((p) => !OUT_STATUSES.has(p.injuryStatus) && p.injuryStatus !== 'DOUBTFUL' && isPlayerPending(p, nflStatusMap));
+  const usedBench = new Set();
+  let modelExpected = 0;
+  const starters = (roster || []).filter((e) => e.lineupSlotId !== LINEUP_SLOT_BENCH && e.lineupSlotId !== LINEUP_SLOT_IR && e.playerPoolEntry && e.playerPoolEntry.player);
+  const outFirst = starters.slice().sort((a, b) => getStatPoints(b.playerPoolEntry.player, STAT_SOURCE_PROJECTED) - getStatPoints(a.playerPoolEntry.player, STAT_SOURCE_PROJECTED));
+  const replacement = new Map(); // starter entry -> bench player
+  for (const entry of outFirst) {
+    const p = entry.playerPoolEntry.player;
+    if (!OUT_STATUSES.has(p.injuryStatus) || !isPlayerPending(p, nflStatusMap)) continue;
+    let best = null;
+    for (const b of bench) {
+      if (usedBench.has(b.id) || !(b.eligibleSlots || []).includes(entry.lineupSlotId)) continue;
+      if (!best || getStatPoints(b, STAT_SOURCE_PROJECTED) > getStatPoints(best, STAT_SOURCE_PROJECTED)) best = b;
+    }
+    if (best) { usedBench.add(best.id); replacement.set(entry, best); }
+  }
+  for (const entry of starters) {
     totalCount++;
     const player = entry.playerPoolEntry.player;
     const { expected: playerPts, done, remainingFraction } = playerExpected(player, nflStatusMap);
     expected += playerPts;
+    const sub = replacement.get(entry);
+    modelExpected += sub ? getStatPoints(sub, STAT_SOURCE_PROJECTED) : playerPts;
+    const v = playerVariance(sub || player);
+    varianceTotal += v; varianceLeft += v * (sub ? 1 : remainingFraction);
     actual += getStatPoints(player, STAT_SOURCE_ACTUAL);
     remainingFractionSum += remainingFraction;
     if (done) doneCount++;
@@ -149,11 +193,15 @@ function teamExpected(roster, nflStatusMap) {
   }
   return {
     expected,
+    modelExpected,
+    replacedOut: replacement.size,
     actual,
     allDone,
     totalCount,
     doneCount,
     remainingFractionSum,
+    varianceTotal,
+    varianceLeft,
     lineupFingerprint: buildLineupFingerprint(roster),
     hasPendingPregamePlayer,
   };
@@ -199,10 +247,12 @@ function computeDynamicStddev(
 
   let ratio = pointsRemainingFraction;
   if (playerCounts && playerCounts.totalPlayersBoth > 0) {
-    const timeWeightedRemainingFraction = Math.max(
-      playerCounts.remainingPlayerEquivalentsBoth / playerCounts.totalPlayersBoth,
-      0
-    );
+    // Share of the matchup's uncertainty still to play out. With per-player
+    // variances (by position and projection) a kicker left on Monday counts
+    // for much less than a WR1; without them, every player counts the same.
+    const timeWeightedRemainingFraction = playerCounts.varianceTotalBoth > 0
+      ? Math.max(playerCounts.varianceLeftBoth / playerCounts.varianceTotalBoth, 0)
+      : Math.max(playerCounts.remainingPlayerEquivalentsBoth / playerCounts.totalPlayersBoth, 0);
     ratio = Math.max(pointsRemainingFraction, timeWeightedRemainingFraction);
   }
 
@@ -374,6 +424,8 @@ module.exports = {
   legacyMatchupWinProbability,
   normalCdf,
   playerExpected,
+  playerVariance,
+  POSITION_CV,
   teamExpected,
   buildLineupFingerprint,
   isPlayerPending,

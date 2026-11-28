@@ -60,6 +60,30 @@ let showConfidenceBand = localStorage.getItem('winProbShowConfidenceBand') === '
 // (pre-calibration) model said, from each snapshot's saved win_prob_raw
 // (migration 004). The numbers and the main line always use the calibrated model.
 const showLegacyLine = localStorage.getItem('winProbShowLegacyLine') === 'true'; // set on preferences.html
+// Debug (preferences.html): an amber dashed line of what the Chrome-extension
+// era model would have said. That model never polled this site and only team
+// totals are saved, so it's the extension's formula applied at team level:
+// expected = the larger of points so far and the pregame projection (its
+// expected froze at the projection until a team passed it), and its fixed
+// 10-point spread, shrinking with the share of projected points still to come.
+const showExtModelLine = localStorage.getItem('winProbDebugExtModel') === 'true';
+function computeExtModelPoints(homeRows, awayRows) {
+  if (!showExtModelLine || !homeRows.length || !awayRows.length) return null;
+  const pH = Number(homeRows[0].expected_score) || 0, pA = Number(awayRows[0].expected_score) || 0; // pregame projections
+  const allTimestamps = Array.from(new Set([...homeRows.map((r) => r.ts), ...awayRows.map((r) => r.ts)])).sort((a, b) => new Date(a) - new Date(b));
+  const pts = [];
+  allTimestamps.forEach((ts, i) => {
+    const h = nearestByTs(homeRows, ts), a = nearestByTs(awayRows, ts);
+    if (!h || !a) return;
+    const aH = Number(h.actual_score) || 0, aA = Number(a.actual_score) || 0;
+    if (h.all_starters_done && a.all_starters_done) { pts.push({ x: i, y: aH > aA ? 100 : aH < aA ? 0 : 50 }); return; }
+    const eH = Math.max(aH, pH), eA = Math.max(aA, pA);
+    const ratio = Math.min(1, Math.max(0, ((eH - aH) + (eA - aA)) / Math.max(1, eH + eA)));
+    const sd = Math.max(1.5, 10 * Math.sqrt(ratio));
+    pts.push({ x: i, y: Math.max(0, Math.min(100, normalCdf((eH - eA) / (sd * Math.SQRT2)) * 100)) });
+  });
+  return pts.length > 1 ? pts : null;
+}
 // Defaults on (only off if explicitly set to 'false') -- the NYT-style
 // "+X.X%"/"-X.X%" popup that appears next to a team's percentage ~500ms
 // after a poll actually moves it. See scheduleDeltaBadge below.
@@ -2448,27 +2472,33 @@ function computeLegacyPoints(homeRows, awayRows) {
   return pts.length > 1 ? pts : null;
 }
 function setLegacyLine(chart, homeRows, awayRows) {
-  if (!showLegacyLine || !chart) return;
+  if ((!showLegacyLine && !showExtModelLine) || !chart) return;
   chart._legacyPoints = computeLegacyPoints(homeRows, awayRows);
+  chart._extPoints = computeExtModelPoints(homeRows, awayRows);
   chart.draw();
 }
 const legacyLinePlugin = {
   id: 'legacyLine',
   afterDatasetsDraw(chart) {
-    const pts = chart._legacyPoints;
-    if (!pts || !chart.scales.x || !chart.scales.y) return;
+    if (!chart.scales.x || !chart.scales.y) return;
     const { ctx, chartArea: a, scales: { x, y } } = chart;
-    ctx.save();
-    ctx.beginPath(); ctx.rect(a.left, a.top, a.right - a.left, a.bottom - a.top); ctx.clip();
-    ctx.setLineDash([2, 4]); ctx.lineWidth = 1.5; ctx.lineCap = 'round';
-    ctx.strokeStyle = themeVar('rgba(40,40,40,0.45)', 'rgba(235,235,235,0.42)');
-    ctx.beginPath();
-    pts.forEach((p, i) => { const px = x.getPixelForValue(p.x), py = y.getPixelForValue(p.y); if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); });
-    ctx.stroke();
-    ctx.restore();
+    const lines = [
+      [chart._legacyPoints, [2, 4], themeVar('rgba(40,40,40,0.45)', 'rgba(235,235,235,0.42)')], // original (pre-calibration) model
+      [chart._extPoints, [7, 5], themeVar('rgba(196,120,0,0.75)', 'rgba(255,184,77,0.7)')], // debug: Chrome-extension era model
+    ];
+    for (const [pts, dash, color] of lines) {
+      if (!pts) continue;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(a.left, a.top, a.right - a.left, a.bottom - a.top); ctx.clip();
+      ctx.setLineDash(dash); ctx.lineWidth = 1.5; ctx.lineCap = 'round'; ctx.strokeStyle = color;
+      ctx.beginPath();
+      pts.forEach((p, i) => { const px = x.getPixelForValue(p.x), py = y.getPixelForValue(p.y); if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); });
+      ctx.stroke();
+      ctx.restore();
+    }
   },
 };
-if (typeof Chart !== 'undefined' && showLegacyLine) Chart.register(legacyLinePlugin);
+if (typeof Chart !== 'undefined' && (showLegacyLine || showExtModelLine)) Chart.register(legacyLinePlugin);
 // True when every matchup on screen is final -- the auto-refresh then backs
 // off to IDLE_REFRESH_MS instead of the normal 30s.
 let weekIsIdle = false;
@@ -4110,6 +4140,7 @@ function updateLineChartCard(entry, rows, home, away, allDone) {
   }
   entry.chart.options.scales.x.max = maxX; // keep the pinned axis in sync as new points arrive
   if (showLegacyLine) entry.chart._legacyPoints = computeLegacyPoints(homeRows, awayRows);
+  if (showExtModelLine) entry.chart._extPoints = computeExtModelPoints(homeRows, awayRows);
   entry.chart.update('none');
 
   const badge = entry.chart.canvas.closest('.matchup-card, .postcard')?.querySelector(`.${entry.titleClass} span:last-child`);
@@ -5508,6 +5539,7 @@ function updateEspnCard(entry, rows, home, away, allDone) {
   chart._state.currentHomePct = newHomePct;
   chart.options.scales.x.max = maxX;
   if (showLegacyLine) chart._legacyPoints = computeLegacyPoints(homeRows, awayRows);
+  if (showExtModelLine) chart._extPoints = computeExtModelPoints(homeRows, awayRows);
   chart.update('none');
   chart._state.homeColor = home.color;
   chart._state.awayColor = away.color;
