@@ -559,7 +559,11 @@ async function loadLeagueData(leagueId) {
 
   state = {
     teamIds, cw, playoffSpots, rawSpotsMissing: rawSpots == null, reseedWeeks, swissWeeks, size, byes: size - playoffSpots,
-    regEnd: REG_SEASON_END_DEFAULT_BASE - rounds, // playoff weeks (cw beyond this) are handled by the bracket
+    // The regular season ends at the last scheduled week (or the last re-seed
+    // week, if later -- the same rule the News Desk uses). The old
+    // 17-minus-rounds guess put the Family League's end at week 15, but its
+    // final takes two weeks (16 + 17), so its regular season ends at week 14.
+    regEnd: (() => { const lastSched = scheduleRows.reduce((m, r) => Math.max(m, r.week), 0); const lastReseed = Math.max(0, ...reseedWeeks); return lastSched ? Math.max(lastSched, lastReseed) : REG_SEASON_END_DEFAULT_BASE - rounds; })(), // playoff weeks (cw beyond this) are handled by the bracket
     pregameMap: extractPregameWinProb(allRows), pairingsByWeek, scheduleWeeks,
     usedRealSchedule: scheduleRows.length > 0,
     year: latestYear, leagueId,
