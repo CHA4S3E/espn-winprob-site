@@ -6512,13 +6512,34 @@ function destroyEntry(entry) {
 // cards in place and never touches the DOM structure or scroll position.
 // preserveCharts=false (used on initial load, view mode switches, or
 // whenever the league/year/week selection changes) does a full rebuild.
-async function loadMatchups({ preserveCharts = false } = {}) {
+// Placeholder cards while a week loads into an empty page: the card outline,
+// two team rows and a chart line that keeps drawing itself, so the space
+// never sits blank (on a holiday the intro also starts over it).
+function showSkeletonCards() {
+  if (matchupsEl.querySelector('.espn-card, .needle-card, .matchup-card, .postcard, .whatif-card, .skel-card') || matchupsEl.children.length) return false;
+  const card = () => `<div class="skel-card" aria-hidden="true">
+    <div class="skel-row"><span class="skel-dot"></span><span class="skel-bar w40"></span><span class="skel-bar w12 r"></span></div>
+    <div class="skel-chart"><svg viewBox="0 0 600 170" preserveAspectRatio="none"><line x1="0" y1="85" x2="600" y2="85"/><path pathLength="1" d="M0 85 C 60 82, 90 76, 140 78 S 220 102, 280 88 S 360 50, 420 60 S 520 98, 600 66"/></svg></div>
+    <div class="skel-row"><span class="skel-dot"></span><span class="skel-bar w32"></span><span class="skel-bar w12 r"></span></div>
+  </div>`;
+  matchupsEl.insertAdjacentHTML('beforeend', card() + card() + card());
+  return true;
+}
+function clearSkeletonCards() { matchupsEl.querySelectorAll('.skel-card').forEach((el) => el.remove()); }
+
+async function loadMatchups(opts = {}) {
+  const skel = !opts.preserveCharts && showSkeletonCards();
+  if (skel) statusEl.textContent = '';
+  try { return await loadMatchupsInner(Object.assign({}, opts, { skel })); }
+  finally { clearSkeletonCards(); }
+}
+async function loadMatchupsInner({ preserveCharts = false, skel = false } = {}) {
   const leagueId = leagueSelect.value;
   const year = Number(yearSelect.value);
   const week = Number(weekSelect.value);
   if (!leagueId || !year || !week) return;
 
-  if (!preserveCharts) statusEl.textContent = 'Loading...';
+  if (!preserveCharts && !skel) statusEl.textContent = 'Loading...';
 
   let byMatchup, teamInfo;
   try {
