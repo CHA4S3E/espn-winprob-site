@@ -102,21 +102,29 @@
       ],
       bass: ['x.......x.......', 'x.....x...x.....', 'x..x......x.....'],
       comp: { inst: 'rhodes', rhythms: ['x.......x.......', 'x.....x...x.....', '..x.......x.....'] },
-      lead: { inst: 'flute', density: 0.25, octave: 12 }, pad: 'warmPad', seventh: true, bassInst: 'subBass', vinyl: true,
+      lead: { inst: 'flute', density: 0.25, octave: 12 }, pad: 'warmPad', seventh: true, bassInst: 'subBass', // (no vinyl crackle layer: it read as audio crackling)
     },
   };
 
   // ---------------------------------------------------------------- audio plumbing
+  let limiter = null;
   function ensureCtx() {
     if (ctx) return;
-    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    buildGraph(new (window.AudioContext || window.webkitAudioContext)());
+  }
+  function buildGraph(c) {
+    ctx = c;
     master = ctx.createGain(); master.gain.value = volume;
     comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4;
-    master.connect(comp); comp.connect(ctx.destination);
+    // A fast limiter at the very end, so stacked notes and stings can never
+    // push the output past full scale (which distorts and crackles).
+    limiter = ctx.createDynamicsCompressor(); limiter.threshold.value = -3; limiter.knee.value = 0; limiter.ratio.value = 20; limiter.attack.value = 0.002; limiter.release.value = 0.12;
+    master.connect(comp); comp.connect(limiter); limiter.connect(ctx.destination);
     musicBus = ctx.createGain(); musicBus.gain.value = 0.8;
     duckGain = ctx.createGain(); duckGain.gain.value = 1;
     musicBus.connect(duckGain); duckGain.connect(master);
-    sfxBus = ctx.createGain(); sfxBus.gain.value = 0.55; // stings sit under the music, not on top of it sfxBus.connect(master);
+    sfxBus = ctx.createGain(); sfxBus.gain.value = 0.55; // stings sit under the music, not on top of it
+    sfxBus.connect(master);
     // Reverb from a generated impulse response.
     reverb = ctx.createConvolver();
     const len = ctx.sampleRate * 2.2, ir = ctx.createBuffer(2, len, ctx.sampleRate);
@@ -124,7 +132,7 @@
     reverb.buffer = ir;
     revSend = ctx.createGain(); revSend.gain.value = 0.22;
     revSend.connect(reverb); reverb.connect(master);
-    noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
     const nd = noiseBuf.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
   }
   function out(node, bus, wet) {
@@ -132,13 +140,14 @@
     if (wet) { const g = ctx.createGain(); g.gain.value = wet; node.connect(g); g.connect(revSend); }
   }
   function env(g, t, a, peak, d, sustain, r, end) {
+    end = Math.max(end, t + a + d); // (a release scheduled before the decay ends made the level jump: a click)
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(peak, t + a);
     g.gain.exponentialRampToValueAtTime(Math.max(0.0001, peak * sustain), t + a + d);
     g.gain.setValueAtTime(Math.max(0.0001, peak * sustain), end);
     g.gain.exponentialRampToValueAtTime(0.0001, end + r);
   }
-  function noise(t, dur) { const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.start(t, Math.random() * 0.5); s.stop(t + dur); return s; }
+  function noise(t, dur) { const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true; s.start(t, Math.random() * 2.5); s.stop(t + dur); return s; }
 
   // ---------------------------------------------------------------- instruments
   const tone = { bright: 1, detune: 6 }; // per-song timbre tweaks
@@ -168,7 +177,7 @@
     softKeys(t, m, d, v = 1, bus) { const o = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = 'sine'; o2.type = 'triangle'; o.frequency.value = mtof(m); o2.frequency.value = mtof(m); o2.detune.value = 4; f.type = 'lowpass'; f.frequency.setValueAtTime(1600, t); f.frequency.exponentialRampToValueAtTime(700, t + Math.max(0.2, d)); env(g, t, 0.015, 0.045 * v, 0.35, 0.45, 0.25, t + d); o.connect(f); o2.connect(f); f.connect(g); out(g, bus, 0.35); o.start(t); o2.start(t); o.stop(t + d + 0.4); o2.stop(t + d + 0.4); },
     bell(t, m, d, v = 1, bus) { for (const [mult, amp] of [[1, 0.045], [2.76, 0.012], [5.4, 0.005]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = mtof(m) * mult; env(g, t, 0.002, amp * v, 1.2 / mult, 0.001, 0.1, t + 1.2 / mult); o.connect(g); out(g, bus, 0.6); o.start(t); o.stop(t + 1.6); } },
     lead(t, m, d, v = 1, bus) { const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain(); o.type = 'square'; o.frequency.value = mtof(m); lfo.frequency.value = 5.5; lg.gain.value = 6; lfo.connect(lg); lg.connect(o.detune); f.type = 'lowpass'; f.frequency.value = 1700 * tone.bright; env(g, t, 0.02, 0.04 * v, 0.1, 0.7, 0.1, t + d); o.connect(f); f.connect(g); out(g, bus, 0.3); o.start(t); lfo.start(t); o.stop(t + d + 0.2); lfo.stop(t + d + 0.2); },
-    flute(t, m, d, v = 1, bus) { const o = ctx.createOscillator(), g = ctx.createGain(), n = noise(t, d + 0.1), nf = ctx.createBiquadFilter(), ng = ctx.createGain(); o.type = 'sine'; o.frequency.value = mtof(m); env(g, t, 0.06, 0.08 * v, 0.1, 0.8, 0.15, t + d); nf.type = 'bandpass'; nf.frequency.value = mtof(m) * 2; ng.gain.value = 0.01 * v; o.connect(g); out(g, bus, 0.5); n.connect(nf); nf.connect(ng); out(ng, bus); o.start(t); o.stop(t + d + 0.3); },
+    flute(t, m, d, v = 1, bus) { const o = ctx.createOscillator(), g = ctx.createGain(), n = noise(t, d + 0.35), nf = ctx.createBiquadFilter(), ng = ctx.createGain(); o.type = 'sine'; o.frequency.value = mtof(m); env(g, t, 0.06, 0.08 * v, 0.1, 0.8, 0.15, t + d); nf.type = 'bandpass'; nf.frequency.value = mtof(m) * 2; env(ng, t, 0.06, 0.008 * v, 0.1, 0.8, 0.12, t + d); o.connect(g); out(g, bus, 0.5); n.connect(nf); nf.connect(ng); out(ng, bus); o.start(t); o.stop(t + d + 0.3); },
   };
 
   // ---------------------------------------------------------------- song generator
@@ -291,9 +300,15 @@
     if (st.vinyl && i === 0 && bar.bar % 2 === 0) INST.vinyl(tt, sixteenth * 32);
   }
 
+  const LOOKAHEAD = 1.0; let late = 0;
   function tick() {
     if (!running || !ctx) return;
-    while (nextStepTime < ctx.currentTime + 0.15) {
+    // Notes are planned a full second ahead, so the page being busy for a
+    // moment (charts, data loading) never makes a note start late -- a late
+    // note begins mid-fade and pops. If it fell behind anyway (tab asleep),
+    // skip ahead instead of firing a burst of overdue notes.
+    if (nextStepTime < ctx.currentTime + 0.02) { late++; const st = 60 / song.tempo / 4; while (nextStepTime < ctx.currentTime + 0.05) { nextStepTime += st; step++; } }
+    while (nextStepTime < ctx.currentTime + LOOKAHEAD) {
       scheduleStep(nextStepTime);
       nextStepTime += 60 / song.tempo / 4;
       step++;
@@ -373,9 +388,9 @@
     running = true;
     style = STYLES[styleKey];
     song = makeSong(style); step = 0;
-    nextStepTime = ctx.currentTime + 0.1; songStart = nextStepTime;
+    nextStepTime = ctx.currentTime + 0.25; songStart = nextStepTime;
     master.gain.setTargetAtTime(volume, ctx.currentTime, 0.3);
-    timer = setInterval(tick, 25);
+    timer = setInterval(tick, 100); tick(); // plan the first second right away
   }
   function stop() {
     running = false; clearInterval(timer);
@@ -405,5 +420,29 @@
     song = keepSong; step = keepStep;
     return info;
   }
-  window.DeskMusic = { start, stop, setStyle, sting, setVolume, nowPlaying, tap, _dump, get running() { return running; }, _styles: STYLES };
+  // Test hook: render `seconds` of a style offline and measure it -- peak level,
+  // clipped samples, and clicks (sudden sample-to-sample jumps far beyond the
+  // signal's normal motion). Used to check the mix is clean.
+  async function _render(key, seconds) {
+    const keep = { ctx, master, comp, musicBus, duckGain, sfxBus, reverb, revSend, noiseBuf, limiter, song, step, style };
+    const sr = 44100, oc = new OfflineAudioContext(2, Math.round(sr * seconds), sr);
+    ctx = null; buildGraph(oc); master.gain.value = 0.8;
+    style = STYLES[key]; song = makeSong(style); step = 0;
+    let t = 0.05;
+    while (t < seconds - 0.5) { scheduleStep(t); t += 60 / song.tempo / 4; step++; }
+    const buf = await oc.startRendering();
+    ({ ctx, master, comp, musicBus, duckGain, sfxBus, reverb, revSend, noiseBuf, limiter, song, step, style } = keep);
+    let peak = 0, clipped = 0, clicks = 0;
+    for (let c = 0; c < buf.numberOfChannels; c++) {
+      const d = buf.getChannelData(c);
+      for (let i = 2; i < d.length; i++) {
+        const v = Math.abs(d[i]); if (v > peak) peak = v; if (v >= 0.999) clipped++;
+        // a click: the second difference spikes far above what smooth audio at this level produces
+        const dd = Math.abs(d[i] - 2 * d[i - 1] + d[i - 2]);
+        if (dd > 0.08 && dd > 6 * (Math.abs(d[i - 1] - d[i - 2]) + 0.004)) clicks++;
+      }
+    }
+    return { key, seconds, peak: +peak.toFixed(3), clipped, clicks };
+  }
+  window.DeskMusic = { start, stop, setStyle, sting, setVolume, nowPlaying, tap, _dump, _render, get _late() { return late; }, get running() { return running; }, _styles: STYLES };
 })();
