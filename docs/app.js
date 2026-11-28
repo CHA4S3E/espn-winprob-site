@@ -2304,6 +2304,7 @@ const FEST_CORNERS = {
 };
 
 function decorateSeasonalCard(card, theme, home, away) {
+  if (viewMode === 'models') return; // Models view: plain charts, no effects
   card.querySelectorAll('.fest-corner').forEach((n) => n.remove());
   const corners = FEST_CORNERS[theme];
   if (corners) {
@@ -2345,6 +2346,7 @@ function decorateSeasonalCard(card, theme, home, away) {
 // alert system rather than a different meaning per holiday. No-ops when
 // there's no seasonal theme at all.
 function applySeasonalUpsetState(card, theme, upsetActive) {
+  if (viewMode === 'models') return; // Models view: plain charts, no effects
   const garland = card.querySelector('.seasonal-garland');
   if (!garland) return;
   // The real card's own .upset-watch class + border already handles the
@@ -3048,6 +3050,7 @@ function getUpsetWatchHistory(rows) {
 // harmless since the .upset-watch/.upset-watch-badge classes that read
 // them won't be applied to an inactive card anyway.
 function applyUpsetColor(card, hexColor) {
+  if (viewMode === 'models') return; // Models view: plain charts, no effects
   card.style.setProperty('--upset', hexColor);
   card.style.setProperty('--upset-glow-a', colorWithAlpha(hexColor, 0.35));
   card.style.setProperty('--upset-glow-b', colorWithAlpha(hexColor, 0.85));
@@ -4192,7 +4195,7 @@ function updateLineChartCard(entry, rows, home, away, allDone) {
   const card = entry.chart.canvas.closest('.matchup-card, .postcard');
   const upsetInfo = getLiveUpsetInfo(rows, home, away, allDone);
   if (card) {
-    card.classList.toggle('upset-watch', !!upsetInfo);
+    card.classList.toggle('upset-watch', !!upsetInfo && viewMode !== 'models');
     if (upsetInfo) applyUpsetColor(card, upsetInfo.upsetTeam.color);
     const upsetBadge = card.querySelector('.upset-watch-badge');
     if (upsetBadge) {
@@ -4722,7 +4725,7 @@ function updateNeedleCard(entry, rows, home, away, allDone) {
   setPersistentDelta(card, rows, home, away, allDone);
 
   const upsetInfo = getLiveUpsetInfo(rows, home, away, allDone);
-  card.classList.toggle('upset-watch', !!upsetInfo);
+  card.classList.toggle('upset-watch', !!upsetInfo && viewMode !== 'models');
   if (upsetInfo) applyUpsetColor(card, upsetInfo.upsetTeam.color);
   const upsetBadge = card.querySelector('.upset-watch-badge');
   if (upsetBadge) {
@@ -4820,6 +4823,7 @@ function paintDeltaBadges(badges, delta, home, away, key, title, animate = true)
 }
 
 function setPersistentDelta(card, rows, home, away, allDone) {
+  if (viewMode === 'models') return; // Models view: plain charts, no effects
   const badges = card && card.querySelectorAll('.delta-badge');
   if (!badges || badges.length !== 2) return;
   card._deltaArgs = { rows, home, away, allDone };
@@ -4880,6 +4884,7 @@ function endHoverDelta(canvas) {
 // functions never call this). Deltas under 0.05 are treated as noise from
 // rounding, not a real change worth announcing.
 function scheduleDeltaBadge(badgeEl, prevPct, newPct, color) {
+  if (viewMode === 'models') return; // Models view: plain charts, no effects
   if (!showDeltaPopups || !badgeEl) return;
   if (prevPct == null || newPct == null) return;
   const delta = newPct - prevPct;
@@ -4994,7 +4999,7 @@ function positionEspnHead(chart) {
 // drives every visible live card; finished games and hidden cards draw nothing.
 const chartFxSet = new Set();
 let chartFxRaf = 0;
-function chartFxOn() { return showChartFx && !prefersReducedMotion(); }
+function chartFxOn() { return showChartFx && !prefersReducedMotion() && viewMode !== 'models'; }
 const chartFxIO = typeof IntersectionObserver === 'function'
   ? new IntersectionObserver((entries) => {
       for (const e of entries) {
@@ -5204,6 +5209,7 @@ function chartFxFrame(now) {
 // team color and its percentage pops, and the chart's live dot sends out a
 // bigger double ripple. `side` is 'home' or 'away' (the NEW leader).
 function flashLeadChange(card, chart, side, color) {
+  if (viewMode === 'models') return; // Models view: plain charts, no effects
   const row = card.querySelector(side === 'home' ? '.espn-row-top' : '.espn-row-bottom');
   if (row) {
     row.style.setProperty('--flip', color);
@@ -5229,7 +5235,7 @@ function renderEspnCard(rows, home, away, allDone) {
   const isLive = !allDone && isRecentlyActive(rows);
   const upsetInfo = getLiveUpsetInfo(rows, home, away, allDone);
   const card = document.createElement('div');
-  card.className = 'espn-card' + (upsetInfo ? ' upset-watch' : '');
+  card.className = 'espn-card' + (upsetInfo && viewMode !== 'models' ? ' upset-watch' : '');
   // once the one-time entrance animation has played, mark the card so later class changes (event flash, upset watch on/off) can never replay it
   card.addEventListener('animationend', (e) => { if (e.target === card && e.animationName === 'cardEnter') card.classList.add('entered'); });
   setTimeout(() => card.classList.add('entered'), 1500);
@@ -5644,7 +5650,7 @@ function updateEspnCard(entry, rows, home, away, allDone) {
   chart._state.upsetHistory = getUpsetWatchHistory(rows);
   chart._state.currentUpsetInfo = upsetInfo;
   if (card) {
-    card.classList.toggle('upset-watch', !!upsetInfo);
+    card.classList.toggle('upset-watch', !!upsetInfo && viewMode !== 'models');
     if (upsetInfo) applyUpsetColor(card, upsetInfo.upsetTeam.color);
     // Same hovering guard as the pct labels above -- a background refresh
     // shouldn't yank a historical hover state out from under someone.
@@ -6241,7 +6247,7 @@ function renderWhatIfEspnCard(rawPoints, points, maxX, a, b, bothDone) {
   const latestY = rawPoints[rawPoints.length - 1].y;
 
   const card = document.createElement('div');
-  card.className = 'espn-card' + (upsetInfo ? ' upset-watch' : '');
+  card.className = 'espn-card' + (upsetInfo && viewMode !== 'models' ? ' upset-watch' : '');
   if (upsetInfo) applyUpsetColor(card, upsetInfo.upsetTeam.color);
   card.innerHTML = `
     <div class="pumpkin-corner left">🎃</div>
