@@ -1433,7 +1433,23 @@
   .postcard-status.live { color: var(--live); font-weight: 600; animation: liveGlow 1.8s ease-in-out infinite; }
 
   /* ---- ESPN view (dotted line, persistent marker, static top/bottom rows) ---- */
-  #matchups.view-espn { display: flex; flex-direction: column; gap: 28px; }
+  #matchups.view-espn, #matchups.view-models { display: flex; flex-direction: column; gap: 28px; }
+  /* Models view (debug): every win model, oldest to newest */
+  .models-strip { margin: 14px 0 0; padding-top: 12px; border-top: 1px dashed rgba(127,127,127,0.3); }
+  .models-title { font-size: 12px; opacity: 0.7; margin-bottom: 8px; text-align: center; }
+  .models-row { display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; }
+  .models-arrow { opacity: 0.45; font-size: 13px; }
+  .models-era { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border-radius: 999px; border: 1px solid rgba(127,127,127,0.3); background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; transition: opacity 0.2s; }
+  .models-era[data-key="now"] { cursor: default; border-color: rgba(127,127,127,0.55); font-weight: 600; }
+  .models-era.off { opacity: 0.4; }
+  .models-era.off .models-swatch { border-color: transparent !important; }
+  .models-pct { font-variant-numeric: tabular-nums; font-weight: 700; }
+  .models-swatch { width: 20px; height: 0; border-top: 2px dashed; }
+  .models-swatch.ext { border-color: rgba(196,120,0,0.85); border-top-style: dashed; }
+  .models-swatch.orig { border-color: rgba(40,40,40,0.55); border-top-style: dotted; }
+  .models-swatch.now { border-top-style: solid; border-color: currentColor; }
+  html[data-theme="dark"] .models-swatch.ext { border-color: rgba(255,184,77,0.85); }
+  html[data-theme="dark"] .models-swatch.orig { border-color: rgba(235,235,235,0.55); }
   .espn-card { border: 1px solid var(--border); border-radius: 10px; padding: 14px 18px; background: var(--card-bg); }
   .espn-header { display: flex; align-items: center; margin-bottom: 6px; }
   .espn-header .postcard-status { margin-bottom: 0; margin-left: auto; }
@@ -1907,6 +1923,7 @@
     <button class="view-btn" data-view="postcard">Postcard</button>
     <button class="view-btn" data-view="needle">Forecast</button>
     <button class="view-btn" data-view="whatif">What If</button>
+    <button class="view-btn" data-view="models" hidden>Models</button>
   </div>
 
   <div id="status"></div>
@@ -1921,6 +1938,6 @@
 <script src="recap-video.js?v=5"></script>
 <button id="festMeteor" type="button" hidden aria-label="Replay the meteor strike" title="Replay the meteor strike"><span class="fm-crater"></span><span class="fm-glow"></span><i></i><i></i><i></i><span class="fm-rock"></span><span class="fm-sleigh">🛷</span><span class="fm-label">Replay the impact</span></button>
 <script src="week-cinema.js?v=1"></script>
-<script src="app.js?v=71"></script>
+<script src="app.js?v=73"></script>
 </body>
 </html>

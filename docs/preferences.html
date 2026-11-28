@@ -149,13 +149,13 @@
   <div class="section-sub">These bypass the normal condition each feature waits for, purely so the look can be previewed on demand -- not meant to be left on once you're done looking.</div>
 
   <div class="setting-group setting-group-debug">
-    <div class="setting-title">Chrome-extension era model</div>
-    <div class="setting-desc">Adds an amber dashed line to each matchup chart showing what the original Chrome-extension win-probability model would have said: a fixed 10-point spread, and expected scores that stayed at the pregame projection until a team passed it. That model never polled this site, so this is its formula applied to the saved team totals -- close, not exact.</div>
+    <div class="setting-title">Models view</div>
+    <div class="setting-desc">Adds a <b>Models</b> button next to ESPN / Forecast / What If. It shows every win-probability model this project has used on the same chart, oldest to newest: the Chrome extension, the first site poller, smooth projections, the calibrated model and the current one, with each model's number for the matchup underneath (hover a model for what changed). Tap an older model to hide or show its line. Smooth projections is exact (saved with every poll); the others are their formulas re-run on the saved team totals -- close, not exact.</div>
 
     <label class="option-row">
       <input type="checkbox" id="debugExtModel">
       <span>
-        <div class="option-label">Show the Chrome-extension era model (default: off)</div>
+        <div class="option-label">Show the Models view (default: off)</div>
         <div class="option-example">Takes effect the next time the matchups page loads</div>
       </span>
     </label>
