@@ -40,6 +40,9 @@ if (!showLegacyViews && (viewMode === 'timeline' || viewMode === 'postcard')) {
   // view they'd previously chosen is still there waiting for them.
   viewMode = 'espn';
 }
+// Debug "Models" view (preferences.html): the ESPN cards with every win
+// model this project has used drawn on the same chart, oldest to newest.
+if (viewMode === 'models' && localStorage.getItem('winProbDebugExtModel') !== 'true') viewMode = 'espn';
 // Respects the OS's prefers-color-scheme on a first visit (no saved
 // preference yet) -- once someone manually toggles via themeToggle, that
 // explicit choice is saved and takes over from then on regardless of what
@@ -60,16 +63,18 @@ let showConfidenceBand = localStorage.getItem('winProbShowConfidenceBand') === '
 // (pre-calibration) model said, from each snapshot's saved win_prob_raw
 // (migration 004). The numbers and the main line always use the calibrated model.
 const showLegacyLine = localStorage.getItem('winProbShowLegacyLine') === 'true'; // set on preferences.html
-// Debug (preferences.html): an amber dashed line of what the Chrome-extension
-// era model would have said. That model never polled this site and only team
+// Models view (debug, preferences.html): an amber dashed line of what the
+// Chrome-extension era model would have said. That model never polled this site and only team
 // totals are saved, so it's the extension's formula applied at team level:
 // expected = the larger of points so far and the pregame projection (its
 // expected froze at the projection until a team passed it), and its fixed
 // 10-point spread, shrinking with the share of projected points still to come.
 const showExtModelLine = localStorage.getItem('winProbDebugExtModel') === 'true';
 function computeExtModelPoints(homeRows, awayRows) {
-  if (!showExtModelLine || !homeRows.length || !awayRows.length) return null;
-  const pH = Number(homeRows[0].expected_score) || 0, pA = Number(awayRows[0].expected_score) || 0; // pregame projections
+  if (viewMode !== 'models' || !homeRows.length || !awayRows.length) return null;
+  // each side's projection at kickoff: the last saved row before it scored (lineup swaps before then count)
+  const kick = (rows) => { let r = rows[0]; for (const x of rows) { if (Number(x.actual_score) > 0) break; r = x; } return Number(r.expected_score) || 0; };
+  const pH = kick(homeRows), pA = kick(awayRows);
   const allTimestamps = Array.from(new Set([...homeRows.map((r) => r.ts), ...awayRows.map((r) => r.ts)])).sort((a, b) => new Date(a) - new Date(b));
   const pts = [];
   allTimestamps.forEach((ts, i) => {
@@ -2446,7 +2451,7 @@ function intensity(y) {
 const WEEK_SNAPSHOT_COLUMNS_BASE = 'id, league_id, year, week, matchup_id, team_id, is_home, ts, actual_score, expected_score, win_prob, all_starters_done';
 // win_prob_raw only exists once migration 004 has been run; until then the
 // legacy preference has nothing to show and the column is left out.
-let rawColumnOk = showLegacyLine;
+let rawColumnOk = showLegacyLine || showExtModelLine; // the Models view draws it too
 function weekSnapshotColumns() { return rawColumnOk ? WEEK_SNAPSHOT_COLUMNS_BASE + ', win_prob_raw' : WEEK_SNAPSHOT_COLUMNS_BASE; }
 async function fetchSnapshotRows(build) {
   try { return await fetchAllRows((from, to) => build(weekSnapshotColumns(), from, to)); }
@@ -2462,7 +2467,7 @@ async function fetchSnapshotRows(build) {
 // value. Drawn by legacyLinePlugin over the chart, so the chart's own
 // datasets (and every index into them) are untouched.
 function computeLegacyPoints(homeRows, awayRows) {
-  if (!showLegacyLine) return null;
+  if (!showLegacyLine && viewMode !== 'models') return null;
   const allTimestamps = Array.from(new Set([...homeRows.map((r) => r.ts), ...awayRows.map((r) => r.ts)])).sort((a, b) => new Date(a) - new Date(b));
   const pts = [];
   allTimestamps.forEach((ts, i) => {
@@ -2472,7 +2477,7 @@ function computeLegacyPoints(homeRows, awayRows) {
   return pts.length > 1 ? pts : null;
 }
 function setLegacyLine(chart, homeRows, awayRows) {
-  if ((!showLegacyLine && !showExtModelLine) || !chart) return;
+  if ((!showLegacyLine && viewMode !== 'models') || !chart) return;
   chart._legacyPoints = computeLegacyPoints(homeRows, awayRows);
   chart._extPoints = computeExtModelPoints(homeRows, awayRows);
   chart.draw();
@@ -2486,8 +2491,10 @@ const legacyLinePlugin = {
       [chart._legacyPoints, [2, 4], themeVar('rgba(40,40,40,0.45)', 'rgba(235,235,235,0.42)')], // original (pre-calibration) model
       [chart._extPoints, [7, 5], themeVar('rgba(196,120,0,0.75)', 'rgba(255,184,77,0.7)')], // debug: Chrome-extension era model
     ];
-    for (const [pts, dash, color] of lines) {
-      if (!pts) continue;
+    const hidden = viewMode === 'models' ? modelsHidden : {};
+    lines[0][3] = 'orig'; lines[1][3] = 'ext';
+    for (const [pts, dash, color, key] of lines) {
+      if (!pts || hidden[key]) continue;
       ctx.save();
       ctx.beginPath(); ctx.rect(a.left, a.top, a.right - a.left, a.bottom - a.top); ctx.clip();
       ctx.setLineDash(dash); ctx.lineWidth = 1.5; ctx.lineCap = 'round'; ctx.strokeStyle = color;
@@ -2557,7 +2564,7 @@ async function fetchWeekSnapshotsInner(leagueId, year, week) {
     // A finished, settled week never changes -- serve it from this
     // browser's saved copy instead of downloading it again.
     // v2: win % recalibrated (v1 copies hold the old numbers); one copy per model
-    const idbKey = `week:v2:${showLegacyLine ? 'raw' : 'std'}:${key}`; // the raw copy also carries win_prob_raw
+    const idbKey = `week:v2:${rawColumnOk ? 'raw' : 'std'}:${key}`; // the raw copy also carries win_prob_raw
     const saved = await idbGet(idbKey);
     if (saved && saved.rows && saved.rows.length) {
       weekRowsCache = { key, rows: saved.rows, ids: new Set(saved.rows.map((r) => r.id)), lastTs: saved.rows[saved.rows.length - 1].ts };
@@ -4139,8 +4146,8 @@ function updateLineChartCard(entry, rows, home, away, allDone) {
     entry.chart.data.datasets[1].data = band.lower;
   }
   entry.chart.options.scales.x.max = maxX; // keep the pinned axis in sync as new points arrive
-  if (showLegacyLine) entry.chart._legacyPoints = computeLegacyPoints(homeRows, awayRows);
-  if (showExtModelLine) entry.chart._extPoints = computeExtModelPoints(homeRows, awayRows);
+  entry.chart._legacyPoints = computeLegacyPoints(homeRows, awayRows);
+  entry.chart._extPoints = computeExtModelPoints(homeRows, awayRows);
   entry.chart.update('none');
 
   const badge = entry.chart.canvas.closest('.matchup-card, .postcard')?.querySelector(`.${entry.titleClass} span:last-child`);
@@ -5538,8 +5545,8 @@ function updateEspnCard(entry, rows, home, away, allDone) {
   const newHomePct = latestPct(rows);
   chart._state.currentHomePct = newHomePct;
   chart.options.scales.x.max = maxX;
-  if (showLegacyLine) chart._legacyPoints = computeLegacyPoints(homeRows, awayRows);
-  if (showExtModelLine) chart._extPoints = computeExtModelPoints(homeRows, awayRows);
+  chart._legacyPoints = computeLegacyPoints(homeRows, awayRows);
+  chart._extPoints = computeExtModelPoints(homeRows, awayRows);
   chart.update('none');
   chart._state.homeColor = home.color;
   chart._state.awayColor = away.color;
@@ -5623,7 +5630,51 @@ const VIEW_RENDERERS = {
   postcard: { render: renderPostcardCard, update: updatePostcardCard },
   needle: { render: renderNeedleCard, update: updateNeedleCard },
   espn: { render: renderEspnCard, update: updateEspnCard },
+  models: { render: renderModelsCard, update: updateModelsCard },
 };
+
+// ---- Models view (debug): the ESPN card plus a strip of every model this
+// project has used, oldest to newest, each with its current number for the
+// top team. Tapping an older model hides/shows its line on every chart.
+let modelsHidden = {};
+try { modelsHidden = JSON.parse(localStorage.getItem('winProbModelsHidden') || '{}') || {}; } catch (e) { modelsHidden = {}; }
+const MODEL_ERAS = [
+  { key: 'ext', name: 'Chrome extension', note: 'Fixed 10-pt spread; trusted projections until passed', swatch: 'ext' },
+  { key: 'orig', name: 'Original site', note: 'Normal curve; no sign of saved data before the change', swatch: 'orig' },
+  { key: 'now', name: 'Current', note: 'Calibrated: wider tails, bench swaps for Outs', swatch: 'now' },
+];
+function fillModelsStrip(card, chart, rows, home) {
+  let strip = card.querySelector('.models-strip');
+  if (!strip) {
+    strip = document.createElement('div');
+    strip.className = 'models-strip';
+    card.appendChild(strip);
+    strip.addEventListener('click', (e) => {
+      const b = e.target.closest('.models-era[data-key]');
+      if (!b || b.dataset.key === 'now') return;
+      modelsHidden[b.dataset.key] = !modelsHidden[b.dataset.key];
+      try { localStorage.setItem('winProbModelsHidden', JSON.stringify(modelsHidden)); } catch (err) { /* private mode */ }
+      Object.values(charts).forEach((en) => { if (en.mode === 'models' && en.chart) { en.chart.draw(); const c = en.chart.canvas.closest('.espn-card'); c?.querySelectorAll('.models-era[data-key]').forEach((el) => el.classList.toggle('off', !!modelsHidden[el.dataset.key])); } });
+    });
+  }
+  const last = (pts) => (pts && pts.length ? pts[pts.length - 1].y : null);
+  const vals = { ext: last(chart._extPoints), orig: last(chart._legacyPoints), now: latestPct(rows) };
+  const pct = (v) => (v == null ? '\u2013' : `${Math.round(Math.max(0, Math.min(100, v)))}%`);
+  strip.innerHTML = `<div class="models-title">Win % for <b style="color:${home.color}">${home.name}</b>, oldest model \u2192 newest</div><div class="models-row">` +
+    MODEL_ERAS.map((m, i) => `${i ? '<span class="models-arrow">\u2192</span>' : ''}<button type="button" class="models-era${modelsHidden[m.key] ? ' off' : ''}" data-key="${m.key}" title="${m.note}">` +
+      `<span class="models-swatch ${m.swatch}"></span><span class="models-name">${m.name}</span><span class="models-pct">${pct(vals[m.key])}</span></button>`).join('') + '</div>';
+}
+function renderModelsCard(rows, home, away, allDone) {
+  const out = renderEspnCard(rows, home, away, allDone);
+  out.entry.mode = 'models';
+  fillModelsStrip(out.card, out.entry.chart, rows, home);
+  return out;
+}
+function updateModelsCard(entry, rows, home, away, allDone) {
+  updateEspnCard(entry, rows, home, away, allDone);
+  const card = entry.chart && entry.chart.canvas.closest('.espn-card');
+  if (card) fillModelsStrip(card, entry.chart, rows, home);
+}
 
 // ============================== POWER PICKS ==============================
 // A pregame prediction view that takes over #matchups for the ~24 hours
@@ -5905,7 +5956,7 @@ function buildFcPowerRow(teamId) {
 }
 
 async function renderPowerPicksView(leagueId, year, week, byMatchup, teamInfo, { forcedPreview = false } = {}) {
-  matchupsEl.classList.remove('view-timeline', 'view-postcard', 'view-needle', 'view-espn', 'view-whatif');
+  matchupsEl.classList.remove('view-timeline', 'view-postcard', 'view-needle', 'view-espn', 'view-whatif', 'view-models');
   matchupsEl.classList.add('view-power-picks');
   Object.values(charts).forEach(destroyEntry);
   for (const key of Object.keys(charts)) delete charts[key];
@@ -6343,7 +6394,7 @@ async function renderWhatIfView(byMatchup, teamInfo) {
   // so the select boxes update in place instead of flashing.
   const enteringFresh = !matchupsEl.classList.contains('view-whatif');
   if (enteringFresh) {
-    matchupsEl.classList.remove('view-timeline', 'view-postcard', 'view-needle', 'view-espn', 'view-power-picks', 'view-whatif');
+    matchupsEl.classList.remove('view-timeline', 'view-postcard', 'view-needle', 'view-espn', 'view-power-picks', 'view-whatif', 'view-models');
     matchupsEl.classList.add('view-whatif');
     Object.values(charts).forEach(destroyEntry);
     for (const key of Object.keys(charts)) delete charts[key];
@@ -6650,7 +6701,7 @@ async function loadMatchups({ preserveCharts = false } = {}) {
     // overwrite here would also wipe out the .view-fading class that
     // setViewMode adds during a transition, breaking the fade-in half of
     // the cross-fade before it ever gets a chance to play.
-    matchupsEl.classList.remove('view-timeline', 'view-postcard', 'view-needle', 'view-espn', 'view-power-picks', 'view-whatif');
+    matchupsEl.classList.remove('view-timeline', 'view-postcard', 'view-needle', 'view-espn', 'view-power-picks', 'view-whatif', 'view-models');
     matchupsEl.classList.add(`view-${viewMode}`);
     Object.values(charts).forEach(destroyEntry);
     for (const key of Object.keys(charts)) delete charts[key];
@@ -6809,10 +6860,11 @@ async function init() {
     // Timeline/Postcard stay entirely out of the switcher (not just
     // unclickable) when the legacy-views preference is off -- no click
     // handler needed for a button nobody can see.
-    if (!showLegacyViews && (btn.dataset.view === 'timeline' || btn.dataset.view === 'postcard')) {
+    if ((!showLegacyViews && (btn.dataset.view === 'timeline' || btn.dataset.view === 'postcard')) || (btn.dataset.view === 'models' && !showExtModelLine)) {
       btn.hidden = true;
       return;
     }
+    btn.hidden = false;
     btn.classList.toggle('active', btn.dataset.view === viewMode);
     btn.addEventListener('click', () => setViewMode(btn.dataset.view));
   });
