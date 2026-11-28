@@ -430,7 +430,7 @@
       const games = (j.events || []).map((e) => {
         const c = (e.competitions && e.competitions[0]) || {};
         const side = (ha) => { const t = (c.competitors || []).find((x) => x.homeAway === ha) || {}; return { abbr: t.team && t.team.abbreviation, name: t.team && t.team.shortDisplayName, score: Number(t.score || 0), color: t.team && t.team.color ? '#' + t.team.color : '#666', logo: t.team && t.team.logo }; };
-        return { id: e.id, date: Date.parse(e.date), state: e.status && e.status.type && e.status.type.state, detail: e.status && e.status.type && e.status.type.shortDetail, period: e.status && e.status.period, home: side('home'), away: side('away'), broadcast: (c.broadcasts && c.broadcasts[0] && c.broadcasts[0].names || [])[0] || '' };
+        return { id: e.id, date: Date.parse(e.date), state: e.status && e.status.type && e.status.type.state, detail: e.status && e.status.type && e.status.type.shortDetail, period: e.status && e.status.period, clock: e.status && e.status.displayClock, home: side('home'), away: side('away'), broadcast: (c.broadcasts && c.broadcasts[0] && c.broadcasts[0].names || [])[0] || '' };
       }).sort((a, b) => a.date - b.date);
       const first = !nfl.at;
       for (const g of games) {
@@ -446,6 +446,19 @@
     } catch (e) { /* keep the last good scoreboard */ }
     return nfl;
   }
+  // Share of a player's NFL game still to play (same estimate the poller uses).
+  function remainingFor(proAbbr) {
+    const g = nfl.games.find((x) => x.home.abbr === proAbbr || x.away.abbr === proAbbr);
+    if (!g) return 0.5; // scoreboard not loaded yet: assume half a game left
+    if (g.state === 'post') return 0;
+    if (g.state === 'pre' || g.period == null) return 1;
+    if (g.period > 4) return 0;
+    const [mm, ss] = String(g.clock || '15:00').split(':').map(Number);
+    const left = isNaN(mm) || isNaN(ss) ? 900 : mm * 60 + ss;
+    return Math.max(0, Math.min(1, 1 - ((g.period - 1) * 900 + (900 - left)) / 3600));
+  }
+  // Points a player is still expected to add: his projection's rate for the time left.
+  const pointsLeft = (p) => (p.g === 'pre' ? p.proj : p.g === 'in' ? p.proj * remainingFor(p.tm) : 0);
   const isNight = () => { const h = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }).format(new Date())) % 24; return h >= 18 || h < 6; };
   const anyLive = () => nfl.games.some((g) => g.state === 'in') || leagues.some((L) => L.matchups.some((m) => !m.done && m.series.length > 1 && Date.now() - m.updated < 30 * 60 * 1000));
 
@@ -453,5 +466,6 @@
     sb, init, leagues, refreshLeague, refreshNfl, refreshNews, news, nfl, isNight, anyLive,
     on: (fn) => listeners.push(fn),
     team: (L, id) => L.teams[id] || { name: 'Unknown', color: '#888' },
+    pointsLeft,
   };
 })();

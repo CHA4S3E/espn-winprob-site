@@ -65,7 +65,16 @@ function playerExpected(player, nflStatusMap) {
   if (isFinished || isBye) return { expected: actual, done: true, remainingFraction: 0 };
 
   const remainingFraction = status.remainingFraction ?? 1;
-  const expected = actual + Math.max(projected - actual, 0) * remainingFraction;
+  // Points so far, plus the projection's rate for the time left. (ESPN's
+  // projection stays at the pregame number during the game.) The earlier
+  // form, actual + max(projected - actual, 0) * remainingFraction, took the
+  // points already scored off the projection AND scaled by time left --
+  // counting them twice: a player on pace at halftime was expected to finish
+  // at 75% of his projection, and one ahead of it to score nothing more.
+  // Measured over the 2026 season, teams finished 10-11 points above their
+  // expected score during Sunday's early games, 5-6 during the late games
+  // and about 0 between windows -- that bias tracked games in progress.
+  const expected = actual + projected * remainingFraction;
   return { expected, done: false, remainingFraction };
 }
 
