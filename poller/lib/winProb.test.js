@@ -41,4 +41,16 @@ assert(big > 99, `20-point lead over a finished team should be near-certain, got
 const behind = matchupWinProbability({ homeExpected: 100, awayExpected: 125, homeActual: 100, awayActual: 120, allDone: false, homeAllDone: true, awayAllDone: false, stddev: 3 });
 assert(behind < 1, `finished and 20 behind should be near zero, got ${behind}`);
 
+// Players in progress keep scoring at their projected rate.
+{
+  const { playerExpected } = require('./winProb');
+  const pl = (actual, proj) => ({ proTeamAbbrev: 'BUF', stats: [{ statSourceId: 0, appliedTotal: actual }, { statSourceId: 1, appliedTotal: proj }] });
+  const half = { BUF: { state: 'in', remainingFraction: 0.5 } };
+  assert(Math.abs(playerExpected(pl(8, 16), half).expected - 16) < 1e-9, 'on pace at halftime -> finishes at his projection');
+  assert(Math.abs(playerExpected(pl(20, 16), half).expected - 28) < 1e-9, 'ahead of projection still has half a game left to add');
+  assert(Math.abs(playerExpected(pl(2, 16), half).expected - 10) < 1e-9, 'behind: points so far plus the rest of the game at his rate');
+  assert(playerExpected(pl(0, 16), { BUF: { state: 'pre', remainingFraction: 1 } }).expected === 16, 'before kickoff: the projection');
+  assert(playerExpected(pl(21, 16), { BUF: { state: 'post' } }).expected === 21, 'finished: what he scored');
+}
+
 console.log('All winProb tests passed.');

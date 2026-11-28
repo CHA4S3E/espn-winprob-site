@@ -477,7 +477,7 @@
     scenarios(L) {
       const open = L.matchups.filter((m) => !m.done && m.wp > 2 && m.wp < 98).sort((a, b) => Math.abs(a.wp - 50) - Math.abs(b.wp - 50)).slice(0, 2);
       if (!open.length) return null;
-      const left = (id) => (L.lineups.get(id) || []).filter((p) => !p.bench && (p.g === 'pre' || p.g === 'in')).map((p) => ({ ...p, rem: p.g === 'in' ? Math.max(0, p.proj - p.pts) : p.proj }));
+      const left = (id) => (L.lineups.get(id) || []).filter((p) => !p.bench && (p.g === 'pre' || p.g === 'in')).map((p) => ({ ...p, rem: D.pointsLeft(p) })); // his projected rate for the time left
       const bar = (p) => `<div class="sc-p">${headshot(p.id, p.tm, 'hs-sm')}<span class="sc-n">${p.g === 'in' ? '<span class="live">LIVE</span>' : ''}${esc(p.n)} <em>${esc(p.pos)} · ${esc(p.tm || '')}</em></span><span class="sc-bar"><i style="width:${Math.min(100, p.proj ? p.pts / p.proj * 100 : 0)}%"></i></span><b>${fmt(p.pts)} <em>/ ${fmt(p.proj)}</em></b></div>`;
       let line = '';
       const html = open.map((m, k) => {
@@ -550,7 +550,7 @@
         const tT = T(L, tr), lT = T(L, ld);
         const trS = trailHome ? m.hs : m.as, trX = trailHome ? m.hx : m.ax, ldX = trailHome ? m.ax : m.hx, ldS = trailHome ? m.as : m.hs;
         const need = Math.max(0, ldX - trS), have = Math.max(0, trX - trS), pct = Math.round(Math.min(m.wp, 100 - m.wp));
-        const ps = (L.lineups.get(tr) || []).filter((p) => !p.bench && (p.g === 'pre' || p.g === 'in')).map((p) => ({ ...p, left: p.g === 'in' ? Math.max(0, p.proj - p.pts) : p.proj })).sort((a, b) => b.left - a.left).slice(0, 4);
+        const ps = (L.lineups.get(tr) || []).filter((p) => !p.bench && (p.g === 'pre' || p.g === 'in')).map((p) => ({ ...p, left: D.pointsLeft(p) })).sort((a, b) => b.left - a.left).slice(0, 4);
         return { tr, tT, lT, need, have, pct, ldS, trS, html: `<div class="need">
           <div class="need-head"><span style="color:${esc(tT.color)}">${icon(tT)} ${esc(tT.name)}</span><span class="need-pct">${pct}%</span></div>
           <div class="need-nums"><div><b>${fmt(need)}</b><small>points needed to catch ${esc(lT.name)}</small></div><div><b>${fmt(have)}</b><small>projected from who\u2019s left</small></div></div>
