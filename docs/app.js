@@ -6527,11 +6527,14 @@ function showSkeletonCards() {
 }
 function clearSkeletonCards() { matchupsEl.querySelectorAll('.skel-card').forEach((el) => el.remove()); }
 
+// Placeholders only appear if the week takes a moment (a cached week draws
+// almost at once, and a split-second flash of empty cards looks like a glitch).
+const SKELETON_DELAY_MS = 280;
 async function loadMatchups(opts = {}) {
-  const skel = !opts.preserveCharts && showSkeletonCards();
-  if (skel) statusEl.textContent = '';
-  try { return await loadMatchupsInner(Object.assign({}, opts, { skel })); }
-  finally { clearSkeletonCards(); }
+  const empty = !opts.preserveCharts && !matchupsEl.children.length;
+  const timer = empty ? setTimeout(() => { if (showSkeletonCards()) statusEl.textContent = ''; }, SKELETON_DELAY_MS) : 0;
+  try { return await loadMatchupsInner(Object.assign({}, opts, { skel: empty })); }
+  finally { clearTimeout(timer); clearSkeletonCards(); }
 }
 async function loadMatchupsInner({ preserveCharts = false, skel = false } = {}) {
   const leagueId = leagueSelect.value;

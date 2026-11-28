@@ -1455,7 +1455,7 @@
   html[data-theme="dark"] .models-swatch.ext { border-color: rgba(255,184,77,0.85); }
   html[data-theme="dark"] .models-swatch.orig { border-color: rgba(235,235,235,0.55); }
   /* Loading placeholders (showSkeletonCards in app.js) */
-  .skel-card { border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; background: var(--card-bg); margin-bottom: 28px; position: relative; overflow: hidden; animation: skelIn 0.4s ease both; }
+  .skel-card { border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; background: transparent; margin-bottom: 28px; position: relative; overflow: hidden; animation: skelIn 0.5s ease both; }
   .skel-card::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(127,127,127,0.10) 50%, transparent 70%); transform: translateX(-100%); animation: skelShimmer 1.6s ease-in-out infinite; }
   #matchups.view-espn .skel-card, #matchups.view-models .skel-card { margin-bottom: 0; } /* those views already space cards with a flex gap */
   .skel-row { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
@@ -1960,6 +1960,6 @@
 <script src="recap-video.js?v=5"></script>
 <button id="festMeteor" type="button" hidden aria-label="Replay the meteor strike" title="Replay the meteor strike"><span class="fm-crater"></span><span class="fm-glow"></span><i></i><i></i><i></i><span class="fm-rock"></span><span class="fm-sleigh">🛷</span><span class="fm-label">Replay the impact</span></button>
 <script src="week-cinema.js?v=1"></script>
-<script src="app.js?v=75"></script>
+<script src="app.js?v=76"></script>
 </body>
 </html>
