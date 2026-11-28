@@ -53,4 +53,38 @@ assert(behind < 1, `finished and 20 behind should be near zero, got ${behind}`);
   assert(playerExpected(pl(21, 16), { BUF: { state: 'post' } }).expected === 21, 'finished: what he scored');
 }
 
+// 1) An Out pregame starter counts as his best healthy bench replacement (win % only).
+{
+  const { teamExpected } = require('./winProb');
+  const pl = (id, pos, proj, extra) => Object.assign({ id, defaultPositionId: pos, proTeamAbbrev: 'BUF', eligibleSlots: pos === 2 ? [2, 23, 20] : [4, 23, 20], stats: [{ statSourceId: 0, appliedTotal: 0 }, { statSourceId: 1, appliedTotal: proj }] }, extra);
+  const pre = { BUF: { state: 'pre', remainingFraction: 1 } };
+  const roster = [
+    { lineupSlotId: 2, playerPoolEntry: { player: pl(1, 2, 0, { injuryStatus: 'OUT' }) } }, // RB starter ruled Out (ESPN projects 0)
+    { lineupSlotId: 4, playerPoolEntry: { player: pl(2, 3, 14) } },
+    { lineupSlotId: 20, playerPoolEntry: { player: pl(3, 2, 11) } }, // healthy bench RB
+    { lineupSlotId: 20, playerPoolEntry: { player: pl(4, 2, 15, { injuryStatus: 'OUT' }) } }, // hurt bench RB: not a candidate
+  ];
+  const r = teamExpected(roster, pre);
+  assert(r.expected === 14, 'stored expected unchanged (the Out starter counts 0)');
+  assert(r.modelExpected === 25 && r.replacedOut === 1, `win % uses the healthy bench RB: got ${r.modelExpected}`);
+}
+// 2) A player ruled out during his game adds nothing more.
+{
+  const { playerExpected } = require('./winProb');
+  const p = { proTeamAbbrev: 'BUF', injuryStatus: 'OUT', stats: [{ statSourceId: 0, appliedTotal: 6 }, { statSourceId: 1, appliedTotal: 16 }] };
+  const r = playerExpected(p, { BUF: { state: 'in', remainingFraction: 0.6 } });
+  assert(r.expected === 6 && r.remainingFraction === 0, 'left the game hurt: what he has so far');
+}
+// 3) A kicker left counts for much less uncertainty than a WR1 left.
+{
+  const { playerVariance, computeDynamicStddev } = require('./winProb');
+  const wr = playerVariance({ defaultPositionId: 3, stats: [{ statSourceId: 1, appliedTotal: 18 }] });
+  const k = playerVariance({ defaultPositionId: 5, stats: [{ statSourceId: 1, appliedTotal: 8 }] });
+  assert(wr > 5 * k, 'WR1 swings far more than a kicker');
+  const base = { totalPlayersBoth: 2, remainingPlayerEquivalentsBoth: 1, varianceTotalBoth: wr + k };
+  const kLeft = computeDynamicStddev(100, 8, DEFAULT_STDDEV, Object.assign({ varianceLeftBoth: k }, base));
+  const wrLeft = computeDynamicStddev(100, 18, DEFAULT_STDDEV, Object.assign({ varianceLeftBoth: wr }, base));
+  assert(wrLeft > kLeft * 1.8, `more uncertainty with the WR1 left (${wrLeft.toFixed(2)} vs ${kLeft.toFixed(2)})`);
+}
+
 console.log('All winProb tests passed.');
