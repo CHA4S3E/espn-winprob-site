@@ -1435,6 +1435,10 @@
   /* ---- ESPN view (dotted line, persistent marker, static top/bottom rows) ---- */
   #matchups.view-espn, #matchups.view-models { display: flex; flex-direction: column; gap: 28px; }
   /* Models view (debug): every win model, oldest to newest */
+  /* Models view: plain cards -- no seasonal decorations, badges or card effects */
+  #matchups.view-models .pumpkin-corner, #matchups.view-models .ghost-corner, #matchups.view-models .seasonal-garland,
+  #matchups.view-models .upset-watch-badge, #matchups.view-models .delta-badge, #matchups.view-models .tier-ribbon { display: none !important; }
+  #matchups.view-models .espn-card { animation: none !important; }
   .models-strip { margin: 14px 0 0; padding-top: 12px; border-top: 1px dashed rgba(127,127,127,0.3); }
   .models-title { font-size: 12px; opacity: 0.7; margin-bottom: 8px; text-align: center; }
   .models-row { display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; }
@@ -1938,6 +1942,6 @@
 <script src="recap-video.js?v=5"></script>
 <button id="festMeteor" type="button" hidden aria-label="Replay the meteor strike" title="Replay the meteor strike"><span class="fm-crater"></span><span class="fm-glow"></span><i></i><i></i><i></i><span class="fm-rock"></span><span class="fm-sleigh">🛷</span><span class="fm-label">Replay the impact</span></button>
 <script src="week-cinema.js?v=1"></script>
-<script src="app.js?v=73"></script>
+<script src="app.js?v=74"></script>
 </body>
 </html>
