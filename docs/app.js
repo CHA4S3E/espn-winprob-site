@@ -63,32 +63,65 @@ let showConfidenceBand = localStorage.getItem('winProbShowConfidenceBand') === '
 // (pre-calibration) model said, from each snapshot's saved win_prob_raw
 // (migration 004). The numbers and the main line always use the calibrated model.
 const showLegacyLine = localStorage.getItem('winProbShowLegacyLine') === 'true'; // set on preferences.html
-// Models view (debug, preferences.html): an amber dashed line of what the
-// Chrome-extension era model would have said. That model never polled this site and only team
-// totals are saved, so it's the extension's formula applied at team level:
-// expected = the larger of points so far and the pregame projection (its
-// expected froze at the projection until a team passed it), and its fixed
-// 10-point spread, shrinking with the share of projected points still to come.
+// Models view (debug, preferences.html): every win model this project has
+// used, oldest to newest, drawn on the same chart. Only team totals are saved,
+// so the older ones are each era's formula re-run on those totals:
+//   ext    Chrome extension: expected froze at the projection until a team
+//          passed it (max(actual, projection)), fixed 10-point spread
+//          shrinking with the share of projected points still to come.
+//   early  First site poller: same frozen projections, spread widened to 21
+//          (a full lineup's real weekly spread).
+//   orig   Smooth projections (to Nov 28): expected moves with each player's
+//          game clock, time-weighted spread, lock once a finished team trails.
+//          Exact -- saved with every poll as win_prob_raw.
+//   calib  Calibrated (Nov 28): the same inputs through the fitted curve
+//          (half trust in early projected gaps, 1.4x wider, Student-t tails).
+//          Uses the exact spread recovered from win_prob_raw.
+//   (the main line is the current model: rate-based scoring, likely swaps
+//    for Out starters, per-position spread)
 const showExtModelLine = localStorage.getItem('winProbDebugExtModel') === 'true';
-function computeExtModelPoints(homeRows, awayRows) {
+function computeEraPoints(homeRows, awayRows) {
   if (viewMode !== 'models' || !homeRows.length || !awayRows.length) return null;
   // each side's projection at kickoff: the last saved row before it scored (lineup swaps before then count)
   const kick = (rows) => { let r = rows[0]; for (const x of rows) { if (Number(x.actual_score) > 0) break; r = x; } return Number(r.expected_score) || 0; };
   const pH = kick(homeRows), pA = kick(awayRows);
   const allTimestamps = Array.from(new Set([...homeRows.map((r) => r.ts), ...awayRows.map((r) => r.ts)])).sort((a, b) => new Date(a) - new Date(b));
-  const pts = [];
+  const out = { ext: [], early: [], calib: [] };
+  const clamp = (v) => Math.max(0, Math.min(100, v));
   allTimestamps.forEach((ts, i) => {
     const h = nearestByTs(homeRows, ts), a = nearestByTs(awayRows, ts);
     if (!h || !a) return;
     const aH = Number(h.actual_score) || 0, aA = Number(a.actual_score) || 0;
-    if (h.all_starters_done && a.all_starters_done) { pts.push({ x: i, y: aH > aA ? 100 : aH < aA ? 0 : 50 }); return; }
-    const eH = Math.max(aH, pH), eA = Math.max(aA, pA);
-    const ratio = Math.min(1, Math.max(0, ((eH - aH) + (eA - aA)) / Math.max(1, eH + eA)));
-    const sd = Math.max(1.5, 10 * Math.sqrt(ratio));
-    pts.push({ x: i, y: Math.max(0, Math.min(100, normalCdf((eH - eA) / (sd * Math.SQRT2)) * 100)) });
+    if (h.all_starters_done && a.all_starters_done) { const y = aH > aA ? 100 : aH < aA ? 0 : 50; out.ext.push({ x: i, y }); out.early.push({ x: i, y }); out.calib.push({ x: i, y }); return; }
+    // frozen-projection eras
+    const fH = Math.max(aH, pH), fA = Math.max(aA, pA);
+    const ratio = Math.min(1, Math.max(0, ((fH - aH) + (fA - aA)) / Math.max(1, fH + fA)));
+    for (const [key, base] of [['ext', 10], ['early', 21]]) {
+      const sd = Math.max(1.5, base * Math.sqrt(ratio));
+      out[key].push({ x: i, y: clamp(normalCdf((fH - fA) / (sd * Math.SQRT2)) * 100) });
+    }
+    // calibrated era: saved expected scores + the spread the smooth model used
+    if (h.win_prob_raw != null) {
+      const eH = Number(h.expected_score) || 0, eA = Number(a.expected_score) || 0;
+      const raw = Number(h.win_prob_raw);
+      let y;
+      if (h.all_starters_done && aH < aA) y = 1; else if (a.all_starters_done && aA < aH) y = 99;
+      else if (raw <= 0.05 || raw >= 99.95) y = raw; // the smooth model was certain; nothing to recover
+      else y = whatIfCalibrated(eH, eA, aH, aA, Math.min(21, impliedStddev(eH, eA, raw)));
+      out.calib.push({ x: i, y: clamp(y) });
+    }
   });
-  return pts.length > 1 ? pts : null;
+  for (const k of Object.keys(out)) if (out[k].length < 2) out[k] = null;
+  return out;
 }
+// Oldest to newest. dash/color draw the chart line (light, dark); the strip under each card reuses them.
+const MODEL_ERAS = [
+  { key: 'ext', name: 'Chrome extension', note: 'Expected froze at the projection until a team passed it; fixed 10-point spread (approximate: re-run on saved team totals)', dash: [7, 5], color: ['rgba(196,120,0,0.8)', 'rgba(255,184,77,0.75)'] },
+  { key: 'early', name: 'First site poller', note: 'Same frozen projections, spread widened from 10 to 21 points (approximate: re-run on saved team totals)', dash: [3, 3], color: ['rgba(126,63,191,0.7)', 'rgba(196,150,255,0.7)'] },
+  { key: 'orig', name: 'Smooth projections', note: 'Expected moves with each game clock, time-weighted spread, lock when a finished team trails (exact: saved with every poll)', dash: [2, 4], color: ['rgba(40,40,40,0.5)', 'rgba(235,235,235,0.45)'] },
+  { key: 'calib', name: 'Calibrated', note: 'Fitted to this season: early projected gaps count half, 1.4x wider, heavier tails (re-run with the saved spread)', dash: [10, 3, 2, 3], color: ['rgba(0,128,128,0.75)', 'rgba(80,210,200,0.7)'] },
+  { key: 'now', name: 'Current', note: 'Calibrated, plus scoring at the projected rate, likely swaps for Out starters and per-position spread' },
+];
 // Defaults on (only off if explicitly set to 'false') -- the NYT-style
 // "+X.X%"/"-X.X%" popup that appears next to a team's percentage ~500ms
 // after a poll actually moves it. See scheduleDeltaBadge below.
@@ -2479,7 +2512,7 @@ function computeLegacyPoints(homeRows, awayRows) {
 function setLegacyLine(chart, homeRows, awayRows) {
   if ((!showLegacyLine && viewMode !== 'models') || !chart) return;
   chart._legacyPoints = computeLegacyPoints(homeRows, awayRows);
-  chart._extPoints = computeExtModelPoints(homeRows, awayRows);
+  chart._eraPoints = computeEraPoints(homeRows, awayRows);
   chart.draw();
 }
 const legacyLinePlugin = {
@@ -2487,12 +2520,9 @@ const legacyLinePlugin = {
   afterDatasetsDraw(chart) {
     if (!chart.scales.x || !chart.scales.y) return;
     const { ctx, chartArea: a, scales: { x, y } } = chart;
-    const lines = [
-      [chart._legacyPoints, [2, 4], themeVar('rgba(40,40,40,0.45)', 'rgba(235,235,235,0.42)')], // original (pre-calibration) model
-      [chart._extPoints, [7, 5], themeVar('rgba(196,120,0,0.75)', 'rgba(255,184,77,0.7)')], // debug: Chrome-extension era model
-    ];
+    const era = chart._eraPoints || {};
+    const lines = MODEL_ERAS.filter((m) => m.dash).map((m) => [m.key === 'orig' ? chart._legacyPoints : era[m.key], m.dash, themeVar(m.color[0], m.color[1]), m.key]);
     const hidden = viewMode === 'models' ? modelsHidden : {};
-    lines[0][3] = 'orig'; lines[1][3] = 'ext';
     for (const [pts, dash, color, key] of lines) {
       if (!pts || hidden[key]) continue;
       ctx.save();
@@ -4147,7 +4177,7 @@ function updateLineChartCard(entry, rows, home, away, allDone) {
   }
   entry.chart.options.scales.x.max = maxX; // keep the pinned axis in sync as new points arrive
   entry.chart._legacyPoints = computeLegacyPoints(homeRows, awayRows);
-  entry.chart._extPoints = computeExtModelPoints(homeRows, awayRows);
+  entry.chart._eraPoints = computeEraPoints(homeRows, awayRows);
   entry.chart.update('none');
 
   const badge = entry.chart.canvas.closest('.matchup-card, .postcard')?.querySelector(`.${entry.titleClass} span:last-child`);
@@ -5546,7 +5576,7 @@ function updateEspnCard(entry, rows, home, away, allDone) {
   chart._state.currentHomePct = newHomePct;
   chart.options.scales.x.max = maxX;
   chart._legacyPoints = computeLegacyPoints(homeRows, awayRows);
-  chart._extPoints = computeExtModelPoints(homeRows, awayRows);
+  chart._eraPoints = computeEraPoints(homeRows, awayRows);
   chart.update('none');
   chart._state.homeColor = home.color;
   chart._state.awayColor = away.color;
@@ -5638,11 +5668,7 @@ const VIEW_RENDERERS = {
 // top team. Tapping an older model hides/shows its line on every chart.
 let modelsHidden = {};
 try { modelsHidden = JSON.parse(localStorage.getItem('winProbModelsHidden') || '{}') || {}; } catch (e) { modelsHidden = {}; }
-const MODEL_ERAS = [
-  { key: 'ext', name: 'Chrome extension', note: 'Fixed 10-pt spread; trusted projections until passed', swatch: 'ext' },
-  { key: 'orig', name: 'Original site', note: 'Normal curve; no sign of saved data before the change', swatch: 'orig' },
-  { key: 'now', name: 'Current', note: 'Calibrated: wider tails, bench swaps for Outs', swatch: 'now' },
-];
+
 function fillModelsStrip(card, chart, rows, home) {
   let strip = card.querySelector('.models-strip');
   if (!strip) {
@@ -5658,11 +5684,12 @@ function fillModelsStrip(card, chart, rows, home) {
     });
   }
   const last = (pts) => (pts && pts.length ? pts[pts.length - 1].y : null);
-  const vals = { ext: last(chart._extPoints), orig: last(chart._legacyPoints), now: latestPct(rows) };
+  const era = chart._eraPoints || {};
+  const vals = { ext: last(era.ext), early: last(era.early), orig: last(chart._legacyPoints), calib: last(era.calib), now: latestPct(rows) };
   const pct = (v) => (v == null ? '\u2013' : `${Math.round(Math.max(0, Math.min(100, v)))}%`);
   strip.innerHTML = `<div class="models-title">Win % for <b style="color:${home.color}">${home.name}</b>, oldest model \u2192 newest</div><div class="models-row">` +
     MODEL_ERAS.map((m, i) => `${i ? '<span class="models-arrow">\u2192</span>' : ''}<button type="button" class="models-era${modelsHidden[m.key] ? ' off' : ''}" data-key="${m.key}" title="${m.note}">` +
-      `<span class="models-swatch ${m.swatch}"></span><span class="models-name">${m.name}</span><span class="models-pct">${pct(vals[m.key])}</span></button>`).join('') + '</div>';
+      `<span class="models-swatch" style="${m.dash ? `border-top-style:${m.key === 'orig' ? 'dotted' : 'dashed'};border-color:${themeVar(m.color[0], m.color[1])}` : 'border-top-style:solid;border-color:currentColor'}"></span><span class="models-name">${m.name}</span><span class="models-pct">${pct(vals[m.key])}</span></button>`).join('') + '</div>';
 }
 function renderModelsCard(rows, home, away, allDone) {
   const out = renderEspnCard(rows, home, away, allDone);
