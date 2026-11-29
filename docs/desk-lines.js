@@ -486,6 +486,7 @@
     nfl: { pro: ['Around the NFL', 'The real games', 'NFL scoreboard', 'Live from the league'], casual: ['Real football', 'The actual NFL', 'What the pros are doing', 'NFL check-in'] },
     rundown: { pro: ['The rundown', 'Top stories', 'Latest headlines', 'What you missed'], casual: ['The latest gossip', 'What’s happening', 'News roundup', 'Catch me up'] },
     preview: { pro: ['Matchup preview', 'This week\u2019s slate', 'Tale of the tape', 'The card'], casual: ['This week\u2019s games', 'Who\u2019s playing who', 'The lineup', 'Coming up'] },
+    focus: { pro: ['Team focus: {T}', 'Spotlight: {T}', 'Inside {T}', 'Breaking down {T}'], casual: ['Let’s talk {T}', 'All about {T}', '{T}: the story so far', 'Team chat: {T}'] },
     picks: { pro: ['Desk picks', 'Our picks', 'The predictions', 'Lock it in'], casual: ['Our picks', 'Bold predictions', 'Who we got', 'Crystal ball'] },
     countdown: { pro: ['Countdown to kickoff', 'Kickoff clock', 'Almost game time'], casual: ['Almost time!', 'Kickoff countdown', 'Get your snacks ready'] },
     scenarios: { pro: ['Showdown scenarios', 'What has to happen', 'It comes down to this', 'The final drive'], casual: ['Here\u2019s the deal', 'What needs to happen', 'It all comes down to\u2026', 'Nail-biter math'] },
