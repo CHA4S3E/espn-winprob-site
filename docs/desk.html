@@ -263,14 +263,20 @@ body.ui #controls, #controls:focus-within { opacity: 1; }
 #doors.open .dr { transition-timing-function: cubic-bezier(.6,0,.4,1); }
 #doors.open .dr.l { transform: translateX(-102%); } #doors.open .dr.r { transform: translateX(102%); }
 #doors .dr-stripes { position: absolute; inset: 0; opacity: .18; background: repeating-linear-gradient(115deg, #fff 0 4px, transparent 4px 46px); }
-#doors .dr-emb { position: relative; width: 330px; height: 330px; border-radius: 34px; overflow: hidden; box-shadow: 0 0 0 5px rgba(255,255,255,.85), 0 20px 70px rgba(0,0,0,.6); transform: scale(.7) rotate(-6deg); opacity: 0; transition: transform .45s .18s cubic-bezier(.2,1.4,.4,1), opacity .2s .18s; }
-#doors .dr.r .dr-emb { transform: scale(.7) rotate(6deg); }
-#doors.close .dr-emb, #doors.hit .dr-emb { transform: none; opacity: 1; }
-#doors .dr-emb img, #doors .dr-emb video { width: 100%; height: 100%; object-fit: cover; display: block; }
-#doors .dr-emb video { transform: scale(1.55); } /* the clip is wide: crop to the emblem */
-#doors .dr-emb .ic { width: 100%; height: 100%; font-size: 220px; display: grid; place-items: center; background: rgba(0,0,0,.25); } .dr-emb .ic img { object-fit: contain; }
-#doors .dr-name { position: absolute; bottom: 90px; max-width: 640px; overflow: hidden; text-overflow: ellipsis; font: italic 800 46px/1 'Barlow Condensed', sans-serif; text-transform: uppercase; color: #fff; text-shadow: 0 4px 20px rgba(0,0,0,.5); white-space: nowrap; }
-#doors .dr.l .dr-name { right: 260px; text-align: right; } #doors .dr.r .dr-name { left: 260px; }
+/* the team's 3D emblem, big and on its own, bleeding off the outer edge of the screen */
+#doors .dr-cut { position: absolute; top: 50%; height: 78%; width: auto; max-width: none; filter: drop-shadow(0 30px 60px rgba(0,0,0,.55)) drop-shadow(0 0 40px color-mix(in srgb, var(--c) 60%, transparent));
+  transition: transform .55s .05s cubic-bezier(.2,1.2,.35,1); will-change: transform; }
+#doors .dr.l .dr-cut { left: -9%; transform: translateY(-50%) translateX(-25%) rotate(-12deg) scale(.8); }
+#doors .dr.r .dr-cut { right: -9%; transform: translateY(-50%) translateX(25%) rotate(12deg) scale(.8); }
+#doors.close .dr.l .dr-cut, #doors.hit .dr.l .dr-cut { transform: translateY(-50%) rotate(-6deg) scale(1); }
+#doors.close .dr.r .dr-cut, #doors.hit .dr.r .dr-cut { transform: translateY(-50%) rotate(6deg) scale(1); }
+#doors.hit .dr-cut { animation: drPunch .5s ease-out; }
+@keyframes drPunch { 0% { filter: drop-shadow(0 30px 60px rgba(0,0,0,.55)) drop-shadow(0 0 80px #fff) brightness(1.35); } 100% { } }
+#doors .dr-glow { position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, rgba(255,255,255,.28), transparent 55%); }
+#doors .dr.l .dr-glow { background: radial-gradient(circle at 35% 50%, rgba(255,255,255,.3), transparent 50%); }
+#doors .dr.r .dr-glow { background: radial-gradient(circle at 65% 50%, rgba(255,255,255,.3), transparent 50%); }
+#doors .dr-emb { position: relative; width: 420px; height: 420px; display: grid; place-items: center; } #doors .dr-emb .ic { width: 100%; height: 100%; font-size: 300px; display: grid; place-items: center; }
+#doors .dr.l { padding-right: 0; } #doors .dr.r { padding-left: 0; }
 #doors .dr-seam { position: absolute; left: 50%; top: 0; bottom: 0; width: 0; opacity: 0; }
 #doors.hit .dr-seam { opacity: 1; width: 16px; margin-left: -8px; background: #fff; transform: skewX(-7deg); box-shadow: 0 0 40px 14px rgba(255,255,255,.75); animation: drFlash .45s ease-out both; }
 @keyframes drFlash { from { opacity: 1; } to { opacity: .0; } }
@@ -739,6 +745,6 @@ html[data-champ="on"] #tv::after { content: ''; position: absolute; inset: -30%;
 <script src="desk-logo3d.js?v=22"></script>
 <script src="desk-cine.js?v=4"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=33"></script>
+<script src="desk.js?v=34"></script>
 </body>
 </html>

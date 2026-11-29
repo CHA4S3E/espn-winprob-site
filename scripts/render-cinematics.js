@@ -20,6 +20,7 @@
 //   node scripts/render-cinematics.js --all      everything
 //   node scripts/render-cinematics.js --team=aebd2919
 //   node scripts/render-cinematics.js --tiles           just the emblem stills
+//   node scripts/render-cinematics.js --cutouts         just the transparent emblem cut-outs (door transitions)
 //   node scripts/render-cinematics.js --roll            just the roll-call clips
 //   node scripts/render-cinematics.js --rollcall        just the one-shot kickoff roll call
 const fs = require('fs');
@@ -35,7 +36,8 @@ const SIZE = [1280, 720], RENDER = [1920, 1080], FPS = Number(process.env.CINE_F
 const CLIPS = { closeup: 2600, wide: 3800, champion: 6000, roll: 1400 };
 const ALL = process.argv.includes('--all');
 const ONLY = (process.argv.find((a) => a.startsWith('--team=')) || '').slice(7);
-const TILES = process.argv.includes('--tiles'); // only re-make the emblem stills, keep the clips
+const TILES = process.argv.includes('--tiles');
+const CUTOUTS = process.argv.includes('--cutouts'); // only (re)make the transparent emblem cut-outs (door transitions) // only re-make the emblem stills, keep the clips
 const ROLL = process.argv.includes('--roll'); // only (re)make the roll-call spin-in clips
 const ROLLCALL = process.argv.includes('--rollcall');
 const KEYFRAMES = (process.argv.find((a) => a.startsWith('--keyframes=')) || '').slice(12); // e.g. --keyframes=2,9,20 --out=/tmp/k : stills only
@@ -85,6 +87,36 @@ const PAGE = `<!doctype html><meta charset="utf-8">
     });
     await page.exposeFunction('saveFrame', (dir, i, dataUrl) => fs.writeFileSync(path.join(dir, String(i).padStart(4, '0') + '.jpg'), Buffer.from(dataUrl.split(',')[1], 'base64')));
     await page.evaluate(() => Logo3D.warm());
+    // cutout: the emblem alone on green, keyed into a transparent PNG cropped to the emblem
+    const renderCutout = async (t, id8) => {
+      const url = await page.evaluate(async ({ t }) => {
+        const host = document.getElementById('host'); let out = null;
+        const shots = {};
+        await Logo3D.play(host, { mode: 'cutout', teams: [t], ms: 1000, record: { fps: 1, onFrame: (cv, i, which) => {
+          const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0); shots[which] = c;
+          if (!shots.black || !shots.white) return;
+          const W = c.width, H = c.height, xb = shots.black.getContext('2d'), xw = shots.white.getContext('2d');
+          const B = xb.getImageData(0, 0, W, H), Wh = xw.getImageData(0, 0, W, H), d = B.data, w = Wh.data;
+          let x0 = W, y0 = H, x1 = 0, y1 = 0;
+          const full = ((w[0] - d[0]) + (w[1] - d[1]) + (w[2] - d[2])) / 3 || 255; // background corner: the white-vs-black gap after tone mapping
+          for (let p = 0; p < W * H; p++) {
+            const k = p * 4, diff = ((w[k] - d[k]) + (w[k + 1] - d[k + 1]) + (w[k + 2] - d[k + 2])) / 3;
+            let a = Math.max(0, Math.min(1, 1 - diff / full)); if (a < 0.02) a = 0;
+            if (a > 0.004) { for (let ch = 0; ch < 3; ch++) d[k + ch] = Math.min(255, d[k + ch] / a); }
+            d[k + 3] = Math.round(a * 255);
+            if (a > 0.05) { const px = p % W, py = (p / W) | 0; if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py; }
+          }
+          xb.putImageData(B, 0, 0);
+          const pad = 8, sw = x1 - x0 + 1 + pad * 2, sh = y1 - y0 + 1 + pad * 2, sc = Math.min(1, 720 / Math.max(sw, sh));
+          const o = document.createElement('canvas'); o.width = Math.round(sw * sc); o.height = Math.round(sh * sc); const ox = o.getContext('2d'); ox.imageSmoothingQuality = 'high';
+          ox.drawImage(shots.black, x0 - pad, y0 - pad, sw, sh, 0, 0, o.width, o.height); out = o.toDataURL('image/webp', 0.9);
+        } } });
+        return out;
+      }, { t });
+      if (!url) return undefined;
+      const file = `cinematics/${id8}-cutout.webp`; fs.writeFileSync(path.join(DOCS, file), Buffer.from(url.split(',')[1], 'base64'));
+      return file;
+    };
     // tile: one straight-on frame of the emblem, the camera fitted around it, cut to a centered square.
     const renderTile = async (t, id8) => {
       const url = await page.evaluate(async ({ t }) => {
@@ -99,12 +131,13 @@ const PAGE = `<!doctype html><meta charset="utf-8">
       const file = `cinematics/${id8}-tile.jpg`; fs.writeFileSync(path.join(DOCS, file), Buffer.from(url.split(',')[1], 'base64'));
       return file;
     };
-    for (const t of (ROLLCALL ? [] : teams)) {
+    for (const t of (ROLLCALL || KEYFRAMES ? [] : teams)) {
       const id8 = t.id.slice(0, 8), stamp = (/[?&]t=(\d+)/.exec(t.logoUrl) || [])[1] || t.logoUrl || t.emoji;
       const have = manifest.teams[t.id];
       if (ONLY && id8 !== ONLY) continue;
       const kinds = ROLL ? ['roll'] : Object.keys(CLIPS);
       if (ROLL && (!have || have.stamp !== stamp)) continue;
+      if (CUTOUTS) { if (!have || have.stamp !== stamp) continue; have.cutout = await renderCutout(t, id8); console.log(`cutout: ${t.name}`); fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 1)); continue; }
       if (TILES) { if (!have || have.stamp !== stamp) continue; have.tile = await renderTile(t, id8); console.log(`tile: ${t.name}`); fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 1)); continue; }
       if (!ROLL && !ALL && !ONLY && have && have.stamp === stamp && have.color === t.color && Object.keys(CLIPS).every((k) => have[k] && fs.existsSync(path.join(DOCS, have[k])))) continue;
       console.log(`rendering ${t.name} (${id8})`);
@@ -123,7 +156,7 @@ const PAGE = `<!doctype html><meta charset="utf-8">
         entry[kind] = file;
         console.log(`  ${kind}: ${((Date.now() - t0) / 1000).toFixed(0)}s, ${(fs.statSync(path.join(DOCS, file)).size / 1e6).toFixed(2)} MB`);
       }
-      if (!ROLL) entry.tile = await renderTile(t, id8);
+      if (!ROLL) { entry.tile = await renderTile(t, id8); entry.cutout = await renderCutout(t, id8); }
       manifest.teams[t.id] = entry;
       manifest.size = SIZE; manifest.fps = FPS; manifest.ms = CLIPS;
       fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 1));
@@ -162,7 +195,7 @@ const PAGE = `<!doctype html><meta charset="utf-8">
         return DeskWorld.render(document.getElementById('host'), { geo, branford: world.branford, northeast: world.northeast, landmarks, night, keyframes: { times, onFrame: (cv, i) => window.saveKey(i, cv.toDataURL('image/jpeg', 0.92)) } });
       }, { world, landmarks: spotsCfg.landmarks || {}, night: NIGHT, times });
       console.log('keyframes saved to', out, '| total', res.total.toFixed(1) + 's', '| shots', JSON.stringify(res.shots.map((s) => +s.t0.toFixed(1))));
-    } else if (world && !ONLY && !TILES && !ROLL && (ROLLCALL || ALL || !manifest.rollcall || manifest.rollcall.stamp !== rcStampAll)) {
+    } else if (world && !ONLY && !TILES && !ROLL && !CUTOUTS && (ROLLCALL || ALL || !manifest.rollcall || manifest.rollcall.stamp !== rcStampAll)) {
       console.log('rendering the world roll call');
       const dir = fs.mkdtempSync(path.join(tmp, 'world-')), t0 = Date.now();
       const res = await page.evaluate(async ({ world, fps, dir, landmarks, night }) => {
@@ -176,7 +209,7 @@ const PAGE = `<!doctype html><meta charset="utf-8">
       manifest.rollcall = { file, kind: 'world', stamp: rcStampAll, bpm: 104, trackEnd: res.trackEnd, total: res.total, slots: res.slots };
       fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 1));
       console.log(`  world roll call: ${((Date.now() - t0) / 1000).toFixed(0)}s, ${(fs.statSync(path.join(DOCS, file)).size / 1e6).toFixed(2)} MB`);
-    } else if (!world && !ONLY && !TILES && !ROLL && (ROLLCALL || ALL || !manifest.rollcall || manifest.rollcall.stamp !== rcStampAll)) {
+    } else if (!world && !ONLY && !TILES && !ROLL && !CUTOUTS && (ROLLCALL || ALL || !manifest.rollcall || manifest.rollcall.stamp !== rcStampAll)) {
       const BPM = 104, beat = 60000 / BPM, leaguesOrder = [...new Set(teams.map((t) => t.league))].sort();
       const slots = [];
       leaguesOrder.forEach((lid, row) => {

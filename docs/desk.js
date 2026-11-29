@@ -784,16 +784,25 @@
     const g = D.nfl.games, live = g.filter((x) => x.state === 'in').length, pre = g.filter((x) => x.state === 'pre'), post = g.filter((x) => x.state === 'post').length;
     const undecided = leagues.some((L) => L.matchups.some((m) => !m.done && m.wp > 2 && m.wp < 98));
     const allFinal = leagues.length && leagues.every((L) => L.matchups.length && L.matchups.every((m) => m.done));
+    const next = pre.map((x) => x.date).sort((a, b) => a - b)[0], soon = next && next - Date.now() < 3 * 3600 * 1000;
+    const fantasyLive = leagues.some((L) => L.matchups.some((m) => !m.done));
+    // Sunday afternoon windows: three or more NFL games at once
     if (live >= 3) return 'whip';
-    if (undecided && post >= 4 && live + pre.length <= 2 && live + pre.length > 0) return 'showdown';
+    // the last game or two of the week (SNF / MNF) with fantasy matchups still on the line
+    if (undecided && post >= 4 && live + pre.length <= 2 && (live > 0 || soon)) return 'showdown';
+    // a single prime-time game (TNF, or SNF before the week's last games): live, spotlight-first
+    if (live > 0) return 'prime';
+    // everything final: the awards show (recaps, report cards, records)
     if (allFinal) return 'awards';
-    const next = pre.map((x) => x.date).sort((a, b) => a - b)[0];
-    if (!live && next && next - Date.now() < 8 * 3600 * 1000) return 'pregame';
+    // the hours before the next kickoff
+    if (next && next - Date.now() < 8 * 3600 * 1000) return 'pregame';
+    // fantasy games still going but no NFL game on or coming up soon (Fri-Sat, late Sunday, Monday daytime)
+    if (fantasyLive) return 'between';
     return 'studio';
   }
   function modeName(studio) {
     const pro = studio !== 'casual', mon = new Date().getDay() === 1;
-    return { pregame: pro ? 'Pregame Show' : 'Pregame Hangout', whip: pro ? 'Whip-Around' : 'Speed Round', showdown: pro ? (mon ? 'Monday Night Showdown' : 'Primetime Showdown') : (mon ? 'Monday Night Nail-Biter' : 'Nail-Biter Night'), awards: pro ? 'Awards Show' : 'Awards Night' }[mode] || '';
+    return { pregame: pro ? 'Pregame Show' : 'Pregame Hangout', whip: pro ? 'Whip-Around' : 'Speed Round', showdown: pro ? (mon ? 'Monday Night Showdown' : 'Primetime Showdown') : (mon ? 'Monday Night Nail-Biter' : 'Nail-Biter Night'), awards: pro ? 'Awards Show' : 'Awards Night', prime: pro ? 'Prime Time' : 'Prime Time Hangout', between: pro ? 'Around the League' : 'Couch Break' }[mode] || '';
   }
   function checkMode(announce) {
     const m = computeMode();
@@ -808,6 +817,8 @@
     const live = L.matchups.some((m) => !m.done);
     const PLANS = {
       pregame: ['countdown', 'preview', 'focus', 'picks', 'news', 'clinch', 'focus', 'projections', 'standings', 'transactions', 'focus', 'timing', 'leaders', 'records'],
+      prime: ['spotlight', 'scoreboard', 'need', 'spotlight', 'players', 'news', 'spotlight', 'scoreboard', 'nfl'],
+      between: ['scoreboard', 'need', 'focus', 'scenarios', 'projections', 'news', 'standings', 'spotlight', 'focus', 'transactions', 'records', 'leaders', 'comebacks'],
       whip: ['spotlight', 'whip', 'scoreboard', 'spotlight', 'need', 'whip', 'spotlight', 'players', 'whip', 'news'],
       showdown: ['scenarios', 'spotlight', 'scenarios', 'need', 'clinch', 'scoreboard', 'news'],
       awards: ['reportcards', 'recap', 'standings', 'clinch', 'drama', 'lineupiq', 'comebacks', 'leaders', 'moves', 'records', 'transactions', 'rundown', 'news'],
@@ -942,16 +953,14 @@
     const all = Object.keys(L.teams), pick = () => all[Math.floor(Math.random() * all.length)];
     let [a, b] = ids || []; if (!a) a = pick(); if (!b) { b = pick(); for (let k = 0; k < 6 && b === a; k++) b = pick(); }
     const side = (id, cls) => {
-      const t = T(L, id), t3 = T3(L, id), tile = window.Cine && Cine.ready ? Cine.tile(t3) : null, roll = window.Cine && Cine.ready && Cine.clipOf ? Cine.clipOf(t3, 'roll') : null;
-      return `<div class="dr ${cls}" style="--c:${esc(t.color)}"><div class="dr-stripes"></div><div class="dr-emb">${roll ? `<video src="${esc(roll)}" muted playsinline preload="auto"${tile ? ` poster="${esc(tile)}"` : ''}></video>` : tile ? `<img src="${esc(tile)}" alt="">` : icon(t)}</div><div class="dr-name">${esc(t.name)}</div></div>`;
+      const t = T(L, id), t3 = T3(L, id), cut = window.Cine && Cine.ready && Cine.clipOf ? Cine.clipOf(t3, 'cutout') : null;
+      return `<div class="dr ${cls}" style="--c:${esc(t.color)}"><div class="dr-stripes"></div><div class="dr-glow"></div>${cut ? `<img class="dr-cut" src="${esc(cut)}" alt="">` : `<div class="dr-emb">${icon(t)}</div>`}</div>`;
     };
     busy = true;
     el.innerHTML = side(a, 'l') + side(b, 'r') + `<div class="dr-seam"></div><div class="dr-badge">${esc(L.studio === 'pro' ? shortName(L).toUpperCase() : shortName(L))}</div>`;
     el.className = 'on'; void el.offsetWidth;
-    // the 3D emblems spin into place as the doors close
-    const vs = [...el.querySelectorAll('video')];
-    await Promise.all(vs.map((v) => new Promise((res) => { if (v.readyState >= 2) return res(); const tm = setTimeout(res, 900); v.addEventListener('loadeddata', () => { clearTimeout(tm); res(); }, { once: true }); })));
-    vs.forEach((v) => { try { v.currentTime = 0; } catch (e) { /* not seekable yet */ } v.play().catch(() => {}); });
+    // the 3D emblem cut-outs load before the doors move (they're small, and cached after the first time)
+    await Promise.all([...el.querySelectorAll('img.dr-cut')].map((im) => (im.complete ? null : new Promise((res) => { const tm = setTimeout(res, 900); im.onload = im.onerror = () => { clearTimeout(tm); res(); }; }))));
     M.sting('handoff');
     el.classList.add('close'); await sleep(520);
     el.classList.add('hit'); swap(); await sleep(620);
@@ -1761,6 +1770,7 @@
     // piece at a time while the page is idle, so a cinematic never stalls the show.
     // On phones (Logo3D's lite tier) only the next few are built, to save memory.
     const cineReady = window.Cine ? Cine.load() : Promise.resolve(false);
+    cineReady.then(() => { if (window.Cine && Cine.clipOf) for (const L of leagues) for (const id of Object.keys(L.teams)) { const u = Cine.clipOf(T3(L, id), 'cutout'); if (u) new Image().src = u; } });
     if (window.Logo3D && Logo3D.supported()) setTimeout(async () => {
       // Every team has its set cinematics: no need to build live 3D at all.
       await cineReady;
