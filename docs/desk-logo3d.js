@@ -822,7 +822,7 @@
     } else if (mode === 'cutout' && groups[0]) {
       // The emblem alone (rendered on black and on white; the renderer turns the pair into a
       // transparent cut-out): turned a little so it reads as 3D, with room to spare.
-      const g = groups[0]; g.rotation.set(-0.06, -0.32, 0); g.updateMatrixWorld(true);
+      const g = groups[0]; g.rotation.set(-0.06, opts.turn != null ? opts.turn : -0.32, 0); g.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(g), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
       const dist = (Math.max(sz.x, sz.y) * 1.3) / 2 / Math.tan((camera.fov * Math.PI) / 360) + sz.z / 2;
       shots.push({ len: 1, caption: 0, cam: () => ({ pos: V(c.x, c.y, c.z + dist), at: c }) });

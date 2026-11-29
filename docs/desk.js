@@ -953,7 +953,7 @@
     const all = Object.keys(L.teams), pick = () => all[Math.floor(Math.random() * all.length)];
     let [a, b] = ids || []; if (!a) a = pick(); if (!b) { b = pick(); for (let k = 0; k < 6 && b === a; k++) b = pick(); }
     const side = (id, cls) => {
-      const t = T(L, id), t3 = T3(L, id), cut = window.Cine && Cine.ready && Cine.clipOf ? Cine.clipOf(t3, 'cutout') : null;
+      const t = T(L, id), t3 = T3(L, id), cut = window.Cine && Cine.ready && Cine.clipOf ? (cls === 'l' && Cine.clipOf(t3, 'cutoutL')) || Cine.clipOf(t3, 'cutout') : null; // left door: the emblem turned the other way, so the pair faces in /\
       return `<div class="dr ${cls}" style="--c:${esc(t.color)}"><div class="dr-stripes"></div><div class="dr-glow"></div>${cut ? `<img class="dr-cut" src="${esc(cut)}" alt="">` : `<div class="dr-emb">${icon(t)}</div>`}</div>`;
     };
     busy = true;
@@ -1770,7 +1770,7 @@
     // piece at a time while the page is idle, so a cinematic never stalls the show.
     // On phones (Logo3D's lite tier) only the next few are built, to save memory.
     const cineReady = window.Cine ? Cine.load() : Promise.resolve(false);
-    cineReady.then(() => { if (window.Cine && Cine.clipOf) for (const L of leagues) for (const id of Object.keys(L.teams)) { const u = Cine.clipOf(T3(L, id), 'cutout'); if (u) new Image().src = u; } });
+    cineReady.then(() => { if (window.Cine && Cine.clipOf) for (const L of leagues) for (const id of Object.keys(L.teams)) { for (const k of ['cutout', 'cutoutL']) { const u = Cine.clipOf(T3(L, id), k); if (u) new Image().src = u; } } });
     if (window.Logo3D && Logo3D.supported()) setTimeout(async () => {
       // Every team has its set cinematics: no need to build live 3D at all.
       await cineReady;

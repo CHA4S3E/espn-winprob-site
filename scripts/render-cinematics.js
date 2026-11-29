@@ -88,11 +88,11 @@ const PAGE = `<!doctype html><meta charset="utf-8">
     await page.exposeFunction('saveFrame', (dir, i, dataUrl) => fs.writeFileSync(path.join(dir, String(i).padStart(4, '0') + '.jpg'), Buffer.from(dataUrl.split(',')[1], 'base64')));
     await page.evaluate(() => Logo3D.warm());
     // cutout: the emblem alone on green, keyed into a transparent PNG cropped to the emblem
-    const renderCutout = async (t, id8) => {
-      const url = await page.evaluate(async ({ t }) => {
+    const renderCutout = async (t, id8, turn = -0.32, suffix = '') => {
+      const url = await page.evaluate(async ({ t, turn }) => {
         const host = document.getElementById('host'); let out = null;
         const shots = {};
-        await Logo3D.play(host, { mode: 'cutout', teams: [t], ms: 1000, record: { fps: 1, onFrame: (cv, i, which) => {
+        await Logo3D.play(host, { mode: 'cutout', teams: [t], turn, ms: 1000, record: { fps: 1, onFrame: (cv, i, which) => {
           const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0); shots[which] = c;
           if (!shots.black || !shots.white) return;
           const W = c.width, H = c.height, xb = shots.black.getContext('2d'), xw = shots.white.getContext('2d');
@@ -112,9 +112,9 @@ const PAGE = `<!doctype html><meta charset="utf-8">
           ox.drawImage(shots.black, x0 - pad, y0 - pad, sw, sh, 0, 0, o.width, o.height); out = o.toDataURL('image/webp', 0.9);
         } } });
         return out;
-      }, { t });
+      }, { t, turn });
       if (!url) return undefined;
-      const file = `cinematics/${id8}-cutout.webp`; fs.writeFileSync(path.join(DOCS, file), Buffer.from(url.split(',')[1], 'base64'));
+      const file = `cinematics/${id8}-cutout${suffix}.webp`; fs.writeFileSync(path.join(DOCS, file), Buffer.from(url.split(',')[1], 'base64'));
       return file;
     };
     // tile: one straight-on frame of the emblem, the camera fitted around it, cut to a centered square.
@@ -137,7 +137,7 @@ const PAGE = `<!doctype html><meta charset="utf-8">
       if (ONLY && id8 !== ONLY) continue;
       const kinds = ROLL ? ['roll'] : Object.keys(CLIPS);
       if (ROLL && (!have || have.stamp !== stamp)) continue;
-      if (CUTOUTS) { if (!have || have.stamp !== stamp) continue; have.cutout = await renderCutout(t, id8); console.log(`cutout: ${t.name}`); fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 1)); continue; }
+      if (CUTOUTS) { if (!have || have.stamp !== stamp) continue; have.cutout = await renderCutout(t, id8); have.cutoutL = await renderCutout(t, id8, 0.32, '-l'); console.log(`cutout: ${t.name}`); fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 1)); continue; }
       if (TILES) { if (!have || have.stamp !== stamp) continue; have.tile = await renderTile(t, id8); console.log(`tile: ${t.name}`); fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 1)); continue; }
       if (!ROLL && !ALL && !ONLY && have && have.stamp === stamp && have.color === t.color && Object.keys(CLIPS).every((k) => have[k] && fs.existsSync(path.join(DOCS, have[k])))) continue;
       console.log(`rendering ${t.name} (${id8})`);
@@ -156,7 +156,7 @@ const PAGE = `<!doctype html><meta charset="utf-8">
         entry[kind] = file;
         console.log(`  ${kind}: ${((Date.now() - t0) / 1000).toFixed(0)}s, ${(fs.statSync(path.join(DOCS, file)).size / 1e6).toFixed(2)} MB`);
       }
-      if (!ROLL) { entry.tile = await renderTile(t, id8); entry.cutout = await renderCutout(t, id8); }
+      if (!ROLL) { entry.tile = await renderTile(t, id8); entry.cutout = await renderCutout(t, id8); entry.cutoutL = await renderCutout(t, id8, 0.32, '-l'); }
       manifest.teams[t.id] = entry;
       manifest.size = SIZE; manifest.fps = FPS; manifest.ms = CLIPS;
       fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 1));
