@@ -496,7 +496,7 @@
     // A soft wash on the walls so their color reads, from up front.
     const wash = new THREE.DirectionalLight(0xdfe8ff, 1.1); wash.position.set(0, 3, 8); scene.add(wash);
     scene.add(new THREE.HemisphereLight(0x8090c0, 0x0a0a14, 0.8));
-    return { scene, stage, emblems, mirrorEmblems, walls, flare, key, fills };
+    return { scene, stage, emblems, mirrorEmblems, walls, flare, key, fills, setPieces: [stage, mirror, floor, grid, flare] };
   }
 
   async function warm() {
@@ -819,6 +819,13 @@
       const box = new THREE.Box3().setFromObject(g), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
       const fit = (Math.max(sz.x, sz.y * 16 / 9) * 1.0) / 2 / Math.tan((camera.fov * Math.PI) / 360) / (16 / 9) + sz.z / 2;
       shots.push({ len: 1, caption: 0, cam: (t) => { const e2 = 1 - Math.pow(1 - t, 3); return { pos: V(c.x + lerp(-0.9, 0.3, e2), c.y + lerp(0.35, 0.02, e2), c.z + fit * lerp(1.75, 1.2, e2)), at: V(c.x, c.y, c.z) }; } });
+    } else if (mode === 'cutout' && groups[0]) {
+      // The emblem alone (rendered on black and on white; the renderer turns the pair into a
+      // transparent cut-out): turned a little so it reads as 3D, with room to spare.
+      const g = groups[0]; g.rotation.set(-0.06, opts.turn != null ? opts.turn : -0.32, 0); g.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(g), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+      const dist = (Math.max(sz.x, sz.y) * 1.3) / 2 / Math.tan((camera.fov * Math.PI) / 360) + sz.z / 2;
+      shots.push({ len: 1, caption: 0, cam: () => ({ pos: V(c.x, c.y, c.z + dist), at: c }) });
     } else if (mode === 'tile' && groups[0]) {
       // A still of the emblem, straight on and framed tightly around it (the
       // kickoff roll call / logo wall): the camera is fitted to its real size.
@@ -864,6 +871,15 @@
           groups[0].rotation.set(-0.04, (1 - back) * 1.6 - 0.12 * u, 0);
           e.key.position.set(-8 + u * 16, 5, 6); e.flare.material.opacity = (T().bloom ? 0.42 : 0.55);
           e.draw(); if (opts.onFrame) opts.onFrame(u, cv); return u;
+        }
+        if (mode === 'cutout') {
+          const hidden = e.setPieces.map((o) => [o, o.visible]), bg = e.scene.background, fog = e.scene.fog, bs = e.bloom ? e.bloom.strength : 0;
+          e.setPieces.forEach((o) => { o.visible = false; }); e.scene.fog = null; if (e.bloom) e.bloom.strength = 0;
+          // drawn on black, then on white: the difference gives exact transparency for any colors
+          e.key.position.set(-3, 5, 6);
+          for (const bgc of [0x000000, 0xffffff]) { e.scene.background = new THREE.Color(bgc); e.draw(); if (opts.record) opts.record.onFrame(cv, 0, bgc ? 'white' : 'black'); }
+          hidden.forEach(([o, v]) => { o.visible = v; }); e.scene.background = bg; e.scene.fog = fog; if (e.bloom) e.bloom.strength = bs;
+          return u;
         }
         if (mode === 'tile') { e.key.position.set(-3, 5, 6); e.flare.material.opacity = 0; e.draw(); if (opts.onFrame) opts.onFrame(u, cv); return u; }
         groups.forEach((g, i) => {

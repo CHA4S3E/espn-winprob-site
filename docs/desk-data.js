@@ -94,6 +94,9 @@
   async function refreshLeague(L) {
     if (!L.year) return;
     const { year, week } = L;
+    // Every 10 minutes, reload the whole week from scratch, so a long-running desk
+    // can never drift from what the site's charts show.
+    if (!L.fullAt || Date.now() - L.fullAt > 10 * 60 * 1000) { L.series = new Map(); L.lastTs = null; L.fullAt = Date.now(); }
     const rows = await fetchAll((a, b) => {
       let q = sb.from('snapshots').select('id, matchup_id, team_id, is_home, ts, actual_score, expected_score, win_prob, all_starters_done')
         .eq('league_id', L.id).eq('year', year).eq('week', week);
@@ -104,10 +107,9 @@
       const key = r.matchup_id + '|' + r.team_id;
       if (!L.series.has(key)) L.series.set(key, []);
       const arr = L.series.get(key);
-      if (!arr.length || arr[arr.length - 1].id !== r.id) {
-        if (arr.some((x) => x.id === r.id)) continue;
-        arr.push(r);
-      }
+      const have = arr.findIndex((x) => x.id === r.id);
+      if (have >= 0) arr[have] = r; // the same row again: keep its latest values
+      else arr.push(r);
       if (!L.lastTs || r.ts > L.lastTs) L.lastTs = r.ts;
     }
     // A brand-new week started (the poller wrote its first rows): move to it.

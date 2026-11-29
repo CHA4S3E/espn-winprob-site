@@ -45,6 +45,13 @@ towns = [(d['NAME'], g) for d, g in shp(TIGER + 'COUSUB/tl_2023_09_cousub.zip', 
 water = unary_union([g for _, g in shp(TIGER + 'AREAWATER/tl_2023_09170_areawater.zip', 'tl_2023_09170_areawater') if g.intersects(BR)])
 town = unary_union([g for n, g in towns if n == 'Branford']).difference(water).intersection(BR)
 neighbors = unary_union([g for n, g in towns if n != 'Branford']).difference(water).intersection(BR)
+# Beyond that box: the rest of the Connecticut shore and Long Island across the Sound
+# (Census 1:500k, already clipped to the shoreline), out past anything a shot can see,
+# so the model never ends in a straight edge of open water.
+WIDE = box(-73.9, 40.6, -71.6, 41.95)
+cb_states = shp(CB + 'cb_2023_us_state_500k.zip', 'cb_2023_us_state_500k')
+outer = unary_union([g for d, g in cb_states if d['STUSPS'] in ('CT', 'NY', 'RI', 'MA')]).intersection(WIDE).difference(BR.buffer(-0.00001)).buffer(0)
+neighbors = unary_union([neighbors, outer]).buffer(0)
 land = unary_union([town, neighbors])
 # Main roads (TIGER/Line): I-95 and US-1 / Route 146 along the shore
 roads = shp(TIGER + 'ROADS/tl_2023_09170_roads.zip', 'tl_2023_09170_roads')
@@ -58,10 +65,11 @@ branford_geo = {
     'box': list(BR.bounds),
     'town': rings(town.simplify(tol), 5, 2e-9),
     'neighbors': rings(neighbors.simplify(tol), 5, 2e-9),
+    'wide': list(WIDE.bounds),
     'roads': {'i95': road({'I- 95', 'Governor John Davis Lodge Tpke', 'Connecticut Tpke'}), 'us1': road({'US Hwy 1', 'E Main St', 'W Main St', 'Boston Post Rd'})},
     'land': rings(land.simplify(tol), 5, 2e-9),  # town + neighbors as one piece (the beach slope follows only the real coast)
     # the lighter water near shore, in three bands that fade out
-    'shallows': [rings(land.buffer(w).difference(land).intersection(BR).simplify(tol * 2), 5, 2e-9) for w in (0.0005, 0.0012, 0.0024)],
+    'shallows': [rings(land.buffer(w).difference(land).intersection(WIDE).simplify(tol * 2), 5, 2e-9) for w in (0.0005, 0.0012, 0.0024)],
 }
 
 # ---- Northeast (Census 1:500k states, Natural Earth land around them)
@@ -88,7 +96,8 @@ def topo_land():
         polys = g['arcs'] if g['type'] == 'MultiPolygon' else [g['arcs']]
         ps += [Polygon(ring(p[0]), [ring(h) for h in p[1:]]).buffer(0) for p in polys]
     return unary_union(ps)
-around = topo_land().intersection(NE).difference(unary_union(list(states.values())).buffer(0.01))
+NE_WIDE = box(-95, 30, -55, 56)
+around = topo_land().intersection(NE_WIDE).difference(unary_union(list(states.values())).buffer(0.01))
 allLand = unary_union([around, unary_union(list(states.values()))]).buffer(0)
 northeast_geo = {
     'box': list(NE.bounds),
