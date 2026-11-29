@@ -709,7 +709,7 @@
     cv.style.opacity = 0; host.appendChild(cv);
     const SP = 3.7, V = (x, y, z) => new THREE.Vector3(x, y, z), lerp = (a, b, t) => a + (b - a) * t;
     const io = (u) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
-    const fitZ = (totalW * 1.04) / 2 / (Math.tan((camera.fov * Math.PI) / 360) * camera.aspect) + 1.0;
+    const fitZ = (totalW * 1.22) / 2 / (Math.tan((camera.fov * Math.PI) / 360) * camera.aspect) + 1.0;
     const startPos = new Map();
     const focusAt = (el) => {
       if (el >= trackEnd) return slots.length - 1;
@@ -745,7 +745,7 @@
       const pb = io(Math.min(1, fu / (finaleMs * 0.9)));
       const drift = fu > finaleMs ? (fu - finaleMs) / holdMs : 0;
       camera.position.copy(V(lerp(0.6 * Math.sin(s * 0.45), 0, pb), lerp(0.75 + 0.1 * Math.sin(s * 0.6), 0.75, pb), lerp(5.1, fitZ, pb) - drift * 0.5));
-      camera.lookAt(V(0, lerp(0.5, 1.25, pb), lerp(0.6, 1.0, pb))); // formation sits in the lower part of the frame, under the title
+      camera.lookAt(V(0, lerp(0.5, 0.78, pb), lerp(0.6, 1.0, pb))); // formation sits in the lower part of the frame, under the title
       e.key.position.set(7 * Math.sin(s * 0.7), 5, 6);
       e.flare.material.opacity = (T().bloom ? 0.42 : 0.55) + 0.06 * Math.sin(s * 1.3);
       cv.style.opacity = rec ? 1 : Math.max(0, Math.min(1, el / 400));
