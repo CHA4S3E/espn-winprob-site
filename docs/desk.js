@@ -178,12 +178,21 @@
       const m = forced || ms[spotlightTurn++ % Math.min(ms.length, 2)];
       const h = T(L, m.home), a = T(L, m.away);
       const leadH = m.wp >= 50, P = Math.round(Math.max(m.wp, 100 - m.wp));
+      // Each side's key players right now: anyone on the field first, then
+      // who's up next (with their kickoff), then the best finished scores --
+      // so the panel is never empty between game windows.
+      const kickOf = (tm) => { const g = D.nfl.games.find((x) => x.home.abbr === tm || x.away.abbr === tm); return g ? new Date(g.date).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : ''; };
       const playersOn = (id) => {
         const p = L.lineups.get(id); if (!p) return '';
-        const on = p.filter((x) => !x.bench && x.g === 'in').sort((x, y) => y.pts - x.pts).slice(0, 3);
-        const left = p.filter((x) => !x.bench && x.g === 'pre').length;
-        return on.map((x) => `<div class="pl"><span>${headshot(x.id, x.tm, 'hs-sm')}<span class="live">LIVE</span>${esc(x.n)}<em>${esc(x.pos)} · ${esc(x.tm || '')}</em></span><b>${fmt(x.pts)}</b></div>`).join('') +
-          `<div class="pl" style="background:transparent;color:var(--muted)"><span>${left} still to play</span><span>${on.length} on the field</span></div>`;
+        const st = p.filter((x) => !x.bench);
+        const on = st.filter((x) => x.g === 'in').sort((x, y) => y.pts - x.pts);
+        const next = st.filter((x) => x.g === 'pre').sort((x, y) => y.proj - x.proj);
+        const done = st.filter((x) => x.g === 'post').sort((x, y) => y.pts - x.pts);
+        const rows = on.slice(0, 3).map((x) => ({ x, tag: '<span class="live">LIVE</span>', val: fmt(x.pts) }));
+        for (const x of next) { if (rows.length >= 3) break; const k = kickOf(x.tm); rows.push({ x, tag: '<span class="up">NEXT</span>', val: `<small>${k ? esc(k) + ' · ' : ''}proj</small> ${fmt(x.proj)}` }); }
+        for (const x of done) { if (rows.length >= 3) break; rows.push({ x, tag: '<span class="fin">FINAL</span>', val: fmt(x.pts) }); }
+        return rows.map(({ x, tag, val }) => `<div class="pl"><span>${headshot(x.id, x.tm, 'hs-sm')}${tag}${esc(x.n)}<em>${esc(x.pos)} · ${esc(x.tm || '')}</em></span><b>${val}</b></div>`).join('') +
+          `<div class="pl" style="background:transparent;color:var(--muted)"><span>${next.length} still to play</span><span>${on.length} on the field</span></div>`;
       };
       const hasPlayers = L.lineups.size > 0;
       const html = `
@@ -193,7 +202,7 @@
           <div class="tm-big r" style="--c:${esc(a.color)}">${icon(a)}<div style="min-width:0"><div class="nm" style="font-size:${nameSize(a.name)}px">${esc(a.name)}</div><div class="sc" data-roll="${esc(m.id)}a">${fmt(m.as)}</div><div class="px">Projected ${fmt(m.ax)}</div></div></div>
         </div>
         ${(() => { const hh = h2h(L, m.home, m.away); return hh ? `<div class="h2h">${esc(hh)}</div>` : ''; })()}
-        <canvas class="chart" id="spotChart" style="height:${hasPlayers ? 190 : 310}px;margin-top:14px"></canvas>
+        <canvas class="chart" id="spotChart" style="height:${hasPlayers ? 168 : 310}px;margin-top:10px"></canvas>
         ${hasPlayers ? `<div class="onfield"><div><h4>${esc(h.name)}</h4>${playersOn(m.home)}</div><div><h4 style="text-align:right">${esc(a.name)}</h4>${playersOn(m.away)}</div></div>` : ''}`;
       const ldr = leadH ? h : a, trl = leadH ? a : h;
       const gap = Math.abs(m.hs - m.as).toFixed(1);
@@ -260,12 +269,12 @@
       const onField = starters.filter((p) => p.g === 'in').length, toPlay = starters.filter((p) => p.g === 'pre').length;
       const html = `<div class="players-top"><div>${top.map((p, i) => `<div class="prow"><div class="rk">${i + 1}</div>${headshot(p.id, p.tm, 'hs-md')}<div><b>${esc(p.n)}</b><span>${esc(p.pos)} · ${esc(p.tm || '')} · <span style="color:${esc(p.team.color)}">${esc(p.team.name)}</span>${p.g === 'in' ? ' · <b style="display:inline;color:var(--hot);font-size:14px">LIVE</b>' : ''}</span></div><div class="pts">${fmt(p.pts)}</div></div>`).join('')}</div>
         <div>
-          ${dud ? `<div class="callout"><small>${voice(L) === 'pro' ? 'Biggest letdown' : 'Took the day off'}</small><b>${headshot(dud.id, dud.tm, 'hs-sm')}${esc(dud.n)}</b><span>${fmt(dud.pts)} pts (projected ${fmt(dud.proj)}) · ${esc(dud.team.name)}</span></div>` : ''}
+          ${dud ? `<div class="callout"><small>${voice(L) === 'pro' ? 'Biggest letdown' : 'Took the week off'}</small><b>${headshot(dud.id, dud.tm, 'hs-sm')}${esc(dud.n)}</b><span>${fmt(dud.pts)} pts (projected ${fmt(dud.proj)}) · ${esc(dud.team.name)}</span></div>` : ''}
           ${bench && bench.pts >= 8 ? `<div class="callout"><small>${voice(L) === 'pro' ? 'Left on the bench' : 'Bench regret'}</small><b>${headshot(bench.id, bench.tm, 'hs-sm')}${esc(bench.n)}</b><span>${fmt(bench.pts)} pts on ${esc(bench.team.name)}’s bench</span></div>` : ''}
           <div class="callout"><small>${voice(L) === 'pro' ? 'On the field' : 'Playing right now'}</small><b>${onField} live · ${toPlay} to play</b><span>across ${esc(L.name)}</span></div>
         </div></div>`;
       const p = top[0];
-      const line = p ? (voice(L) === 'pro' ? `${p.n} leads all of ${L.name} with ${fmt(p.pts)} points for ${p.team.name}.` : `${p.n} is the star of the day: ${fmt(p.pts)} points for ${p.team.name}!`) : '';
+      const line = p ? (voice(L) === 'pro' ? `${p.n} leads all of ${L.name} with ${fmt(p.pts)} points for ${p.team.name}.` : `${p.n} is the star of the week so far: ${fmt(p.pts)} points for ${p.team.name}!`) : '';
       return { key: 'players', title: Lines.segmentTitle('players', voice(L)), html, dur: 17000, line };
     },
     nfl(L) {

@@ -207,8 +207,10 @@ canvas.chart { width: 100%; display: block; }
 .pl { display: flex; justify-content: space-between; gap: 10px; padding: 7px 12px; border-radius: 8px; background: var(--panel-2); margin-bottom: 6px; font: 600 19px var(--font-body); }
 .pl em { font-style: normal; color: var(--muted); font-weight: 600; font-size: 15px; margin-left: 6px; }
 .pl .live { color: var(--hot); font-weight: 800; font-size: 13px; letter-spacing: .1em; margin-right: 6px; }
-.grid-sb { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
-.sb { padding: 16px 18px; border-radius: var(--radius); background: var(--panel-2); border: 1px solid var(--line); }
+.pl .up, .pl .fin { font-weight: 800; font-size: 13px; letter-spacing: .1em; margin-right: 6px; color: var(--accent); } .pl .fin { color: var(--muted); }
+.pl b small { font: 600 14px var(--font-body); color: var(--muted); margin-right: 4px; }
+.grid-sb { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; height: 100%; grid-auto-rows: minmax(0, 1fr); }
+.sb { display: flex; flex-direction: column; justify-content: center; padding: 16px 18px; border-radius: var(--radius); background: var(--panel-2); border: 1px solid var(--line); }
 .sb .row { display: flex; align-items: center; gap: 12px; font: 700 25px var(--font-head); margin: 4px 0; }
 .sb .row .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sb .row .s { font-variant-numeric: tabular-nums; }
@@ -251,6 +253,7 @@ body.ui #controls, #controls:focus-within { opacity: 1; }
 /* ---- kickoff: top-bar countdown, final ten seconds, the cinematic (desk.js kickoffShow) ---- */
 #kickCd { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; padding: 6px 16px 6px 14px; border-radius: var(--radius);
   background: color-mix(in srgb, var(--panel) 80%, transparent); border: 1px solid var(--line); }
+#kickCd[hidden] { display: none; }
 #kickCd small { font: 700 12px var(--font-body); letter-spacing: .18em; text-transform: uppercase; color: var(--muted); }
 #kickCd b { font: var(--head-style) 800 30px/1 var(--font-head); font-variant-numeric: tabular-nums; color: var(--accent); letter-spacing: .02em; }
 #kickCd.prime { border-color: rgba(242,193,78,.55); box-shadow: 0 0 22px rgba(242,193,78,.25); } #kickCd.prime b, #kickCd.prime small { color: #f2c14e; }
@@ -670,7 +673,7 @@ html[data-champ="on"] #tv::after { content: ''; position: absolute; inset: -30%;
 </div>
 <script src="config.js"></script>
 <script src="season-look.js?v=4"></script>
-<script src="desk-lines.js?v=6"></script>
+<script src="desk-lines.js?v=7"></script>
 <script src="desk-music.js?v=9"></script>
 <script src="desk-fx.js?v=5"></script>
 <script src="desk-data.js?v=7"></script>
@@ -681,6 +684,6 @@ html[data-champ="on"] #tv::after { content: ''; position: absolute; inset: -30%;
 <script src="desk-logo3d.js?v=22"></script>
 <script src="desk-cine.js?v=4"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=26"></script>
+<script src="desk.js?v=28"></script>
 </body>
 </html>
