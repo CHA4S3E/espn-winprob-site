@@ -19,6 +19,66 @@
     'coldsnap-post': { tag: { pro: 'Cold Snap', casual: 'Bundle Up' }, kind: 'ice', n: 34 },
   };
   const theme = () => root.dataset.seasonalTheme || (new URLSearchParams(location.search).get('holiday')) || null;
+  // Month-long set dressing, separate from the holiday weeks above: October gets
+  // pumpkins and a few drifting leaves, December a garland with lights, wreaths
+  // and a little snow on the panels. Nothing here names a holiday -- the holiday
+  // week (Halloween / Christmas) still brings its own show name, colors and FX
+  // on top. ?decor=autumn|winter|off overrides the month (for testing).
+  const DECOR = { autumn: { kind: 'leaf', n: 8 }, winter: { kind: 'snow', n: 26 } };
+  function decor() {
+    const q = new URLSearchParams(location.search).get('decor');
+    if (q) return { october: 'autumn', december: 'winter' }[q] || (DECOR[q] ? q : null);
+    const m = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'numeric' }).format(new Date()));
+    return m === 10 ? 'autumn' : m === 12 ? 'winter' : null;
+  }
+  const pumpkin = (x, y, r, hue, stem) => {
+    const w = r * 1.25, ribs = [-0.62, -0.3, 0.3, 0.62].map((k) => `<ellipse cx="${x + k * w}" cy="${y}" rx="${w * 0.42}" ry="${r}" fill="url(#dk-pk${hue})"/>`).join('');
+    return `<g>${ribs}<ellipse cx="${x}" cy="${y}" rx="${w * 0.46}" ry="${r * 1.02}" fill="url(#dk-pk${hue})"/>` +
+      `<path d="M${x - 2} ${y - r + 3} q-1 ${-stem * 0.6} ${4} ${-stem}" stroke="#5b4a1c" stroke-width="${Math.max(4, r * 0.16)}" stroke-linecap="round" fill="none"/>` +
+      `<ellipse cx="${x - w * 0.35}" cy="${y - r * 0.35}" rx="${w * 0.16}" ry="${r * 0.32}" fill="#fff" opacity=".14"/></g>`;
+  };
+  const leaf = (x, y, s, rot, c) => `<path transform="translate(${x} ${y}) rotate(${rot})" d="M0 ${-s} C${s * 0.8} ${-s * 0.4} ${s * 0.6} ${s * 0.6} 0 ${s} C${-s * 0.6} ${s * 0.6} ${-s * 0.8} ${-s * 0.4} 0 ${-s}Z" fill="${c}"/>`;
+  function decorSvg(kind) {
+    if (kind === 'autumn') {
+      const defs = `<defs><radialGradient id="dk-pk0" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#ffab45"/><stop offset=".6" stop-color="#e8731c"/><stop offset="1" stop-color="#a5430e"/></radialGradient>
+        <radialGradient id="dk-pk1" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#ffd27a"/><stop offset=".6" stop-color="#e7a43a"/><stop offset="1" stop-color="#a86a16"/></radialGradient>
+        <radialGradient id="dk-pk2" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#fff4dc"/><stop offset=".65" stop-color="#e9dcc0"/><stop offset="1" stop-color="#a99c80"/></radialGradient></defs>`;
+      // clusters sit on the anchor bar's top edge (y 852): a big one at the right end, a small one at the left
+      const right = leaf(1722, 847, 9, -40, '#b8461f') + leaf(1868, 848, 9, 50, '#d98324') + pumpkin(1838, 833, 20, 0, 12) + pumpkin(1786, 828, 25, 0, 15) + pumpkin(1740, 838, 14, 2, 10) + pumpkin(1812, 843, 10, 1, 7);
+      const left = leaf(132, 848, 9, 30, '#c65d1e') + pumpkin(86, 832, 20, 1, 13) + pumpkin(118, 840, 13, 0, 9);
+      return `<svg class="dk-layer" viewBox="0 0 1920 1080" width="1920" height="1080">${defs}${left}${right}</svg>`;
+    }
+    // winter: a swagged garland with lights across the top, two wreaths, snow on the panel tops
+    let rope = '', lights = '', n = 0;
+    const cols = ['#ffd36b', '#ff6b5b', '#7fd3ff', '#9dff8a', '#ffb3e6'];
+    for (let x0 = -40; x0 < 1960; x0 += 280) {
+      const x1 = x0 + 280, d = `M${x0} 2 Q${x0 + 140} 46 ${x1} 2`;
+      rope += `<path d="${d}" stroke="#1d4d2c" stroke-width="15" fill="none" stroke-linecap="round"/><path d="${d}" stroke="#2f7a45" stroke-width="9" fill="none" stroke-dasharray="2 4" stroke-linecap="round"/>`;
+      for (let k = 1; k <= 5; k++) { const t = k / 6, x = (1 - t) * (1 - t) * x0 + 2 * t * (1 - t) * (x0 + 140) + t * t * x1, y = (1 - t) * (1 - t) * 2 + 2 * t * (1 - t) * 46 + t * t * 2;
+        lights += `<circle class="dk-bulb" cx="${x.toFixed(1)}" cy="${(y + 7).toFixed(1)}" r="4.6" fill="${cols[n % cols.length]}" style="animation-delay:${((n * 0.37) % 2.4).toFixed(2)}s"/>`; n++; }
+    }
+    const wreath = (cx, cy, r) => {
+      let g = `<line x1="${cx}" y1="0" x2="${cx}" y2="${cy - r}" stroke="#b8202b" stroke-width="3"/>`;
+      for (let i = 0; i < 26; i++) { const a = (i / 26) * Math.PI * 2, rr = r * (0.82 + (i % 3) * 0.07);
+        g += `<ellipse cx="${(cx + Math.cos(a) * rr).toFixed(1)}" cy="${(cy + Math.sin(a) * rr).toFixed(1)}" rx="${r * 0.32}" ry="${r * 0.15}" transform="rotate(${(a * 180 / Math.PI + 90 + (i % 2 ? 30 : -30)).toFixed(0)} ${(cx + Math.cos(a) * rr).toFixed(1)} ${(cy + Math.sin(a) * rr).toFixed(1)})" fill="${i % 2 ? '#2f7a45' : '#1f5c35'}"/>`; }
+      for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2 + 0.4; g += `<circle cx="${(cx + Math.cos(a) * r * 0.86).toFixed(1)}" cy="${(cy + Math.sin(a) * r * 0.86).toFixed(1)}" r="${r * 0.09}" fill="#d62835"/>`; }
+      return g + `<path d="M${cx} ${cy + r * 0.78} l${-r * 0.42} ${-r * 0.2} v${r * 0.4}z M${cx} ${cy + r * 0.78} l${r * 0.42} ${-r * 0.2} v${r * 0.4}z" fill="#c4202c"/><circle cx="${cx}" cy="${cy + r * 0.78}" r="${r * 0.11}" fill="#9e1822"/>`;
+    };
+    const cap = (x, y, w) => { let d = `M${x} ${y + 2}`; for (let i = 0; i <= 24; i++) { const xi = x + (w * i) / 24, bump = (i % 2 ? 7 : 3) + ((i * 7) % 5); d += ` Q${(xi - w / 48).toFixed(1)} ${y - bump} ${xi.toFixed(1)} ${y + 1}`; } return `<path d="${d} L${x + w} ${y + 9} Q${x + w * 0.7} ${y + 14} ${x + w * 0.45} ${y + 9} Q${x + w * 0.2} ${y + 15} ${x} ${y + 9}Z" fill="#f4f8ff" opacity=".93"/>`; };
+    return `<svg class="dk-layer dk-under" viewBox="0 0 1920 1080" width="1920" height="1080">${rope}${lights}</svg>` +
+      `<svg class="dk-layer" viewBox="0 0 1920 1080" width="1920" height="1080">${wreath(700, 54, 30)}${wreath(1420, 54, 30)}${cap(56, 131, 1190)}${cap(1298, 131, 566)}${cap(56, 853, 1808)}</svg>`;
+  }
+  let decorBuilt = null;
+  function applyDecor(d) {
+    root.dataset.decor = d || '';
+    if (decorBuilt === d) return;
+    decorBuilt = d;
+    document.querySelectorAll('.dk-layer').forEach((el) => el.remove());
+    const frame = document.getElementById('frame');
+    if (!d || !frame) return;
+    const tmp = document.createElement('div'); tmp.innerHTML = decorSvg(d);
+    for (const el of [...tmp.children]) { if (el.classList.contains('dk-under')) frame.insertBefore(el, frame.firstChild); else frame.appendChild(el); }
+  }
 
   // ---------------------------------------------------------------- holiday particles
   let cv = null, raf = 0, parts = [], kind = null;
@@ -53,8 +113,9 @@
     }
   }
   function applyHoliday() {
-    const th = theme(), h = HOLIDAY[th];
-    root.dataset.holiday = h ? th.replace(/-.*/, '') : '';
+    const th = theme(), dc = decor(), h = HOLIDAY[th] || DECOR[dc];
+    root.dataset.holiday = HOLIDAY[th] ? th.replace(/-.*/, '') : '';
+    applyDecor(dc);
     cancelAnimationFrame(raf); parts = [];
     if (cv) cv.style.display = 'none';
     const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
