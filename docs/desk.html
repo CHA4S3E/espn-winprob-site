@@ -248,6 +248,38 @@ body.ui #controls, #controls:focus-within { opacity: 1; }
 #soundGate { position: fixed; left: 50%; top: 22px; transform: translateX(-50%); z-index: 60; padding: 18px 30px; border-radius: 999px; border: 0; cursor: pointer; font: 800 24px 'Inter', sans-serif; background: #fff; color: #000; box-shadow: 0 10px 40px rgba(0,0,0,.5); animation: pulse 2s infinite; }
 @keyframes pulse { 50% { transform: translateX(-50%) scale(1.05); } }
 #loading { position: fixed; inset: 0; display: grid; place-items: center; color: #fff; font: 700 28px 'Inter', sans-serif; z-index: 70; background: #000; }
+/* ---- glass panels over a slow-moving background ---- */
+#aurora { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+#aurora i { position: absolute; width: 1000px; height: 1000px; border-radius: 50%; opacity: .5; will-change: transform;
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 50%, transparent) 0%, transparent 65%); animation: aur 40s ease-in-out infinite alternate; }
+#aurora i:nth-child(1) { left: -260px; top: -320px; }
+#aurora i:nth-child(2) { right: -300px; top: 120px; background: radial-gradient(circle, color-mix(in srgb, var(--accent-2) 42%, transparent) 0%, transparent 65%); animation-duration: 52s; animation-direction: alternate-reverse; }
+#aurora i:nth-child(3) { left: 560px; top: 520px; opacity: .28; background: radial-gradient(circle, color-mix(in srgb, var(--hot) 40%, transparent) 0%, transparent 65%); animation-duration: 64s; }
+html[data-daypart="day"] #aurora i { opacity: .32; }
+@keyframes aur { from { transform: translate(0, 0) scale(1); } to { transform: translate(260px, 140px) scale(1.25); } }
+html:not([data-lite]) #stage, html:not([data-lite]) .card, html:not([data-lite]) #anchorText {
+  background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); }
+#stage, .card, #anchorText { box-shadow: inset 0 1px 0 rgba(255,255,255,.1), 0 20px 60px rgba(0,0,0,.15), var(--glow); }
+
+/* ---- team-color rim on the stage while a matchup is up ---- */
+#stage.rim { border-color: transparent; box-shadow: inset 0 1px 0 rgba(255,255,255,.1), -50px 0 90px -50px var(--rimA), 50px 0 90px -50px var(--rimB), 0 20px 60px rgba(0,0,0,.15); }
+#stage.rim::after { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 2px; pointer-events: none; z-index: 4;
+  background: linear-gradient(90deg, var(--rimA), var(--rimA) 40%, var(--rimB) 60%, var(--rimB));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: rimIn .9s ease both; }
+@keyframes rimIn { from { opacity: 0; } }
+
+/* ---- segment change: light sweep + label slide ---- */
+#stage.sweep::before { content: ''; position: absolute; top: 0; bottom: 0; left: -45%; width: 40%; z-index: 3; pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgba(255,255,255,.10) 40%, rgba(255,255,255,.28) 50%, rgba(255,255,255,.10) 60%, transparent); animation: sweepGo 1s cubic-bezier(.45,0,.2,1) both; }
+@keyframes sweepGo { to { transform: translateX(400%); } }
+#segLabel.lbl-in { animation: lblIn .6s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes lblIn { from { transform: translateX(-105%); } }
+
+/* ---- score changes roll up with a flash in the team's color ---- */
+.rolled { animation: rollFlash 1.2s ease; } span.rolled { display: inline-block; }
+@keyframes rollFlash { 0%, 30% { color: var(--c, var(--accent)); text-shadow: 0 0 26px var(--c, var(--accent)); transform: scale(1.07); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { #aurora i, #stage.sweep::before, #segLabel.lbl-in { animation: none; } #stage.sweep::before { display: none; } }
+
 /* ---- holiday sets (season-look.js sets html[data-seasonal-theme]; desk-fx.js sets data-holiday) ---- */
 #sl_canvas, #sl_fx, #sl_frost { display: none !important; } /* the site-wide particles; the desk draws its own inside the TV */
 #holidayFx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
@@ -493,7 +525,7 @@ html[data-champ="on"] #tv::after { content: ''; position: absolute; inset: -30%;
 </head>
 <body>
 <div id="loading">Warming up the studio…</div>
-<div id="tv"><div id="frame">
+<div id="tv"><div id="aurora" aria-hidden="true"><i></i><i></i><i></i></div><div id="frame">
   <div id="top">
     <div id="brand"><div id="brandMark">—</div><div><div id="brandShow"></div><div id="brandSub"></div></div></div>
     <div id="live" class="off"><i></i><span>LIVE</span></div>
@@ -527,7 +559,7 @@ html[data-champ="on"] #tv::after { content: ''; position: absolute; inset: -30%;
 <script src="season-look.js?v=4"></script>
 <script src="desk-lines.js?v=5"></script>
 <script src="desk-music.js?v=6"></script>
-<script src="desk-fx.js?v=4"></script>
+<script src="desk-fx.js?v=5"></script>
 <script src="desk-data.js?v=7"></script>
 <script src="desk-records.js?v=1"></script>
 <script src="wp-chart.js?v=2"></script>
@@ -536,6 +568,6 @@ html[data-champ="on"] #tv::after { content: ''; position: absolute; inset: -30%;
 <script src="desk-logo3d.js?v=19"></script>
 <script src="desk-cine.js?v=1"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=17"></script>
+<script src="desk.js?v=18"></script>
 </body>
 </html>

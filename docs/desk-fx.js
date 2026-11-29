@@ -11,6 +11,8 @@
 (function () {
   'use strict';
   const root = document.documentElement;
+  // Lighter look for low-end devices (phones, small TV sticks): no frosted-glass blur.
+  try { if (!/[?&]lite=0/.test(location.search) && ((navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency || 8) <= 4) || /[?&]lite=1/.test(location.search)) root.dataset.lite = '1'; } catch (e) { /* ignore */ }
   const HOLIDAY = {
     halloween: { tag: { pro: 'Halloween Edition', casual: 'Spooky Season' }, kind: 'bat', n: 10 },
     thanksgiving: { tag: { pro: 'Thanksgiving Special', casual: 'Turkey Day' }, kind: 'leaf', n: 30 },

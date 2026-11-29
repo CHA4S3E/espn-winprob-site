@@ -20,7 +20,7 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>%F0%9F%8F%88</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Doppio+One&family=Inter:wght@400;500;600;700&family=Creepster&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Cinzel+Decorative:wght@700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,700;1,800&family=Doppio+One&family=Inter:wght@400;500;600;700&family=Creepster&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Cinzel+Decorative:wght@700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
@@ -1792,6 +1792,13 @@
   /* ---- Phones ---- */
   @media (max-width: 560px) {
     body { padding: 18px 12px 40px; }
+    /* matchup cards: tighter, bigger percentages, names on one line */
+    .espn-card { padding: 12px 12px; }
+    .espn-row { gap: 8px; }
+    .espn-name { min-width: 0; flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .espn-dash { flex: 1 1 10px; min-width: 10px; margin: 0 2px; }
+    .espn-pct { font-size: 30px; }
+    .top-nav-link, .view-btn { font-size: 14px; padding: 5px 11px; }
     h2 { font-size: var(--text-2xl); }
     .top-nav { gap: 6px; margin-bottom: 16px; }
     .top-nav-link { padding: 6px 11px; }
@@ -1803,6 +1810,7 @@
     .fc-info-col { flex: none; width: 100%; }
   }
 </style>
+<link rel="stylesheet" href="network.css?v=1">
 </head>
 <body>
 <!-- Full-page seasonal particle field -- falling leaves during
