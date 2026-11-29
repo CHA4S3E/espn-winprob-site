@@ -45,7 +45,7 @@
       hype: ['Love to see it!', 'Somebody’s doing a happy dance.', 'Screenshot this.', 'The group chat is gonna explode.', 'We LOVE chaos.', 'Get the confetti.', 'Chef’s kiss.', 'Somebody owes somebody a pizza.', 'Absolutely bonkers.', 'Is it hot in here?', 'Hoo!', 'Cue the dance music.', 'I’m screaming.', 'What a time to be alive.', 'Unreal.', 'Put it on a T-shirt.', 'Mom would be proud.', 'Somebody call ESPN. Wait, that’s us.', 'The couch is shaking.', 'I need a minute.'],
       calm: ['Cool cool cool.', 'Carry on.', 'Okay, back to snacks.', 'We’ll keep you posted.', 'Lots of football left.', 'Stay comfy.', 'Anyway!', 'Moving on.', 'Just vibing.', 'More soon.', 'Hang tight.', 'Fingers crossed.', 'We’ll see!', 'That’s the tea.', 'Pass the dip.'],
       bad: ['Hang in there.', 'There’s always next week.', 'Somebody get them a blanket.', 'We still love you.', 'Sad trombone.', 'Character building!', 'Deep breaths.', 'That’s gonna be a quiet ride home.', 'Thoughts and prayers.', 'Hug incoming.', 'It’s only fantasy. (It’s not only fantasy.)', 'Big oof energy.'],
-      final: ['Bragging rights secured.', 'Good game, everybody!', 'Somebody’s doing dishes tonight.', 'Group hug.', 'Frame it.', 'Victory lap!', 'Let the trash talk begin.', 'Bring it up at Thanksgiving.', 'Gold star!', 'Hugs for the loser.', 'That’s family football.', 'See you next week!'],
+      final: ['Bragging rights secured.', 'Good game, everybody!', 'Somebody’s doing dishes.', 'Group hug.', 'Frame it.', 'Victory lap!', 'Let the trash talk begin.', 'Bring it up at Thanksgiving.', 'Gold star!', 'Hugs for the loser.', 'That’s family football.', 'See you next week!'],
     },
   };
 
@@ -96,7 +96,7 @@
       ['{O} ON UPSET WATCH', 'Favorites {O} are in real danger. {T} up to {P}% from {PRE}%.'],
       ['DOG IS BARKING', 'The underdog is barking: {T} {P}% after starting at {PRE}%.'],
       ['STUNNER BREWING', 'A stunner could be brewing — {T} over {O}, {P}%.'],
-      ['UNDERDOG RISING', '{T} were given {PRE}% this morning. Now: {P}%.'],
+      ['UNDERDOG RISING', '{T} were given {PRE}% before kickoff. Now: {P}%.'],
     ], casual: [
       ['UPSET WATCH!!', '{T} were only {PRE}% to win and now they’re at {P}%! Get the popcorn.'],
       ['THE UNDERDOG IS EATING', '{T} came in at {PRE}%. Now {P}%. {O}, you okay?'],
@@ -182,7 +182,7 @@
       ['UPSET! {T} STUN {O}', '{T}, {PRE}% at kickoff, knock off {O}, {S}–{OS}.'],
       ['SHOCKER IN {L}', 'Shocker: {T} take down {O}. They started at {PRE}%.'],
       ['THE UPSET IS COMPLETE', 'It’s complete — {T} over {O}, {S}–{OS}.'],
-      ['GIANT SLAYERS', '{T} slay the giant. {PRE}% this morning, winners tonight.'],
+      ['GIANT SLAYERS', '{T} slay the giant. Just {PRE}% before kickoff, and they won it.'],
     ], casual: [
       ['UPSET!!!', '{T} beat {O}!!! They were only {PRE}% to win! Wow!'],
       ['NOBODY SAW THIS COMING', '{T} over {O}, {S}–{OS}. Not one person picked this.'],
@@ -253,7 +253,7 @@
     ], casual: [
       ['{PL} IS ZOOMING', '{PL} just zoomed for a big play! +{D} for {T}.'],
       ['LOOK AT {PL} GO', 'Look at {PL} go! {T} get {D} points.'],
-      ['{PL} WITH THE JUICE', '{PL} has the juice today. {PTS} points!'],
+      ['{PL} WITH THE JUICE', '{PL} has the juice. {PTS} points!'],
     ] },
     player_fg_50: { mood: 'calm', pro: [
       ['{PL} FROM 50+', '{PL} drills one from 50-plus for {T}.'],
@@ -266,7 +266,7 @@
       ['{PL}: {Y} YARDS', '{PL} is over {MARK} passing yards for {T}.'],
       ['{PL} AIR RAID', '{MARK}-yard day for {PL}. {T} reaping the rewards.'],
     ], casual: [
-      ['{PL} OVER {MARK}!', '{PL} has {Y} passing yards! Busy arm today.'],
+      ['{PL} OVER {MARK}!', '{PL} has {Y} passing yards! Busy arm.'],
       ['ARM DAY FOR {PL}', '{PL} is having an arm day: {Y} yards!'],
     ] },
     player_rush_milestone: { mood: 'hype', pro: [
@@ -278,7 +278,7 @@
     ] },
     player_rec_milestone: { mood: 'hype', pro: [
       ['{PL}: {MARK} RECEIVING', '{PL} over {MARK} receiving yards. {T} benefit.'],
-      ['{PL} UNCOVERABLE', '{PL} cannot be covered today: {Y} yards.'],
+      ['{PL} UNCOVERABLE', '{PL} cannot be covered: {Y} yards.'],
     ], casual: [
       ['{PL} {MARK} YARDS!', '{PL} has {Y} receiving yards! Wide open all day.'],
       ['{PL} IS EVERYWHERE', '{PL} is everywhere: {Y} yards!'],

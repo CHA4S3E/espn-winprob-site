@@ -68,7 +68,8 @@
   // Playoff odds as text: only a mathematical clinch/elimination shows as 100% / 0%.
   const oddsText = (o) => o.status === 'clinched' ? '100%' : o.status === 'eliminated' ? '0%' : o.now >= 0.995 ? '>99%' : o.now < 0.005 ? '<1%' : Math.round(o.now * 100) + '%';
   const pctText = (v) => (v < 1 ? '<1%' : v > 99 ? '>99%' : Math.round(v) + '%');
-  const ago = (ts) => { const s = Math.max(0, (Date.now() - ts) / 1000); return s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + 'm ago' : Math.round(s / 3600) + 'h ago'; };
+  // Recent: "12m ago" / "5h ago". Older (a game week runs Thursday to Monday): the day and time, e.g. "Thu 8:20 PM".
+  const ago = (ts) => { const s = Math.max(0, (Date.now() - ts) / 1000); return s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + 'm ago' : s < 12 * 3600 ? Math.round(s / 3600) + 'h ago' : new Date(ts).toLocaleString([], s < 6 * 86400 ? { weekday: 'short', hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric' }); };
   const leftToPlay = (L, teamId) => { const p = L.lineups.get(teamId); return p ? p.filter((x) => !x.bench && (x.g === 'pre' || x.g === 'in')).length : null; };
 
   // ------------------------------------------------------------------ scaling
@@ -227,14 +228,14 @@
       const topTeam = L.matchups.map((m) => (m.hs >= m.as ? [m.home, m.hs] : [m.away, m.as])).sort((x, y) => y[1] - x[1])[0];
       const lines = voice(L) === 'pro'
         ? [`${live.length} matchups still live in ${L.name}. Top score so far: ${T(L, topTeam[0]).name}, ${fmt(top)}.`, `Around ${L.name}: ${L.matchups.length - live.length} final, ${live.length} in progress.`, `The high-water mark this week belongs to ${T(L, topTeam[0]).name} at ${fmt(top)}.`]
-        : [`Here’s everybody! ${T(L, topTeam[0]).name} have the high score with ${fmt(top)}.`, `${live.length} games still going, ${L.matchups.length - live.length} all wrapped up.`, `Check the board — who’s gonna be texting the group chat tonight?`];
+        : [`Here’s everybody! ${T(L, topTeam[0]).name} have the high score with ${fmt(top)}.`, `${live.length} games still going, ${L.matchups.length - live.length} all wrapped up.`, `Check the board — who’s gonna be texting the group chat about this one?`];
       return { key: 'scoreboard', title: Lines.segmentTitle('scoreboard', voice(L), { L: L.name }), html, dur: 16000, line: lines[Math.floor(Math.random() * lines.length)] };
     },
     standings(L) {
       if (!L.standings.length) return null;
       const rows = L.standings.slice(0, 12);
       const odds = L.odds;
-      const html = `<table class="st"><thead><tr><th>#</th><th>Team</th><th class="num">Record</th><th class="num">Move</th><th class="num">PF</th>${L.inSeason ? '<th class="num">Playoff odds</th><th class="num">Today</th>' : ''}</tr></thead><tbody>${rows.map((r, i) => {
+      const html = `<table class="st"><thead><tr><th>#</th><th>Team</th><th class="num">Record</th><th class="num">Move</th><th class="num">PF</th>${L.inSeason ? '<th class="num">Playoff odds</th><th class="num">This week</th>' : ''}</tr></thead><tbody>${rows.map((r, i) => {
         const t = T(L, r.id), mv = r.was - r.rank, o = odds.get(r.id);
         const dd = o ? Math.round((o.now - o.pre) * 100) : 0;
         return `<tr class="${i === L.playoffSpots ? 'cut' : ''}"><td>${r.rank}</td><td><span style="color:${esc(t.color)};font-weight:800">${icon(t)} ${esc(t.name)}</span></td><td class="num">${r.w}-${r.l}${r.t ? '-' + r.t : ''}</td>
@@ -244,7 +245,7 @@
       const movers = [...odds.entries()].map(([id, o]) => [id, o.now - o.pre]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
       const mv = movers[0];
       const line = mv && Math.abs(mv[1]) >= 0.03
-        ? (voice(L) === 'pro' ? `Biggest mover today: ${T(L, mv[0]).name}, playoff odds ${mv[1] > 0 ? 'up' : 'down'} ${Math.round(Math.abs(mv[1]) * 100)} points since kickoff.` : `${T(L, mv[0]).name}’s playoff chances went ${mv[1] > 0 ? 'UP' : 'down'} ${Math.round(Math.abs(mv[1]) * 100)}% today. ${mv[1] > 0 ? 'Woo!' : 'Yikes.'}`)
+        ? (voice(L) === 'pro' ? `Biggest mover this week: ${T(L, mv[0]).name}, playoff odds ${mv[1] > 0 ? 'up' : 'down'} ${Math.round(Math.abs(mv[1]) * 100)} points since kickoff.` : `${T(L, mv[0]).name}’s playoff chances went ${mv[1] > 0 ? 'UP' : 'down'} ${Math.round(Math.abs(mv[1]) * 100)}% this week. ${mv[1] > 0 ? 'Woo!' : 'Yikes.'}`)
         : (voice(L) === 'pro' ? `If the season ended right now, the top ${L.playoffSpots} make the dance. The dashed line is the cut.` : `Top ${L.playoffSpots} make the playoffs. Everybody below the dashed line: hustle!`);
       return { key: 'standings', title: Lines.segmentTitle('standings', voice(L)), html, dur: 18000, line };
     },
