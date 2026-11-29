@@ -156,6 +156,15 @@
     }
     return { m: cur, square: false };
   }
+  function erode(m, k) {
+    let cur = m;
+    for (let r = 0; r < k; r++) {
+      const nx = new Uint8Array(N * N);
+      for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) { const i = y * N + x; nx[i] = cur[i] & cur[i - 1] & cur[i + 1] & cur[i - N] & cur[i + N] & cur[i - N - 1] & cur[i - N + 1] & cur[i + N - 1] & cur[i + N + 1]; }
+      cur = nx;
+    }
+    return cur;
+  }
   function dilate(m, k) {
     let cur = m;
     for (let r = 0; r < k; r++) {
@@ -197,7 +206,7 @@
     d1646220: ['emblem', '1790208241619'], // Jason's Scary Team: flat mask
     '073f8314': ['emblem', '1790201266056'], // Bababooey: flat snowman helmet
     '55c0d10f': ['emblem', '1790198426449'], // The All-Star Aces: bold badge
-    '1795509a': ['emblem', '1790208309093', { rimGrow: 34, bandGrow: 14 }], // Branford Blast: comic BOOM burst (looser rim around the spikes)
+    '1795509a': ['emblem', '1790208309093', { core: 6 }], // Branford Blast: comic BOOM burst -- the outline hugs the lettering and burst, not the thin rays
     fbde0d2f: ['badge', '1790198897054'], // Raiderz: detailed viking illustration in a shield
     db198b3c: ['badge', '1790200423731'], // Branford Crabs: badge with a detailed beach scene
     dc7c7d80: ['badge', '1790198316830'], // The Howling Hurricanes: shaded football + swirl
@@ -563,6 +572,10 @@
         smoothEdge(cx, 1024);
       }
       const mk = mask(cv);
+      // look.core: trace the outline around the logo's solid body only -- thin
+      // strokes (rays, sparks, speed lines) are dropped from the silhouette so the
+      // rim hugs the main shape instead of swallowing them into a big slab.
+      if (look.core && mk.m) mk.m = dilate(erode(mk.m, look.core), look.core);
       const pts = mk.square ? null : contour(mk.m);
       const bandPts = mk.square ? null : contour(dilate(mk.m, look.bandGrow || 6)); // a team-color enamel ring around the logo
       const rimPts = mk.square ? null : contour(dilate(mk.m, look.rimGrow || 16)); // the chrome rim: the outline grown evenly
@@ -658,8 +671,106 @@
 
   // ---------------------------------------------------------------- play
   let playing = false;
+  // ---------------------------------------------------------------- roll call
+  // One continuous shot for the kickoff show: every team's emblem rides a
+  // gently curved track through the set -- each glides in, eases almost to a
+  // stop facing the camera, and glides on as the next arrives -- while the
+  // walls and lights blend from one team's color to the next. Empty "gap"
+  // slots carry the league title cards. Then every emblem lifts off the track
+  // and flies into a formation (a row per league) as the camera pulls back.
+  //   opts.slots: [{ kind: 'gap', color, d } | { kind: 'team', team, row, d }]   (d in ms)
+  // A slot's emblem is centered at the END of its slot; the track never quite stops.
+  async function playRollcall(host, opts) {
+    const e = await warm(); if (!e) return false;
+    const { THREE } = e.L3;
+    const slots = opts.slots || [], finaleMs = opts.finaleMs || 4600, holdMs = opts.holdMs || 3000;
+    const groups = [];
+    for (const sl of slots) groups.push(sl.kind === 'team' ? await emblem(sl.team, false) : null);
+    playing = true; setBusy(true);
+    const starts = []; let acc = 0; for (const sl of slots) { starts.push(acc); acc += sl.d; }
+    const trackEnd = acc, total = trackEnd + finaleMs + holdMs;
+    const colorOf = (i) => new THREE.Color(i < 0 || !slots[i] ? '#1f4fd6' : slots[i].kind === 'team' ? slots[i].team.color || '#2f6bff' : slots[i].color || '#1f4fd6');
+    const navy = new THREE.Color('#0b1430'), white = new THREE.Color('#ffffff');
+    e.emblems.clear(); e.mirrorEmblems.clear();
+    const live = groups.filter(Boolean); e.emblems.add(...live);
+    // formation targets: a centered row per league
+    const rows = {}; slots.forEach((sl, i) => { if (sl.kind === 'team') (rows[sl.row] = rows[sl.row] || []).push(i); });
+    // formation: a block per league, side by side, up to four across
+    const rowKeys = Object.keys(rows).map(Number).sort((a, b) => a - b), GX = 1.22, GY = 1.22, COLS = 4, GAP = 1.4;
+    const blockW = COLS * GX, totalW = rowKeys.length * blockW + (rowKeys.length - 1) * GAP;
+    const maxRows = Math.max(...rowKeys.map((r) => Math.ceil(rows[r].length / COLS)));
+    const target = new Map();
+    rowKeys.forEach((r, ri) => {
+      const bx = -totalW / 2 + ri * (blockW + GAP) + blockW / 2, n = rows[r].length;
+      rows[r].forEach((i, c) => { const rr = Math.floor(c / COLS), cc = c % COLS, nr = Math.min(COLS, n - rr * COLS);
+        target.set(i, { x: bx + (cc - (nr - 1) / 2) * GX, y: 0.35 + ((maxRows - 1) / 2 - rr) * GY, order: ri * 20 + c }); });
+    });
+    const { camera, cv } = e;
+    cv.style.opacity = 0; host.appendChild(cv);
+    const SP = 3.7, V = (x, y, z) => new THREE.Vector3(x, y, z), lerp = (a, b, t) => a + (b - a) * t;
+    const io = (u) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
+    const fitZ = (totalW * 1.22) / 2 / (Math.tan((camera.fov * Math.PI) / 360) * camera.aspect) + 1.0;
+    const startPos = new Map();
+    // The track curves gently back from the center but always stays in front of
+    // the V of walls (their faces run from x=0.18,z=-4.79 out to x=5.68,z=-0.61),
+    // so an emblem never passes through them on its way on or off screen.
+    const wallZ = (ax) => (ax >= 5.68 ? -0.61 : -0.61 - 0.76 * (5.68 - ax)); // z of the wall face at this |x|
+    const trackZ = (x) => Math.max(1.0 - 0.07 * x * x, wallZ(Math.abs(x)) + 1.1);
+    const focusAt = (el) => {
+      if (el >= trackEnd) return slots.length - 1;
+      let s = 0; while (s < slots.length - 1 && el >= starts[s + 1]) s++;
+      const u = (el - starts[s]) / slots[s].d; // glide: quick between emblems, slow (never stopped) as each is centered
+      return s - 1 + u - (0.86 * Math.sin(2 * Math.PI * u)) / (2 * Math.PI);
+    };
+    const t0 = performance.now(), rec = opts.record, baseExposure = e.renderer.toneMappingExposure;
+    const step = (now) => {
+      const el = Math.max(0, now - t0), s = el / 1000;
+      const focus = focusAt(el), fu = Math.max(0, el - trackEnd);
+      // set color: blend between the two nearest slots
+      const f0 = Math.floor(focus), w = focus - f0, col = colorOf(f0).lerp(colorOf(f0 + 1), w);
+      if (fu > 0) col.lerp(new THREE.Color('#1f4fd6'), Math.min(1, fu / 1500));
+      for (const wl of e.walls) { wl.material.color.copy(col).lerp(navy, 0.2); wl.material.emissive.copy(col).lerp(white, 0.6); }
+      e.fills[0].color.copy(col).lerp(white, 0.12); e.fills[1].color.copy(col).lerp(white, 0.12);
+      groups.forEach((g, i) => {
+        if (!g) return;
+        const x = (i - focus) * SP;
+        const tx = x, ty = 0.45 + 0.04 * Math.sin(s * 1.3 + i), tz = trackZ(x), ry = Math.max(-0.9, Math.min(0.9, -x * 0.22));
+        if (fu <= 0) {
+          g.visible = Math.abs(x) < 8; g.position.set(tx, ty, tz); g.rotation.set(-0.04, ry, 0); g.scale.setScalar(1.9);
+          startPos.set(i, { x: tx, y: ty, z: tz, ry });
+        } else {
+          const st = startPos.get(i) || { x: tx, y: ty, z: tz, ry }, tg = target.get(i);
+          const p = io(Math.max(0, Math.min(1, (fu - tg.order * 30) / 1700)));
+          g.visible = true;
+          g.position.set(lerp(st.x, tg.x, p), lerp(st.y, tg.y, p) + Math.sin(p * Math.PI) * 0.8, lerp(st.z, 1.0, p));
+          g.rotation.set(-0.04 * (1 - p), lerp(st.ry, 0, p) + Math.sin(p * Math.PI) * 0.6, 0); g.scale.setScalar(lerp(1.9, 1.08, p));
+        }
+      });
+      // camera: a slow sway through the track, then a pull back to frame the formation
+      const pb = io(Math.min(1, fu / (finaleMs * 0.9)));
+      const drift = fu > finaleMs ? (fu - finaleMs) / holdMs : 0;
+      camera.position.copy(V(lerp(0.6 * Math.sin(s * 0.45), 0, pb), lerp(0.75 + 0.1 * Math.sin(s * 0.6), 0.75, pb), lerp(5.1, fitZ, pb) - drift * 0.5));
+      camera.lookAt(V(0, lerp(0.5, 0.78, pb), lerp(0.6, 1.0, pb))); // formation sits in the lower part of the frame, under the title
+      e.key.position.set(7 * Math.sin(s * 0.7), 5, 6);
+      e.flare.material.opacity = (T().bloom ? 0.42 : 0.55) + 0.06 * Math.sin(s * 1.3);
+      cv.style.opacity = rec ? 1 : Math.max(0, Math.min(1, el / 400));
+      e.draw();
+      return el / total;
+    };
+    if (rec) {
+      const n = Math.round(total / 1000 * rec.fps);
+      for (let i = 0; i < n; i++) { step(t0 + (i * 1000) / rec.fps); await rec.onFrame(cv, i); }
+    } else await new Promise((resolve) => { const frame = (now) => { if (step(now) < 1) requestAnimationFrame(frame); else resolve(); }; requestAnimationFrame(frame); });
+    cv.remove();
+    e.renderer.toneMappingExposure = baseExposure;
+    groups.forEach((g) => { if (g) { g.visible = true; g.scale.setScalar(1); } });
+    e.emblems.clear(); e.mirrorEmblems.clear();
+    playing = false; setBusy(false); trimCache();
+    return { trackEnd, total };
+  }
   async function play(host, opts) {
     if (!supported() || playing) return false;
+    if (opts.mode === 'rollcall') return playRollcall(host, opts);
     const e = await warm(); if (!e) return false;
     const { THREE } = e.L3;
     // Modes: versus (two teams, three shots), single / champion (one team, three
@@ -702,7 +813,20 @@
     // the camera position and aim over its own 0..1, and a light sweep runs
     // across the metal in every shot.
     const shots = [];
-    if (mode === 'closeup' && groups[0]) {
+    if (mode === 'roll' && groups[0]) {
+      // Roll call: the emblem spins in to face the camera as the camera pushes in (one quick cut in the kickoff show).
+      const g = groups[0]; g.rotation.set(-0.04, 0, 0); g.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(g), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+      const fit = (Math.max(sz.x, sz.y * 16 / 9) * 1.0) / 2 / Math.tan((camera.fov * Math.PI) / 360) / (16 / 9) + sz.z / 2;
+      shots.push({ len: 1, caption: 0, cam: (t) => { const e2 = 1 - Math.pow(1 - t, 3); return { pos: V(c.x + lerp(-0.9, 0.3, e2), c.y + lerp(0.35, 0.02, e2), c.z + fit * lerp(1.75, 1.2, e2)), at: V(c.x, c.y, c.z) }; } });
+    } else if (mode === 'tile' && groups[0]) {
+      // A still of the emblem, straight on and framed tightly around it (the
+      // kickoff roll call / logo wall): the camera is fitted to its real size.
+      const g = groups[0]; g.rotation.set(-0.04, -0.14, 0); g.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(g), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+      const dist = (Math.max(sz.x, sz.y) * 1.16) / 2 / Math.tan((camera.fov * Math.PI) / 360) + sz.z / 2;
+      shots.push({ len: 1, caption: 0, cam: () => ({ pos: V(c.x, c.y, c.z + dist), at: c }) });
+    } else if (mode === 'closeup' && groups[0]) {
       const p = groups[0].position;
       shots.push({ len: 1, caption: 0, cam: (t) => { const e2 = ease(t); return { pos: V(lerp(-1.4, 0.7, e2), p.y + lerp(-0.1, 0.4, e2), p.z + lerp(4.0, 3.4, e2)), at: V(lerp(-0.15, 0.15, e2), p.y + 0.05, p.z) }; } });
     } else if (mode === 'wide') {
@@ -735,6 +859,13 @@
         // A quick flash on each cut.
         const fl = cutAt ? Math.exp(-(now - cutAt) / 110) : 0;
         e.renderer.toneMappingExposure = baseExposure * (1 + 1.6 * fl);
+        if (mode === 'roll') {
+          const k2 = Math.min(1, u / 0.4), back = 1 + 2.2 * Math.pow(k2 - 1, 3) + 1.2 * Math.pow(k2 - 1, 2); // ease out with a small overshoot
+          groups[0].rotation.set(-0.04, (1 - back) * 1.6 - 0.12 * u, 0);
+          e.key.position.set(-8 + u * 16, 5, 6); e.flare.material.opacity = (T().bloom ? 0.42 : 0.55);
+          e.draw(); if (opts.onFrame) opts.onFrame(u, cv); return u;
+        }
+        if (mode === 'tile') { e.key.position.set(-3, 5, 6); e.flare.material.opacity = 0; e.draw(); if (opts.onFrame) opts.onFrame(u, cv); return u; }
         groups.forEach((g, i) => {
           const base = pair ? (i ? -0.32 : 0.32) : mode === 'closeup' ? -0.22 + k * 0.44 : -0.45 + k * 0.9;
           g.rotation.y = base + Math.sin(s * 0.7 + i * 2) * 0.06; g.rotation.x = -0.05 + Math.sin(s * 0.5 + i) * 0.03;

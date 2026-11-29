@@ -10,7 +10,7 @@
 //
 //   DeskMusic.start()                 call from a click (browsers require it)
 //   DeskMusic.setStyle('pro', 'night') studio: pro|casual, daypart: day|night
-//   DeskMusic.sting('breaking')       breaking|upset|final|td|bad|lead|handoff|alert
+//   DeskMusic.sting('breaking')       breaking|upset|final|td|bad|lead|handoff|alert|kickoff|primetime|tick
 //   DeskMusic.setVolume(0..1), DeskMusic.stop(), DeskMusic.nowPlaying()
 (function () {
   'use strict';
@@ -328,7 +328,7 @@
     const root = song ? 60 + song.root : 60, B = sfxBus;
     const chordHit = (notes, at, d) => (pro ? INST.brass : INST.rhodes)(at, notes, d, 0.9, B);
     const notePlay = (m, at, d) => (pro ? INST.softKeys : INST.marimba)(at, m, d * 1.4, pro ? 1.1 : 0.8, B);
-    duck({ champIntro: 4, champion: 4.5, jingle: 1.6, replay: 1.4, record: 3.4, breaking: 3.2, upset: 3, final: 3.2, td: 1.6, bad: 1.8, lead: 2, handoff: 2.4, alert: 1.2 }[kind] || 1.5);
+    duck({ cut: 0.3, card: 1, kickoff: 6, primetime: 7.5, tick: 0.4, champIntro: 4, champion: 4.5, jingle: 1.6, replay: 1.4, record: 3.4, breaking: 3.2, upset: 3, final: 3.2, td: 1.6, bad: 1.8, lead: 2, handoff: 2.4, alert: 1.2 }[kind] || 1.5);
     switch (kind) {
       case 'breaking':
         INST.whoosh(t, 0.6, 1, B);
@@ -360,6 +360,29 @@
         break;
       case 'replay':
         INST.whoosh(t, 0.5, 0.9, B, false); notePlay(root + 7, t + 0.45, 0.2); notePlay(root, t + 0.62, 0.5);
+        break;
+      case 'cut': // roll call: one beat per team
+        INST.kick(t, 0.6, B); INST.hat(t, 0.5, B); INST.tom(t + 0.01, 0.25, B, 220);
+        break;
+      case 'card': // roll call: a league's title card
+        INST.whoosh(t, 0.5, 0.8, B); INST.boom(t + 0.45, 0.6, B); chordHit([root, root + 7, root + 12], t + 0.45, 0.4);
+        break;
+      case 'tick': // final-countdown second
+        INST.tom(t, 0.5, B, 150); INST.hat(t, 0.6, B);
+        break;
+      case 'kickoff': // game day: drum roll into bright brass stabs, a big hit on the logo wall
+        for (let i = 0; i < 16; i++) INST.snare(t + i * 0.06, 0.15 + i * 0.05, B);
+        INST.whoosh(t, 1, 1, B); INST.boom(t + 1, 1, B); INST.kick(t + 1, 1, B);
+        chordHit([root, root + 4, root + 7], t + 1, 0.22); chordHit([root + 2, root + 5, root + 9], t + 1.3, 0.22); chordHit([root + 4, root + 7, root + 11], t + 1.6, 0.22);
+        chordHit([root + 5, root + 9, root + 12, root + 17], t + 1.95, 1.8); INST.hat(t + 1.95, 1, B, true); INST.clap(t + 1.95, 0.8, B);
+        INST.boom(t + 4.4, 0.9, B); chordHit([root - 12, root - 5, root, root + 7], t + 4.4, 2.2);
+        break;
+      case 'primetime': // under the lights: dark low swell, searchlight whooshes, slow heroic brass
+        INST.boom(t, 0.9, B); INST.strings(t, [root - 24, root - 17, root - 12, root - 9], 3.2, 1.4, B);
+        INST.whoosh(t + 0.9, 1.1, 0.8, B); INST.whoosh(t + 2.1, 1.1, 0.7, B, false);
+        [0, 0.5, 1, 1.25, 1.5].forEach((d, i) => INST.tom(t + 1.6 + d, 0.5 + i * 0.1, B, 75 + i * 8));
+        chordHit([root - 12, root - 9, root - 5], t + 3.2, 0.9); chordHit([root - 10, root - 7, root - 3], t + 4.1, 0.9);
+        chordHit([root - 12, root - 5, root, root + 3, root + 7], t + 4.9, 2.6); INST.boom(t + 4.9, 1, B); INST.hat(t + 4.9, 0.7, B, true);
         break;
       case 'champIntro': // big, slow build: boom, toms, rising brass
         INST.boom(t, 0.9, B); [0, 0.25, 0.5, 0.75].forEach((d, i) => INST.tom(t + 0.4 + d, 0.5 + i * 0.1, B, 90 + i * 12));
@@ -405,6 +428,28 @@
     if (song) { const bar = Math.floor(step / 16); song.plan = song.plan.slice(0, bar + 1); }
   }
   function setVolume(v) { volume = Math.max(0, Math.min(1, v)); if (ctx && running) master.gain.setTargetAtTime(volume, ctx.currentTime, 0.1); }
+  // A driving bed for the kickoff roll call: the channel music drops out and a
+  // beat runs for `beats` beats at `bpm` -- four-on-the-floor kick, backbeat
+  // snare, eighth-note hats and bass, a chord stab every bar, and a riser into
+  // each `rise` beat (where a league card or the finale lands). Prime time is
+  // slower, minor, with a string pad underneath.
+  function bed({ bpm, beats, prime, rise = [] }) {
+    if (!running || !ctx) return;
+    const t0 = ctx.currentTime + 0.05, b = 60 / bpm, B = sfxBus, root = (song ? 60 + song.root : 60) - 12;
+    duckGain.gain.cancelScheduledValues(t0); duckGain.gain.setTargetAtTime(0.08, t0, 0.15); duckGain.gain.setTargetAtTime(1, t0 + beats * b + 2.5, 1);
+    const prog = prime ? [[0, 3, 7], [-4, 0, 3], [-7, -4, 0], [-2, 2, 5]] : [[0, 4, 7], [-3, 0, 4], [-7, -3, 0], [-5, -1, 2]];
+    for (let i = 0; i < beats; i++) {
+      const t = t0 + i * b, bar = Math.floor(i / 4), ch = prog[bar % 4], fill = rise.includes(i + 1) || rise.includes(i + 2);
+      INST.kick(t, prime ? 0.95 : 0.85, B);
+      if (i % 2 === 1) INST.snare(t, prime ? 0.7 : 0.6, B);
+      INST.hat(t, 0.35, B); INST.hat(t + b / 2, 0.5, B, i % 4 === 3);
+      INST.upright(t, root - 12 + ch[0], b * 0.45, 1, B); INST.upright(t + b / 2, root + ch[0], b * 0.4, 0.8, B);
+      if (i % 4 === 0) (prime ? INST.strings : INST.brass)(t, ch.map((n) => root + 12 + n), prime ? b * 4 : b * 0.35, prime ? 1.6 : 0.8, B);
+      if (fill) for (let k = 0; k < 4; k++) INST.snare(t + k * b / 4, 0.25 + k * 0.12, B);
+      if (rise.includes(i + 2)) INST.whoosh(t, b * 2, 0.7, B);
+      if (rise.includes(i)) { INST.boom(t, 0.7, B); INST.clap(t, 0.7, B); }
+    }
+  }
   function nowPlaying() { return song ? { style: STYLES[styleKey].name, key: song.keyName, tempo: song.tempo } : null; }
 
   // Recording hook (used to make listening samples): a MediaStream of the final mix.
@@ -444,5 +489,5 @@
     }
     return { key, seconds, peak: +peak.toFixed(3), clipped, clicks };
   }
-  window.DeskMusic = { start, stop, setStyle, sting, setVolume, nowPlaying, tap, _dump, _render, get _late() { return late; }, get running() { return running; }, _styles: STYLES };
+  window.DeskMusic = { start, stop, setStyle, sting, bed, setVolume, nowPlaying, tap, _dump, _render, get _late() { return late; }, get running() { return running; }, _styles: STYLES };
 })();
