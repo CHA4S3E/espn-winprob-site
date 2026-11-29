@@ -107,8 +107,12 @@ function diffEvents(prevPlayers, players) {
     if (inc('passInt') > 0) push(p, 'interception', d, { total: s.passInt });
     if (inc('fumLost') > 0) push(p, 'fumble', d, { total: s.fumLost });
     if (inc('fg50') > 0) { push(p, 'fg_50', d, {}); scored = true; }
-    if (p.pos === 'D/ST' && d >= 5.5) { push(p, 'dst_score', d, {}); scored = true; }
-    if (!scored && d >= 8) push(p, 'big_play', d, {});
+    // A defense starts every game with its full points-allowed bonus (up to 10), credited
+    // at kickoff -- that first jump (pregame -> in progress) isn't a play. Only gains
+    // after kickoff count, and they're measured from the start of the game.
+    const dstKickoff = p.pos === 'D/ST' && q.g === 'pre' && p.g !== 'pre';
+    if (p.pos === 'D/ST' && !dstKickoff && d >= 5.5) { push(p, 'dst_score', d, {}); scored = true; }
+    if (!scored && !dstKickoff && d >= 8) push(p, 'big_play', d, {});
     if (d <= -2.5 && p.pts < q.pts) push(p, 'stat_correction', d, {});
 
     for (const m of MILESTONES) {

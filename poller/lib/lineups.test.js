@@ -86,3 +86,13 @@ assert.deepStrictEqual(inj.map((e) => [e.kind, e.detail.status]), [['injury', 'O
 assert.deepStrictEqual(diffEvents(buildPlayers([q2], pre), buildPlayers([q2], pre)), []);
 
 console.log('All lineups tests passed.');
+
+// A defense's points-allowed bonus at kickoff (0 -> 10) is not a score; a defensive TD after kickoff is.
+{
+  const pre = [{ id: -16001, n: 'Bills D/ST', pos: 'D/ST', tm: 'BUF', g: 'pre', pts: 0, proj: 8, bench: false, st: {} }];
+  const kick = [{ ...pre[0], g: 'in', pts: 10 }];
+  assert.deepStrictEqual(diffEvents(pre, kick).map((e) => e.kind), []);
+  const td = [{ ...pre[0], g: 'in', pts: 17 }];
+  assert.deepStrictEqual(diffEvents(kick, td).map((e) => e.kind), ['dst_score']);
+}
+console.log('D/ST kickoff test passed.');
