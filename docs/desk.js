@@ -909,6 +909,10 @@
       if (t.tile) new Image().src = t.tile;
       if (t.roll && !reduce) { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.src = t.roll; v.className = 'kc-vid'; v.load(); vids.set(t.id, v); }
     }
+    // The one-shot roll call clip (every team gliding through the set), when it matches these teams.
+    const rc = !reduce && window.Cine && Cine.ready && Cine.rollcall ? Cine.rollcall(leagues.flatMap((L) => Object.keys(L.teams).map((id) => T3(L, id)))) : null;
+    let rcVid = null;
+    if (rc) { rcVid = document.createElement('video'); rcVid.muted = true; rcVid.playsInline = true; rcVid.setAttribute('playsinline', ''); rcVid.preload = 'auto'; rcVid.src = rc.file; rcVid.className = 'kc-vid'; rcVid.load(); }
     if (withCount) {
       fx.innerHTML = `<div class="kf-beams"></div><div class="kf-k">${prime ? 'Prime time' : 'Kickoff'} in</div><div class="kf-count" id="kfCount"></div>`;
       for (;;) {
@@ -920,6 +924,9 @@
       }
     }
     const day = String(p.weekday || '').toUpperCase(), time = `${Number(p.hour) % 12 || 12}:${p.minute} ${Number(p.hour) >= 12 ? 'PM' : 'AM'} ET`;
+    if (rcVid && rcVid.readyState < 3) await new Promise((res) => { const done = () => { clearTimeout(tm); res(); }, tm = setTimeout(done, 4000); rcVid.addEventListener('canplaythrough', done, { once: true }); });
+    if (rc && rcVid && rcVid.readyState >= 2) { await rollcallShow(s, rc, rcVid, { prime, day, time }); return; }
+    if (rcVid) { rcVid.removeAttribute('src'); rcVid.load(); }
     const starters = leagues.reduce((n, L) => { const on = new Set(s.games.flatMap((g) => [g.home.abbr, g.away.abbr])); for (const ps of L.lineups.values()) for (const x of ps) if (!x.bench && on.has(x.tm)) n++; return n; }, 0);
     // The beat: every cut lands on it. Unhurried -- real kickoffs run a few
     // minutes late anyway: a league card holds 4 beats and each team 2 (the
@@ -976,6 +983,56 @@
     await sleep(prime ? 13000 : 11000); // hold on everyone, the title and the games
     fx.classList.add('out'); await sleep(800); fx.className = ''; fx.innerHTML = '';
     for (const v of vids.values()) { v.removeAttribute('src'); v.load(); }
+    busy = false; kickRunning = false;
+  }
+  // The flowing version: one continuous 3D shot (rendered ahead of time) with
+  // the names, league cards and title laid over it in sync with its timeline,
+  // and the music bed on the same beat.
+  async function rollcallShow(s, rc, v, { prime, day, time }) {
+    const fx = $('kickFx'), byLeague = new Map(leagues.map((L) => [L.id, L]));
+    const starters = leagues.reduce((n, L) => { const on = new Set(s.games.flatMap((g) => [g.home.abbr, g.away.abbr])); for (const ps of L.lineups.values()) for (const x of ps) if (!x.bench && on.has(x.tm)) n++; return n; }, 0);
+    const top = s.games[0];
+    const nflPair = (g, big) => `<span class="kf-g${big ? ' big' : ''}">${g.away.logo ? `<img src="${esc(g.away.logo)}" alt="">` : ''}<b>${esc(g.away.abbr)}</b><i>@</i><b>${esc(g.home.abbr)}</b>${g.home.logo ? `<img src="${esc(g.home.logo)}" alt="">` : ''}</span>`;
+    fx.innerHTML = `${prime ? '<div class="kf-grade"></div><div class="kf-search l"></div><div class="kf-search r"></div>' : ''}<div class="kf-ov" id="kfOv"></div><div class="kf-final rc" id="kfFinal" hidden>
+        <div class="kf-k">${prime ? `${esc(day)} NIGHT` : `${esc(day)} · ${esc(time)}`} · Week ${cur.week || ''}</div>
+        <div class="kf-title">${prime ? 'PRIME TIME' : 'KICKOFF'}</div>
+        <div class="kf-bottom"><div class="kf-games">${prime ? nflPair(top, true) : s.games.slice(0, 9).map((g) => nflPair(g)).join('')}</div>
+        <div class="kf-sub">${starters ? `${starters} starter${starters === 1 ? '' : 's'} across both leagues take the field` : `${s.games.length} game${s.games.length === 1 ? '' : 's'} in this window`}</div></div>
+      </div>`;
+    fx.insertBefore(v, fx.firstChild);
+    const ov = $('kfOv'), beat = 60 / (rc.bpm || 104);
+    try { v.currentTime = 0; } catch (e) { /* fine */ }
+    await v.play().catch(() => {});
+    const beats = Math.ceil(rc.total / beat), rise = rc.slots.filter((x) => x.kind === 'gap').map((x) => Math.round(x.at / beat)).concat([Math.round(rc.trackEnd / beat)]);
+    if (M.bed) M.bed({ bpm: rc.bpm || 104, beats: Math.round(rc.trackEnd / beat) + 8, prime, rise });
+    let shown = null, finale = false, stung = false;
+    const stingAt = rc.trackEnd + (prime ? -2.3 : 0.6); // so its big hit lands with the title
+    await new Promise((resolve) => {
+      const tick = () => {
+        const t = v.currentTime;
+        // whichever slot is centered right now (its name stays up while it passes the camera)
+        let act = null;
+        for (const x of rc.slots) { const half = x.kind === 'gap' ? beat * 2 : beat * 0.9; if (Math.abs(t - x.at) < half) { act = x; break; } }
+        const key = act ? act.kind + (act.id || act.league) : null;
+        if (key !== shown && t < rc.trackEnd) {
+          shown = key;
+          const L = act && byLeague.get(act.league);
+          if (!act || !L) ov.innerHTML = '';
+          else if (act.kind === 'gap') ov.innerHTML = `<div class="kf-lg glide"><small>${prime ? 'Tonight' : 'Week ' + (L.week || '')}</small><b>${esc(L.name)}</b><em>${Object.keys(L.teams).length} teams</em></div>`;
+          else { const tm = T(L, act.id); ov.innerHTML = `<div class="kc-bar glide" style="--c:${esc(tm.color)}"><b>${esc(tm.name)}</b><small>${esc(L.name)}</small></div>`; }
+        }
+        if (!stung && t >= stingAt) { stung = true; M.sting(prime ? 'primetime' : 'kickoff'); }
+        if (!finale && t >= rc.trackEnd) { finale = true; ov.innerHTML = ''; $('kfFinal').hidden = false; fx.classList.add('go');
+          say(prime ? `Under the lights: ${top.away.name || top.away.abbr} at ${top.home.name || top.home.abbr}.${starters ? ` ${starters} starters from both leagues in this one.` : ''}`
+            : `And we’re underway! ${s.games.length} games kicking off${starters ? `, ${starters} of our starters on the field` : ''}.`); }
+        if (v.ended || t >= rc.total - 0.05) return resolve();
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await sleep(6000); // hold on the formation, the title and the games
+    fx.classList.add('out'); await sleep(800); fx.className = ''; fx.innerHTML = '';
+    v.removeAttribute('src'); v.load();
     busy = false; kickRunning = false;
   }
   function kickoffPreview(prime) { // ?kickoff=day|prime, or __deskDebug.kickoff(true) -- uses this week's real games

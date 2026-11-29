@@ -90,5 +90,13 @@
   // A still of the team's 3D emblem (cut from its close-up), for logo walls.
   const tile = (team) => clip(team, 'tile');
   const clipOf = (team, kind) => clip(team, kind); // any clip by kind (e.g. 'roll'), or null
-  window.Cine = { load, has, preload, play, tile, clipOf, get ready() { return !!manifest; } };
+  // The one-shot kickoff roll call, if it was rendered with exactly these teams
+  // and logos (every team's own clips current, nobody missing or extra).
+  function rollcall(teams) {
+    const rc = manifest && manifest.rollcall; if (!rc || !rc.file) return null;
+    const ids = new Set(rc.slots.filter((s) => s.kind === 'team').map((s) => s.id));
+    if (ids.size !== teams.length || !teams.every((t) => ids.has(t.id) && clip(t, 'tile'))) return null;
+    return rc;
+  }
+  window.Cine = { load, has, preload, play, tile, clipOf, rollcall, get ready() { return !!manifest; } };
 })();

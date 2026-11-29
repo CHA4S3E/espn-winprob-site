@@ -21,6 +21,7 @@
 //   node scripts/render-cinematics.js --team=aebd2919
 //   node scripts/render-cinematics.js --tiles           just the emblem stills
 //   node scripts/render-cinematics.js --roll            just the roll-call clips
+//   node scripts/render-cinematics.js --rollcall        just the one-shot kickoff roll call
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -30,12 +31,13 @@ const { chromium } = require('playwright');
 const ROOT = path.join(__dirname, '..');
 const DOCS = path.join(ROOT, 'docs');
 const OUT = path.join(DOCS, 'cinematics');
-const SIZE = [1280, 720], RENDER = [1920, 1080], FPS = 24; // rendered at 1080p and scaled down: every edge smoothed twice
+const SIZE = [1280, 720], RENDER = [1920, 1080], FPS = Number(process.env.CINE_FPS) || 24; // rendered at 1080p and scaled down: every edge smoothed twice
 const CLIPS = { closeup: 2600, wide: 3800, champion: 6000, roll: 1400 };
 const ALL = process.argv.includes('--all');
 const ONLY = (process.argv.find((a) => a.startsWith('--team=')) || '').slice(7);
 const TILES = process.argv.includes('--tiles'); // only re-make the emblem stills, keep the clips
 const ROLL = process.argv.includes('--roll'); // only (re)make the roll-call spin-in clips
+const ROLLCALL = process.argv.includes('--rollcall'); // only (re)make the one-shot kickoff roll call
 
 function serve(dir) {
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png' };
@@ -75,7 +77,7 @@ const PAGE = `<!doctype html><meta charset="utf-8">
       const byLeague = {};
       for (const t of rows) { const s = Array.isArray(t.team_settings) ? t.team_settings[0] || {} : t.team_settings || {}; (byLeague[t.league_id] = byLeague[t.league_id] || []).push({ id: t.id, name: s.display_name || t.espn_team_name, color: s.color || '#1a3fa0', emoji: s.emoji || '', logoUrl: s.logo_url || '' }); }
       const out = [];
-      for (const list of Object.values(byLeague)) { const pal = WPChart.leaguePalette(list, true); for (const t of list) out.push(Object.assign({}, t, { color: pal[t.id] || t.color })); }
+      for (const [lid, list] of Object.entries(byLeague)) { const pal = WPChart.leaguePalette(list, true); for (const t of list) out.push(Object.assign({}, t, { color: pal[t.id] || t.color, league: lid })); }
       return out;
     });
     await page.exposeFunction('saveFrame', (dir, i, dataUrl) => fs.writeFileSync(path.join(dir, String(i).padStart(4, '0') + '.jpg'), Buffer.from(dataUrl.split(',')[1], 'base64')));
@@ -94,7 +96,7 @@ const PAGE = `<!doctype html><meta charset="utf-8">
       const file = `cinematics/${id8}-tile.jpg`; fs.writeFileSync(path.join(DOCS, file), Buffer.from(url.split(',')[1], 'base64'));
       return file;
     };
-    for (const t of teams) {
+    for (const t of (ROLLCALL ? [] : teams)) {
       const id8 = t.id.slice(0, 8), stamp = (/[?&]t=(\d+)/.exec(t.logoUrl) || [])[1] || t.logoUrl || t.emoji;
       const have = manifest.teams[t.id];
       if (ONLY && id8 !== ONLY) continue;
@@ -122,6 +124,34 @@ const PAGE = `<!doctype html><meta charset="utf-8">
       manifest.teams[t.id] = entry;
       manifest.size = SIZE; manifest.fps = FPS; manifest.ms = CLIPS;
       fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 1));
+    }
+    // The kickoff roll call: one continuous shot with every team (see Logo3D's
+    // rollcall mode), re-made whenever a team or logo changes. Its timeline (when
+    // each emblem is centered, when each league card shows) goes in the manifest
+    // so the desk can put names on screen in sync with it.
+    const stampOf = (t) => (/[?&]t=(\d+)/.exec(t.logoUrl) || [])[1] || t.logoUrl || t.emoji;
+    const rcStamp = teams.slice().sort((a, b) => (a.id < b.id ? -1 : 1)).map((t) => t.id.slice(0, 8) + ':' + stampOf(t) + ':' + t.color).join('|');
+    if (!ONLY && !TILES && !ROLL && (ROLLCALL || ALL || !manifest.rollcall || manifest.rollcall.stamp !== rcStamp)) {
+      const BPM = 104, beat = 60000 / BPM, leaguesOrder = [...new Set(teams.map((t) => t.league))].sort();
+      const slots = [];
+      leaguesOrder.forEach((lid, row) => {
+        slots.push({ kind: 'gap', league: lid, color: '#1f4fd6', d: beat * 4 });
+        teams.filter((t) => t.league === lid).sort((a, b) => a.name.localeCompare(b.name)).forEach((t) => slots.push({ kind: 'team', team: t, row, d: beat * 2 }));
+      });
+      console.log(`rendering the roll call (${slots.length} slots)`);
+      const dir = fs.mkdtempSync(path.join(tmp, 'rollcall-')), t0 = Date.now();
+      const res = await page.evaluate(async ({ slots, fps, dir, finaleMs }) => {
+        const host = document.getElementById('host');
+        return Logo3D.play(host, { mode: 'rollcall', slots, finaleMs, holdMs: 3000, record: { fps, onFrame: (cv, i) => window.saveFrame(dir, i, cv.toDataURL('image/jpeg', 0.93)) } });
+      }, { slots, fps: FPS, dir, finaleMs: beat * 8 });
+      const file = 'cinematics/rollcall.mp4';
+      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(dir, '%04d.jpg'), '-vf', `scale=${SIZE[0]}:${SIZE[1]}:flags=lanczos`, '-c:v', 'libx264', '-preset', 'slow', '-crf', '22', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', path.join(DOCS, file)]);
+      fs.rmSync(dir, { recursive: true, force: true });
+      let at = 0;
+      manifest.rollcall = { file, stamp: rcStamp, bpm: BPM, trackEnd: res.trackEnd / 1000, total: res.total / 1000,
+        slots: slots.map((s) => { at += s.d; return s.kind === 'gap' ? { kind: 'gap', league: s.league, at: at / 1000 } : { kind: 'team', id: s.team.id, league: s.team.league, at: at / 1000 }; }) };
+      fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 1));
+      console.log(`  roll call: ${((Date.now() - t0) / 1000).toFixed(0)}s, ${(fs.statSync(path.join(DOCS, file)).size / 1e6).toFixed(2)} MB`);
     }
   } finally {
     await browser.close(); server.close(); fs.rmSync(pagePath, { force: true }); fs.rmSync(tmp, { recursive: true, force: true });
