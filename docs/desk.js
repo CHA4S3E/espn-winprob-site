@@ -178,8 +178,13 @@
     const s = m.series, now = Date.now(), ago = (min) => { for (let i = s.length - 1; i >= 0; i--) if (now - s[i].t > min * 60000) return s[i]; return s[0] || { wp: m.wp, hs: m.hs, as: m.as }; };
     const then = ago(15), swing = Math.abs(m.wp - then.wp), scored = (m.hs - (then.hs || 0)) + (m.as - (then.as || 0));
     const upset = (m.pre >= 60 && m.wp < 50) || (m.pre <= 40 && m.wp > 50) ? 15 : 0;
-    const fresh = now - m.updated < 6 * 60000 ? 8 : 0, shown = lastShown.get(m.id), penalty = shown ? Math.max(0, 30 - (now - shown) / 10000) : 0;
-    return (50 - Math.abs(m.wp - 50)) * 0.8 + Math.min(40, swing * 1.5) + Math.min(20, scored * 0.4) + upset + fresh - penalty;
+    const fresh = now - m.updated < 6 * 60000 ? 8 : 0, shown = lastShown.get(m.id);
+    // just shown: step aside for a couple of minutes; then the longer a game waits, the more it's owed a turn
+    const since = shown ? (now - shown) / 60000 : 30, rest = since < 2.5 ? -40 * (1 - since / 2.5) : Math.min(30, (since - 2.5) * 2.5);
+    // playoff stakes: either team's odds still in play (not a lock, not dead)
+    const L = leagues.find((x) => x.matchups.includes(m)), odds = L && L.odds;
+    const stake = (id) => { const o = odds && odds.get(id); return o && o.status !== 'clinched' && o.status !== 'eliminated' ? (0.5 - Math.abs(o.now - 0.5)) * 30 : 0; };
+    return (50 - Math.abs(m.wp - 50)) * 0.8 + Math.min(40, swing * 1.5) + Math.min(20, scored * 0.4) + upset + fresh + rest + stake(m.home) + stake(m.away);
   }
   function drama(m) { return (50 - Math.abs(m.wp - 50)) + (m.done ? -40 : 0) + Math.min(30, (m.series.length > 2 ? Math.abs(m.series[m.series.length - 1].wp - m.series[Math.max(0, m.series.length - 6)].wp) : 0)); }
 
@@ -616,7 +621,8 @@
     },
     news(L) {
       const inj = [];
-      for (const [tid, ps] of L.lineups) for (const p of ps) if (!p.bench && p.inj) inj.push({ ...p, team: T(L, tid) });
+      // only players still to play: once his game starts (or he's on bye), the injury tag no longer matters
+      for (const [tid, ps] of L.lineups) for (const p of ps) if (!p.bench && p.inj && p.g === 'pre') inj.push({ ...p, team: T(L, tid) });
       const items = (D.news.items || []).filter((it) => it.hits.some((h) => h.L === L)).slice(0, 4);
       if (!inj.length && !items.length) return null;
       const SEV = { OUT: 3, INJURY_RESERVE: 3, SUSPENSION: 3, DOUBTFUL: 2, QUESTIONABLE: 1 };
@@ -936,12 +942,16 @@
     const all = Object.keys(L.teams), pick = () => all[Math.floor(Math.random() * all.length)];
     let [a, b] = ids || []; if (!a) a = pick(); if (!b) { b = pick(); for (let k = 0; k < 6 && b === a; k++) b = pick(); }
     const side = (id, cls) => {
-      const t = T(L, id), tile = window.Cine && Cine.ready ? Cine.tile(T3(L, id)) : null;
-      return `<div class="dr ${cls}" style="--c:${esc(t.color)}"><div class="dr-stripes"></div><div class="dr-emb">${tile ? `<img src="${esc(tile)}" alt="">` : icon(t)}</div><div class="dr-name">${esc(t.name)}</div></div>`;
+      const t = T(L, id), t3 = T3(L, id), tile = window.Cine && Cine.ready ? Cine.tile(t3) : null, roll = window.Cine && Cine.ready && Cine.clipOf ? Cine.clipOf(t3, 'roll') : null;
+      return `<div class="dr ${cls}" style="--c:${esc(t.color)}"><div class="dr-stripes"></div><div class="dr-emb">${roll ? `<video src="${esc(roll)}" muted playsinline preload="auto"${tile ? ` poster="${esc(tile)}"` : ''}></video>` : tile ? `<img src="${esc(tile)}" alt="">` : icon(t)}</div><div class="dr-name">${esc(t.name)}</div></div>`;
     };
     busy = true;
     el.innerHTML = side(a, 'l') + side(b, 'r') + `<div class="dr-seam"></div><div class="dr-badge">${esc(L.studio === 'pro' ? shortName(L).toUpperCase() : shortName(L))}</div>`;
     el.className = 'on'; void el.offsetWidth;
+    // the 3D emblems spin into place as the doors close
+    const vs = [...el.querySelectorAll('video')];
+    await Promise.all(vs.map((v) => new Promise((res) => { if (v.readyState >= 2) return res(); const tm = setTimeout(res, 900); v.addEventListener('loadeddata', () => { clearTimeout(tm); res(); }, { once: true }); })));
+    vs.forEach((v) => { try { v.currentTime = 0; } catch (e) { /* not seekable yet */ } v.play().catch(() => {}); });
     M.sting('handoff');
     el.classList.add('close'); await sleep(520);
     el.classList.add('hit'); swap(); await sleep(620);

@@ -266,7 +266,8 @@ body.ui #controls, #controls:focus-within { opacity: 1; }
 #doors .dr-emb { position: relative; width: 330px; height: 330px; border-radius: 34px; overflow: hidden; box-shadow: 0 0 0 5px rgba(255,255,255,.85), 0 20px 70px rgba(0,0,0,.6); transform: scale(.7) rotate(-6deg); opacity: 0; transition: transform .45s .18s cubic-bezier(.2,1.4,.4,1), opacity .2s .18s; }
 #doors .dr.r .dr-emb { transform: scale(.7) rotate(6deg); }
 #doors.close .dr-emb, #doors.hit .dr-emb { transform: none; opacity: 1; }
-#doors .dr-emb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#doors .dr-emb img, #doors .dr-emb video { width: 100%; height: 100%; object-fit: cover; display: block; }
+#doors .dr-emb video { transform: scale(1.55); } /* the clip is wide: crop to the emblem */
 #doors .dr-emb .ic { width: 100%; height: 100%; font-size: 220px; display: grid; place-items: center; background: rgba(0,0,0,.25); } .dr-emb .ic img { object-fit: contain; }
 #doors .dr-name { position: absolute; bottom: 90px; max-width: 640px; overflow: hidden; text-overflow: ellipsis; font: italic 800 46px/1 'Barlow Condensed', sans-serif; text-transform: uppercase; color: #fff; text-shadow: 0 4px 20px rgba(0,0,0,.5); white-space: nowrap; }
 #doors .dr.l .dr-name { right: 260px; text-align: right; } #doors .dr.r .dr-name { left: 260px; }
@@ -738,6 +739,6 @@ html[data-champ="on"] #tv::after { content: ''; position: absolute; inset: -30%;
 <script src="desk-logo3d.js?v=22"></script>
 <script src="desk-cine.js?v=4"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=32"></script>
+<script src="desk.js?v=33"></script>
 </body>
 </html>
