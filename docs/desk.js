@@ -122,6 +122,7 @@
     $('np').textContent = np ? `♪ ${np.style} · ${np.key} · ${np.tempo} bpm` : '';
   }
   function tickClock() {
+    tickKickoff();
     $('clock').textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     const dp = night() ? 'night' : 'day';
     if (cur && document.documentElement.dataset.daypart !== dp) applyStudio(cur);
@@ -860,6 +861,84 @@
     fx.classList.add('out'); await sleep(800); fx.className = ''; fx.innerHTML = '';
     busy = false;
   }
+  // ------------------------------------------------------------------ kickoff
+  // A countdown chip in the top bar to the next NFL kickoff, the last ten
+  // seconds full screen, then a kickoff cinematic: a tilted wall of (nearly)
+  // every team's logo from both leagues, then the title with the games in the
+  // window. Prime-time windows (8pm ET and later) get their own look and music:
+  // dark, gold, searchlights. Each window plays once, even across reloads.
+  const etParts = (ms) => Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'long', hour: 'numeric', minute: '2-digit', hour12: false }).formatToParts(new Date(ms)).map((p) => [p.type, p.value]));
+  const isPrime = (ms) => { const h = Number(etParts(ms).hour) % 24; return h >= 19; };
+  function nextSlate() {
+    const pre = D.nfl.games.filter((g) => g.state === 'pre' && g.date > Date.now() - 4 * 60 * 1000).sort((a, b) => a.date - b.date);
+    if (!pre.length) return null;
+    const t0 = pre[0].date;
+    return { at: t0, games: pre.filter((g) => g.date - t0 < 30 * 60 * 1000), prime: isPrime(t0) };
+  }
+  const shownKey = 'deskKickoffShown';
+  const wasShown = (at) => { try { return (JSON.parse(localStorage.getItem(shownKey) || '[]')).includes(at); } catch (e) { return false; } };
+  const markShown = (at) => { try { const l = JSON.parse(localStorage.getItem(shownKey) || '[]').filter((x) => Date.now() - x < 7 * 86400000); l.push(at); localStorage.setItem(shownKey, JSON.stringify(l)); } catch (e) { /* private mode */ } };
+  let kickRunning = false;
+  function tickKickoff() {
+    const el = $('kickCd'); if (!el) return;
+    const s = nextSlate(), now = Date.now();
+    if (!s || s.at - now > 48 * 3600000) { el.hidden = true; return; }
+    const ms = Math.max(0, s.at - now), h = Math.floor(ms / 3600000), mm = Math.floor(ms / 60000) % 60, ss = Math.floor(ms / 1000) % 60;
+    el.hidden = false; el.classList.toggle('prime', s.prime);
+    el.querySelector('small').textContent = s.prime ? 'Prime time' : D.anyLive() ? 'Next window' : 'Next kickoff';
+    el.querySelector('b').textContent = ms > 24 * 3600000 ? (() => { const p = etParts(s.at); return `${p.weekday.slice(0, 3).toUpperCase()} ${Number(p.hour) % 12 || 12}:${p.minute} ${Number(p.hour) >= 12 ? 'PM' : 'AM'}`; })()
+      : ms === 0 ? 'NOW' : (h ? h + ':' : '') + String(mm).padStart(2, '0') + ':' + String(ss).padStart(2, '0');
+    // The show: from 10 seconds out (with the countdown), or right after kickoff if the desk was busy.
+    if (kickRunning || wasShown(s.at)) return;
+    if (ms <= 10500 && ms > 0 && !busy) kickoffShow(s, true);
+    else if (ms === 0 && now - s.at < 4 * 60 * 1000 && !busy) kickoffShow(s, false);
+  }
+  async function kickoffShow(s, withCount) {
+    kickRunning = true; markShown(s.at);
+    busy = true; stopRecap();
+    const fx = $('kickFx'), prime = s.prime, p = etParts(s.at);
+    const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    fx.className = 'show' + (prime ? ' prime' : '');
+    if (withCount) {
+      fx.innerHTML = `<div class="kf-beams"></div><div class="kf-k">${prime ? 'Prime time' : 'Kickoff'} in</div><div class="kf-count" id="kfCount"></div>`;
+      for (;;) {
+        const left = Math.ceil((s.at - Date.now()) / 1000);
+        if (left <= 0) break;
+        const c = $('kfCount'); c.textContent = left; c.classList.remove('beat'); void c.offsetWidth; c.classList.add('beat');
+        M.sting('tick');
+        await sleep(Math.max(50, s.at - Date.now() - (left - 1) * 1000));
+      }
+    }
+    // Everyone's logos, shuffled, enough tiles to fill the wall.
+    const all = leagues.flatMap((L) => Object.keys(L.teams).map((id) => T(L, id)));
+    for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
+    const tiles = Array.from({ length: 54 }, (_, i) => all[i % all.length]);
+    const starters = leagues.reduce((n, L) => { const on = new Set(s.games.flatMap((g) => [g.home.abbr, g.away.abbr])); for (const ps of L.lineups.values()) for (const x of ps) if (!x.bench && on.has(x.tm)) n++; return n; }, 0);
+    const day = String(p.weekday || '').toUpperCase(), time = `${Number(p.hour) % 12 || 12}:${p.minute} ${Number(p.hour) >= 12 ? 'PM' : 'AM'} ET`;
+    const top = s.games[0];
+    const nflPair = (g, big) => `<span class="kf-g${big ? ' big' : ''}">${g.away.logo ? `<img src="${esc(g.away.logo)}" alt="">` : ''}<b>${esc(g.away.abbr)}</b><i>@</i><b>${esc(g.home.abbr)}</b>${g.home.logo ? `<img src="${esc(g.home.logo)}" alt="">` : ''}</span>`;
+    fx.innerHTML = `<div class="kf-beams"></div>${prime ? '<div class="kf-search l"></div><div class="kf-search r"></div>' : ''}
+      <div class="kf-stage"><div class="kf-wall">${tiles.map((t, i) => `<div class="kf-tile" style="--c:${esc(t.color)};--d:${(i % 9) * 0.05 + Math.floor(i / 9) * 0.07}s">${icon(t)}</div>`).join('')}</div></div>
+      <div class="kf-front">
+        <div class="kf-k">${prime ? `${esc(day)} NIGHT` : `${esc(day)} · ${esc(time)}`} · Week ${cur.week || ''}</div>
+        <div class="kf-title">${prime ? 'PRIME TIME' : 'KICKOFF'}</div>
+        <div class="kf-games">${prime ? nflPair(top, true) : s.games.slice(0, 9).map((g) => nflPair(g)).join('')}</div>
+        <div class="kf-sub">${starters ? `${starters} starter${starters === 1 ? '' : 's'} across both leagues take the field` : `${s.games.length} game${s.games.length === 1 ? '' : 's'} in this window`}</div>
+      </div>`;
+    void fx.offsetWidth; fx.classList.add('go');
+    M.sting(prime ? 'primetime' : 'kickoff');
+    say(prime ? `Under the lights: ${top.away.name || top.away.abbr} at ${top.home.name || top.home.abbr}. ${starters ? `${starters} starters from both leagues in this one.` : ''}`
+      : `And we’re underway! ${s.games.length} games kicking off${starters ? `, ${starters} of our starters on the field` : ''}.`);
+    await sleep(reduce ? 6000 : prime ? 11500 : 10500);
+    fx.classList.add('out'); await sleep(800); fx.className = ''; fx.innerHTML = '';
+    busy = false; kickRunning = false;
+  }
+  function kickoffPreview(prime) { // ?kickoff=day|prime, or __deskDebug.kickoff(true) -- uses this week's real games
+    const g = D.nfl.games.slice().sort((a, b) => (prime ? b.date - a.date : a.date - b.date));
+    const games = g.length ? (prime ? [g[0]] : g.slice(0, 8)) : [{ home: { abbr: 'KC' }, away: { abbr: 'BUF' } }];
+    kickoffShow({ at: Date.now() + 10200, games, prime: !!prime }, true);
+  }
+
   let confettiRaf = 0;
   async function champFinale(L, championId, quiet) {
     const br = bracketOf(L); if (!br) return;
@@ -1408,7 +1487,8 @@
     addEventListener('mousemove', () => { document.body.classList.add('ui'); clearTimeout(hideUi); hideUi = setTimeout(() => document.body.classList.remove('ui'), 2500); });
     D.on(onEvent);
     D.__emit = onEvent;
-    window.__deskDebug = { refreshSegment, nextSegment }; // for testing from the console
+    window.__deskDebug = { refreshSegment, nextSegment, kickoff: kickoffPreview };
+    if (params.get('kickoff')) setTimeout(() => kickoffPreview(params.get('kickoff') === 'prime'), 6000); // for testing from the console
     window.DeskShow = { segment: (k) => { const seg = SEGMENTS[k] && SEGMENTS[k](cur); if (seg) showSegment(seg, true); return !!seg; }, demo: () => demoEvent(), story: (t) => storyDemo(t), flush: () => flushStories(), commercial: () => commercialBreak(), handoff: (fromAd) => handoff(leagues.find((L) => L !== cur && L.year), { fromAd }), bumper: (i) => logoBumper(cur, cur.matchups[i || 0]), logo3d: (mode, i) => { const m = cur.matchups[i || 0]; const el = $('logo3d'); el.classList.add('show'); return Logo3D.play(el, { mode, teams: [D.team(cur, m.home), D.team(cur, m.away)], ms: 6000 }).then((ok) => { el.classList.remove('show'); return ok; }); }, champIntro: () => { champIntroAt.clear(); return champIntro(cur); }, champFinale: (id) => champFinale(cur, id || (bracketOf(cur) || {}).champion), bracket: () => bracketOf(cur), restudio: () => applyStudio(cur), checkPlayoffs: (q) => checkPlayoffs(q), replay: (i) => playReplay(cur, cur.matchups[i || 0]), get cur() { return cur; } }; // for testing
     try {
       leagues = (await D.init()).filter((L) => L.year);

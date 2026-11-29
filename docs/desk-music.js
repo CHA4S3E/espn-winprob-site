@@ -10,7 +10,7 @@
 //
 //   DeskMusic.start()                 call from a click (browsers require it)
 //   DeskMusic.setStyle('pro', 'night') studio: pro|casual, daypart: day|night
-//   DeskMusic.sting('breaking')       breaking|upset|final|td|bad|lead|handoff|alert
+//   DeskMusic.sting('breaking')       breaking|upset|final|td|bad|lead|handoff|alert|kickoff|primetime|tick
 //   DeskMusic.setVolume(0..1), DeskMusic.stop(), DeskMusic.nowPlaying()
 (function () {
   'use strict';
@@ -328,7 +328,7 @@
     const root = song ? 60 + song.root : 60, B = sfxBus;
     const chordHit = (notes, at, d) => (pro ? INST.brass : INST.rhodes)(at, notes, d, 0.9, B);
     const notePlay = (m, at, d) => (pro ? INST.softKeys : INST.marimba)(at, m, d * 1.4, pro ? 1.1 : 0.8, B);
-    duck({ champIntro: 4, champion: 4.5, jingle: 1.6, replay: 1.4, record: 3.4, breaking: 3.2, upset: 3, final: 3.2, td: 1.6, bad: 1.8, lead: 2, handoff: 2.4, alert: 1.2 }[kind] || 1.5);
+    duck({ kickoff: 6, primetime: 7.5, tick: 0.4, champIntro: 4, champion: 4.5, jingle: 1.6, replay: 1.4, record: 3.4, breaking: 3.2, upset: 3, final: 3.2, td: 1.6, bad: 1.8, lead: 2, handoff: 2.4, alert: 1.2 }[kind] || 1.5);
     switch (kind) {
       case 'breaking':
         INST.whoosh(t, 0.6, 1, B);
@@ -360,6 +360,23 @@
         break;
       case 'replay':
         INST.whoosh(t, 0.5, 0.9, B, false); notePlay(root + 7, t + 0.45, 0.2); notePlay(root, t + 0.62, 0.5);
+        break;
+      case 'tick': // final-countdown second
+        INST.tom(t, 0.5, B, 150); INST.hat(t, 0.6, B);
+        break;
+      case 'kickoff': // game day: drum roll into bright brass stabs, a big hit on the logo wall
+        for (let i = 0; i < 16; i++) INST.snare(t + i * 0.06, 0.15 + i * 0.05, B);
+        INST.whoosh(t, 1, 1, B); INST.boom(t + 1, 1, B); INST.kick(t + 1, 1, B);
+        chordHit([root, root + 4, root + 7], t + 1, 0.22); chordHit([root + 2, root + 5, root + 9], t + 1.3, 0.22); chordHit([root + 4, root + 7, root + 11], t + 1.6, 0.22);
+        chordHit([root + 5, root + 9, root + 12, root + 17], t + 1.95, 1.8); INST.hat(t + 1.95, 1, B, true); INST.clap(t + 1.95, 0.8, B);
+        INST.boom(t + 4.4, 0.9, B); chordHit([root - 12, root - 5, root, root + 7], t + 4.4, 2.2);
+        break;
+      case 'primetime': // under the lights: dark low swell, searchlight whooshes, slow heroic brass
+        INST.boom(t, 0.9, B); INST.strings(t, [root - 24, root - 17, root - 12, root - 9], 3.2, 1.4, B);
+        INST.whoosh(t + 0.9, 1.1, 0.8, B); INST.whoosh(t + 2.1, 1.1, 0.7, B, false);
+        [0, 0.5, 1, 1.25, 1.5].forEach((d, i) => INST.tom(t + 1.6 + d, 0.5 + i * 0.1, B, 75 + i * 8));
+        chordHit([root - 12, root - 9, root - 5], t + 3.2, 0.9); chordHit([root - 10, root - 7, root - 3], t + 4.1, 0.9);
+        chordHit([root - 12, root - 5, root, root + 3, root + 7], t + 4.9, 2.6); INST.boom(t + 4.9, 1, B); INST.hat(t + 4.9, 0.7, B, true);
         break;
       case 'champIntro': // big, slow build: boom, toms, rising brass
         INST.boom(t, 0.9, B); [0, 0.25, 0.5, 0.75].forEach((d, i) => INST.tom(t + 0.4 + d, 0.5 + i * 0.1, B, 90 + i * 12));
