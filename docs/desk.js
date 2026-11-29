@@ -477,7 +477,7 @@
       return { key: 'preview', title: Lines.segmentTitle('preview', voice(L)), html, dur: 16000, line };
     },
     // Team Focus: one team's season so far, where they stand and what this week means.
-    focus(L) {
+    focus(L, pinned) {
       const st = L.standings || []; if (st.length < 2 || !L.week) return null;
       // the week-by-week story from the saved results (latest row per team per week)
       const last = new Map();
@@ -498,7 +498,9 @@
       const odds = L.odds || new Map();
       const stakes = (id) => { const o = odds.get(id); return o && o.status !== 'clinched' && o.status !== 'eliminated' ? 0.5 - Math.abs((o.pre != null ? o.pre : o.now) - 0.5) : -1; };
       const order = st.map((r) => r.id).sort((a, b) => stakes(b) - stakes(a));
-      const id = order[(focusTurn.get(L.id) || 0) % order.length]; focusTurn.set(L.id, (focusTurn.get(L.id) || 0) + 1);
+      // a refresh of the segment on screen keeps the same team (pinned); a new segment moves to the next one
+      const id = pinned && order.includes(pinned) ? pinned : order[(focusTurn.get(L.id) || 0) % order.length];
+      if (!pinned) focusTurn.set(L.id, (focusTurn.get(L.id) || 0) + 1);
       const t = T(L, id), row = st.find((r) => r.id === id), games = story(id); if (!row || games.length < 2) return null;
       const pro = voice(L) === 'pro', n = games.length;
       const w = games.filter((g) => g.res === 'W').length, l = games.filter((g) => g.res === 'L').length;
@@ -547,7 +549,7 @@
       const ord = (k) => k + ['th', 'st', 'nd', 'rd'][k % 10 > 3 || [11, 12, 13].includes(k % 100) ? 0 : k % 10];
       const line = pro ? `${t.name}: ${w}-${l}, ${ord(rank)} in the league${oddsNow && !(o && (o.status === 'clinched' || o.status === 'eliminated')) ? `, ${oddsNow} to make the playoffs` : ''}.${opp ? ` Next: ${opp.name}, ${myPre}% to win.` : ''}`
         : `Let’s talk ${t.name}! ${w}-${l} so far${oddsNow ? `, ${oddsNow} playoff odds` : ''}.${opp ? ` Next up: ${opp.name}.` : ''}`;
-      return { key: 'focus', title: Lines.segmentTitle('focus', voice(L), { T: t.name }), html, dur: 22000, line };
+      return { key: 'focus', teamId: id, title: Lines.segmentTitle('focus', voice(L), { T: t.name }), html, dur: 22000, line };
     },
     picks(L) {
       if (!L.matchups.length) return null;
@@ -1659,7 +1661,7 @@
       if (!m) return;
       if (c.key === 'champLive') s = SEGMENTS.champLive(cur);
       else { s = SEGMENTS.spotlight(cur, m); if (s) s.key = c.key; }
-    } else s = SEGMENTS[c.key](cur);
+    } else s = c.key === 'focus' ? SEGMENTS.focus(cur, c.teamId) : SEGMENTS[c.key](cur);
     if (!s) return;
     s.title = c.title; s.line = c.line; s.dur = c.dur;
     showSegment(s, false);
