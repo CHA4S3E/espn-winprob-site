@@ -816,11 +816,11 @@
   function planFor(L) {
     const live = L.matchups.some((m) => !m.done);
     const PLANS = {
-      pregame: ['countdown', 'preview', 'focus', 'picks', 'news', 'clinch', 'focus', 'projections', 'standings', 'transactions', 'focus', 'timing', 'leaders', 'records'],
-      prime: ['spotlight', 'scoreboard', 'need', 'spotlight', 'players', 'news', 'spotlight', 'scoreboard', 'nfl'],
-      between: ['scoreboard', 'need', 'focus', 'scenarios', 'projections', 'news', 'standings', 'spotlight', 'focus', 'transactions', 'records', 'leaders', 'comebacks'],
-      whip: ['spotlight', 'whip', 'scoreboard', 'spotlight', 'need', 'whip', 'spotlight', 'players', 'whip', 'news'],
-      showdown: ['scenarios', 'spotlight', 'scenarios', 'need', 'clinch', 'scoreboard', 'news'],
+      pregame: ['countdown', 'nfl', 'preview', 'focus', 'picks', 'news', 'clinch', 'focus', 'projections', 'standings', 'transactions', 'focus', 'timing', 'leaders', 'records'],
+      prime: ['spotlight', 'nfl', 'scoreboard', 'need', 'spotlight', 'players', 'news', 'spotlight', 'nfl', 'scoreboard'],
+      between: ['scoreboard', 'nfl', 'need', 'focus', 'scenarios', 'projections', 'news', 'standings', 'spotlight', 'focus', 'transactions', 'records', 'leaders', 'comebacks'],
+      whip: ['spotlight', 'whip', 'nfl', 'scoreboard', 'spotlight', 'need', 'whip', 'spotlight', 'nfl', 'players', 'whip', 'news'],
+      showdown: ['scenarios', 'spotlight', 'nfl', 'scenarios', 'need', 'clinch', 'scoreboard', 'nfl', 'news'],
       awards: ['reportcards', 'recap', 'standings', 'clinch', 'drama', 'lineupiq', 'comebacks', 'leaders', 'moves', 'records', 'transactions', 'rundown', 'news'],
     };
     let plan = PLANS[mode] || (live ? ['spotlight', 'scoreboard', 'need', 'spotlight', 'players', 'whip', 'spotlight', 'news', 'scoreboard', 'spotlight', 'nfl'] : ['recap', 'reportcards', 'scoreboard', 'standings', 'clinch', 'drama', 'comebacks', 'leaders', 'lineupiq', 'records', 'moves', 'timing', 'projections', 'transactions', 'news', 'players', 'spotlight', 'rundown', 'nfl']);
@@ -1617,7 +1617,9 @@
       }
     }
     for (const h of tickerHeads.slice(0, 6)) out.push(`<span class="tk">${h.lg ? `<span class="lg">${esc(h.lg)}</span>` : ''}<span class="hl"${h.color ? ` style="--c:${esc(h.color)}"` : ''}>${esc(h.text)}</span></span>`);
-    for (const g of D.nfl.games.filter((x) => x.state === 'in')) out.push(`<span class="tk"><span class="lg">NFL</span>${esc(g.away.abbr)} ${g.away.score} – ${g.home.score} ${esc(g.home.abbr)} <span class="pct">${esc(g.detail)}</span></span>`);
+    // NFL: games in progress, then today's finals (last 12 hours)
+    const nflG = D.nfl.games.filter((x) => x.state === 'in' || (x.state === 'post' && Date.now() - x.date < 12 * 3600000)).sort((a, b) => (a.state === 'in' ? 0 : 1) - (b.state === 'in' ? 0 : 1));
+    for (const g of nflG) { const w = g.state === 'post' ? (g.home.score > g.away.score ? 'h' : g.away.score > g.home.score ? 'a' : '') : ''; out.push(`<span class="tk"><span class="lg nfl">NFL</span>${g.away.logo ? `<img class="nfl-ic" src="${esc(g.away.logo)}" alt="">` : ''}<span class="${w === 'a' ? 'nflw' : ''}">${esc(g.away.abbr)} ${g.away.score}</span> – <span class="${w === 'h' ? 'nflw' : ''}">${g.home.score} ${esc(g.home.abbr)}</span>${g.home.logo ? `<img class="nfl-ic" src="${esc(g.home.logo)}" alt="">` : ''} <span class="pct">${esc(g.state === 'post' ? 'FINAL' : g.detail)}</span></span>`); }
     return out.length ? out.join('') : '<span class="tk">Stand by for scores</span>';
   }
   function rebuildTicker() {
