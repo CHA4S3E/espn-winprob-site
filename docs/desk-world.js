@@ -130,43 +130,82 @@
   // A small bowl in the team's colors with a striped field, light towers and
   // two flags; the emblem floats above it.
   function stadium(THREE, team, R, night) {
-    const g = new THREE.Group(), col = new THREE.Color(team.color || '#2f6bff'), dark = col.clone().lerp(new THREE.Color('#111522'), 0.55);
-    const prof = [[R * 0.62, 0], [R * 0.66, R * 0.02], [R * 0.98, R * 0.3], [R * 1.02, R * 0.34], [R * 1.04, R * 0.34], [R * 1.06, 0]].map(([x, y]) => new THREE.Vector2(x, y));
-    const bowl = new THREE.Mesh(new THREE.LatheGeometry(prof, 48), new THREE.MeshStandardMaterial({ color: dark, roughness: 0.6, metalness: 0.2, side: THREE.DoubleSide }));
-    bowl.scale.z = 0.72; bowl.castShadow = bowl.receiveShadow = true;
-    const band = new THREE.Mesh(new THREE.TorusGeometry(R * 1.03, R * 0.035, 8, 64), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: night ? 1.6 : 0.35, roughness: 0.35 }));
-    band.rotation.x = Math.PI / 2; band.position.y = R * 0.34; band.scale.y = 0.72;
-    const field = new THREE.Mesh(new THREE.CircleGeometry(R * 0.66, 48), new THREE.MeshStandardMaterial({ map: fieldTex(THREE, '#' + col.getHexString()), roughness: 0.9, emissive: night ? 0x1d3a18 : 0x000000 }));
-    field.rotation.x = -Math.PI / 2; field.scale.y = 0.72; field.position.y = R * 0.01; field.receiveShadow = true;
-    g.add(bowl, band, field);
+    // An oval venue: concrete plinth, an arched outer wall with a team-color band,
+    // three tiers of seats in team colors, a striped field, a white cantilevered
+    // roof ring, four light towers and two flags. Everything sits inside 1.12 R.
+    const g = new THREE.Group(), col = new THREE.Color(team.color || '#2f6bff');
+    const hsl = {}; col.getHSL(hsl);
+    const seat = col.clone(), seat2 = col.clone().offsetHSL(0, 0, hsl.l > 0.5 ? -0.12 : 0.1), dark = col.clone().lerp(new THREE.Color('#151a26'), 0.6);
+    const OV = 0.74; // oval squash (z)
+    const lathe = (pts, mat, seg = 72) => { const m = new THREE.Mesh(new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x * R, y * R)), seg), mat); m.scale.z = OV; m.castShadow = m.receiveShadow = true; return m; };
+    const concrete = new THREE.MeshStandardMaterial({ color: night ? 0x8a8f99 : 0xd9d6cf, roughness: 0.85 });
+    // plinth (the ground the venue sits on)
+    g.add(lathe([[0, 0], [1.1, 0], [1.12, 0.03], [1.1, 0.05], [0, 0.05]], concrete));
+    // outer wall with arches
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 64; const x = cv.getContext('2d');
+    x.fillStyle = '#e9e5dc'; x.fillRect(0, 0, 512, 64); x.fillStyle = '#' + dark.getHexString();
+    for (let i = 0; i < 32; i++) { x.beginPath(); x.moveTo(i * 16 + 4, 64); x.lineTo(i * 16 + 4, 30); x.arc(i * 16 + 8, 30, 4, Math.PI, 0); x.lineTo(i * 16 + 12, 64); x.fill(); }
+    x.fillStyle = '#' + col.getHexString(); x.fillRect(0, 6, 512, 8);
+    const wt = new THREE.CanvasTexture(cv); wt.wrapS = THREE.RepeatWrapping; wt.repeat.x = 2; wt.colorSpace = THREE.SRGBColorSpace;
+    const wall = new THREE.Mesh(new THREE.CylinderGeometry(R * 1.02, R * 1.05, R * 0.3, 72, 1, true), new THREE.MeshStandardMaterial({ map: wt, roughness: 0.7, emissive: night ? 0x403020 : 0, side: THREE.DoubleSide }));
+    wall.scale.z = OV; wall.position.y = R * 0.2; wall.castShadow = true; g.add(wall);
+    // seating tiers (inside of the bowl), lower tier lighter
+    g.add(lathe([[0.64, 0.06], [0.78, 0.15], [0.8, 0.15]], new THREE.MeshStandardMaterial({ color: seat2, roughness: 0.65, side: THREE.DoubleSide })));
+    g.add(lathe([[0.8, 0.15], [0.84, 0.17], [0.96, 0.3], [1.0, 0.33]], new THREE.MeshStandardMaterial({ color: seat, roughness: 0.6, side: THREE.DoubleSide })));
+    // roof ring: white, cantilevered inward, with a lit edge at night
+    g.add(lathe([[0.86, 0.39], [1.04, 0.36], [1.05, 0.38], [0.86, 0.41]], new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.35, metalness: 0.3, emissive: night ? 0x6b7a90 : 0, side: THREE.DoubleSide })));
+    const edge = new THREE.Mesh(new THREE.TorusGeometry(R * 0.86, R * 0.012, 6, 72), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: night ? 2.2 : 0.5 }));
+    edge.rotation.x = Math.PI / 2; edge.scale.y = OV; edge.position.y = R * 0.4; g.add(edge);
+    // field
+    const field = new THREE.Mesh(new THREE.CircleGeometry(R * 0.66, 64), new THREE.MeshStandardMaterial({ map: fieldTex(THREE, '#' + col.getHexString()), roughness: 0.9, emissive: night ? 0x234a1c : 0 }));
+    field.rotation.x = -Math.PI / 2; field.scale.y = OV; field.position.y = R * 0.055; field.receiveShadow = true; g.add(field);
+    // light towers (inside the footprint) and flags on the roof
     const towers = [];
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.012, R * 0.016, R * 0.75, 6), new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.6, roughness: 0.4 }));
-      pole.position.set(sx * R * 0.82, R * 0.375, sz * R * 0.62); pole.castShadow = true;
-      const lamp = new THREE.Mesh(new THREE.BoxGeometry(R * 0.12, R * 0.06, R * 0.03), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff3cf, emissiveIntensity: night ? 4 : 0.3 }));
-      lamp.position.set(sx * R * 0.82, R * 0.76, sz * R * 0.62); lamp.lookAt(0, 0, 0);
+      const px = sx * R * 0.78, pz = sz * R * 0.78 * OV;
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.012, R * 0.018, R * 0.5, 6), new THREE.MeshStandardMaterial({ color: 0xb8bec6, metalness: 0.6, roughness: 0.35 }));
+      pole.position.set(px, R * 0.62, pz); pole.castShadow = true;
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(R * 0.14, R * 0.07, R * 0.03), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff3cf, emissiveIntensity: 0.3 }));
+      lamp.position.set(px, R * 0.88, pz); lamp.lookAt(0, 0, 0);
       g.add(pole, lamp); towers.push(lamp);
     }
-    // flags: a pole and a cloth that waves (vertices updated per frame)
     const flags = [];
     for (const sx of [-1, 1]) {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.008, R * 0.008, R * 0.62, 5), new THREE.MeshStandardMaterial({ color: 0xdddddd, metalness: 0.5 }));
-      pole.position.set(sx * R * 0.4, R * 0.65, -R * 0.74); g.add(pole);
-      const geo = new THREE.PlaneGeometry(R * 0.32, R * 0.18, 10, 4); geo.translate(R * 0.16, 0, 0);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.007, R * 0.007, R * 0.24, 5), new THREE.MeshStandardMaterial({ color: 0xdddddd, metalness: 0.5 }));
+      pole.position.set(sx * R * 0.3, R * 0.52, -R * 0.95 * OV); g.add(pole);
+      const geo = new THREE.PlaneGeometry(R * 0.22, R * 0.12, 10, 4); geo.translate(R * 0.11, 0, 0);
       const cloth = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: col, side: THREE.DoubleSide, roughness: 0.7, emissive: col, emissiveIntensity: night ? 0.5 : 0 }));
-      cloth.position.set(sx * R * 0.4, R * 0.86, -R * 0.74); cloth.castShadow = true; g.add(cloth);
-      flags.push({ cloth, base: geo.attributes.position.array.slice(), ph: Math.random() * 6 });
+      cloth.position.set(sx * R * 0.3, R * 0.58, -R * 0.95 * OV); cloth.castShadow = true; g.add(cloth);
+      flags.push({ cloth, base: geo.attributes.position.array.slice(), ph: sx * 1.7 });
     }
     let light = null;
-    if (night) { light = new THREE.PointLight(0xfff1d0, 0, R * 4, 1.6); light.position.set(0, R * 0.9, 0); g.add(light); }
+    if (night) { light = new THREE.PointLight(0xfff1d0, 0, R * 5, 1.4); light.position.set(0, R * 1.1, 0); g.add(light); }
     const wave = (s) => {
       for (const f of flags) {
         const p = f.cloth.geometry.attributes.position, b = f.base;
-        for (let i = 0; i < p.count; i++) { const x = b[i * 3]; p.array[i * 3 + 2] = b[i * 3 + 2] + Math.sin(x / R * 18 - s * 7 + f.ph) * (x / (R * 0.32)) * R * 0.05; }
+        for (let i = 0; i < p.count; i++) { const xx = b[i * 3]; p.array[i * 3 + 2] = b[i * 3 + 2] + Math.sin(xx / R * 26 - s * 7 + f.ph) * (xx / (R * 0.22)) * R * 0.035; }
         p.needsUpdate = true; f.cloth.geometry.computeVertexNormals();
       }
     };
-    return { g, wave, light, towers };
+    return { g, wave, light, towers, radius: R * 1.12 };
+  }
+  // Lay out each spot's stadiums so none overlap (each other or another spot's)
+  // and every one sits fully on land: a row around the spot, nudged as needed.
+  function layoutSpots(spots, P, onLand, R) {
+    const out = [], GAP = R * 2.55, fits = (x, z) => out.every((p) => Math.hypot(p.x - x, p.z - z) >= GAP) && [0, 1, 2, 3, 4, 5, 6, 7].every((k) => onLand(x + Math.cos(k * 0.785) * R * 1.15, z + Math.sin(k * 0.785) * R * 0.9));
+    for (const s of spots) {
+      const c = P(s.lat, s.lon), n = s.ids.length;
+      s.ids.forEach((id, i) => {
+        const want = { x: c.x + (i - (n - 1) / 2) * GAP, z: c.z + (n > 2 && (i === 0 || i === n - 1) ? -GAP * 0.25 : 0) };
+        let best = null;
+        for (let ring = 0; ring < 40 && !best; ring++) for (let k = 0; k < 16 && !best; k++) {
+          const a = (k / 16) * Math.PI * 2 + Math.PI / 2, d = ring * R * 0.35, x = want.x + Math.cos(a) * d, z = want.z - Math.abs(Math.sin(a)) * d; // search outward, biased inland (north)
+          if (fits(x, z)) best = { x, z };
+        }
+        out.push({ id, ...(best || want) });
+      });
+    }
+    return out;
   }
 
   // ------------------------------------------------------------------ Branford
@@ -181,6 +220,7 @@
     const waterN = waterNormal(THREE, 3); waterN.repeat.set(36, 36);
     const water = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: night ? 0x0a1f3a : 0x1f5f8c, roughness: 0.08, metalness: 0.1, normalMap: waterN, normalScale: new THREE.Vector2(0.4, 0.4), envMapIntensity: night ? 0.4 : 1.2 }));
     water.rotation.x = -Math.PI / 2; water.receiveShadow = true; root.add(water);
+    const insetHide = [water];
     root.add(map.extrude(B.shallows, 0.003, new THREE.MeshStandardMaterial({ color: night ? 0x1d4a6a : 0x4cb0cc, transparent: true, opacity: 0.5, roughness: 0.2 }), 0.001));
     // land: the town brighter than its neighbors; sandy edges
     const grass = noiseTex(THREE, night ? '#2f4424' : '#7a9a45', 0.12, 512, 11); grass.repeat.set(2, 2);
@@ -204,26 +244,17 @@
     const carMesh = cars.length ? new THREE.InstancedMesh(carGeo, carMat, cars.length) : null;
     if (carMesh) { cars.forEach((c, i) => carMesh.setColorAt(i, new THREE.Color(night ? '#ffd27a' : c.c))); root.add(carMesh); }
     // trees, houses; kept clear of the stadiums and roads
-    const spotPts = [];
-    const placeSpots = () => {
-      for (const s of opts.branford.spots) {
-        const c = map.P(s.lat, s.lon), n = s.ids.length;
-        s.ids.forEach((id, i) => {
-          const a = (i - (n - 1) / 2) * 0.72, rr = n > 1 ? 0.34 : 0;
-          let x = c.x + Math.sin(a) * rr, z = c.z - Math.cos(a) * rr * 0.5 + (n > 1 ? 0.12 : 0);
-          for (let k = 0; k < 12 && !onLand(x, z); k++) z -= 0.05; // keep every stadium on land
-          spotPts.push({ id, x, z });
-        });
-      }
-    };
-    placeSpots();
+    const STAD_R = 0.11;
+    const spotPts = layoutSpots(opts.branford.spots, map.P, onLand, STAD_R);
     const nearSpot = (x, z, d) => spotPts.some((p) => Math.hypot(p.x - x, p.z - z) < d);
     const nearRoad = (x, z) => lanes.some((ln) => { for (let d = 0; d < ln.len; d += 0.08) { const p = ln.at(d); if (Math.abs(p.x - x) < 0.05 && Math.abs(p.z - z) < 0.05) return true; } return false; });
     const [lon0, lat0, lon1, lat1] = B.box, pa = map.P(lat0, lon0), pb = map.P(lat1, lon1);
     const trees = [], houses = [], roofs = [], windows = [];
-    for (let i = 0; i < 90000 && trees.length < 14000; i++) {
+    // woods: tree cover follows a soft noise field, so there are dense stands and open clearings
+    const wood = (x, z) => 0.5 + 0.25 * Math.sin(x * 2.3 + Math.sin(z * 1.7)) + 0.25 * Math.sin(z * 2.9 + Math.cos(x * 1.3) * 1.5);
+    for (let i = 0; i < 160000 && trees.length < 26000; i++) {
       const x = lerp(pa.x, pb.x, r()), z = lerp(pb.z, pa.z, r());
-      if (!onLand(x, z) || nearSpot(x, z, 0.24)) continue;
+      if (!onLand(x, z) || nearSpot(x, z, STAD_R * 1.6)) continue;
       const shore = !onLand(x, z + 0.25) || !onLand(x, z - 0.25) || !onLand(x + 0.25, z) || !onLand(x - 0.25, z);
       const dense = inTown(x, z);
       if ((shore && r() < 0.5) || (dense && r() < 0.1)) {
@@ -235,12 +266,13 @@
         }
         continue;
       }
-      const pine = r() < 0.3, s = 0.022 + r() * 0.024;
-      trees.push({ x, y: top(x, z) + (pine ? s * 0.9 : s * 0.75), z, s, sy: pine ? s * 1.9 : s * 1.1, ry: r() * 6, c: pine ? PINES[Math.floor(r() * 3)] : leafColor(r), pine });
+      if (r() > wood(x, z) * 0.9) continue;
+      const pine = r() < 0.28, s = 0.009 + r() * 0.011;
+      trees.push({ x, y: top(x, z) + (pine ? s * 0.95 : s * 0.7), z, s, sy: pine ? s * 2.1 : s * 0.95, ry: r() * 6, c: pine ? PINES[Math.floor(r() * 3)] : leafColor(r), pine });
     }
     const leafMat = new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true });
     scatter(THREE, root, new THREE.ConeGeometry(0.5, 1, 7), leafMat, trees.filter((t) => t.pine), true);
-    scatter(THREE, root, new THREE.IcosahedronGeometry(0.62, 1), leafMat, trees.filter((t) => !t.pine), true);
+    scatter(THREE, root, new THREE.DodecahedronGeometry(0.62, 0), leafMat, trees.filter((t) => !t.pine), true);
     scatter(THREE, root, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.7 }), houses, true);
     scatter(THREE, root, new THREE.ConeGeometry(0.75, 1, 4), new THREE.MeshStandardMaterial({ roughness: 0.8, flatShading: true }), roofs, true);
     if (windows.length) scatter(THREE, root, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffb860, emissiveIntensity: 1.6, roughness: 1 }), windows, false);
@@ -326,11 +358,11 @@
       scene.add(sun, sun.target);
     }
     // stadiums + emblems
-    const rigs = new Map(), SIZE = 0.2, R = 0.13;
+    const rigs = new Map(), SIZE = 0.16, R = STAD_R;
     for (const p of spotPts) {
       const g = emblems.get(p.id); if (!g) continue;
       const st = stadium(THREE, g.userData.team, R, night); st.g.position.set(p.x, top(p.x, p.z), p.z); root.add(st.g);
-      rigs.set(p.id, { g, st, at: { x: p.x, y: top(p.x, p.z), z: p.z }, size: SIZE, hover: R * 1.45, water: !onLand(p.x, p.z + 0.3) });
+      rigs.set(p.id, { g, st, at: { x: p.x, y: top(p.x, p.z), z: p.z }, size: SIZE, hover: R * 1.25, water: !onLand(p.x, p.z + 0.3) });
     }
     const tick = (s) => {
       waterN.offset.set(s * 0.012, s * 0.007);
@@ -342,7 +374,10 @@
       for (const gl of gulls) { const a = gl.ph + s * gl.v; gl.m.position.set(gl.cx + Math.cos(a) * gl.R, gl.h + Math.sin(s * 2 + gl.ph) * 0.01, gl.cz + Math.sin(a) * gl.R * 0.6); gl.m.rotation.set(0, -a, Math.sin(s * 9 + gl.ph) * 0.4); }
       for (const [, rg] of rigs) rg.st.wave(s);
     };
-    return { scene, root, map, rigs, tick, P: map.P, size: SIZE, night, onLand };
+    // a diorama base for the finale, when this whole model rises out of the Sound
+    const base = new THREE.Mesh(new THREE.BoxGeometry(17, 0.4, 10), [sand, sand, new THREE.MeshStandardMaterial({ color: night ? 0x0a1f3a : 0x2a6e9c, roughness: 0.15, metalness: 0.1 }), sand, sand, sand]);
+    base.position.set(0.3, -0.2, -0.6); base.visible = false; root.add(base);
+    return { scene, root, map, rigs, tick, P: map.P, size: SIZE, night, onLand, insetHide, base };
   }
 
   // ------------------------------------------------------------------ Northeast
@@ -369,11 +404,8 @@
     }
     const landXY = N.land.map((p) => p.map(map.ringXY));
     const top = (x, z) => (map.inPolys(stXY, x, z) ? 0.2 : map.inPolys(landXY, x, z) ? 0.12 : 0);
-    const spotPts = [];
-    for (const s of opts.northeast.spots) {
-      const c = map.P(s.lat, s.lon), n = s.ids.length;
-      s.ids.forEach((id, i) => { const off = (i - (n - 1) / 2) * 0.95; let x = c.x + off, z = c.z + Math.abs(i - (n - 1) / 2) * 0.25; for (let k = 0; k < 14 && top(x, z) < 0.2; k++) z -= 0.12; spotPts.push({ id, x, z }); });
-    }
+    const STAD_R = 0.32;
+    const spotPts = layoutSpots(opts.northeast.spots, map.P, (x, z) => top(x, z) >= 0.2, STAD_R);
     const nearSpot = (x, z, d) => spotPts.some((p) => Math.hypot(p.x - x, p.z - z) < d);
     const peaks = [], trees = [], towers = [], lights = [];
     const ranges = [[44.2, -71.4, 0.9, 0.6], [44.0, -72.85, 0.4, 1.2], [44.1, -74.2, 1.0, 0.8], [42.15, -74.3, 0.5, 0.35], [41.2, -76.8, 1.6, 0.6], [40.8, -78.3, 1.3, 0.5], [45.2, -69.6, 1.2, 0.8], [42.7, -73.1, 0.4, 0.5]];
@@ -412,11 +444,11 @@
       sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 28, bottom: -28, near: 1, far: 90 }); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.03;
       scene.add(sun, sun.target);
     }
-    const rigs = new Map(), SIZE = 0.55, R = 0.36;
+    const rigs = new Map(), SIZE = 0.44, R = STAD_R;
     for (const p of spotPts) {
       const g = emblems.get(p.id); if (!g) continue;
       const st = stadium(THREE, g.userData.team, R, night); st.g.position.set(p.x, 0.2, p.z); root.add(st.g);
-      rigs.set(p.id, { g, st, at: { x: p.x, y: 0.2, z: p.z }, size: SIZE, hover: R * 1.45 });
+      rigs.set(p.id, { g, st, at: { x: p.x, y: 0.2, z: p.z }, size: SIZE, hover: R * 1.25 });
     }
     const tick = (s) => { waterN.offset.set(s * 0.008, s * 0.005); clouds.forEach((c, i) => { c.c.position.x = c.x0 + s * 0.1 * (1 + (i % 3)); }); for (const [, rg] of rigs) rg.st.wave(s); };
     return { scene, root, map, rigs, tick, P: map.P, size: SIZE, night };
@@ -447,46 +479,51 @@
     const LM = opts.landmarks || {};
     const lp = (S, k) => (LM[k] ? S.P(LM[k].lat, LM[k].lon) : { x: 0, z: 0 });
     const shots = [];
-    // ---- Branford League (about 30 s)
-    { const Ld = BC('leetes'), C = BC('conifer'), Hh = BC('hotchkiss'), M = BC('milo'), NW = BC('northwest'), dock = lp(BR, 'stonyCreekDock'), green = lp(BR, 'green'), q = lp(BR, 'quarry'), pt = lp(BR, 'branfordPoint');
+    // framing helpers: the height emblems float at, and how far a group of stadiums spreads
+    const fy = (S) => { const rg = [...S.rigs.values()][0]; return rg ? rg.at.y + rg.hover + rg.size * 0.5 : 0.3; };
+    const spread = (S, ids) => { const c = center(S, ids); return Math.max(0, ...ids.map((id) => { const p = at(S, id); return Math.hypot(p.x - c.x, p.z - c.z); })); };
+    // ---- Branford League (about 31 s)
+    { const S = BR, Y = fy(S), Ld = BC('leetes'), C = BC('conifer'), Hh = BC('hotchkiss'), M = BC('milo'), NW = BC('northwest'), dock = lp(S, 'stonyCreekDock'), green = lp(S, 'green'), q = lp(S, 'quarry'), pt = lp(S, 'branfordPoint');
+      const dist = (ids, k) => 0.55 + spread(S, ids) * k;
       // 1. establishing: high over the Sound, drifting in toward the Thimble Islands
-      shots.push({ S: BR, d: 4.2, card: { league: opts.branford.league, at: 1.8 }, cam: (u) => { const e = ease(u); return { pos: V(lerp(dock.x - 3.2, dock.x - 1.2, e), lerp(3.0, 1.6, e), lerp(dock.z + 6.5, dock.z + 3.6, e)), look: V(lerp(dock.x - 1.2, dock.x - 0.2, e), 0, lerp(dock.z + 0.8, dock.z + 0.2, e)) }; } });
-      // 2. skimming low over the water, threading the islands past the ferries into Stony Creek
-      shots.push({ S: BR, d: 4.6, rise: rise(bs('leetes'), 2.2, 0.55), cam: (u) => { const e = ramp(u); return { pos: V(lerp(dock.x - 0.5, Ld.x - 0.15, e), lerp(0.08, 0.36, easeIn(u)), lerp(dock.z + 1.6, Ld.z + 0.95, e)), look: V(lerp(dock.x + 0.1, Ld.x, e), lerp(0.03, 0.2, u), lerp(dock.z + 0.2, Ld.z, e)) }; } });
-      // 3. whip pan west and a low crane-up as Conifer's lands
-      shots.push({ S: BR, d: 2.6, rise: rise(bs('conifer'), 0.55, 0), cam: (u) => { const wp = easeOut(clamp01(u / 0.25)), cu = ease(clamp01((u - 0.2) / 0.8)); return { pos: V(lerp(Ld.x - 0.1, C.x + 0.35, wp), lerp(0.36, 0.1, wp) + cu * 0.32, lerp(Ld.z + 0.95, C.z + 0.62, wp)), look: V(lerp(Ld.x, C.x, wp), 0.1 + cu * 0.06, lerp(Ld.z, C.z, wp)) }; }, shake: [0.62] });
-      // 4. over the quarry heading for the shore (no arrivals: just the town)
-      shots.push({ S: BR, d: 2.3, cam: (u) => { const e = ease(u); return { pos: V(lerp(q.x + 0.4, Hh.x + 0.9, e), lerp(0.7, 0.9, e), lerp(q.z + 0.7, Hh.z + 1.6, e)), look: V(lerp(q.x, Hh.x, e), 0.05, lerp(q.z, Hh.z, e)) }; } });
+      shots.push({ S, d: 4.2, card: { league: opts.branford.league, at: 1.8 }, cam: (u) => { const e = ease(u); return { pos: V(lerp(dock.x - 3.0, dock.x - 1.1, e), lerp(3.2, 1.7, e), lerp(dock.z + 6.5, dock.z + 3.7, e)), look: V(lerp(dock.x - 1.2, dock.x - 0.25, e), 0, lerp(dock.z + 0.8, dock.z + 0.1, e)) }; } });
+      // 2. low over the water, past the islands and ferries, rising into Stony Creek as its three arrive
+      { const D = dist(bs('leetes'), 1.9); shots.push({ S, d: 4.8, rise: rise(bs('leetes'), 2.3, 0.55), cam: (u) => { const e = ramp(u); return { pos: V(lerp(dock.x - 0.6, Ld.x - 0.1, e), lerp(0.1, Y + 0.32, easeIn(u)), lerp(dock.z + 1.7, Ld.z + D, e)), look: V(lerp(dock.x + 0.05, Ld.x, e), lerp(0.03, Y, u), lerp(dock.z + 0.2, Ld.z, e)) }; } }); }
+      // 3. whip pan west, then a low crane-up as Conifer's slams down
+      { const D = 0.75; shots.push({ S, d: 2.8, rise: rise(bs('conifer'), 0.6, 0), shake: [0.62 + 0.45], cam: (u) => { const wp = easeOut(clamp01(u / 0.25)), cu = ease(clamp01((u - 0.2) / 0.8)); return { pos: V(lerp(Ld.x - 0.1, C.x + 0.28, wp), lerp(Y + 0.32, Y - 0.08, wp) + cu * 0.22, lerp(Ld.z + 1.2, C.z + D, wp)), look: V(lerp(Ld.x, C.x, wp), Y + cu * 0.02, lerp(Ld.z, C.z, wp)) }; } }); }
+      // 4. over the quarry and down the coast (the town itself)
+      shots.push({ S, d: 2.4, cam: (u) => { const e = ease(u); return { pos: V(lerp(q.x + 0.5, Hh.x + 1.0, e), lerp(0.9, 1.0, e), lerp(q.z + 0.9, Hh.z + 1.9, e)), look: V(lerp(q.x, Hh.x, e), 0.06, lerp(q.z, Hh.z, e)) }; } });
       // 5. a slow orbit around Hotchkiss Grove's four
-      shots.push({ S: BR, d: 5.2, rise: rise(bs('hotchkiss'), 0.3, 0.75), cam: (u) => { const a = lerp(0.55, -0.85, ease(u)), Rr = lerp(1.0, 0.82, u); return { pos: V(Hh.x + Math.sin(a) * Rr, lerp(0.42, 0.3, u), Hh.z + Math.cos(a) * Rr), look: V(Hh.x, 0.16, Hh.z) }; } });
+      { const D = dist(bs('hotchkiss'), 2.1); shots.push({ S, d: 5.2, rise: rise(bs('hotchkiss'), 0.3, 0.75), cam: (u) => { const a = lerp(0.6, -0.8, ease(u)), Rr = lerp(D * 1.1, D, u); return { pos: V(Hh.x + Math.sin(a) * Rr, Y + lerp(0.34, 0.22, u), Hh.z + Math.cos(a) * Rr), look: V(Hh.x, Y - 0.02, Hh.z) }; } }); }
       // 6. punch-in on Milo's three
-      shots.push({ S: BR, d: 3.4, rise: rise(bs('milo'), 0.4, 0.6), cam: (u) => { const e = easeOut(u); return { pos: V(M.x + lerp(0.35, 0.05, e), lerp(0.15, 0.24, e), M.z + lerp(1.35, 0.72, e)), look: V(M.x, 0.17, M.z) }; } });
-      // 7. a drone run up the Branford River past the station and over the green
-      shots.push({ S: BR, d: 3.4, cam: (u) => { const e = ease(u); return { pos: V(lerp(pt.x + 0.2, green.x + 0.25, e), lerp(0.28, 0.4, e), lerp(pt.z + 0.7, green.z + 0.4, e)), look: V(lerp(pt.x + 0.05, green.x - 0.25, e), 0.06, lerp(pt.z - 0.1, green.z - 0.5, e)) }; } });
-      // 8. northwest: Bababooey, then pull up and away over the whole town
-      shots.push({ S: BR, d: 2.6, rise: rise(bs('northwest'), 0.5, 0), cam: (u) => { const e = ease(u); return { pos: V(lerp(green.x + 0.1, NW.x + 0.3, e), lerp(0.4, 0.3, e), lerp(green.z + 0.1, NW.z + 0.7, e)), look: V(lerp(green.x - 0.2, NW.x, e), 0.16, lerp(green.z - 0.3, NW.z, e)) }; }, shake: [0.62] });
-      shots.push({ S: BR, d: 3.6, cam: (u) => { const e = ease(u); return { pos: V(lerp(NW.x + 0.3, -0.2, e), lerp(0.3, 4.6, e), lerp(NW.z + 0.7, 5.8, e)), look: V(lerp(NW.x, 0.15, e), lerp(0.16, 0, e), lerp(NW.z, -0.6, e)) }; } });
-      shots.push({ S: BR, d: 0.9, flashOut: true, cam: (u) => ({ pos: V(-0.2, lerp(4.6, 7, u * u), lerp(5.8, 6.4, u)), look: V(0.15, 0, -0.6) }) });
+      { const D = dist(bs('milo'), 2.0); shots.push({ S, d: 3.4, rise: rise(bs('milo'), 0.4, 0.6), cam: (u) => { const e = easeOut(u); return { pos: V(M.x + lerp(0.35, 0.05, e), Y + lerp(0.06, 0.12, e), M.z + lerp(D * 1.7, D, e)), look: V(M.x, Y, M.z) }; } }); }
+      // 7. up the Branford River past the station and over the green
+      shots.push({ S, d: 3.4, cam: (u) => { const e = ease(u); return { pos: V(lerp(pt.x + 0.25, green.x + 0.3, e), lerp(0.32, 0.45, e), lerp(pt.z + 0.8, green.z + 0.45, e)), look: V(lerp(pt.x + 0.05, green.x - 0.2, e), 0.06, lerp(pt.z - 0.1, green.z - 0.45, e)) }; } });
+      // 8. northwest: Bababooey lands, then pull up and away over the whole town
+      shots.push({ S, d: 2.8, rise: rise(bs('northwest'), 0.5, 0), shake: [0.5 + 0.45], cam: (u) => { const e = ease(u); return { pos: V(lerp(green.x + 0.1, NW.x + 0.25, e), lerp(0.45, Y + 0.08, e), lerp(green.z + 0.1, NW.z + 0.72, e)), look: V(lerp(green.x - 0.2, NW.x, e), Y, lerp(green.z - 0.3, NW.z, e)) }; } });
+      shots.push({ S, d: 3.6, cam: (u) => { const e = ease(u); return { pos: V(lerp(NW.x + 0.25, -0.1, e), lerp(Y + 0.08, 4.4, e), lerp(NW.z + 0.72, 5.6, e)), look: V(lerp(NW.x, 0.15, e), lerp(Y, 0, e), lerp(NW.z, -0.6, e)) }; } });
+      shots.push({ S, d: 0.9, flashOut: true, cam: (u) => ({ pos: V(-0.1, lerp(4.4, 6.8, u * u), lerp(5.6, 6.2, u)), look: V(0.15, 0, -0.6) }) });
     }
-    // ---- Family League (about 28 s)
-    { const Bc = NC('branford'), SM = NC('smithfield'), BO = NC('boston'), DO = NC('dover'), SP = NC('springfield'), SC = NC('statecollege');
-      shots.push({ S: NE, d: 3.6, flashIn: true, card: { league: opts.northeast.league, at: 1.7 }, cam: (u) => { const e = ease(u); return { pos: V(lerp(Bc.x + 3, Bc.x + 1.4, e), lerp(9, 4.5, e), lerp(Bc.z + 13, Bc.z + 7.5, e)), look: V(lerp(Bc.x + 1.5, Bc.x, e), 0, lerp(Bc.z, Bc.z, e)) }; } });
-      shots.push({ S: NE, d: 4.6, rise: rise(ns('branford'), 0.4, 0.62), cam: (u) => { const a = lerp(-0.7, 0.6, ease(u)), Rr = 3.4; return { pos: V(Bc.x + Math.sin(a) * Rr, lerp(1.5, 1.2, u), Bc.z + Math.cos(a) * Rr), look: V(Bc.x, 0.5, Bc.z) }; } });
-      shots.push({ S: NE, d: 3.8, rise: [...rise(ns('smithfield'), 0.5, 0), ...rise(ns('boston'), 2.3, 0.6)], cam: (u) => { const e = ramp(u); return { pos: V(lerp(SM.x - 1.2, BO.x - 0.6, e), lerp(1.2, 1.5, e), lerp(SM.z + 2.8, BO.z + 2.8, e)), look: V(lerp(SM.x, BO.x, e), 0.5, lerp(SM.z, BO.z, e)) }; }, shake: [0.62] });
-      shots.push({ S: NE, d: 3.0, rise: rise(ns('dover'), 0.5, 0.6), cam: (u) => { const e = easeOut(u); return { pos: V(DO.x + lerp(2.2, 0.6, e), lerp(0.7, 0.95, e), DO.z + lerp(3.6, 2.4, e)), look: V(DO.x, 0.55, DO.z) }; } });
-      shots.push({ S: NE, d: 2.4, rise: rise(ns('springfield'), 1.2, 0), cam: (u) => { const e = Math.pow(ease(u), 1.3); return { pos: V(lerp(DO.x + 0.5, SP.x + 1.5, e), lerp(2.6, 1.2, e), lerp(DO.z + 4.2, SP.z + 2.6, e)), look: V(lerp(DO.x, SP.x, e), 0.5, lerp(DO.z, SP.z, e)) }; } });
-      shots.push({ S: NE, d: 3.8, rise: rise(ns('statecollege'), 2.7, 0), cam: (u) => { const e = ease(u); return { pos: V(lerp(SP.x + 1.5, SC.x + 2.2, e), lerp(1.2, 1.25, e) + Math.sin(u * Math.PI) * 2.2, lerp(SP.z + 2.6, SC.z + 2.7, e)), look: V(lerp(SP.x, SC.x, e), 0.5, lerp(SP.z, SC.z, e)) }; }, shake: [2.85] });
-      // finale: pull up off State College across the whole Northeast; the Branford model rises out of the Sound with its twelve
-      shots.push({ S: NE, d: 6.2, finale: true, cam: (u) => { const e = ease(u); return { pos: V(lerp(SC.x + 2.2, 3.2, e), lerp(1.25, 12.5, e), lerp(SC.z + 2.7, 21, e)), look: V(lerp(SC.x, 3.0, e), lerp(0.5, 1.4, e), lerp(SC.z, 3.8, e)) }; } });
-      shots.push({ S: NE, d: 4.2, hold: true, cam: (u) => ({ pos: V(3.2 + u * 0.6, 12.5 - u * 0.3, 21 - u * 0.9), look: V(3.0, 1.4, 3.8) }) });
+    // ---- Family League (about 31 s)
+    { const S = NE, Y = fy(S), Bc = NC('branford'), SM = NC('smithfield'), BO = NC('boston'), DO = NC('dover'), SP = NC('springfield'), SC = NC('statecollege');
+      const dist = (ids, k) => 1.6 + spread(S, ids) * k;
+      shots.push({ S, d: 3.6, flashIn: true, card: { league: opts.northeast.league, at: 1.7 }, cam: (u) => { const e = ease(u); return { pos: V(lerp(Bc.x + 3, Bc.x + 1.3, e), lerp(9, 4.4, e), lerp(Bc.z + 13, Bc.z + 7.3, e)), look: V(lerp(Bc.x + 1.5, Bc.x, e), 0, Bc.z) }; } });
+      { const D = dist(ns('branford'), 2.0); shots.push({ S, d: 4.6, rise: rise(ns('branford'), 0.4, 0.62), cam: (u) => { const a = lerp(-0.6, 0.55, ease(u)); return { pos: V(Bc.x + Math.sin(a) * D, Y + lerp(0.9, 0.6, u), Bc.z + Math.cos(a) * D), look: V(Bc.x, Y - 0.05, Bc.z) }; } }); }
+      shots.push({ S, d: 3.8, rise: [...rise(ns('smithfield'), 0.5, 0), ...rise(ns('boston'), 2.3, 0.6)], shake: [0.5 + 0.45], cam: (u) => { const e = ramp(u); return { pos: V(lerp(SM.x - 0.9, BO.x - 0.5, e), Y + lerp(0.6, 0.8, e), lerp(SM.z + 2.4, BO.z + 2.4, e)), look: V(lerp(SM.x, BO.x, e), Y - 0.05, lerp(SM.z, BO.z, e)) }; } });
+      { const D = dist(ns('dover'), 2.0); shots.push({ S, d: 3.0, rise: rise(ns('dover'), 0.5, 0.6), cam: (u) => { const e = easeOut(u); return { pos: V(DO.x + lerp(1.8, 0.4, e), Y + lerp(0.15, 0.35, e), DO.z + lerp(D * 1.6, D, e)), look: V(DO.x, Y, DO.z) }; } }); }
+      shots.push({ S, d: 2.4, rise: rise(ns('springfield'), 1.2, 0), cam: (u) => { const e = Math.pow(ease(u), 1.3); return { pos: V(lerp(DO.x + 0.5, SP.x + 1.2, e), lerp(2.6, Y + 0.6, e), lerp(DO.z + 4.2, SP.z + 2.2, e)), look: V(lerp(DO.x, SP.x, e), Y, lerp(DO.z, SP.z, e)) }; } });
+      shots.push({ S, d: 3.8, rise: rise(ns('statecollege'), 2.7, 0), shake: [2.7 + 0.45], cam: (u) => { const e = ease(u); return { pos: V(lerp(SP.x + 1.2, SC.x + 1.6, e), lerp(Y + 0.6, Y + 0.6, e) + Math.sin(u * Math.PI) * 2.4, lerp(SP.z + 2.2, SC.z + 2.2, e)), look: V(lerp(SP.x, SC.x, e), Y, lerp(SP.z, SC.z, e)) }; } });
+      // finale: pull up off State College across the Northeast; the Branford model rises from the Sound with its twelve
+      shots.push({ S, d: 6.2, finale: true, cam: (u) => { const e = ease(u); return { pos: V(lerp(SC.x + 1.6, 2.6, e), lerp(Y + 0.6, 11.5, e), lerp(SC.z + 2.2, 20, e)), look: V(lerp(SC.x, 2.4, e), lerp(Y, 1.2, e), lerp(SC.z, 3.4, e)) }; } });
+      shots.push({ S, d: 4.2, hold: true, cam: (u) => ({ pos: V(2.6 + u * 0.6, 11.5 - u * 0.3, 20 - u * 0.9), look: V(2.4, 1.2, 3.4) }) });
     }
     let t = 0; for (const s of shots) { s.t0 = t; t += s.d; }
     const total = t, finaleShot = shots.find((s) => s.finale), trackEnd = finaleShot.t0 + 2.2;
     const rises = new Map(); for (const s of shots) for (const r2 of s.rise || []) rises.set(r2.id, { t: s.t0 + r2.t, S: s.S, style: r2.style });
-    const shakes = []; for (const s of shots) for (const k of s.shake || []) shakes.push(s.t0 + k);
+    const shakes = []; for (const [, r2] of rises) if (r2.style === 'drop') shakes.push(r2.t + 0.45); // every hard landing shakes the camera
     // finale: the Branford model, scaled down, rises out of Long Island Sound south of Branford, CT
-    const brAnchor = NE.P(41.15, -72.8), INSET = 0.55;
-    const inset = { x: brAnchor.x + 0.2, z: brAnchor.z + 3.6 };
+    const brAnchor = NE.P(41.15, -72.8), INSET = 0.34;
+    const inset = { x: brAnchor.x + 0.4, z: brAnchor.z + 4.2 };
     // overlay slots for the desk (names, league cards)
     const slots = [];
     for (const s of shots) if (s.card) slots.push({ kind: 'gap', league: s.card.league, at: s.t0 + s.card.at, half: 1.1 });
@@ -537,15 +574,15 @@
       if (S === NE) {
         const ft = sTime - finaleShot.t0, k = easeOut(clamp01((ft - 0.3) / 2.2));
         if (ft > 0) {
-          if (BR.root.parent !== NE.scene) NE.scene.add(BR.root);
+          if (BR.root.parent !== NE.scene) { NE.scene.add(BR.root); BR.insetHide.forEach((m) => { m.visible = false; }); BR.base.visible = true; }
           BR.root.scale.setScalar(INSET); BR.root.position.set(inset.x, lerp(-1.2, 0.35, k), inset.z);
           for (const [, rg] of BR.rigs) {
             const g = rg.g; if (g.parent !== NE.scene) NE.scene.add(g);
-            const wx = inset.x + rg.at.x * INSET, wz = inset.z + rg.at.z * INSET, wy = BR.root.position.y + (rg.at.y + rg.hover) * INSET + 0.28;
-            g.position.set(wx, wy + Math.sin(sTime * 1.5 + wx) * 0.02, wz); g.scale.setScalar(0.3 * k + 0.001);
+            const wx = inset.x + rg.at.x * INSET, wz = inset.z + rg.at.z * INSET, wy = BR.root.position.y + (rg.at.y + rg.hover) * INSET + 0.22;
+            g.position.set(wx, wy + Math.sin(sTime * 1.5 + wx) * 0.02, wz); g.scale.setScalar(0.22 * k + 0.001);
             g.rotation.set(0, Math.atan2(camera.position.x - wx, camera.position.z - wz) * 0.85, 0);
           }
-        } else if (BR.root.parent === NE.scene) { NE.scene.remove(BR.root); BR.scene.add(BR.root); BR.root.scale.setScalar(1); BR.root.position.set(0, 0, 0); }
+        } else if (BR.root.parent === NE.scene) { NE.scene.remove(BR.root); BR.scene.add(BR.root); BR.root.scale.setScalar(1); BR.root.position.set(0, 0, 0); BR.insetHide.forEach((m) => { m.visible = true; }); BR.base.visible = false; }
       }
       BR.tick(sTime); NE.tick(sTime);
       let ex = night ? 1.15 : 1;
