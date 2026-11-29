@@ -156,6 +156,15 @@
     }
     return { m: cur, square: false };
   }
+  function erode(m, k) {
+    let cur = m;
+    for (let r = 0; r < k; r++) {
+      const nx = new Uint8Array(N * N);
+      for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) { const i = y * N + x; nx[i] = cur[i] & cur[i - 1] & cur[i + 1] & cur[i - N] & cur[i + N] & cur[i - N - 1] & cur[i - N + 1] & cur[i + N - 1] & cur[i + N + 1]; }
+      cur = nx;
+    }
+    return cur;
+  }
   function dilate(m, k) {
     let cur = m;
     for (let r = 0; r < k; r++) {
@@ -197,7 +206,7 @@
     d1646220: ['emblem', '1790208241619'], // Jason's Scary Team: flat mask
     '073f8314': ['emblem', '1790201266056'], // Bababooey: flat snowman helmet
     '55c0d10f': ['emblem', '1790198426449'], // The All-Star Aces: bold badge
-    '1795509a': ['emblem', '1790208309093', { rimGrow: 34, bandGrow: 14 }], // Branford Blast: comic BOOM burst (looser rim around the spikes)
+    '1795509a': ['emblem', '1790208309093', { core: 6 }], // Branford Blast: comic BOOM burst -- the outline hugs the lettering and burst, not the thin rays
     fbde0d2f: ['badge', '1790198897054'], // Raiderz: detailed viking illustration in a shield
     db198b3c: ['badge', '1790200423731'], // Branford Crabs: badge with a detailed beach scene
     dc7c7d80: ['badge', '1790198316830'], // The Howling Hurricanes: shaded football + swirl
@@ -563,6 +572,10 @@
         smoothEdge(cx, 1024);
       }
       const mk = mask(cv);
+      // look.core: trace the outline around the logo's solid body only -- thin
+      // strokes (rays, sparks, speed lines) are dropped from the silhouette so the
+      // rim hugs the main shape instead of swallowing them into a big slab.
+      if (look.core && mk.m) mk.m = dilate(erode(mk.m, look.core), look.core);
       const pts = mk.square ? null : contour(mk.m);
       const bandPts = mk.square ? null : contour(dilate(mk.m, look.bandGrow || 6)); // a team-color enamel ring around the logo
       const rimPts = mk.square ? null : contour(dilate(mk.m, look.rimGrow || 16)); // the chrome rim: the outline grown evenly
@@ -702,7 +715,14 @@
     // the camera position and aim over its own 0..1, and a light sweep runs
     // across the metal in every shot.
     const shots = [];
-    if (mode === 'closeup' && groups[0]) {
+    if (mode === 'tile' && groups[0]) {
+      // A still of the emblem, straight on and framed tightly around it (the
+      // kickoff roll call / logo wall): the camera is fitted to its real size.
+      const g = groups[0]; g.rotation.set(-0.04, -0.14, 0); g.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(g), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+      const dist = (Math.max(sz.x, sz.y) * 1.16) / 2 / Math.tan((camera.fov * Math.PI) / 360) + sz.z / 2;
+      shots.push({ len: 1, caption: 0, cam: () => ({ pos: V(c.x, c.y, c.z + dist), at: c }) });
+    } else if (mode === 'closeup' && groups[0]) {
       const p = groups[0].position;
       shots.push({ len: 1, caption: 0, cam: (t) => { const e2 = ease(t); return { pos: V(lerp(-1.4, 0.7, e2), p.y + lerp(-0.1, 0.4, e2), p.z + lerp(4.0, 3.4, e2)), at: V(lerp(-0.15, 0.15, e2), p.y + 0.05, p.z) }; } });
     } else if (mode === 'wide') {
@@ -735,6 +755,7 @@
         // A quick flash on each cut.
         const fl = cutAt ? Math.exp(-(now - cutAt) / 110) : 0;
         e.renderer.toneMappingExposure = baseExposure * (1 + 1.6 * fl);
+        if (mode === 'tile') { e.key.position.set(-3, 5, 6); e.flare.material.opacity = 0; e.draw(); if (opts.onFrame) opts.onFrame(u, cv); return u; }
         groups.forEach((g, i) => {
           const base = pair ? (i ? -0.32 : 0.32) : mode === 'closeup' ? -0.22 + k * 0.44 : -0.45 + k * 0.9;
           g.rotation.y = base + Math.sin(s * 0.7 + i * 2) * 0.06; g.rotation.x = -0.05 + Math.sin(s * 0.5 + i) * 0.03;

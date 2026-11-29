@@ -12,12 +12,13 @@
 //                camera moves straight down the middle, so the halves meet
 //                cleanly where the two walls join)
 //   champion  -- gold rim: macro sweep, low hero angle, wide
-//   tile      -- a square still of the emblem (from the close-up), for the kickoff logo wall
+//   tile      -- a square still of the emblem, straight on and centered, for the kickoff roll call and logo wall
 //
 // Usage (needs Playwright's Chromium and ffmpeg):
 //   node scripts/render-cinematics.js            only teams whose logo changed
 //   node scripts/render-cinematics.js --all      everything
 //   node scripts/render-cinematics.js --team=aebd2919
+//   node scripts/render-cinematics.js --tiles           just the emblem stills
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -31,6 +32,7 @@ const SIZE = [1280, 720], RENDER = [1920, 1080], FPS = 24; // rendered at 1080p 
 const CLIPS = { closeup: 2600, wide: 3800, champion: 6000 };
 const ALL = process.argv.includes('--all');
 const ONLY = (process.argv.find((a) => a.startsWith('--team=')) || '').slice(7);
+const TILES = process.argv.includes('--tiles'); // only re-make the emblem stills, keep the clips
 
 function serve(dir) {
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png' };
@@ -75,10 +77,25 @@ const PAGE = `<!doctype html><meta charset="utf-8">
     });
     await page.exposeFunction('saveFrame', (dir, i, dataUrl) => fs.writeFileSync(path.join(dir, String(i).padStart(4, '0') + '.jpg'), Buffer.from(dataUrl.split(',')[1], 'base64')));
     await page.evaluate(() => Logo3D.warm());
+    // tile: one straight-on frame of the emblem, the camera fitted around it, cut to a centered square.
+    const renderTile = async (t, id8) => {
+      const url = await page.evaluate(async ({ t }) => {
+        const host = document.getElementById('host'); let out = null;
+        await Logo3D.play(host, { mode: 'tile', teams: [t], ms: 1000, record: { fps: 1, onFrame: (cv) => {
+          const s = Math.min(cv.width, cv.height), o = document.createElement('canvas'); o.width = o.height = 512;
+          const x = o.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(cv, (cv.width - s) / 2, (cv.height - s) / 2, s, s, 0, 0, 512, 512); out = o.toDataURL('image/jpeg', 0.88);
+        } } });
+        return out;
+      }, { t });
+      if (!url) return undefined;
+      const file = `cinematics/${id8}-tile.jpg`; fs.writeFileSync(path.join(DOCS, file), Buffer.from(url.split(',')[1], 'base64'));
+      return file;
+    };
     for (const t of teams) {
       const id8 = t.id.slice(0, 8), stamp = (/[?&]t=(\d+)/.exec(t.logoUrl) || [])[1] || t.logoUrl || t.emoji;
       const have = manifest.teams[t.id];
       if (ONLY && id8 !== ONLY) continue;
+      if (TILES) { if (!have || have.stamp !== stamp) continue; have.tile = await renderTile(t, id8); console.log(`tile: ${t.name}`); fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 1)); continue; }
       if (!ALL && !ONLY && have && have.stamp === stamp && have.color === t.color && Object.keys(CLIPS).every((k) => have[k] && fs.existsSync(path.join(DOCS, have[k])))) continue;
       console.log(`rendering ${t.name} (${id8})`);
       const entry = { name: t.name, stamp, color: t.color };
@@ -89,32 +106,13 @@ const PAGE = `<!doctype html><meta charset="utf-8">
           const host = document.getElementById('host');
           await Logo3D.play(host, { mode: kind, teams: [t], ms, record: { fps, onFrame: (cv, i) => window.saveFrame(dir, i, cv.toDataURL('image/jpeg', 0.95)) } });
         }, { t, kind, ms, fps: FPS, dir });
-        if (kind === 'closeup') { // a square still of the emblem for logo walls (kickoff show), cropped around the bright metal
-          const src = path.join(dir, '0007.jpg');
-          if (fs.existsSync(src)) {
-            const tileUrl = await page.evaluate(async (dataUrl) => {
-              const img = new Image(); img.src = dataUrl; await img.decode();
-              const W = img.width, H = img.height, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); x.drawImage(img, 0, 0);
-              const d = x.getImageData(0, 0, W, H).data, xs = [], ys = [];
-              for (let y = 0; y < H; y += 2) for (let i = 8; i < W - 8; i += 2) { const k = (y * W + i) * 4, r = d[k], g = d[k + 1], b = d[k + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b); if ((r + g + b) / 3 > 95 || mx - mn > 70) { xs.push(i); ys.push(y); } }
-              if (xs.length < 50) return null;
-              const q = (a, p) => { a.sort((u, v) => u - v); return a[Math.floor((a.length - 1) * p)]; };
-              const x0 = q(xs, 0.015), x1 = q(xs, 0.985), y0 = q(ys, 0.015), y1 = q(ys, 0.985);
-              let side = Math.min(H, Math.max(x1 - x0, y1 - y0) * 1.12), sx = (x0 + x1) / 2 - side / 2, sy = (y0 + y1) / 2 - side / 2;
-              sx = Math.max(0, Math.min(W - side, sx)); sy = Math.max(0, Math.min(H - side, sy));
-              const o = document.createElement('canvas'); o.width = o.height = 512; const ox = o.getContext('2d'); ox.imageSmoothingQuality = 'high';
-              ox.drawImage(c, sx, sy, side, side, 0, 0, 512, 512);
-              return o.toDataURL("image/jpeg", 0.86);
-            }, 'data:image/jpeg;base64,' + fs.readFileSync(src).toString('base64'));
-            if (tileUrl) { const tf = `cinematics/${id8}-tile.jpg`; fs.writeFileSync(path.join(DOCS, tf), Buffer.from(tileUrl.split(',')[1], 'base64')); entry.tile = tf; }
-          }
-        }
         const file = `cinematics/${id8}-${kind}.mp4`;
         execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(dir, '%04d.jpg'), '-vf', `scale=${SIZE[0]}:${SIZE[1]}:flags=lanczos`, '-c:v', 'libx264', '-preset', 'slow', '-crf', '23', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', path.join(DOCS, file)]);
         fs.rmSync(dir, { recursive: true, force: true });
         entry[kind] = file;
         console.log(`  ${kind}: ${((Date.now() - t0) / 1000).toFixed(0)}s, ${(fs.statSync(path.join(DOCS, file)).size / 1e6).toFixed(2)} MB`);
       }
+      entry.tile = await renderTile(t, id8);
       manifest.teams[t.id] = entry;
       manifest.size = SIZE; manifest.fps = FPS; manifest.ms = CLIPS;
       fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 1));
