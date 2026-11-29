@@ -993,7 +993,7 @@
     const starters = leagues.reduce((n, L) => { const on = new Set(s.games.flatMap((g) => [g.home.abbr, g.away.abbr])); for (const ps of L.lineups.values()) for (const x of ps) if (!x.bench && on.has(x.tm)) n++; return n; }, 0);
     const top = s.games[0];
     const nflPair = (g, big) => `<span class="kf-g${big ? ' big' : ''}">${g.away.logo ? `<img src="${esc(g.away.logo)}" alt="">` : ''}<b>${esc(g.away.abbr)}</b><i>@</i><b>${esc(g.home.abbr)}</b>${g.home.logo ? `<img src="${esc(g.home.logo)}" alt="">` : ''}</span>`;
-    fx.innerHTML = `${prime ? '<div class="kf-grade"></div><div class="kf-search l"></div><div class="kf-search r"></div>' : ''}<div class="kf-ov" id="kfOv"></div><div class="kf-final rc" id="kfFinal" hidden>
+    fx.innerHTML = `${prime ? '<div class="kf-grade"></div><div class="kf-search l"></div><div class="kf-search r"></div>' : ''}<div class="kf-ov" id="kfOv"></div><div class="kf-final kf-rc" id="kfFinal" hidden>
         <div class="kf-k">${prime ? `${esc(day)} NIGHT` : `${esc(day)} · ${esc(time)}`} · Week ${cur.week || ''}</div>
         <div class="kf-title">${prime ? 'PRIME TIME' : 'KICKOFF'}</div>
         <div class="kf-bottom"><div class="kf-games">${prime ? nflPair(top, true) : s.games.slice(0, 9).map((g) => nflPair(g)).join('')}</div>
