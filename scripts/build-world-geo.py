@@ -1,37 +1,79 @@
 # Builds docs/cinematics/world-geo.json: the map shapes for the kickoff roll-call
 # dioramas (scripts/render-cinematics.js --rollcall, docs/desk-world.js).
 #
-#   branford:  the town of Branford, CT and its neighbors (Census ZIP-code
-#              shapes, which follow the real shoreline), plus a "shallows"
-#              band just off the coast.
-#   northeast: land around New England / New York / Pennsylvania (Natural
-#              Earth 1:10m) and the outlines of those states (US Atlas).
+#   branford:  Branford, CT and its neighbors from the Census Bureau's
+#              TIGER/Line town boundaries, minus TIGER "area water" (Long Island
+#              Sound, Branford Harbor and River, Lake Saltonstall, ponds) -- so
+#              the shoreline, the Thimble Islands and the river are the real ones.
+#   northeast: the Northeast states from the Census cartographic boundary
+#              file (1:500k, clipped to the shoreline), plus the land around them
+#              (Natural Earth 1:10m) so the map doesn't end at a state line.
 #
-# Public map data only, fetched from cdn.jsdelivr.net. Run when the shapes
-# need rebuilding (rarely):  pip install shapely && python3 scripts/build-world-geo.py
-import json, os, urllib.request
-from shapely.geometry import shape, box, Polygon, MultiPolygon, mapping
+# Public data only. Needs network access to www2.census.gov and cdn.jsdelivr.net:
+#   pip install shapely pyshp && python3 scripts/build-world-geo.py
+import io, json, os, urllib.request, zipfile, tempfile
+import shapefile
+from shapely.geometry import shape, box, Polygon
 from shapely.ops import unary_union
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'docs', 'cinematics', 'world-geo.json')
-SRC = {
-    'zip': 'https://cdn.jsdelivr.net/gh/OpenDataDE/State-zip-code-GeoJSON@master/ct_connecticut_zip_codes_geo.min.json',
-    'land': 'https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/land-10m.json',
-    'states': 'https://cdn.jsdelivr.net/npm/us-atlas@3.0.1/states-10m.json',
-}
-def fetch(url):
-    with urllib.request.urlopen(url) as r:
-        return json.load(r)
+TIGER = 'https://www2.census.gov/geo/tiger/TIGER2023/'
+CB = 'https://www2.census.gov/geo/tiger/GENZ2023/shp/'
+LAND = 'https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/land-10m.json'
+TMP = tempfile.mkdtemp()
 
-# ---- TopoJSON -> shapely (enough of the format for these two files)
-def topo_geoms(topo, obj):
+def shp(url, name):
+    with urllib.request.urlopen(url) as r:
+        zipfile.ZipFile(io.BytesIO(r.read())).extractall(TMP)
+    rd = shapefile.Reader(os.path.join(TMP, name))
+    fix = lambda g: g.buffer(0) if g.geom_type in ('Polygon', 'MultiPolygon') else g  # (buffer(0) would erase lines)
+    return [(rec.as_dict(), fix(shape(s.__geo_interface__))) for s, rec in zip(rd.shapes(), rd.records())]
+
+def rings(geom, digits, min_area=0):
+    polys = [geom] if isinstance(geom, Polygon) else [g for g in getattr(geom, 'geoms', []) if isinstance(g, Polygon)]
+    out = []
+    for p in polys:
+        if p.is_empty or p.area <= min_area: continue
+        r = lambda cs: [[round(x, digits), round(y, digits)] for x, y in cs]
+        out.append([r(p.exterior.coords)] + [r(h.coords) for h in p.interiors if Polygon(h).area > min_area])
+    return out
+
+# ---- Branford and neighbors (TIGER/Line, full detail)
+BR = box(-72.90, 41.225, -72.66, 41.345)
+towns = [(d['NAME'], g) for d, g in shp(TIGER + 'COUSUB/tl_2023_09_cousub.zip', 'tl_2023_09_cousub') if g.intersects(BR)]
+water = unary_union([g for _, g in shp(TIGER + 'AREAWATER/tl_2023_09170_areawater.zip', 'tl_2023_09170_areawater') if g.intersects(BR)])
+town = unary_union([g for n, g in towns if n == 'Branford']).difference(water).intersection(BR)
+neighbors = unary_union([g for n, g in towns if n != 'Branford']).difference(water).intersection(BR)
+land = unary_union([town, neighbors])
+# Main roads (TIGER/Line): I-95 and US-1 / Route 146 along the shore
+roads = shp(TIGER + 'ROADS/tl_2023_09170_roads.zip', 'tl_2023_09170_roads')
+def road(names):
+    from shapely.ops import linemerge
+    ls = linemerge(unary_union([g for d, g in roads if d['FULLNAME'] in names and g.intersects(BR)]).intersection(BR))
+    parts = [ls] if ls.geom_type == 'LineString' else list(getattr(ls, 'geoms', []))
+    return [[[round(x, 5), round(y, 5)] for x, y in p.simplify(0.00005).coords] for p in parts if p.length > 0.002]
+tol = 0.00004  # ~4 m
+branford_geo = {
+    'box': list(BR.bounds),
+    'town': rings(town.simplify(tol), 5, 2e-9),
+    'neighbors': rings(neighbors.simplify(tol), 5, 2e-9),
+    'roads': {'i95': road({'I- 95', 'Governor John Davis Lodge Tpke', 'Connecticut Tpke'}), 'us1': road({'US Hwy 1', 'E Main St', 'W Main St', 'Boston Post Rd'})},
+    'shallows': rings(land.buffer(0.0011).difference(land).intersection(BR).simplify(tol * 2), 5, 2e-9),
+}
+
+# ---- Northeast (Census 1:500k states, Natural Earth land around them)
+NE = box(-81.5, 38.6, -66.2, 47.9)
+FOCUS = {'CT', 'RI', 'MA', 'VT', 'NH', 'ME', 'NY', 'PA', 'NJ'}
+states = {d['STUSPS']: g.intersection(NE) for d, g in shp(CB + 'cb_2023_us_state_500k.zip', 'cb_2023_us_state_500k') if d['STUSPS'] in FOCUS}
+
+def topo_land():
+    with urllib.request.urlopen(LAND) as r: topo = json.load(r)
     sx, sy = topo['transform']['scale']; tx, ty = topo['transform']['translate']
     arcs = []
     for arc in topo['arcs']:
         x = y = 0; pts = []
-        for dx, dy in arc:
-            x += dx; y += dy; pts.append((x * sx + tx, y * sy + ty))
+        for dx, dy in arc: x += dx; y += dy; pts.append((x * sx + tx, y * sy + ty))
         arcs.append(pts)
     def ring(idx):
         pts = []
@@ -39,54 +81,17 @@ def topo_geoms(topo, obj):
             a = arcs[i] if i >= 0 else arcs[~i][::-1]
             pts.extend(a if not pts else a[1:])
         return pts
-    out = []
-    for g in topo['objects'][obj]['geometries']:
-        polys = g['arcs'] if g['type'] == 'MultiPolygon' else [g['arcs']] if g['type'] == 'Polygon' else []
-        ps = [Polygon(ring(p[0]), [ring(h) for h in p[1:]]) for p in polys]
-        out.append((g.get('id'), unary_union([p.buffer(0) for p in ps])))
-    return out
-
-def rings(geom, digits):
-    """Outer rings (and holes) as [[lon, lat], ...] lists, rounded."""
-    polys = [geom] if isinstance(geom, Polygon) else list(getattr(geom, 'geoms', []))
-    out = []
-    for p in polys:
-        if p.is_empty or p.area <= 0: continue
-        out.append([[[round(x, digits), round(y, digits)] for x, y in p.exterior.coords]] + [[[round(x, digits), round(y, digits)] for x, y in h.coords] for h in p.interiors])
-    return out
-
-# ---- Branford and neighbors
-z = fetch(SRC['zip'])
-BR_BOX = box(-72.96, 41.225, -72.64, 41.37)
-zips = {}
-for f in z['features']:
-    code = f['properties']['ZCTA5CE10']
-    g = shape(f['geometry']).buffer(0)
-    if g.intersects(BR_BOX): zips[code] = g.intersection(BR_BOX)
-branford = zips.pop('06405')
-others = unary_union(list(zips.values()))
-land = unary_union([branford, others])
-shallows = land.buffer(0.0028).difference(land).intersection(BR_BOX)
-tol = 0.00018
-branford_geo = {
-    'box': [-72.96, 41.225, -72.64, 41.37],
-    'town': rings(branford.simplify(tol), 5),
-    'neighbors': rings(others.simplify(tol), 5),
-    'shallows': rings(shallows.simplify(tol * 2), 5),
-}
-
-# ---- Northeast
-NE_BOX = box(-81.5, 38.6, -66.2, 47.9)
-landg = unary_union([g for _, g in topo_geoms(fetch(SRC['land']), 'land')]).intersection(NE_BOX)
-FOCUS = {'09': 'CT', '44': 'RI', '25': 'MA', '50': 'VT', '33': 'NH', '23': 'ME', '36': 'NY', '42': 'PA', '34': 'NJ'}
-states = {}
-for sid, g in topo_geoms(fetch(SRC['states']), 'states'):
-    if sid in FOCUS: states[FOCUS[sid]] = g.intersection(NE_BOX)
+    ps = []
+    for g in topo['objects']['land']['geometries']:
+        polys = g['arcs'] if g['type'] == 'MultiPolygon' else [g['arcs']]
+        ps += [Polygon(ring(p[0]), [ring(h) for h in p[1:]]).buffer(0) for p in polys]
+    return unary_union(ps)
+around = topo_land().intersection(NE).difference(unary_union(list(states.values())).buffer(0.01))
 northeast_geo = {
-    'box': [-81.5, 38.6, -66.2, 47.9],
-    'land': rings(landg.simplify(0.012), 3),
-    'states': {k: rings(v.simplify(0.008), 3) for k, v in states.items()},
+    'box': list(NE.bounds),
+    'land': rings(around.simplify(0.01), 3, 1e-5),
+    'states': {k: rings(v.simplify(0.004), 3, 1e-5) for k, v in states.items()},
 }
 
-json.dump({'branford': branford_geo, 'northeast': northeast_geo}, open(OUT, 'w'), separators=(',', ':'))
+json.dump({'branford': branford_geo, 'northeast': northeast_geo, 'sources': 'US Census Bureau TIGER/Line 2023 and cartographic boundaries 2023; Natural Earth'}, open(OUT, 'w'), separators=(',', ':'))
 print('wrote', OUT, os.path.getsize(OUT) // 1024, 'KB')

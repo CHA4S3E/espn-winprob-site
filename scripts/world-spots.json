@@ -1,18 +1,155 @@
 {
-  "_note": "Where each team's emblem stands in the kickoff roll call (docs/desk-world.js). Neighborhood-level only: every point is rounded and offset ~100-200 m from anything specific. Teams are matched by display name.",
-  "branford": [
-    { "key": "northwest", "label": "Northwest Branford", "lat": 41.306, "lon": -72.829, "teams": ["Bababooey"] },
-    { "key": "milo", "label": "North of Pine Orchard", "lat": 41.284, "lon": -72.785, "teams": ["Just End The Season", "Lady and the Champs", "The All-Star Aces"] },
-    { "key": "hotchkiss", "label": "Hotchkiss Grove", "lat": 41.270, "lon": -72.788, "teams": ["Branford Crabs", "Gary and the Conquerors", "Jamie's Finest Team", "The Oscar Dynasty"] },
-    { "key": "conifer", "label": "West of Stony Creek", "lat": 41.283, "lon": -72.761, "teams": ["Joe Buck Yourself"] },
-    { "key": "leetes", "label": "Leetes Island Rd", "lat": 41.289, "lon": -72.756, "teams": ["Raiderz", "Stony Creek Gunners", "The Howling Hurricanes"] }
+ "_note": "Where each team's emblem stands in the kickoff roll call (docs/desk-world.js). Neighborhood-level only: every point is rounded and offset ~100-200 m from anything specific. Teams are matched by display name.",
+ "branford": [
+  {
+   "key": "northwest",
+   "label": "Northwest Branford",
+   "lat": 41.306,
+   "lon": -72.829,
+   "teams": [
+    "Bababooey"
+   ]
+  },
+  {
+   "key": "milo",
+   "label": "North of Pine Orchard",
+   "lat": 41.284,
+   "lon": -72.785,
+   "teams": [
+    "Just End The Season",
+    "Lady and the Champs",
+    "The All-Star Aces"
+   ]
+  },
+  {
+   "key": "hotchkiss",
+   "label": "Hotchkiss Grove",
+   "lat": 41.27,
+   "lon": -72.788,
+   "teams": [
+    "Branford Crabs",
+    "Gary and the Conquerors",
+    "Jamie's Finest Team",
+    "The Oscar Dynasty"
+   ]
+  },
+  {
+   "key": "conifer",
+   "label": "West of Stony Creek",
+   "lat": 41.283,
+   "lon": -72.761,
+   "teams": [
+    "Joe Buck Yourself"
+   ]
+  },
+  {
+   "key": "leetes",
+   "label": "Leetes Island Rd",
+   "lat": 41.289,
+   "lon": -72.756,
+   "teams": [
+    "Raiderz",
+    "Stony Creek Gunners",
+    "The Howling Hurricanes"
+   ]
+  }
+ ],
+ "northeast": [
+  {
+   "key": "branford",
+   "label": "Branford, CT",
+   "lat": 41.2795,
+   "lon": -72.8151,
+   "teams": [
+    "Branford Blast",
+    "Eff's Ball Saxs",
+    "Megatron's Army",
+    "Sasa's Stormtroopers"
+   ]
+  },
+  {
+   "key": "smithfield",
+   "label": "Smithfield, RI",
+   "lat": 41.922,
+   "lon": -71.5495,
+   "teams": [
+    "Jason's Scary Team"
+   ]
+  },
+  {
+   "key": "boston",
+   "label": "Boston, MA",
+   "lat": 42.3601,
+   "lon": -71.0589,
+   "teams": [
+    "Brittany's Ball Stealers"
+   ]
+  },
+  {
+   "key": "dover",
+   "label": "Dover, NH",
+   "lat": 43.1979,
+   "lon": -70.8737,
+   "teams": [
+    "Little Jommy and the Jackasses",
+    "Tina's Touchdown"
+   ]
+  },
+  {
+   "key": "springfield",
+   "label": "Springfield, MA",
+   "lat": 42.1015,
+   "lon": -72.5898,
+   "teams": [
+    "Abby's Aqua Army"
+   ]
+  },
+  {
+   "key": "statecollege",
+   "label": "State College, PA",
+   "lat": 40.7934,
+   "lon": -77.86,
+   "teams": [
+    "Chase's Crusaders"
+   ]
+  }
+ ],
+ "landmarks": {
+  "_note": "Public places, used as given.",
+  "green": {
+   "lat": 41.28185,
+   "lon": -72.81102,
+   "label": "Branford Green"
+  },
+  "station": {
+   "lat": 41.27464,
+   "lon": -72.81726,
+   "label": "Branford train station"
+  },
+  "stonyCreekDock": {
+   "lat": 41.26417,
+   "lon": -72.75285,
+   "label": "Stony Creek town dock (Thimble Islands boats)"
+  },
+  "branfordPoint": {
+   "lat": 41.26078,
+   "lon": -72.82086,
+   "label": "Branford Point"
+  },
+  "marinas": [
+   {
+    "lat": 41.2633,
+    "lon": -72.80956
+   },
+   {
+    "lat": 41.27124,
+    "lon": -72.81732
+   }
   ],
-  "northeast": [
-    { "key": "branford", "label": "Branford, CT", "lat": 41.2795, "lon": -72.8151, "teams": ["Branford Blast", "Eff's Ball Saxs", "Megatron's Army", "Sasa's Stormtroopers"] },
-    { "key": "smithfield", "label": "Smithfield, RI", "lat": 41.922, "lon": -71.5495, "teams": ["Jason's Scary Team"] },
-    { "key": "boston", "label": "Boston, MA", "lat": 42.3601, "lon": -71.0589, "teams": ["Brittany's Ball Stealers"] },
-    { "key": "dover", "label": "Dover, NH", "lat": 43.1979, "lon": -70.8737, "teams": ["Little Jommy and the Jackasses", "Tina's Touchdown"] },
-    { "key": "springfield", "label": "Springfield, MA", "lat": 42.1015, "lon": -72.5898, "teams": ["Abby's Aqua Army"] },
-    { "key": "statecollege", "label": "State College, PA", "lat": 40.7934, "lon": -77.86, "teams": ["Chase's Crusaders"] }
-  ]
+  "quarry": {
+   "lat": 41.28733,
+   "lon": -72.74277,
+   "label": "Stony Creek quarry"
+  }
+ }
 }
