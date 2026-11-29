@@ -711,6 +711,11 @@
     const io = (u) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
     const fitZ = (totalW * 1.22) / 2 / (Math.tan((camera.fov * Math.PI) / 360) * camera.aspect) + 1.0;
     const startPos = new Map();
+    // The track curves gently back from the center but always stays in front of
+    // the V of walls (their faces run from x=0.18,z=-4.79 out to x=5.68,z=-0.61),
+    // so an emblem never passes through them on its way on or off screen.
+    const wallZ = (ax) => (ax >= 5.68 ? -0.61 : -0.61 - 0.76 * (5.68 - ax)); // z of the wall face at this |x|
+    const trackZ = (x) => Math.max(1.0 - 0.07 * x * x, wallZ(Math.abs(x)) + 1.1);
     const focusAt = (el) => {
       if (el >= trackEnd) return slots.length - 1;
       let s = 0; while (s < slots.length - 1 && el >= starts[s + 1]) s++;
@@ -729,15 +734,15 @@
       groups.forEach((g, i) => {
         if (!g) return;
         const x = (i - focus) * SP;
-        const tx = x, ty = 0.45 + 0.04 * Math.sin(s * 1.3 + i), tz = 1.0 - 0.16 * x * x, ry = Math.max(-0.9, Math.min(0.9, -x * 0.22));
+        const tx = x, ty = 0.45 + 0.04 * Math.sin(s * 1.3 + i), tz = trackZ(x), ry = Math.max(-0.9, Math.min(0.9, -x * 0.22));
         if (fu <= 0) {
-          g.visible = Math.abs(x) < 11; g.position.set(tx, ty, tz); g.rotation.set(-0.04, ry, 0); g.scale.setScalar(1.9);
+          g.visible = Math.abs(x) < 8; g.position.set(tx, ty, tz); g.rotation.set(-0.04, ry, 0); g.scale.setScalar(1.9);
           startPos.set(i, { x: tx, y: ty, z: tz, ry });
         } else {
           const st = startPos.get(i) || { x: tx, y: ty, z: tz, ry }, tg = target.get(i);
           const p = io(Math.max(0, Math.min(1, (fu - tg.order * 30) / 1700)));
           g.visible = true;
-          g.position.set(lerp(st.x, tg.x, p), lerp(st.y, tg.y, p) + Math.sin(p * Math.PI) * 0.8, lerp(Math.max(st.z, -12), 1.0, p));
+          g.position.set(lerp(st.x, tg.x, p), lerp(st.y, tg.y, p) + Math.sin(p * Math.PI) * 0.8, lerp(st.z, 1.0, p));
           g.rotation.set(-0.04 * (1 - p), lerp(st.ry, 0, p) + Math.sin(p * Math.PI) * 0.6, 0); g.scale.setScalar(lerp(1.9, 1.08, p));
         }
       });
