@@ -328,7 +328,7 @@
     const root = song ? 60 + song.root : 60, B = sfxBus;
     const chordHit = (notes, at, d) => (pro ? INST.brass : INST.rhodes)(at, notes, d, 0.9, B);
     const notePlay = (m, at, d) => (pro ? INST.softKeys : INST.marimba)(at, m, d * 1.4, pro ? 1.1 : 0.8, B);
-    duck({ kickoff: 6, primetime: 7.5, tick: 0.4, champIntro: 4, champion: 4.5, jingle: 1.6, replay: 1.4, record: 3.4, breaking: 3.2, upset: 3, final: 3.2, td: 1.6, bad: 1.8, lead: 2, handoff: 2.4, alert: 1.2 }[kind] || 1.5);
+    duck({ cut: 0.3, card: 1, kickoff: 6, primetime: 7.5, tick: 0.4, champIntro: 4, champion: 4.5, jingle: 1.6, replay: 1.4, record: 3.4, breaking: 3.2, upset: 3, final: 3.2, td: 1.6, bad: 1.8, lead: 2, handoff: 2.4, alert: 1.2 }[kind] || 1.5);
     switch (kind) {
       case 'breaking':
         INST.whoosh(t, 0.6, 1, B);
@@ -360,6 +360,12 @@
         break;
       case 'replay':
         INST.whoosh(t, 0.5, 0.9, B, false); notePlay(root + 7, t + 0.45, 0.2); notePlay(root, t + 0.62, 0.5);
+        break;
+      case 'cut': // roll call: one beat per team
+        INST.kick(t, 0.6, B); INST.hat(t, 0.5, B); INST.tom(t + 0.01, 0.25, B, 220);
+        break;
+      case 'card': // roll call: a league's title card
+        INST.whoosh(t, 0.5, 0.8, B); INST.boom(t + 0.45, 0.6, B); chordHit([root, root + 7, root + 12], t + 0.45, 0.4);
         break;
       case 'tick': // final-countdown second
         INST.tom(t, 0.5, B, 150); INST.hat(t, 0.6, B);

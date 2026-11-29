@@ -12,6 +12,7 @@
 //                camera moves straight down the middle, so the halves meet
 //                cleanly where the two walls join)
 //   champion  -- gold rim: macro sweep, low hero angle, wide
+//   tile      -- a square still of the emblem (from the close-up), for the kickoff logo wall
 //
 // Usage (needs Playwright's Chromium and ffmpeg):
 //   node scripts/render-cinematics.js            only teams whose logo changed
@@ -88,6 +89,26 @@ const PAGE = `<!doctype html><meta charset="utf-8">
           const host = document.getElementById('host');
           await Logo3D.play(host, { mode: kind, teams: [t], ms, record: { fps, onFrame: (cv, i) => window.saveFrame(dir, i, cv.toDataURL('image/jpeg', 0.95)) } });
         }, { t, kind, ms, fps: FPS, dir });
+        if (kind === 'closeup') { // a square still of the emblem for logo walls (kickoff show), cropped around the bright metal
+          const src = path.join(dir, '0007.jpg');
+          if (fs.existsSync(src)) {
+            const tileUrl = await page.evaluate(async (dataUrl) => {
+              const img = new Image(); img.src = dataUrl; await img.decode();
+              const W = img.width, H = img.height, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+              const d = x.getImageData(0, 0, W, H).data, xs = [], ys = [];
+              for (let y = 0; y < H; y += 2) for (let i = 8; i < W - 8; i += 2) { const k = (y * W + i) * 4, r = d[k], g = d[k + 1], b = d[k + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b); if ((r + g + b) / 3 > 95 || mx - mn > 70) { xs.push(i); ys.push(y); } }
+              if (xs.length < 50) return null;
+              const q = (a, p) => { a.sort((u, v) => u - v); return a[Math.floor((a.length - 1) * p)]; };
+              const x0 = q(xs, 0.015), x1 = q(xs, 0.985), y0 = q(ys, 0.015), y1 = q(ys, 0.985);
+              let side = Math.min(H, Math.max(x1 - x0, y1 - y0) * 1.12), sx = (x0 + x1) / 2 - side / 2, sy = (y0 + y1) / 2 - side / 2;
+              sx = Math.max(0, Math.min(W - side, sx)); sy = Math.max(0, Math.min(H - side, sy));
+              const o = document.createElement('canvas'); o.width = o.height = 512; const ox = o.getContext('2d'); ox.imageSmoothingQuality = 'high';
+              ox.drawImage(c, sx, sy, side, side, 0, 0, 512, 512);
+              return o.toDataURL("image/jpeg", 0.86);
+            }, 'data:image/jpeg;base64,' + fs.readFileSync(src).toString('base64'));
+            if (tileUrl) { const tf = `cinematics/${id8}-tile.jpg`; fs.writeFileSync(path.join(DOCS, tf), Buffer.from(tileUrl.split(',')[1], 'base64')); entry.tile = tf; }
+          }
+        }
         const file = `cinematics/${id8}-${kind}.mp4`;
         execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(dir, '%04d.jpg'), '-vf', `scale=${SIZE[0]}:${SIZE[1]}:flags=lanczos`, '-c:v', 'libx264', '-preset', 'slow', '-crf', '23', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', path.join(DOCS, file)]);
         fs.rmSync(dir, { recursive: true, force: true });

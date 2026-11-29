@@ -7,6 +7,7 @@
 //   Cine.has(mode, teams)               clips exist and match each team's current logo
 //   Cine.preload(teams)                 starts fetching those teams' clips
 //   await Cine.play(host, { mode: 'versus' | 'champion', teams, onShot })
+//   Cine.tile(team)                     a square still of the team's 3D emblem, or null
 //
 // versus: team A's close-up, team B's close-up, then the wide shot -- team A's
 // left half beside team B's right half (both clips use the same straight-on
@@ -86,5 +87,7 @@
     return true;
   }
 
-  window.Cine = { load, has, preload, play, get ready() { return !!manifest; } };
+  // A still of the team's 3D emblem (cut from its close-up), for logo walls.
+  const tile = (team) => clip(team, 'tile');
+  window.Cine = { load, has, preload, play, tile, get ready() { return !!manifest; } };
 })();

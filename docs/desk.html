@@ -267,6 +267,34 @@ body.ui #controls, #controls:focus-within { opacity: 1; }
 #kickFx.prime .kf-count { color: #ffe9a8; text-shadow: 0 0 70px rgba(242,193,78,.7); }
 .kf-count.beat { animation: kfBeat 1s ease-out both; }
 @keyframes kfBeat { 0% { transform: scale(1.35); opacity: 0; } 15% { opacity: 1; } 100% { transform: scale(.92); opacity: .85; } }
+/* roll call: one team per cut */
+.kf-roll { position: absolute; inset: 0; overflow: hidden; background: color-mix(in srgb, var(--c, #3d8bff) 30%, #02040c); }
+#kickFx.prime .kf-roll { background: radial-gradient(ellipse at 50% 120%, color-mix(in srgb, var(--c, #f2c14e) 35%, #0b0512) 0%, #030106 70%); }
+.kc-wash { position: absolute; inset: -20%; background: repeating-linear-gradient(115deg, color-mix(in srgb, var(--c) 55%, transparent) 0 90px, transparent 90px 230px);
+  opacity: .5; animation: kcWash .9s linear both; }
+#kickFx.prime .kc-wash { opacity: .28; }
+@keyframes kcWash { from { transform: translateX(-160px); } to { transform: translateX(60px); } }
+.kc-emb { position: absolute; left: 50%; top: 44%; width: 560px; height: 560px; margin: -280px 0 0 -280px; border-radius: 40px; overflow: hidden; display: grid; place-items: center;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 80%, #fff), 0 30px 120px color-mix(in srgb, var(--c) 60%, transparent); animation: kcIn .45s cubic-bezier(.2,1.2,.3,1) both; }
+#kickFx.prime .kc-emb { box-shadow: 0 0 0 4px #f2c14e, 0 30px 120px rgba(242,193,78,.35); }
+.kc-emb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.kc-emb:not(.has3d) { background: color-mix(in srgb, var(--c) 25%, #0a1430); } .kc-emb .ic { font-size: 300px; width: 380px; height: 380px; display: grid; place-items: center; } .kc-emb .ic img { object-fit: contain; }
+@keyframes kcIn { from { transform: scale(1.18) rotate(-2deg); } to { transform: none; } }
+.kc-name { position: absolute; left: 0; right: 0; top: 800px; font: italic 800 96px/1 'Barlow Condensed', sans-serif; letter-spacing: .03em; text-transform: uppercase; color: #fff;
+  text-shadow: 0 6px 30px rgba(0,0,0,.6); animation: kcName .45s cubic-bezier(.2,.9,.3,1) both; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 60px; }
+.kc-tag { position: absolute; left: 0; right: 0; top: 910px; font: 700 24px 'Inter', sans-serif; letter-spacing: .3em; text-transform: uppercase; color: rgba(255,255,255,.7); }
+@keyframes kcName { from { transform: translateX(120px); opacity: 0; } }
+.kf-lg { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+.kf-lg small { font: 700 30px 'Inter', sans-serif; letter-spacing: .4em; text-transform: uppercase; color: rgba(255,255,255,.75); }
+.kf-lg b { font: italic 800 200px/0.9 'Barlow Condensed', sans-serif; text-transform: uppercase; padding: 10px 70px 10px 50px; color: #fff;
+  background: linear-gradient(90deg, #08163f, #1440a8 55%, #36e0ff); clip-path: polygon(0 0, 100% 0, calc(100% - 40px) 100%, 0 100%); animation: kcIn .6s cubic-bezier(.2,1.2,.3,1) both; }
+#kickFx.prime .kf-lg b { background: linear-gradient(90deg, #3a2405, #a87418 55%, #f2c14e); }
+.kf-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 5; }
+.kf-flash.go { animation: kfFlash .18s ease-out both; }
+@keyframes kfFlash { from { opacity: .28; } to { opacity: 0; } }
+.kf-roll::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, transparent 52%, rgba(0,0,0,.62) 100%); }
+.kc-name, .kc-tag { z-index: 2; }
+
 /* the logo wall */
 .kf-stage { position: absolute; inset: 0; perspective: 1400px; display: grid; place-items: center; }
 .kf-wall { display: grid; grid-template-columns: repeat(9, 170px); gap: 26px; transform-style: preserve-3d; animation: kfPan 10.5s cubic-bezier(.3,.1,.3,1) both; }
@@ -277,6 +305,8 @@ body.ui #controls, #controls:focus-within { opacity: 1; }
 .kf-tile { width: 170px; height: 170px; border-radius: 22px; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 22%, #0a1430);
   border: 2px solid color-mix(in srgb, var(--c) 70%, transparent); box-shadow: 0 0 34px color-mix(in srgb, var(--c) 45%, transparent); animation: kfTile .6s calc(.3s + var(--d)) cubic-bezier(.2,1.4,.4,1) both; }
 #kickFx.prime .kf-tile { background: color-mix(in srgb, var(--c) 14%, #0c0614); border-color: color-mix(in srgb, #f2c14e 55%, var(--c)); }
+.kf-tile.has3d { overflow: hidden; background: #05070d; }
+.kf-tile.has3d img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .kf-tile .ic { width: 120px; height: 120px; font-size: 96px; display: grid; place-items: center; }
 .kf-tile .ic img { width: 100%; height: 100%; object-fit: contain; }
 .kf-tile .ic.ini { border-radius: 50%; font: 800 48px 'Barlow Condensed', sans-serif; }
@@ -616,7 +646,7 @@ html[data-champ="on"] #tv::after { content: ''; position: absolute; inset: -30%;
 <script src="config.js"></script>
 <script src="season-look.js?v=4"></script>
 <script src="desk-lines.js?v=5"></script>
-<script src="desk-music.js?v=7"></script>
+<script src="desk-music.js?v=8"></script>
 <script src="desk-fx.js?v=5"></script>
 <script src="desk-data.js?v=7"></script>
 <script src="desk-records.js?v=1"></script>
@@ -624,8 +654,8 @@ html[data-champ="on"] #tv::after { content: ''; position: absolute; inset: -30%;
 <script src="desk-playoffs.js?v=2"></script>
 <script src="desk-analytics.js?v=5"></script>
 <script src="desk-logo3d.js?v=19"></script>
-<script src="desk-cine.js?v=1"></script>
+<script src="desk-cine.js?v=2"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=20"></script>
+<script src="desk.js?v=22"></script>
 </body>
 </html>

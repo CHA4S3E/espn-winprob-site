@@ -899,6 +899,7 @@
     const fx = $('kickFx'), prime = s.prime, p = etParts(s.at);
     const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     fx.className = 'show' + (prime ? ' prime' : '');
+    if (window.Cine && Cine.ready) for (const L of leagues) for (const id of Object.keys(L.teams)) { const u = Cine.tile(T3(L, id)); if (u) new Image().src = u; }
     if (withCount) {
       fx.innerHTML = `<div class="kf-beams"></div><div class="kf-k">${prime ? 'Prime time' : 'Kickoff'} in</div><div class="kf-count" id="kfCount"></div>`;
       for (;;) {
@@ -910,15 +911,35 @@
       }
     }
     // Everyone's logos, shuffled, enough tiles to fill the wall.
-    const all = leagues.flatMap((L) => Object.keys(L.teams).map((id) => T(L, id)));
+    // each tile is the team's 3D emblem (a still from its set cinematic) when there is one
+    const all = leagues.flatMap((L) => Object.keys(L.teams).map((id) => Object.assign(T(L, id), { tile: window.Cine && Cine.ready ? Cine.tile(T3(L, id)) : null })));
     for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
     const tiles = Array.from({ length: 54 }, (_, i) => all[i % all.length]);
     const starters = leagues.reduce((n, L) => { const on = new Set(s.games.flatMap((g) => [g.home.abbr, g.away.abbr])); for (const ps of L.lineups.values()) for (const x of ps) if (!x.bench && on.has(x.tm)) n++; return n; }, 0);
     const day = String(p.weekday || '').toUpperCase(), time = `${Number(p.hour) % 12 || 12}:${p.minute} ${Number(p.hour) >= 12 ? 'PM' : 'AM'} ET`;
     const top = s.games[0];
     const nflPair = (g, big) => `<span class="kf-g${big ? ' big' : ''}">${g.away.logo ? `<img src="${esc(g.away.logo)}" alt="">` : ''}<b>${esc(g.away.abbr)}</b><i>@</i><b>${esc(g.home.abbr)}</b>${g.home.logo ? `<img src="${esc(g.home.logo)}" alt="">` : ''}</span>`;
+    // Roll call: each league's card, then every team in it, one quick cut at a
+    // time (its 3D emblem on a wash of its color), picking up speed.
+    if (!reduce) {
+      fx.innerHTML = `<div class="kf-roll" id="kfRoll"></div><div class="kf-flash" id="kfFlash"></div>`;
+      const roll = $('kfRoll'), flash = $('kfFlash');
+      const cut = (html, color) => { roll.innerHTML = html; roll.style.setProperty('--c', color); flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go'); };
+      for (const L of leagues) {
+        const ids = Object.keys(L.teams); for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+        cut(`<div class="kf-lg"><small>${prime ? 'Tonight' : 'Week ' + (L.week || '')}</small><b>${esc(L.name)}</b></div>`, prime ? '#f2c14e' : '#3d8bff');
+        M.sting('card'); await sleep(900);
+        for (let i = 0; i < ids.length; i++) {
+          const t = Object.assign(T(L, ids[i]), { tile: window.Cine && Cine.ready ? Cine.tile(T3(L, ids[i])) : null });
+          cut(`<div class="kc-wash"></div><div class="kc-emb${t.tile ? ' has3d' : ''}">${t.tile ? `<img src="${esc(t.tile)}" alt="">` : icon(t)}</div>
+            <div class="kc-name">${esc(t.name)}</div><div class="kc-tag">${esc(L.name)}</div>`, t.color);
+          M.sting('cut');
+          await sleep(Math.max(260, 520 - i * 32));
+        }
+      }
+    }
     fx.innerHTML = `<div class="kf-beams"></div>${prime ? '<div class="kf-search l"></div><div class="kf-search r"></div>' : ''}
-      <div class="kf-stage"><div class="kf-wall">${tiles.map((t, i) => `<div class="kf-tile" style="--c:${esc(t.color)};--d:${(i % 9) * 0.05 + Math.floor(i / 9) * 0.07}s">${icon(t)}</div>`).join('')}</div></div>
+      <div class="kf-stage"><div class="kf-wall">${tiles.map((t, i) => `<div class="kf-tile${t.tile ? ' has3d' : ''}" style="--c:${esc(t.color)};--d:${(i % 9) * 0.05 + Math.floor(i / 9) * 0.07}s">${t.tile ? `<img src="${esc(t.tile)}" alt="">` : icon(t)}</div>`).join('')}</div></div>
       <div class="kf-front">
         <div class="kf-k">${prime ? `${esc(day)} NIGHT` : `${esc(day)} · ${esc(time)}`} · Week ${cur.week || ''}</div>
         <div class="kf-title">${prime ? 'PRIME TIME' : 'KICKOFF'}</div>
