@@ -921,13 +921,14 @@
     }
     const day = String(p.weekday || '').toUpperCase(), time = `${Number(p.hour) % 12 || 12}:${p.minute} ${Number(p.hour) >= 12 ? 'PM' : 'AM'} ET`;
     const starters = leagues.reduce((n, L) => { const on = new Set(s.games.flatMap((g) => [g.home.abbr, g.away.abbr])); for (const ps of L.lineups.values()) for (const x of ps) if (!x.bench && on.has(x.tm)) n++; return n; }, 0);
-    // The beat: every cut lands on it. A league card is 2 beats, each team 1,
-    // and each league's last four come twice as fast. The finale is 8 beats.
-    const bpm = prime ? 104 : 128, beatMs = 60000 / bpm;
+    // The beat: every cut lands on it. Unhurried -- real kickoffs run a few
+    // minutes late anyway: a league card holds 4 beats and each team 2 (the
+    // whole spin-in plays), with only the last two of a league picking up.
+    const bpm = prime ? 92 : 112, beatMs = 60000 / bpm;
     const plan = [];
     for (const g of roster) {
-      plan.push({ kind: 'card', g, beats: 2 });
-      g.teams.forEach((t, i) => plan.push({ kind: 'team', g, t, beats: i >= g.teams.length - 4 ? 0.5 : 1 }));
+      plan.push({ kind: 'card', g, beats: 4 });
+      g.teams.forEach((t, i) => plan.push({ kind: 'team', g, t, beats: i >= g.teams.length - 2 ? 1 : 2 }));
     }
     const rollBeats = reduce ? 0 : plan.reduce((n, x) => n + x.beats, 0), FIN = 8;
     const rise = []; { let at = 0; for (const x of plan) { if (x.kind === 'card') rise.push(Math.round(at)); at += x.beats; } rise.push(Math.round(at)); }
@@ -972,7 +973,7 @@
     M.sting(prime ? 'primetime' : 'kickoff'); // its big hit lands with the title (CSS: 1.95s, prime 4.9s)
     say(prime ? `Under the lights: ${top.away.name || top.away.abbr} at ${top.home.name || top.home.abbr}. ${starters ? `${starters} starters from both leagues in this one.` : ''}`
       : `And we’re underway! ${s.games.length} games kicking off${starters ? `, ${starters} of our starters on the field` : ''}.`);
-    await sleep(prime ? 9800 : 7600);
+    await sleep(prime ? 13000 : 11000); // hold on everyone, the title and the games
     fx.classList.add('out'); await sleep(800); fx.className = ''; fx.innerHTML = '';
     for (const v of vids.values()) { v.removeAttribute('src'); v.load(); }
     busy = false; kickRunning = false;

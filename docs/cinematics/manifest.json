@@ -7,7 +7,8 @@
    "closeup": "cinematics/aebd2919-closeup.mp4",
    "wide": "cinematics/aebd2919-wide.mp4",
    "champion": "cinematics/aebd2919-champion.mp4",
-   "tile": "cinematics/aebd2919-tile.jpg"
+   "tile": "cinematics/aebd2919-tile.jpg",
+   "roll": "cinematics/aebd2919-roll.mp4"
   },
   "dc7c7d80-3271-41d1-8f98-5bbf58357de8": {
    "name": "The Howling Hurricanes",
@@ -86,7 +87,8 @@
    "closeup": "cinematics/8c5ba255-closeup.mp4",
    "wide": "cinematics/8c5ba255-wide.mp4",
    "champion": "cinematics/8c5ba255-champion.mp4",
-   "tile": "cinematics/8c5ba255-tile.jpg"
+   "tile": "cinematics/8c5ba255-tile.jpg",
+   "roll": "cinematics/8c5ba255-roll.mp4"
   },
   "05d9258f-2155-4c9a-9f98-4e2491b1f892": {
    "name": "Gary and the Conquerors",
@@ -95,7 +97,8 @@
    "closeup": "cinematics/05d9258f-closeup.mp4",
    "wide": "cinematics/05d9258f-wide.mp4",
    "champion": "cinematics/05d9258f-champion.mp4",
-   "tile": "cinematics/05d9258f-tile.jpg"
+   "tile": "cinematics/05d9258f-tile.jpg",
+   "roll": "cinematics/05d9258f-roll.mp4"
   },
   "5ec4a999-403b-441d-a72b-9bc701575813": {
    "name": "Jamie's Finest Team",
@@ -104,7 +107,8 @@
    "closeup": "cinematics/5ec4a999-closeup.mp4",
    "wide": "cinematics/5ec4a999-wide.mp4",
    "champion": "cinematics/5ec4a999-champion.mp4",
-   "tile": "cinematics/5ec4a999-tile.jpg"
+   "tile": "cinematics/5ec4a999-tile.jpg",
+   "roll": "cinematics/5ec4a999-roll.mp4"
   },
   "13fb241e-c998-4099-9649-da5216e7be0e": {
    "name": "The Oscar Dynasty",
@@ -113,7 +117,8 @@
    "closeup": "cinematics/13fb241e-closeup.mp4",
    "wide": "cinematics/13fb241e-wide.mp4",
    "champion": "cinematics/13fb241e-champion.mp4",
-   "tile": "cinematics/13fb241e-tile.jpg"
+   "tile": "cinematics/13fb241e-tile.jpg",
+   "roll": "cinematics/13fb241e-roll.mp4"
   },
   "2da5771f-a699-4238-b681-07d782a82bb2": {
    "name": "Chase's Crusaders",
@@ -122,7 +127,8 @@
    "closeup": "cinematics/2da5771f-closeup.mp4",
    "wide": "cinematics/2da5771f-wide.mp4",
    "champion": "cinematics/2da5771f-champion.mp4",
-   "tile": "cinematics/2da5771f-tile.jpg"
+   "tile": "cinematics/2da5771f-tile.jpg",
+   "roll": "cinematics/2da5771f-roll.mp4"
   },
   "b1369e7b-b342-4e08-b808-3e0023b240fb": {
    "name": "Brittany's Ball Stealers",
@@ -131,7 +137,8 @@
    "closeup": "cinematics/b1369e7b-closeup.mp4",
    "wide": "cinematics/b1369e7b-wide.mp4",
    "champion": "cinematics/b1369e7b-champion.mp4",
-   "tile": "cinematics/b1369e7b-tile.jpg"
+   "tile": "cinematics/b1369e7b-tile.jpg",
+   "roll": "cinematics/b1369e7b-roll.mp4"
   },
   "1795509a-ea3e-43c4-a50f-d5a281505fb1": {
    "name": "Branford Blast",
@@ -140,7 +147,8 @@
    "tile": "cinematics/1795509a-tile.jpg",
    "closeup": "cinematics/1795509a-closeup.mp4",
    "wide": "cinematics/1795509a-wide.mp4",
-   "champion": "cinematics/1795509a-champion.mp4"
+   "champion": "cinematics/1795509a-champion.mp4",
+   "roll": "cinematics/1795509a-roll.mp4"
   },
   "6056e782-0461-4c74-b573-11ebb4889c19": {
    "name": "Tina's Touchdown",
@@ -149,7 +157,8 @@
    "closeup": "cinematics/6056e782-closeup.mp4",
    "wide": "cinematics/6056e782-wide.mp4",
    "champion": "cinematics/6056e782-champion.mp4",
-   "tile": "cinematics/6056e782-tile.jpg"
+   "tile": "cinematics/6056e782-tile.jpg",
+   "roll": "cinematics/6056e782-roll.mp4"
   },
   "35d9e167-7240-45e4-933e-9de053301446": {
    "name": "Little Jommy and the Jackasses",
@@ -158,7 +167,8 @@
    "closeup": "cinematics/35d9e167-closeup.mp4",
    "wide": "cinematics/35d9e167-wide.mp4",
    "champion": "cinematics/35d9e167-champion.mp4",
-   "tile": "cinematics/35d9e167-tile.jpg"
+   "tile": "cinematics/35d9e167-tile.jpg",
+   "roll": "cinematics/35d9e167-roll.mp4"
   },
   "ba590964-bb97-4bbd-8729-58794906404d": {
    "name": "Megatron's Army",
@@ -167,7 +177,8 @@
    "closeup": "cinematics/ba590964-closeup.mp4",
    "wide": "cinematics/ba590964-wide.mp4",
    "champion": "cinematics/ba590964-champion.mp4",
-   "tile": "cinematics/ba590964-tile.jpg"
+   "tile": "cinematics/ba590964-tile.jpg",
+   "roll": "cinematics/ba590964-roll.mp4"
   },
   "14ea4df2-3e82-419d-bb36-0804275cf8c1": {
    "name": "Eff's Ball Saxs",
@@ -176,7 +187,8 @@
    "closeup": "cinematics/14ea4df2-closeup.mp4",
    "wide": "cinematics/14ea4df2-wide.mp4",
    "champion": "cinematics/14ea4df2-champion.mp4",
-   "tile": "cinematics/14ea4df2-tile.jpg"
+   "tile": "cinematics/14ea4df2-tile.jpg",
+   "roll": "cinematics/14ea4df2-roll.mp4"
   },
   "79cf7a97-3adb-41b8-b913-2b6abdd3c26a": {
    "name": "Abby's Aqua Army",
@@ -185,7 +197,8 @@
    "closeup": "cinematics/79cf7a97-closeup.mp4",
    "wide": "cinematics/79cf7a97-wide.mp4",
    "champion": "cinematics/79cf7a97-champion.mp4",
-   "tile": "cinematics/79cf7a97-tile.jpg"
+   "tile": "cinematics/79cf7a97-tile.jpg",
+   "roll": "cinematics/79cf7a97-roll.mp4"
   },
   "e62a85d6-148d-4960-93a4-89a28ab02f9a": {
    "name": "Sasa's Stormtroopers",
@@ -194,7 +207,8 @@
    "closeup": "cinematics/e62a85d6-closeup.mp4",
    "wide": "cinematics/e62a85d6-wide.mp4",
    "champion": "cinematics/e62a85d6-champion.mp4",
-   "tile": "cinematics/e62a85d6-tile.jpg"
+   "tile": "cinematics/e62a85d6-tile.jpg",
+   "roll": "cinematics/e62a85d6-roll.mp4"
   },
   "d1646220-c854-492b-98c3-c1624f443074": {
    "name": "Jason's Scary Team",
@@ -203,7 +217,8 @@
    "closeup": "cinematics/d1646220-closeup.mp4",
    "wide": "cinematics/d1646220-wide.mp4",
    "champion": "cinematics/d1646220-champion.mp4",
-   "tile": "cinematics/d1646220-tile.jpg"
+   "tile": "cinematics/d1646220-tile.jpg",
+   "roll": "cinematics/d1646220-roll.mp4"
   }
  },
  "size": [
