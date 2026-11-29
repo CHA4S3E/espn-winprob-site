@@ -170,13 +170,26 @@
   }
 
   // ------------------------------------------------------------------ segments
+  // How interesting a game is right now: close, swinging, scoring, an upset brewing.
+  // Games shown in the last few minutes count less, so the spotlight moves around.
+  const lastShown = new Map();
+  function heat(m) {
+    if (m.done) return -100;
+    const s = m.series, now = Date.now(), ago = (min) => { for (let i = s.length - 1; i >= 0; i--) if (now - s[i].t > min * 60000) return s[i]; return s[0] || { wp: m.wp, hs: m.hs, as: m.as }; };
+    const then = ago(15), swing = Math.abs(m.wp - then.wp), scored = (m.hs - (then.hs || 0)) + (m.as - (then.as || 0));
+    const upset = (m.pre >= 60 && m.wp < 50) || (m.pre <= 40 && m.wp > 50) ? 15 : 0;
+    const fresh = now - m.updated < 6 * 60000 ? 8 : 0, shown = lastShown.get(m.id), penalty = shown ? Math.max(0, 30 - (now - shown) / 10000) : 0;
+    return (50 - Math.abs(m.wp - 50)) * 0.8 + Math.min(40, swing * 1.5) + Math.min(20, scored * 0.4) + upset + fresh - penalty;
+  }
   function drama(m) { return (50 - Math.abs(m.wp - 50)) + (m.done ? -40 : 0) + Math.min(30, (m.series.length > 2 ? Math.abs(m.series[m.series.length - 1].wp - m.series[Math.max(0, m.series.length - 6)].wp) : 0)); }
 
   const SEGMENTS = {
     spotlight(L, forced) {
-      const ms = L.matchups.slice().sort((a, b) => drama(b) - drama(a));
+      const live = L.matchups.some((x) => !x.done);
+      const ms = L.matchups.slice().sort((a, b) => (live ? heat(b) - heat(a) : drama(b) - drama(a)));
       if (!ms.length) return null;
-      const m = forced || ms[spotlightTurn++ % Math.min(ms.length, 2)];
+      const m = forced || (live ? ms[0] : ms[spotlightTurn++ % Math.min(ms.length, 2)]);
+      if (!forced) lastShown.set(m.id, Date.now());
       const h = T(L, m.home), a = T(L, m.away);
       const leadH = m.wp >= 50, P = Math.round(Math.max(m.wp, 100 - m.wp));
       // Each side's key players right now: anyone on the field first, then
@@ -789,16 +802,16 @@
     const live = L.matchups.some((m) => !m.done);
     const PLANS = {
       pregame: ['countdown', 'preview', 'focus', 'picks', 'news', 'clinch', 'focus', 'projections', 'standings', 'transactions', 'focus', 'timing', 'leaders', 'records'],
-      whip: ['whip', 'scoreboard', 'whip', 'need', 'whip', 'players', 'whip', 'news'],
+      whip: ['spotlight', 'whip', 'scoreboard', 'spotlight', 'need', 'whip', 'spotlight', 'players', 'whip', 'news'],
       showdown: ['scenarios', 'spotlight', 'scenarios', 'need', 'clinch', 'scoreboard', 'news'],
       awards: ['reportcards', 'recap', 'standings', 'clinch', 'drama', 'lineupiq', 'comebacks', 'leaders', 'moves', 'records', 'transactions', 'rundown', 'news'],
     };
-    let plan = PLANS[mode] || (live ? ['spotlight', 'scoreboard', 'need', 'players', 'news', 'spotlight', 'standings', 'clinch', 'comebacks', 'records', 'transactions', 'nfl', 'rundown'] : ['recap', 'reportcards', 'scoreboard', 'standings', 'clinch', 'drama', 'comebacks', 'leaders', 'lineupiq', 'records', 'moves', 'timing', 'projections', 'transactions', 'news', 'players', 'spotlight', 'rundown', 'nfl']);
+    let plan = PLANS[mode] || (live ? ['spotlight', 'scoreboard', 'need', 'spotlight', 'players', 'whip', 'spotlight', 'news', 'scoreboard', 'spotlight', 'nfl'] : ['recap', 'reportcards', 'scoreboard', 'standings', 'clinch', 'drama', 'comebacks', 'leaders', 'lineupiq', 'records', 'moves', 'timing', 'projections', 'transactions', 'news', 'players', 'spotlight', 'rundown', 'nfl']);
     const ph = phaseOf(L);
     if (ph === 'championship') plan = live ? ['champLive', 'tale', 'scenarios', 'champLive', 'bracket', 'need', 'records', 'champLive', 'news'] : ['tale', 'bracket', 'countdown', 'tale', 'records', 'news'];
     else if (ph === 'champion') plan = ['champion', 'bracket', 'recap', 'leaders', 'records', 'champion', 'standings'];
-    else if (ph === 'playoffs' || ph === 'between') plan = ['bracket'].concat(plan.filter((k) => !['clinch', 'standings'].includes(k)), ['bracket']);
-    else if (ph === 'projected' && L.regEnd - L.week <= 2) { const i = plan.indexOf('standings'); plan.splice(i >= 0 ? i + 1 : 2, 0, 'bracket'); }
+    else if (ph === 'playoffs' || ph === 'between') plan = live ? plan.filter((k) => !['clinch', 'standings'].includes(k)).concat(['bracket']) : ['bracket'].concat(plan.filter((k) => !['clinch', 'standings'].includes(k)), ['bracket']);
+    else if (ph === 'projected' && L.regEnd - L.week <= 2 && !live) { const i = plan.indexOf('standings'); plan.splice(i >= 0 ? i + 1 : 2, 0, 'bracket'); }
     return plan.filter((k) => (k === 'recap' ? !!(window.RecapVideo && L.recapWeek) : SEGMENTS[k](L) !== null));
   }
 
@@ -863,8 +876,12 @@
     const key = segPlan[segIdx++];
     const seg = SEGMENTS[key](cur);
     if (!seg) return nextSegment();
-    if ((key === 'spotlight' || key === 'champLive') && seg.matchup && Date.now() - lastBumper > 6 * 60 * 1000) { lastBumper = Date.now(); await logoBumper(cur, seg.matchup, key === 'champLive'); }
-    showSegment(seg, true);
+    let bumped = false;
+    if ((key === 'spotlight' || key === 'champLive') && seg.matchup && Date.now() - lastBumper > 4 * 60 * 1000) { lastBumper = Date.now(); bumped = true; await logoBumper(cur, seg.matchup, key === 'champLive'); }
+    // the doors: always into a featured game (unless the cinematic just played), now and then elsewhere
+    const pair = seg.matchup ? [seg.matchup.home, seg.matchup.away] : seg.teamId ? [seg.teamId] : null;
+    if (!bumped && !busy && (seg.matchup || Math.random() < 0.3)) await doors(cur, pair, () => showSegment(seg, true));
+    else showSegment(seg, true);
     prepareUpcoming3D();
     segStarted = Date.now(); segDur = seg.dur;
     segTimer = setTimeout(nextSegment, seg.dur);
@@ -911,6 +928,27 @@
 
   // ------------------------------------------------------------------ 3D logo bumper
   // A few seconds of the two teams' logos as 3D chrome emblems before a spotlight game.
+  // ------------------------------------------------------------------ the doors
+  // A FOX-style wipe: two panels in the teams' colors, each carrying the team's 3D
+  // emblem, slam shut from both sides, hold a beat, and open on the next segment.
+  async function doors(L, ids, swap) {
+    const el = $('doors'); if (!el || busy) { swap(); return; }
+    const all = Object.keys(L.teams), pick = () => all[Math.floor(Math.random() * all.length)];
+    let [a, b] = ids || []; if (!a) a = pick(); if (!b) { b = pick(); for (let k = 0; k < 6 && b === a; k++) b = pick(); }
+    const side = (id, cls) => {
+      const t = T(L, id), tile = window.Cine && Cine.ready ? Cine.tile(T3(L, id)) : null;
+      return `<div class="dr ${cls}" style="--c:${esc(t.color)}"><div class="dr-stripes"></div><div class="dr-emb">${tile ? `<img src="${esc(tile)}" alt="">` : icon(t)}</div><div class="dr-name">${esc(t.name)}</div></div>`;
+    };
+    busy = true;
+    el.innerHTML = side(a, 'l') + side(b, 'r') + `<div class="dr-seam"></div><div class="dr-badge">${esc(L.studio === 'pro' ? shortName(L).toUpperCase() : shortName(L))}</div>`;
+    el.className = 'on'; void el.offsetWidth;
+    M.sting('handoff');
+    el.classList.add('close'); await sleep(520);
+    el.classList.add('hit'); swap(); await sleep(620);
+    el.classList.remove('close', 'hit'); el.classList.add('open'); await sleep(560);
+    el.className = ''; el.innerHTML = '';
+    busy = false;
+  }
   let lastBumper = 0;
   async function logoBumper(L, m, title) {
     const pairT = [T3(L, m.home), T3(L, m.away)];
@@ -1681,7 +1719,7 @@
     addEventListener('mousemove', () => { document.body.classList.add('ui'); clearTimeout(hideUi); hideUi = setTimeout(() => document.body.classList.remove('ui'), 2500); });
     D.on(onEvent);
     D.__emit = onEvent;
-    window.__deskDebug = { show: (k) => { const sg = SEGMENTS[k](cur); if (sg) showSegment(sg, true); return !!sg; }, refreshSegment, nextSegment, kickoff: kickoffPreview };
+    window.__deskDebug = { doors: () => { const m = cur.matchups[0]; return doors(cur, m ? [m.home, m.away] : null, () => { const sg = SEGMENTS.scoreboard(cur); if (sg) showSegment(sg, true); }); }, show: (k) => { const sg = SEGMENTS[k](cur); if (sg) showSegment(sg, true); return !!sg; }, refreshSegment, nextSegment, kickoff: kickoffPreview };
     if (params.get('kickoff')) setTimeout(() => kickoffPreview(params.get('kickoff') === 'prime'), 6000); // for testing from the console
     window.DeskShow = { segment: (k) => { const seg = SEGMENTS[k] && SEGMENTS[k](cur); if (seg) showSegment(seg, true); return !!seg; }, demo: () => demoEvent(), story: (t) => storyDemo(t), flush: () => flushStories(), commercial: () => commercialBreak(), handoff: (fromAd) => handoff(leagues.find((L) => L !== cur && L.year), { fromAd }), bumper: (i) => logoBumper(cur, cur.matchups[i || 0]), logo3d: (mode, i) => { const m = cur.matchups[i || 0]; const el = $('logo3d'); el.classList.add('show'); return Logo3D.play(el, { mode, teams: [D.team(cur, m.home), D.team(cur, m.away)], ms: 6000 }).then((ok) => { el.classList.remove('show'); return ok; }); }, champIntro: () => { champIntroAt.clear(); return champIntro(cur); }, champFinale: (id) => champFinale(cur, id || (bracketOf(cur) || {}).champion), bracket: () => bracketOf(cur), restudio: () => applyStudio(cur), checkPlayoffs: (q) => checkPlayoffs(q), replay: (i) => playReplay(cur, cur.matchups[i || 0]), get cur() { return cur; } }; // for testing
     try {

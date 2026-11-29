@@ -250,6 +250,33 @@ body.ui #controls, #controls:focus-within { opacity: 1; }
 #soundGate { position: fixed; left: 50%; top: 22px; transform: translateX(-50%); z-index: 60; padding: 18px 30px; border-radius: 999px; border: 0; cursor: pointer; font: 800 24px 'Inter', sans-serif; background: #fff; color: #000; box-shadow: 0 10px 40px rgba(0,0,0,.5); animation: pulse 2s infinite; }
 @keyframes pulse { 50% { transform: translateX(-50%) scale(1.05); } }
 #loading { position: fixed; inset: 0; display: grid; place-items: center; color: #fff; font: 700 28px 'Inter', sans-serif; z-index: 70; background: #000; }
+/* ---- the doors (desk.js doors): two team panels close over the screen, then open on the next segment ---- */
+#doors { position: absolute; inset: 0; z-index: 22; pointer-events: none; display: none; overflow: hidden; }
+#doors.on { display: block; }
+#doors .dr { position: absolute; top: -4%; bottom: -4%; width: 56%; display: flex; align-items: center; overflow: hidden;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 70%, #000), var(--c) 70%, color-mix(in srgb, var(--c) 80%, #fff));
+  box-shadow: 0 0 60px rgba(0,0,0,.55); transition: transform .5s cubic-bezier(.75,0,.25,1); }
+#doors .dr.l { left: 0; clip-path: polygon(0 0, 100% 0, calc(100% - 140px) 100%, 0 100%); transform: translateX(-102%); justify-content: flex-end; padding-right: 210px; }
+#doors .dr.r { right: 0; clip-path: polygon(140px 0, 100% 0, 100% 100%, 0 100%); transform: translateX(102%); justify-content: flex-start; padding-left: 210px;
+  background: linear-gradient(270deg, color-mix(in srgb, var(--c) 70%, #000), var(--c) 70%, color-mix(in srgb, var(--c) 80%, #fff)); }
+#doors.close .dr, #doors.hit .dr { transform: none; }
+#doors.open .dr { transition-timing-function: cubic-bezier(.6,0,.4,1); }
+#doors.open .dr.l { transform: translateX(-102%); } #doors.open .dr.r { transform: translateX(102%); }
+#doors .dr-stripes { position: absolute; inset: 0; opacity: .18; background: repeating-linear-gradient(115deg, #fff 0 4px, transparent 4px 46px); }
+#doors .dr-emb { position: relative; width: 330px; height: 330px; border-radius: 34px; overflow: hidden; box-shadow: 0 0 0 5px rgba(255,255,255,.85), 0 20px 70px rgba(0,0,0,.6); transform: scale(.7) rotate(-6deg); opacity: 0; transition: transform .45s .18s cubic-bezier(.2,1.4,.4,1), opacity .2s .18s; }
+#doors .dr.r .dr-emb { transform: scale(.7) rotate(6deg); }
+#doors.close .dr-emb, #doors.hit .dr-emb { transform: none; opacity: 1; }
+#doors .dr-emb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#doors .dr-emb .ic { width: 100%; height: 100%; font-size: 220px; display: grid; place-items: center; background: rgba(0,0,0,.25); } .dr-emb .ic img { object-fit: contain; }
+#doors .dr-name { position: absolute; bottom: 90px; max-width: 640px; overflow: hidden; text-overflow: ellipsis; font: italic 800 46px/1 'Barlow Condensed', sans-serif; text-transform: uppercase; color: #fff; text-shadow: 0 4px 20px rgba(0,0,0,.5); white-space: nowrap; }
+#doors .dr.l .dr-name { right: 260px; text-align: right; } #doors .dr.r .dr-name { left: 260px; }
+#doors .dr-seam { position: absolute; left: 50%; top: 0; bottom: 0; width: 0; opacity: 0; }
+#doors.hit .dr-seam { opacity: 1; width: 16px; margin-left: -8px; background: #fff; transform: skewX(-7deg); box-shadow: 0 0 40px 14px rgba(255,255,255,.75); animation: drFlash .45s ease-out both; }
+@keyframes drFlash { from { opacity: 1; } to { opacity: .0; } }
+#doors .dr-badge { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%) scale(.6); opacity: 0; padding: 14px 34px; background: #05070d; color: #fff; font: italic 800 34px/1 'Barlow Condensed', sans-serif; letter-spacing: .06em; border: 3px solid #fff; transition: transform .35s cubic-bezier(.2,1.5,.4,1), opacity .2s; white-space: nowrap; }
+#doors.hit .dr-badge { opacity: 1; transform: translate(-50%,-50%) scale(1); }
+@media (prefers-reduced-motion: reduce) { #doors .dr, #doors .dr-emb { transition: none; } }
+
 /* ---- kickoff: top-bar countdown, final ten seconds, the cinematic (desk.js kickoffShow) ---- */
 #kickCd { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; padding: 6px 16px 6px 14px; border-radius: var(--radius);
   background: color-mix(in srgb, var(--panel) 80%, transparent); border: 1px solid var(--line); }
@@ -686,6 +713,7 @@ html[data-champ="on"] #tv::after { content: ''; position: absolute; inset: -30%;
   <div id="wipe"><div><div class="w1"></div><div class="w2"></div></div></div>
   <div id="champFx"></div>
   <div id="kickFx"></div>
+  <div id="doors"></div>
   <div id="logo3d"><div class="l3-text"><div class="l3-k"></div><div class="l3-t"></div></div></div>
 </div>
 <button id="soundGate" type="button" hidden>🔊 Sound on</button>
@@ -710,6 +738,6 @@ html[data-champ="on"] #tv::after { content: ''; position: absolute; inset: -30%;
 <script src="desk-logo3d.js?v=22"></script>
 <script src="desk-cine.js?v=4"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=31"></script>
+<script src="desk.js?v=32"></script>
 </body>
 </html>
