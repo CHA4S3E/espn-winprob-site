@@ -88,7 +88,7 @@ const PAGE = `<!doctype html><meta charset="utf-8">
     await page.exposeFunction('saveFrame', (dir, i, dataUrl) => fs.writeFileSync(path.join(dir, String(i).padStart(4, '0') + '.jpg'), Buffer.from(dataUrl.split(',')[1], 'base64')));
     await page.evaluate(() => Logo3D.warm());
     // cutout: the emblem alone on green, keyed into a transparent PNG cropped to the emblem
-    const renderCutout = async (t, id8, turn = -0.32, suffix = '') => {
+    const renderCutout = async (t, id8, turn = -0.2, suffix = '') => {
       const url = await page.evaluate(async ({ t, turn }) => {
         const host = document.getElementById('host'); let out = null;
         const shots = {};
@@ -137,7 +137,7 @@ const PAGE = `<!doctype html><meta charset="utf-8">
       if (ONLY && id8 !== ONLY) continue;
       const kinds = ROLL ? ['roll'] : Object.keys(CLIPS);
       if (ROLL && (!have || have.stamp !== stamp)) continue;
-      if (CUTOUTS) { if (!have || have.stamp !== stamp) continue; have.cutout = await renderCutout(t, id8); have.cutoutL = await renderCutout(t, id8, 0.32, '-l'); console.log(`cutout: ${t.name}`); fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 1)); continue; }
+      if (CUTOUTS) { if (!have || have.stamp !== stamp) continue; have.cutout = await renderCutout(t, id8); have.cutoutL = await renderCutout(t, id8, 0.2, '-l'); console.log(`cutout: ${t.name}`); fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 1)); continue; }
       if (TILES) { if (!have || have.stamp !== stamp) continue; have.tile = await renderTile(t, id8); console.log(`tile: ${t.name}`); fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 1)); continue; }
       if (!ROLL && !ALL && !ONLY && have && have.stamp === stamp && have.color === t.color && Object.keys(CLIPS).every((k) => have[k] && fs.existsSync(path.join(DOCS, have[k])))) continue;
       console.log(`rendering ${t.name} (${id8})`);
@@ -156,7 +156,7 @@ const PAGE = `<!doctype html><meta charset="utf-8">
         entry[kind] = file;
         console.log(`  ${kind}: ${((Date.now() - t0) / 1000).toFixed(0)}s, ${(fs.statSync(path.join(DOCS, file)).size / 1e6).toFixed(2)} MB`);
       }
-      if (!ROLL) { entry.tile = await renderTile(t, id8); entry.cutout = await renderCutout(t, id8); entry.cutoutL = await renderCutout(t, id8, 0.32, '-l'); }
+      if (!ROLL) { entry.tile = await renderTile(t, id8); entry.cutout = await renderCutout(t, id8); entry.cutoutL = await renderCutout(t, id8, 0.2, '-l'); }
       manifest.teams[t.id] = entry;
       manifest.size = SIZE; manifest.fps = FPS; manifest.ms = CLIPS;
       fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 1));
