@@ -59,7 +59,9 @@ branford_geo = {
     'town': rings(town.simplify(tol), 5, 2e-9),
     'neighbors': rings(neighbors.simplify(tol), 5, 2e-9),
     'roads': {'i95': road({'I- 95', 'Governor John Davis Lodge Tpke', 'Connecticut Tpke'}), 'us1': road({'US Hwy 1', 'E Main St', 'W Main St', 'Boston Post Rd'})},
-    'shallows': rings(land.buffer(0.0011).difference(land).intersection(BR).simplify(tol * 2), 5, 2e-9),
+    'land': rings(land.simplify(tol), 5, 2e-9),  # town + neighbors as one piece (the beach slope follows only the real coast)
+    # the lighter water near shore, in three bands that fade out
+    'shallows': [rings(land.buffer(w).difference(land).intersection(BR).simplify(tol * 2), 5, 2e-9) for w in (0.0005, 0.0012, 0.0024)],
 }
 
 # ---- Northeast (Census 1:500k states, Natural Earth land around them)
@@ -87,8 +89,11 @@ def topo_land():
         ps += [Polygon(ring(p[0]), [ring(h) for h in p[1:]]).buffer(0) for p in polys]
     return unary_union(ps)
 around = topo_land().intersection(NE).difference(unary_union(list(states.values())).buffer(0.01))
+allLand = unary_union([around, unary_union(list(states.values()))]).buffer(0)
 northeast_geo = {
     'box': list(NE.bounds),
+    'coast': rings(allLand.simplify(0.006), 3, 1e-5),
+    'shallows': [rings(allLand.buffer(w).difference(allLand).intersection(NE).simplify(0.01), 3, 1e-5) for w in (0.035, 0.08, 0.16)],
     'land': rings(around.simplify(0.01), 3, 1e-5),
     'states': {k: rings(v.simplify(0.004), 3, 1e-5) for k, v in states.items()},
 }
