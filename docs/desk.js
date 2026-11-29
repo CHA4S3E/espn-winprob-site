@@ -172,7 +172,7 @@
   // ------------------------------------------------------------------ segments
   // How interesting a game is right now: close, swinging, scoring, an upset brewing.
   // Games shown in the last few minutes count less, so the spotlight moves around.
-  const lastShown = new Map();
+  const lastShown = new Map(), lastSpot = new Map(); // lastSpot: the game the previous spotlight featured, per league
   function heat(m) {
     if (m.done) return -100;
     const s = m.series, now = Date.now(), ago = (min) => { for (let i = s.length - 1; i >= 0; i--) if (now - s[i].t > min * 60000) return s[i]; return s[0] || { wp: m.wp, hs: m.hs, as: m.as }; };
@@ -193,8 +193,11 @@
       const live = L.matchups.some((x) => !x.done);
       const ms = L.matchups.slice().sort((a, b) => (live ? heat(b) - heat(a) : drama(b) - drama(a)));
       if (!ms.length) return null;
-      const m = forced || (live ? ms[0] : ms[spotlightTurn++ % Math.min(ms.length, 2)]);
-      if (!forced) lastShown.set(m.id, Date.now());
+      // never the same game twice in a row (unless it's the only one)
+      const pickable = ms.filter((x) => x.id !== lastSpot.get(L.id));
+      const pool = pickable.length ? pickable : ms;
+      const m = forced || (live ? pool[0] : pool[spotlightTurn++ % Math.min(pool.length, 2)]);
+      if (!forced) { lastShown.set(m.id, Date.now()); lastSpot.set(L.id, m.id); }
       const h = T(L, m.home), a = T(L, m.away);
       const leadH = m.wp >= 50, P = Math.round(Math.max(m.wp, 100 - m.wp));
       // Each side's key players right now: anyone on the field first, then
