@@ -89,5 +89,6 @@
 
   // A still of the team's 3D emblem (cut from its close-up), for logo walls.
   const tile = (team) => clip(team, 'tile');
-  window.Cine = { load, has, preload, play, tile, get ready() { return !!manifest; } };
+  const clipOf = (team, kind) => clip(team, kind); // any clip by kind (e.g. 'roll'), or null
+  window.Cine = { load, has, preload, play, tile, clipOf, get ready() { return !!manifest; } };
 })();

@@ -12,6 +12,7 @@
 //                camera moves straight down the middle, so the halves meet
 //                cleanly where the two walls join)
 //   champion  -- gold rim: macro sweep, low hero angle, wide
+//   roll      -- the emblem spinning in to face the camera (one cut of the kickoff roll call)
 //   tile      -- a square still of the emblem, straight on and centered, for the kickoff roll call and logo wall
 //
 // Usage (needs Playwright's Chromium and ffmpeg):
@@ -19,6 +20,7 @@
 //   node scripts/render-cinematics.js --all      everything
 //   node scripts/render-cinematics.js --team=aebd2919
 //   node scripts/render-cinematics.js --tiles           just the emblem stills
+//   node scripts/render-cinematics.js --roll            just the roll-call clips
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -29,10 +31,11 @@ const ROOT = path.join(__dirname, '..');
 const DOCS = path.join(ROOT, 'docs');
 const OUT = path.join(DOCS, 'cinematics');
 const SIZE = [1280, 720], RENDER = [1920, 1080], FPS = 24; // rendered at 1080p and scaled down: every edge smoothed twice
-const CLIPS = { closeup: 2600, wide: 3800, champion: 6000 };
+const CLIPS = { closeup: 2600, wide: 3800, champion: 6000, roll: 1400 };
 const ALL = process.argv.includes('--all');
 const ONLY = (process.argv.find((a) => a.startsWith('--team=')) || '').slice(7);
 const TILES = process.argv.includes('--tiles'); // only re-make the emblem stills, keep the clips
+const ROLL = process.argv.includes('--roll'); // only (re)make the roll-call spin-in clips
 
 function serve(dir) {
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png' };
@@ -95,11 +98,14 @@ const PAGE = `<!doctype html><meta charset="utf-8">
       const id8 = t.id.slice(0, 8), stamp = (/[?&]t=(\d+)/.exec(t.logoUrl) || [])[1] || t.logoUrl || t.emoji;
       const have = manifest.teams[t.id];
       if (ONLY && id8 !== ONLY) continue;
+      const kinds = ROLL ? ['roll'] : Object.keys(CLIPS);
+      if (ROLL && (!have || have.stamp !== stamp)) continue;
       if (TILES) { if (!have || have.stamp !== stamp) continue; have.tile = await renderTile(t, id8); console.log(`tile: ${t.name}`); fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 1)); continue; }
-      if (!ALL && !ONLY && have && have.stamp === stamp && have.color === t.color && Object.keys(CLIPS).every((k) => have[k] && fs.existsSync(path.join(DOCS, have[k])))) continue;
+      if (!ROLL && !ALL && !ONLY && have && have.stamp === stamp && have.color === t.color && Object.keys(CLIPS).every((k) => have[k] && fs.existsSync(path.join(DOCS, have[k])))) continue;
       console.log(`rendering ${t.name} (${id8})`);
-      const entry = { name: t.name, stamp, color: t.color };
-      for (const [kind, ms] of Object.entries(CLIPS)) {
+      const entry = ROLL ? have : { name: t.name, stamp, color: t.color };
+      for (const kind of kinds) {
+        const ms = CLIPS[kind];
         const dir = fs.mkdtempSync(path.join(tmp, kind + '-'));
         const t0 = Date.now();
         await page.evaluate(async ({ t, kind, ms, fps, dir }) => {
@@ -112,7 +118,7 @@ const PAGE = `<!doctype html><meta charset="utf-8">
         entry[kind] = file;
         console.log(`  ${kind}: ${((Date.now() - t0) / 1000).toFixed(0)}s, ${(fs.statSync(path.join(DOCS, file)).size / 1e6).toFixed(2)} MB`);
       }
-      entry.tile = await renderTile(t, id8);
+      if (!ROLL) entry.tile = await renderTile(t, id8);
       manifest.teams[t.id] = entry;
       manifest.size = SIZE; manifest.fps = FPS; manifest.ms = CLIPS;
       fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 1));

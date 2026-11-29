@@ -428,6 +428,28 @@
     if (song) { const bar = Math.floor(step / 16); song.plan = song.plan.slice(0, bar + 1); }
   }
   function setVolume(v) { volume = Math.max(0, Math.min(1, v)); if (ctx && running) master.gain.setTargetAtTime(volume, ctx.currentTime, 0.1); }
+  // A driving bed for the kickoff roll call: the channel music drops out and a
+  // beat runs for `beats` beats at `bpm` -- four-on-the-floor kick, backbeat
+  // snare, eighth-note hats and bass, a chord stab every bar, and a riser into
+  // each `rise` beat (where a league card or the finale lands). Prime time is
+  // slower, minor, with a string pad underneath.
+  function bed({ bpm, beats, prime, rise = [] }) {
+    if (!running || !ctx) return;
+    const t0 = ctx.currentTime + 0.05, b = 60 / bpm, B = sfxBus, root = (song ? 60 + song.root : 60) - 12;
+    duckGain.gain.cancelScheduledValues(t0); duckGain.gain.setTargetAtTime(0.08, t0, 0.15); duckGain.gain.setTargetAtTime(1, t0 + beats * b + 2.5, 1);
+    const prog = prime ? [[0, 3, 7], [-4, 0, 3], [-7, -4, 0], [-2, 2, 5]] : [[0, 4, 7], [-3, 0, 4], [-7, -3, 0], [-5, -1, 2]];
+    for (let i = 0; i < beats; i++) {
+      const t = t0 + i * b, bar = Math.floor(i / 4), ch = prog[bar % 4], fill = rise.includes(i + 1) || rise.includes(i + 2);
+      INST.kick(t, prime ? 0.95 : 0.85, B);
+      if (i % 2 === 1) INST.snare(t, prime ? 0.7 : 0.6, B);
+      INST.hat(t, 0.35, B); INST.hat(t + b / 2, 0.5, B, i % 4 === 3);
+      INST.upright(t, root - 12 + ch[0], b * 0.45, 1, B); INST.upright(t + b / 2, root + ch[0], b * 0.4, 0.8, B);
+      if (i % 4 === 0) (prime ? INST.strings : INST.brass)(t, ch.map((n) => root + 12 + n), prime ? b * 4 : b * 0.35, prime ? 1.6 : 0.8, B);
+      if (fill) for (let k = 0; k < 4; k++) INST.snare(t + k * b / 4, 0.25 + k * 0.12, B);
+      if (rise.includes(i + 2)) INST.whoosh(t, b * 2, 0.7, B);
+      if (rise.includes(i)) { INST.boom(t, 0.7, B); INST.clap(t, 0.7, B); }
+    }
+  }
   function nowPlaying() { return song ? { style: STYLES[styleKey].name, key: song.keyName, tempo: song.tempo } : null; }
 
   // Recording hook (used to make listening samples): a MediaStream of the final mix.
@@ -467,5 +489,5 @@
     }
     return { key, seconds, peak: +peak.toFixed(3), clipped, clicks };
   }
-  window.DeskMusic = { start, stop, setStyle, sting, setVolume, nowPlaying, tap, _dump, _render, get _late() { return late; }, get running() { return running; }, _styles: STYLES };
+  window.DeskMusic = { start, stop, setStyle, sting, bed, setVolume, nowPlaying, tap, _dump, _render, get _late() { return late; }, get running() { return running; }, _styles: STYLES };
 })();

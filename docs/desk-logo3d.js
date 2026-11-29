@@ -715,7 +715,13 @@
     // the camera position and aim over its own 0..1, and a light sweep runs
     // across the metal in every shot.
     const shots = [];
-    if (mode === 'tile' && groups[0]) {
+    if (mode === 'roll' && groups[0]) {
+      // Roll call: the emblem spins in to face the camera as the camera pushes in (one quick cut in the kickoff show).
+      const g = groups[0]; g.rotation.set(-0.04, 0, 0); g.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(g), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+      const fit = (Math.max(sz.x, sz.y * 16 / 9) * 1.0) / 2 / Math.tan((camera.fov * Math.PI) / 360) / (16 / 9) + sz.z / 2;
+      shots.push({ len: 1, caption: 0, cam: (t) => { const e2 = 1 - Math.pow(1 - t, 3); return { pos: V(c.x + lerp(-0.9, 0.3, e2), c.y + lerp(0.35, 0.02, e2), c.z + fit * lerp(1.75, 1.2, e2)), at: V(c.x, c.y, c.z) }; } });
+    } else if (mode === 'tile' && groups[0]) {
       // A still of the emblem, straight on and framed tightly around it (the
       // kickoff roll call / logo wall): the camera is fitted to its real size.
       const g = groups[0]; g.rotation.set(-0.04, -0.14, 0); g.updateMatrixWorld(true);
@@ -755,6 +761,12 @@
         // A quick flash on each cut.
         const fl = cutAt ? Math.exp(-(now - cutAt) / 110) : 0;
         e.renderer.toneMappingExposure = baseExposure * (1 + 1.6 * fl);
+        if (mode === 'roll') {
+          const k2 = Math.min(1, u / 0.4), back = 1 + 2.2 * Math.pow(k2 - 1, 3) + 1.2 * Math.pow(k2 - 1, 2); // ease out with a small overshoot
+          groups[0].rotation.set(-0.04, (1 - back) * 1.6 - 0.12 * u, 0);
+          e.key.position.set(-8 + u * 16, 5, 6); e.flare.material.opacity = (T().bloom ? 0.42 : 0.55);
+          e.draw(); if (opts.onFrame) opts.onFrame(u, cv); return u;
+        }
         if (mode === 'tile') { e.key.position.set(-3, 5, 6); e.flare.material.opacity = 0; e.draw(); if (opts.onFrame) opts.onFrame(u, cv); return u; }
         groups.forEach((g, i) => {
           const base = pair ? (i ? -0.32 : 0.32) : mode === 'closeup' ? -0.22 + k * 0.44 : -0.45 + k * 0.9;
