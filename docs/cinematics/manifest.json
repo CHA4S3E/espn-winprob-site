@@ -130,10 +130,10 @@
    "name": "Branford Blast",
    "stamp": "1790208309093",
    "color": "#eb2323",
+   "tile": "cinematics/1795509a-tile.jpg",
    "closeup": "cinematics/1795509a-closeup.mp4",
    "wide": "cinematics/1795509a-wide.mp4",
-   "champion": "cinematics/1795509a-champion.mp4",
-   "tile": "cinematics/1795509a-tile.jpg"
+   "champion": "cinematics/1795509a-champion.mp4"
   },
   "6056e782-0461-4c74-b573-11ebb4889c19": {
    "name": "Tina's Touchdown",
