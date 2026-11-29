@@ -478,11 +478,17 @@
     picks(L) {
       if (!L.matchups.length) return null;
       const pk = L.matchups.map((m) => ({ m, fav: m.pre >= 50 ? m.home : m.away, dog: m.pre >= 50 ? m.away : m.home, p: Math.max(m.pre, 100 - m.pre) }));
-      const lock = pk.slice().sort((a, b) => b.p - a.p)[0], upset = pk.filter((x) => x.p < 62).sort((a, b) => a.p - b.p)[0];
+      // The top pick's label matches how sure the model really is: only 80%+ is a
+      // "lock". The upset is a genuine underdog with a real shot (25-42%), not a coin flip.
+      const lock = pk.slice().sort((a, b) => b.p - a.p)[0];
+      const upset = pk.filter((x) => x !== lock && 100 - x.p >= 25 && 100 - x.p <= 42).sort((a, b) => Math.abs(100 - a.p - 35) - Math.abs(100 - b.p - 35))[0];
+      const pro = voice(L) === 'pro';
+      const lockLabel = lock.p >= 80 ? (pro ? 'Lock of the week' : 'Sure thing') : lock.p >= 68 ? (pro ? 'Best bet' : 'Feeling good about') : (pro ? 'Slight lean' : 'Gut feeling');
+      const lockWord = lock.p >= 80 ? (pro ? 'Our lock' : 'We’re riding with') : lock.p >= 68 ? (pro ? 'Best bet' : 'We like') : (pro ? 'A slight lean toward' : 'Kinda leaning');
       const card = (k, x, dogPick) => { const t = T(L, dogPick ? x.dog : x.fav), o = T(L, dogPick ? x.fav : x.dog); return `<div class="pick-big" style="--c:${esc(t.color)}"><small>${esc(k)}</small><div class="pb-row">${icon(t)}<b>${esc(t.name)}</b></div><span>over ${esc(o.name)} · ${Math.round(dogPick ? 100 - x.p : x.p)}% per the model</span></div>`; };
-      const html = `<div class="picks"><div class="picks-top">${card(voice(L) === 'pro' ? 'Lock of the week' : 'Sure thing', lock)}${upset ? card(voice(L) === 'pro' ? 'Upset special' : 'Feeling spicy', upset, true) : ''}</div>
+      const html = `<div class="picks"><div class="picks-top">${card(lockLabel, lock)}${upset ? card(voice(L) === 'pro' ? 'Upset special' : 'Feeling spicy', upset, true) : ''}</div>
         <div class="picks-list">${pk.map((x) => { const t = T(L, x.fav); return `<div class="pl"><span>${icon(t)} <b style="color:${esc(t.color)}">${esc(t.name)}</b><em>over ${esc(T(L, x.dog).name)}</em></span><b>${Math.round(x.p)}%</b></div>`; }).join('')}</div></div>`;
-      const line = voice(L) === 'pro' ? `Our lock: ${T(L, lock.fav).name}. ${upset ? `Upset special: ${T(L, upset.dog).name}.` : ''}` : `We’re riding with ${T(L, lock.fav).name}. ${upset ? `And don’t sleep on ${T(L, upset.dog).name}!` : ''}`;
+      const line = pro ? `${lockWord}: ${T(L, lock.fav).name}, ${Math.round(lock.p)}%. ${upset ? `Upset special: ${T(L, upset.dog).name} at ${Math.round(100 - upset.p)}%.` : ''}` : `${lockWord} ${T(L, lock.fav).name}. ${upset ? `And don’t sleep on ${T(L, upset.dog).name}!` : ''}`;
       return { key: 'picks', title: Lines.segmentTitle('picks', voice(L)), html, dur: 16000, line };
     },
     scenarios(L) {

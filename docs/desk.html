@@ -499,7 +499,8 @@ table.rec td { padding: 9px 10px; font-size: 20px; } table.rec td small { font-s
 /* ---- news / injuries ---- */
 .news-cols { display: grid; grid-template-columns: 1fr 1.2fr; gap: 26px; }
 .news-cols h4 { margin: 0 0 10px; font: 700 15px var(--font-body); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
-.inj { font: 800 13px var(--font-body); letter-spacing: .06em; padding: 4px 10px; border-radius: 999px; background: #f5a524; color: #1a1200; }
+.inj { display: inline-flex; align-items: center; justify-content: center; min-width: 128px; box-sizing: border-box; text-align: center; font: 800 13px var(--font-body); letter-spacing: .06em; padding: 4px 10px; border-radius: 999px; background: #f5a524; color: #1a1200; flex: none; }
+.news-cols .pl { align-items: center; } .news-cols .pl > span { flex: 1; min-width: 0; text-align: left; } .news-cols .pl .inj { align-self: center; height: 26px; }
 .inj-out, .inj-injury_reserve, .inj-suspension { background: var(--hot); color: #fff; } .inj-doubtful { background: #ff7a45; color: #fff; }
 .news-it { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); margin-bottom: 8px; }
 .news-it b { display: block; font: 700 19px/1.25 var(--font-body); } .news-it span { font: 600 14px var(--font-body); color: var(--muted); }
@@ -684,6 +685,6 @@ html[data-champ="on"] #tv::after { content: ''; position: absolute; inset: -30%;
 <script src="desk-logo3d.js?v=22"></script>
 <script src="desk-cine.js?v=4"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=28"></script>
+<script src="desk.js?v=29"></script>
 </body>
 </html>
