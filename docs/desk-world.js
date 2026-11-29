@@ -92,7 +92,7 @@
       });
     }
     function extrude(polys, depth, mats, y0 = 0, bevel) {
-      const g = new THREE.ExtrudeGeometry(shapes(polys), bevel ? { depth, bevelEnabled: true, bevelThickness: bevel.t, bevelSize: bevel.s, bevelOffset: 0, bevelSegments: 2, curveSegments: 1 } : { depth, bevelEnabled: false, curveSegments: 1 });
+      const g = new THREE.ExtrudeGeometry(shapes(polys), bevel ? { depth, bevelEnabled: true, bevelThickness: bevel.t, bevelSize: bevel.s, bevelOffset: -bevel.s, bevelSegments: 2, curveSegments: 1 } : { depth, bevelEnabled: false, curveSegments: 1 });
       const m = new THREE.Mesh(g, mats); m.rotation.x = -Math.PI / 2; m.position.y = y0; m.receiveShadow = true; return m;
     }
     function ribbon(lines, y, width, mat, closed) {
@@ -213,24 +213,25 @@
     const B = opts.geo.branford, LM = opts.landmarks || {}, night = opts.night, r = rng(7);
     const scene = new THREE.Scene(), root = new THREE.Group(); scene.add(root);
     scene.environment = env;
-    scene.background = night ? skyTex(THREE, [[0, '#050a1c'], [0.5, '#0c1a3a'], [0.66, '#1d2c52'], [1, '#1b2440']]) : skyTex(THREE, [[0, '#3f6fb0'], [0.42, '#9dbfe0'], [0.6, '#f4c98f'], [0.75, '#f0a868'], [1, '#e8a060']]);
-    scene.fog = night ? new THREE.Fog(0x0b1530, 8, 22) : new THREE.Fog(0xf0c58e, 8, 22);
+    scene.background = night ? skyTex(THREE, [[0, '#050a1c'], [0.4, '#0c1a3a'], [0.5, '#1d2c52'], [1, '#1d2c52']]) : skyTex(THREE, [[0, '#3f6fb0'], [0.38, '#9dbfe0'], [0.5, '#f2d3a6'], [1, '#f2d3a6']]);
+    scene.fog = night ? new THREE.Fog(0x1d2c52, 8, 22) : new THREE.Fog(0xf2d3a6, 8, 22);
     const map = makeMap(THREE, { lat: 41.278, lon: -72.795, k: 1 }); // 1 unit = 1 km
     // water
     const waterN = waterNormal(THREE, 3); waterN.repeat.set(36, 36);
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: night ? 0x0a1f3a : 0x1f5f8c, roughness: 0.08, metalness: 0.1, normalMap: waterN, normalScale: new THREE.Vector2(0.4, 0.4), envMapIntensity: night ? 0.4 : 1.2 }));
-    water.rotation.x = -Math.PI / 2; water.receiveShadow = true; root.add(water);
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshStandardMaterial({ color: night ? 0x0a1f3a : 0x1f5f8c, roughness: 0.08, metalness: 0.1, normalMap: waterN, normalScale: new THREE.Vector2(0.4, 0.4), envMapIntensity: night ? 0.4 : 1.2 }));
+    const WY = 0.04; // water level: the land rises only ~12 m above it, through a gentle sandy slope
+    water.rotation.x = -Math.PI / 2; water.position.y = WY; water.receiveShadow = true; root.add(water);
     const insetHide = [water];
     // the lighter water near shore: three stacked bands, so it fades out from the beach
     (Array.isArray(B.shallows[0][0][0]) && Array.isArray(B.shallows[0][0][0][0]) ? B.shallows : [B.shallows]).forEach((band, i) =>
-      root.add(map.extrude(band, 0.0004, new THREE.MeshStandardMaterial({ color: night ? 0x2a5f80 : 0x63c6d8, transparent: true, opacity: night ? 0.12 : 0.2, roughness: 0.15, depthWrite: false }), 0.0012 + i * 0.0002)));
+      root.add(map.extrude(band, 0.0004, new THREE.MeshStandardMaterial({ color: night ? 0x2a5f80 : 0x63c6d8, transparent: true, opacity: night ? 0.12 : 0.2, roughness: 0.15, depthWrite: false }), WY + 0.0012 + i * 0.0002)));
     // land: the town brighter than its neighbors; sandy edges
     const grass = noiseTex(THREE, night ? '#1d2a16' : '#7a9a45', 0.12, 512, 11); grass.repeat.set(2, 2);
     const grass2 = noiseTex(THREE, night ? '#1b2416' : '#8c9c5c', 0.1, 512, 12); grass2.repeat.set(2, 2);
-    const sand = new THREE.MeshStandardMaterial({ color: night ? 0x4a4536 : 0xe0cc98, roughness: 0.95 });
+    const sand = new THREE.MeshStandardMaterial({ color: night ? 0x3c3a30 : 0xd6c79e, roughness: 0.95 });
     const envI = night ? 0.25 : 1;
     // one piece of land with a gently sloped sandy edge (a beach, not a cliff), the town as a flat tint on top
-    root.add(map.extrude(B.land || [...B.town, ...B.neighbors], 0.01, [new THREE.MeshStandardMaterial({ map: grass2, roughness: 0.95, envMapIntensity: envI }), sand], -0.008, { t: 0.05, s: 0.045 }));
+    root.add(map.extrude(B.land || [...B.town, ...B.neighbors], 0.004, [new THREE.MeshStandardMaterial({ map: grass2, roughness: 0.95, envMapIntensity: envI }), sand], 0.003, { t: 0.045, s: 0.085 }));
     root.add(map.extrude(B.town, 0.002, new THREE.MeshStandardMaterial({ map: grass, roughness: 0.95, envMapIntensity: envI }), 0.052));
     const townXY = B.town.map((p) => p.map(map.ringXY)), landXY = [...townXY, ...B.neighbors.map((p) => p.map(map.ringXY))];
     const inTown = (x, z) => map.inPolys(townXY, x, z), onLand = (x, z) => map.inPolys(landXY, x, z);
@@ -308,12 +309,12 @@
     for (const m of marinas) { // docks with boats tied up
       const c = map.P(m.lat, m.lon);
       for (let k = 0; k < 4; k++) {
-        const dock = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.004, 0.008), new THREE.MeshStandardMaterial({ color: 0x9a7d58 })); dock.position.set(c.x + (k - 1.5) * 0.004, 0.006, c.z + (k - 1.5) * 0.035); dock.rotation.y = 0.4; root.add(dock);
+        const dock = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.004, 0.008), new THREE.MeshStandardMaterial({ color: 0x9a7d58 })); dock.position.set(c.x + (k - 1.5) * 0.004, WY + 0.006, c.z + (k - 1.5) * 0.035); dock.rotation.y = 0.4; root.add(dock);
         for (let b = 0; b < 5; b++) docks.push({ x: c.x - 0.06 + b * 0.03 + (k - 1.5) * 0.004, z: c.z + (k - 1.5) * 0.035 + (b % 2 ? 0.012 : -0.012), ry: 0.4 + Math.PI / 2 });
       }
     }
     const boatHull = new THREE.BoxGeometry(0.03, 0.01, 0.011);
-    scatter(THREE, root, boatHull, new THREE.MeshStandardMaterial({ roughness: 0.4 }), docks.map((d) => ({ ...d, y: 0.007, s: 1, c: r() < 0.7 ? '#ffffff' : '#c9d6e3' })), true);
+    scatter(THREE, root, boatHull, new THREE.MeshStandardMaterial({ roughness: 0.4 }), docks.map((d) => ({ ...d, y: WY + 0.007, s: 1, c: r() < 0.7 ? '#ffffff' : '#c9d6e3' })), true);
     if (LM.quarry) { // the Stony Creek quarry: a stepped granite pit
       const c = map.P(LM.quarry.lat, LM.quarry.lon);
       for (let k = 0; k < 4; k++) { const step = new THREE.Mesh(new THREE.CylinderGeometry(0.16 - k * 0.03, 0.16 - k * 0.03, 0.012, 9), new THREE.MeshStandardMaterial({ color: k % 2 ? 0xb9a7a0 : 0xa8958c, roughness: 0.95, flatShading: true })); step.position.set(c.x, 0.064 - k * 0.006 + 0.002, c.z); step.scale.z = 0.7; root.add(step); }
@@ -374,8 +375,8 @@
       waterN.offset.set(s * 0.012, s * 0.007);
       if (carMesh) { const q = new THREE.Object3D(); cars.forEach((c, i) => { const p = c.ln.at(c.d0 + c.dir * c.v * s * 0.5); q.position.set(p.x + Math.cos(p.a) * 0.012 * c.dir, 0.061, p.z - Math.sin(p.a) * 0.012 * c.dir); q.rotation.set(0, p.a + Math.PI / 2, 0); q.updateMatrix(); carMesh.setMatrixAt(i, q.matrix); }); carMesh.instanceMatrix.needsUpdate = true; }
       for (const bt of boats) {
-        if (bt.kind === 'ferry') { const a = bt.ph + s * bt.v; bt.b.position.set(bt.cx + Math.cos(a) * bt.rx, 0.01, bt.cz + Math.sin(a) * bt.rz); bt.b.rotation.y = -a - Math.PI; }
-        else { const d = s * bt.v; bt.b.position.set(bt.x0 + Math.cos(bt.a) * d, 0.008, bt.z0 - Math.sin(bt.a) * d); bt.b.rotation.y = bt.a; }
+        if (bt.kind === 'ferry') { const a = bt.ph + s * bt.v; bt.b.position.set(bt.cx + Math.cos(a) * bt.rx, WY + 0.01, bt.cz + Math.sin(a) * bt.rz); bt.b.rotation.y = -a - Math.PI; }
+        else { const d = s * bt.v; bt.b.position.set(bt.x0 + Math.cos(bt.a) * d, WY + 0.008, bt.z0 - Math.sin(bt.a) * d); bt.b.rotation.y = bt.a; }
       }
       for (const gl of gulls) { const a = gl.ph + s * gl.v; gl.m.position.set(gl.cx + Math.cos(a) * gl.R, gl.h + Math.sin(s * 2 + gl.ph) * 0.01, gl.cz + Math.sin(a) * gl.R * 0.6); gl.m.rotation.set(0, -a, Math.sin(s * 9 + gl.ph) * 0.4); }
       for (const [, rg] of rigs) rg.st.wave(s);
@@ -391,17 +392,17 @@
     const N = opts.geo.northeast, night = opts.night, r = rng(19);
     const scene = new THREE.Scene(), root = new THREE.Group(); scene.add(root);
     scene.environment = env;
-    scene.background = night ? skyTex(THREE, [[0, '#040918'], [0.5, '#0b1736'], [0.66, '#1c2a4e'], [1, '#18203a']]) : skyTex(THREE, [[0, '#3a68aa'], [0.42, '#98bbe0'], [0.6, '#f1c58b'], [0.78, '#eca462'], [1, '#e29a5a']]);
-    scene.fog = night ? new THREE.Fog(0x0a1430, 24, 70) : new THREE.Fog(0xeec08a, 24, 70);
+    scene.background = night ? skyTex(THREE, [[0, '#040918'], [0.4, '#0b1736'], [0.5, '#1c2a4e'], [1, '#1c2a4e']]) : skyTex(THREE, [[0, '#3a68aa'], [0.38, '#98bbe0'], [0.5, '#f2d3a6'], [1, '#f2d3a6']]);
+    scene.fog = night ? new THREE.Fog(0x1c2a4e, 24, 70) : new THREE.Fog(0xf2d3a6, 24, 70);
     const map = makeMap(THREE, { lat: 42.3, lon: -73.6, k: 25 }); // 1 unit = 25 km
     const waterN = waterNormal(THREE, 5); waterN.repeat.set(48, 48);
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), new THREE.MeshStandardMaterial({ color: night ? 0x08192f : 0x1c5788, roughness: 0.1, metalness: 0.1, normalMap: waterN, normalScale: new THREE.Vector2(0.3, 0.3), envMapIntensity: night ? 0.4 : 1.1 }));
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), new THREE.MeshStandardMaterial({ color: night ? 0x08192f : 0x1c5788, roughness: 0.1, metalness: 0.1, normalMap: waterN, normalScale: new THREE.Vector2(0.3, 0.3), envMapIntensity: night ? 0.4 : 1.1 }));
     water.rotation.x = -Math.PI / 2; water.receiveShadow = true; root.add(water);
     const sand = new THREE.MeshStandardMaterial({ color: night ? 0x5d5644 : 0xcdb586, roughness: 0.9 });
     const far = noiseTex(THREE, night ? '#25311f' : '#7f8a58', 0.1, 512, 21); far.repeat.set(0.25, 0.25);
     const envI = night ? 0.25 : 1;
     (N.shallows || []).forEach((band, i) => root.add(map.extrude(band, 0.002, new THREE.MeshStandardMaterial({ color: night ? 0x2a5f80 : 0x63c6d8, transparent: true, opacity: night ? 0.12 : 0.2, roughness: 0.15, depthWrite: false }), 0.004 + i * 0.002)));
-    root.add(map.extrude(N.coast || N.land, 0.02, [new THREE.MeshStandardMaterial({ map: far, roughness: 0.95, envMapIntensity: envI }), sand], -0.04, { t: 0.13, s: 0.16 }));
+    root.add(map.extrude(N.coast || N.land, 0.02, [new THREE.MeshStandardMaterial({ map: far, roughness: 0.95, envMapIntensity: envI }), sand], 0.03, { t: 0.06, s: 0.3 }));
     const tones = { CT: '#8fae55', RI: '#a3b965', MA: '#86a853', VT: '#7c9a4c', NH: '#869f52', ME: '#73964d', NY: '#94b060', PA: '#8aa758', NJ: '#9cb562' };
     const stXY = [];
     for (const [k, polys] of Object.entries(N.states)) {
@@ -490,11 +491,11 @@
     // the finale formation: two arched rows in the sky over Connecticut and Massachusetts,
     // Branford League on top, Family League below, all facing the camera
     const formation = (() => {
-      const c = NE.P(42.05, -72.4), center = { x: c.x, y: 3.4, z: c.z + 1.0 }, GAP = 1.06, slots = new Map();
-      const rowOf = (teams, y) => teams.forEach((t, i) => { const off = (i - (teams.length - 1) / 2) * GAP; slots.set(t.id, { x: center.x + off, y: center.y + y - Math.abs(off) * 0.05, z: center.z - off * off * 0.035 }); });
-      rowOf(opts.branford.teams, 0.62); rowOf(opts.northeast.teams, -0.62);
+      const c = NE.P(42.05, -72.4), center = { x: c.x, y: 2.6, z: c.z + 1.0 }, GAP = 0.92, slots = new Map();
+      const rowOf = (teams, y) => teams.forEach((t, i) => { const off = (i - (teams.length - 1) / 2) * GAP; slots.set(t.id, { x: center.x + off, y: center.y + y - off * off * 0.012, z: center.z - off * off * 0.03 }); });
+      rowOf(opts.branford.teams, 0.55); rowOf(opts.northeast.teams, -0.55);
       const wide = Math.max(opts.branford.teams.length, opts.northeast.teams.length) * GAP;
-      return { center, slots, dist: (wide * 0.62) / Math.tan((camera.fov * Math.PI) / 360) / camera.aspect + 1.5 };
+      return { center, slots, scale: 0.78, dist: (wide * 0.56) / Math.tan((camera.fov * Math.PI) / 360) / camera.aspect + 0.6 };
     })();
     const shots = [];
     // framing helpers: the height emblems float at, and how far a group of stadiums spreads
@@ -527,15 +528,15 @@
       const dist = (ids, k) => 1.6 + spread(S, ids) * k;
       shots.push({ S, d: 3.6, flashIn: true, card: { league: opts.northeast.league, at: 1.7 }, cam: (u) => { const e = ease(u); return { pos: V(lerp(Bc.x + 3, Bc.x + 1.3, e), lerp(9, 4.4, e), lerp(Bc.z + 13, Bc.z + 7.3, e)), look: V(lerp(Bc.x + 1.5, Bc.x, e), 0, Bc.z) }; } });
       { const D = dist(ns('branford'), 2.0); shots.push({ S, d: 4.6, rise: rise(ns('branford'), 0.4, 0.62), cam: (u) => { const a = lerp(-0.6, 0.55, ease(u)); return { pos: V(Bc.x + Math.sin(a) * D, Y + lerp(0.9, 0.6, u), Bc.z + Math.cos(a) * D), look: V(Bc.x, Y - 0.05, Bc.z) }; } }); }
-      shots.push({ S, d: 3.8, rise: [...rise(ns('smithfield'), 0.5, 0), ...rise(ns('boston'), 2.3, 0.6)], shake: [0.5 + 0.45], cam: (u) => { const e = ramp(u); return { pos: V(lerp(SM.x - 0.9, BO.x - 0.5, e), Y + lerp(0.6, 0.8, e), lerp(SM.z + 2.4, BO.z + 2.4, e)), look: V(lerp(SM.x, BO.x, e), Y - 0.05, lerp(SM.z, BO.z, e)) }; } });
+      shots.push({ S, d: 3.8, rise: [...rise(ns('smithfield'), 0.5, 0), ...rise(ns('boston'), 2.3, 0.6)], shake: [0.5 + 0.45], cam: (u) => { const e = ramp(u); return { pos: V(lerp(SM.x - 0.9, BO.x - 0.5, e), Y + lerp(1.0, 1.1, e), lerp(SM.z + 3.2, BO.z + 3.0, e)), look: V(lerp(SM.x, BO.x, e), Y - 0.05, lerp(SM.z, BO.z, e)) }; } });
       { const D = dist(ns('dover'), 2.0); shots.push({ S, d: 3.0, rise: rise(ns('dover'), 0.5, 0.6), cam: (u) => { const e = easeOut(u); return { pos: V(DO.x + lerp(1.8, 0.4, e), Y + lerp(0.15, 0.35, e), DO.z + lerp(D * 1.6, D, e)), look: V(DO.x, Y, DO.z) }; } }); }
       shots.push({ S, d: 2.4, rise: rise(ns('springfield'), 1.2, 0), cam: (u) => { const e = Math.pow(ease(u), 1.3); return { pos: V(lerp(DO.x + 0.5, SP.x + 1.2, e), lerp(2.6, Y + 0.6, e), lerp(DO.z + 4.2, SP.z + 2.2, e)), look: V(lerp(DO.x, SP.x, e), Y, lerp(DO.z, SP.z, e)) }; } });
       shots.push({ S, d: 3.8, rise: rise(ns('statecollege'), 2.7, 0), shake: [2.7 + 0.45], cam: (u) => { const e = ease(u); return { pos: V(lerp(SP.x + 1.2, SC.x + 1.6, e), lerp(Y + 0.6, Y + 0.6, e) + Math.sin(u * Math.PI) * 2.4, lerp(SP.z + 2.2, SC.z + 2.2, e)), look: V(lerp(SP.x, SC.x, e), Y, lerp(SP.z, SC.z, e)) }; } });
       // finale: everyone comes together. Branford League sweeps in over Long Island Sound,
       // Family League lifts off its stadiums, and all of them meet in the sky over New England.
-      const FC = formation.center, CAM = V(FC.x + 0.4, FC.y + 1.3, FC.z + formation.dist);
-      shots.push({ S, d: 7.2, finale: true, cam: (u) => { const e = ease(u); return { pos: V(lerp(SC.x + 1.6, CAM.x, e), lerp(Y + 0.6, CAM.y, e) + Math.sin(u * Math.PI) * 2.5, lerp(SC.z + 2.2, CAM.z, e)), look: V(lerp(SC.x, FC.x, e), lerp(Y, FC.y, e), lerp(SC.z, FC.z, e)) }; } });
-      shots.push({ S, d: 4.4, hold: true, cam: (u) => ({ pos: V(CAM.x - u * 0.8, CAM.y - u * 0.2, CAM.z - u * 1.4), look: V(FC.x, FC.y, FC.z) }) });
+      const FC = formation.center, CAM = V(FC.x + 0.2, FC.y + 0.9, FC.z + formation.dist);
+      shots.push({ S, d: 7.2, finale: true, cam: (u) => { const e = ease(u); return { pos: V(lerp(SC.x + 1.6, CAM.x, e), lerp(Y + 0.6, CAM.y, e) + Math.sin(u * Math.PI) * 2.5, lerp(SC.z + 2.2, CAM.z, e)), look: V(lerp(SC.x, FC.x, e), lerp(Y, FC.y - 0.45, e), lerp(SC.z, FC.z, e)) }; } });
+      shots.push({ S, d: 4.4, hold: true, cam: (u) => ({ pos: V(CAM.x - u * 0.5, CAM.y - u * 0.1, CAM.z - u * 0.9), look: V(FC.x, FC.y - 0.45, FC.z) }) });
     }
     let t = 0; for (const s of shots) { s.t0 = t; t += s.d; }
     const total = t, finaleShot = shots.find((s) => s.finale), trackEnd = finaleShot.t0 + 3.6;
@@ -600,7 +601,7 @@
           const e = ease(k), sx = brOrigin.x + (i - 5.5) * 0.7, sz = brOrigin.z + 7, sy = 0.6;
           // sweep in low over the water, then arc up into the top row
           g.position.set(lerp(sx, slot.x, e), lerp(sy, slot.y, e) + Math.sin(k * Math.PI) * 1.2, lerp(sz, slot.z, e));
-          g.scale.setScalar(0.44 * (0.5 + 0.5 * e));
+          g.scale.setScalar(formation.scale * (0.5 + 0.5 * e));
           g.rotation.set(0, Math.atan2(camera.position.x - g.position.x, camera.position.z - g.position.z) * 0.9 + (1 - e) * Math.PI * 2, 0);
         }
         let fi = 0;
@@ -609,7 +610,7 @@
           const k = clamp01((ft - 1.0 - fi++ * 0.1) / 2.4); if (k <= 0) continue;
           const g = rg.g, e = ease(k), from = { x: rg.at.x, y: rg.at.y + rg.hover + rg.size * 0.5, z: rg.at.z };
           g.position.set(lerp(from.x, slot.x, e), lerp(from.y, slot.y, e) + Math.sin(k * Math.PI) * 0.8, lerp(from.z, slot.z, e));
-          g.scale.setScalar(lerp(rg.size, 0.44, e));
+          g.scale.setScalar(lerp(rg.size, formation.scale, e));
           g.rotation.set(0, Math.atan2(camera.position.x - g.position.x, camera.position.z - g.position.z) * 0.9, 0);
           rg.beam.material.opacity = Math.max(rg.beam.material.opacity, Math.sin(k * Math.PI) * 0.35); // a trail of light up from each stadium
         }
