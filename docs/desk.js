@@ -1062,7 +1062,7 @@
       if (t.roll && !reduce) { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.src = t.roll; v.className = 'kc-vid'; v.load(); vids.set(t.id, v); }
     }
     // The one-shot roll call clip (every team gliding through the set), when it matches these teams.
-    const rc = !reduce && window.Cine && Cine.ready && Cine.rollcall ? Cine.rollcall(leagues.flatMap((L) => Object.keys(L.teams).map((id) => T3(L, id)))) : null;
+    const rc = !reduce && window.Cine && Cine.ready && Cine.rollcall ? Cine.rollcall(leagues.flatMap((L) => Object.keys(L.teams).map((id) => T3(L, id))), prime) : null;
     let rcVid = null;
     if (rc) { rcVid = document.createElement('video'); rcVid.muted = true; rcVid.playsInline = true; rcVid.setAttribute('playsinline', ''); rcVid.preload = 'auto'; rcVid.src = rc.file; rcVid.className = 'kc-vid'; rcVid.load(); }
     if (withCount) {
@@ -1145,7 +1145,7 @@
     const starters = leagues.reduce((n, L) => { const on = new Set(s.games.flatMap((g) => [g.home.abbr, g.away.abbr])); for (const ps of L.lineups.values()) for (const x of ps) if (!x.bench && on.has(x.tm)) n++; return n; }, 0);
     const top = s.games[0];
     const nflPair = (g, big) => `<span class="kf-g${big ? ' big' : ''}">${g.away.logo ? `<img src="${esc(g.away.logo)}" alt="">` : ''}<b>${esc(g.away.abbr)}</b><i>@</i><b>${esc(g.home.abbr)}</b>${g.home.logo ? `<img src="${esc(g.home.logo)}" alt="">` : ''}</span>`;
-    fx.innerHTML = `${prime ? '<div class="kf-grade"></div><div class="kf-search l"></div><div class="kf-search r"></div>' : ''}<div class="kf-ov" id="kfOv"></div><div class="kf-final kf-rc" id="kfFinal" hidden>
+    fx.innerHTML = `${prime ? (rc.night ? '' : '<div class="kf-grade"></div>') + '<div class="kf-search l"></div><div class="kf-search r"></div>' : ''}<div class="kf-ov" id="kfOv"></div><div class="kf-final kf-rc" id="kfFinal" hidden>
         <div class="kf-k">${prime ? `${esc(day)} NIGHT` : `${esc(day)} · ${esc(time)}`} · Week ${cur.week || ''}</div>
         <div class="kf-title">${prime ? 'PRIME TIME' : 'KICKOFF'}</div>
         <div class="kf-bottom"><div class="kf-games">${prime ? nflPair(top, true) : s.games.slice(0, 9).map((g) => nflPair(g)).join('')}</div>

@@ -195,18 +195,18 @@ const PAGE = `<!doctype html><meta charset="utf-8">
         return DeskWorld.render(document.getElementById('host'), { geo, branford: world.branford, northeast: world.northeast, landmarks, night, keyframes: { times, onFrame: (cv, i) => window.saveKey(i, cv.toDataURL('image/jpeg', 0.92)) } });
       }, { world, landmarks: spotsCfg.landmarks || {}, night: NIGHT, times });
       console.log('keyframes saved to', out, '| total', res.total.toFixed(1) + 's', '| shots', JSON.stringify(res.shots.map((s) => +s.t0.toFixed(1))));
-    } else if (world && !ONLY && !TILES && !ROLL && !CUTOUTS && (ROLLCALL || ALL || !manifest.rollcall || manifest.rollcall.stamp !== rcStampAll)) {
-      console.log('rendering the world roll call');
+    } else if (world && !ONLY && !TILES && !ROLL && !CUTOUTS && (ROLLCALL || ALL || !manifest[NIGHT ? 'rollcallNight' : 'rollcall'] || manifest[NIGHT ? 'rollcallNight' : 'rollcall'].stamp !== rcStampAll)) {
+      console.log(`rendering the world roll call (${NIGHT ? 'night' : 'day'})`);
       const dir = fs.mkdtempSync(path.join(tmp, 'world-')), t0 = Date.now();
       const res = await page.evaluate(async ({ world, fps, dir, landmarks, night }) => {
         const geo = await (await fetch('cinematics/world-geo.json')).json();
         const host = document.getElementById('host');
         return DeskWorld.render(host, { geo, branford: world.branford, northeast: world.northeast, landmarks, night, record: { fps, onFrame: (cv, i) => window.saveFrame(dir, i, cv.toDataURL('image/jpeg', 0.92)) } });
       }, { world, fps: FPS, dir, landmarks: spotsCfg.landmarks || {}, night: NIGHT });
-      const file = 'cinematics/rollcall.mp4';
+      const file = NIGHT ? 'cinematics/rollcall-night.mp4' : 'cinematics/rollcall.mp4';
       execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(dir, '%04d.jpg'), '-vf', `scale=${SIZE[0]}:${SIZE[1]}:flags=lanczos`, '-c:v', 'libx264', '-preset', 'slow', '-crf', '21', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', path.join(DOCS, file)]);
       fs.rmSync(dir, { recursive: true, force: true });
-      manifest.rollcall = { file, kind: 'world', stamp: rcStampAll, bpm: 104, trackEnd: res.trackEnd, total: res.total, slots: res.slots };
+      manifest[NIGHT ? 'rollcallNight' : 'rollcall'] = { file, kind: 'world', night: NIGHT, stamp: rcStampAll, bpm: 104, trackEnd: res.trackEnd, total: res.total, slots: res.slots };
       fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 1));
       console.log(`  world roll call: ${((Date.now() - t0) / 1000).toFixed(0)}s, ${(fs.statSync(path.join(DOCS, file)).size / 1e6).toFixed(2)} MB`);
     } else if (!world && !ONLY && !TILES && !ROLL && !CUTOUTS && (ROLLCALL || ALL || !manifest.rollcall || manifest.rollcall.stamp !== rcStampAll)) {

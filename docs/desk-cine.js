@@ -92,8 +92,8 @@
   const clipOf = (team, kind) => clip(team, kind); // any clip by kind (e.g. 'roll'), or null
   // The one-shot kickoff roll call, if it was rendered with exactly these teams
   // and logos (every team's own clips current, nobody missing or extra).
-  function rollcall(teams) {
-    const rc = manifest && manifest.rollcall; if (!rc || !rc.file) return null;
+  function rollcall(teams, night) {
+    const rc = manifest && ((night && manifest.rollcallNight) || manifest.rollcall); if (!rc || !rc.file) return null;
     const ids = new Set(rc.slots.filter((s) => s.kind === 'team').map((s) => s.id));
     if (ids.size !== teams.length || !teams.every((t) => ids.has(t.id) && clip(t, 'tile'))) return null;
     return rc;
