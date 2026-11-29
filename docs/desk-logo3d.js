@@ -899,5 +899,8 @@
     return true;
   }
 
-  window.Logo3D = { _debug: { logoCanvas, reliefNormal, lookFor }, play, supported, warm, prepare, tier: () => tierName, preloadAll: () => T().preloadAll };
+  // For the offline diorama renderer (desk-world.js): the shared Three.js
+  // build, renderer and environment light, and the emblem builder.
+  async function world() { const e = await warm(); if (!e) return null; return { L3: e.L3, renderer: e.renderer, env: e.scene.environment, emblem: (t) => emblem(t, false) }; }
+  window.Logo3D = { _world: world, _debug: { logoCanvas, reliefNormal, lookFor }, play, supported, warm, prepare, tier: () => tierName, preloadAll: () => T().preloadAll };
 })();

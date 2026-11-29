@@ -1022,7 +1022,7 @@
         const t = v.currentTime;
         // whichever slot is centered right now (its name stays up while it passes the camera)
         let act = null;
-        for (const x of rc.slots) { const half = x.kind === 'gap' ? beat * 2 : beat * 0.9; if (Math.abs(t - x.at) < half) { act = x; break; } }
+        for (const x of rc.slots) { const half = x.half || (x.kind === 'gap' ? beat * 2 : beat * 0.9); if (Math.abs(t - x.at) < half) { act = x; break; } }
         const key = act ? act.kind + (act.id || act.league) : null;
         if (key !== shown && t < rc.trackEnd) {
           shown = key;
