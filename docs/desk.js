@@ -731,9 +731,8 @@
     if (seg && seg.rim) { st.style.setProperty('--rimA', seg.rim[0]); st.style.setProperty('--rimB', seg.rim[1]); st.classList.add('rim'); }
     else st.classList.remove('rim');
   }
-  // Segment change: a light sweep across the stage and the label sliding in.
+  // Segment change: the label slides in.
   function sweep() {
-    const st = $('stage'); st.classList.remove('sweep'); void st.offsetWidth; st.classList.add('sweep');
     const lb = $('segLabel'); lb.classList.remove('lbl-in'); void lb.offsetWidth; lb.classList.add('lbl-in');
   }
   function showSegment(seg, animate) {

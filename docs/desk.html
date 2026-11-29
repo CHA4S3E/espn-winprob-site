@@ -268,17 +268,14 @@ html:not([data-lite]) #stage, html:not([data-lite]) .card, html:not([data-lite])
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: rimIn .9s ease both; }
 @keyframes rimIn { from { opacity: 0; } }
 
-/* ---- segment change: light sweep + label slide ---- */
-#stage.sweep::before { content: ''; position: absolute; top: 0; bottom: 0; left: -45%; width: 40%; z-index: 3; pointer-events: none;
-  background: linear-gradient(100deg, transparent, rgba(255,255,255,.10) 40%, rgba(255,255,255,.28) 50%, rgba(255,255,255,.10) 60%, transparent); animation: sweepGo 1s cubic-bezier(.45,0,.2,1) both; }
-@keyframes sweepGo { to { transform: translateX(400%); } }
+/* ---- segment change: the label slides in ---- */
 #segLabel.lbl-in { animation: lblIn .6s cubic-bezier(.2,.8,.2,1) both; }
 @keyframes lblIn { from { transform: translateX(-105%); } }
 
 /* ---- score changes roll up with a flash in the team's color ---- */
 .rolled { animation: rollFlash 1.2s ease; } span.rolled { display: inline-block; }
 @keyframes rollFlash { 0%, 30% { color: var(--c, var(--accent)); text-shadow: 0 0 26px var(--c, var(--accent)); transform: scale(1.07); } 100% { transform: none; } }
-@media (prefers-reduced-motion: reduce) { #aurora i, #stage.sweep::before, #segLabel.lbl-in { animation: none; } #stage.sweep::before { display: none; } }
+@media (prefers-reduced-motion: reduce) { #aurora i, #segLabel.lbl-in { animation: none; } }
 
 /* ---- holiday sets (season-look.js sets html[data-seasonal-theme]; desk-fx.js sets data-holiday) ---- */
 #sl_canvas, #sl_fx, #sl_frost { display: none !important; } /* the site-wide particles; the desk draws its own inside the TV */
@@ -568,6 +565,6 @@ html[data-champ="on"] #tv::after { content: ''; position: absolute; inset: -30%;
 <script src="desk-logo3d.js?v=19"></script>
 <script src="desk-cine.js?v=1"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=18"></script>
+<script src="desk.js?v=19"></script>
 </body>
 </html>
