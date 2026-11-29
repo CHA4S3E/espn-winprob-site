@@ -104,6 +104,11 @@ html[data-studio="casual"] #tv::before { background: radial-gradient(circle at 1
 #anchor { position: absolute; left: 48px; top: 852px; width: 1824px; height: 112px; display: flex; align-items: stretch; z-index: 4; }
 #anchorTag { width: 230px; display: grid; place-items: center; text-align: center; background: var(--bar); color: var(--bar-fg); clip-path: var(--clip); border-radius: var(--radius) 0 0 var(--radius); font: var(--head-style) var(--head-weight) 26px/1.05 var(--font-head); letter-spacing: .04em; text-transform: uppercase; padding: 0 22px; }
 #anchorText { flex: 1; background: var(--panel); border: 1px solid var(--line); border-left: 0; border-radius: 0 var(--radius) var(--radius) 0; padding: 0 30px; display: flex; align-items: center; font: 600 30px/1.25 var(--font-body); overflow: hidden; }
+/* Branford (pro) studio: the text panel tucks under the tag's slant so the two read as one bar (no sliver of
+   background between them), with the tag's gradient running along the bottom edge; the ticker's tag gets the same cut */
+#anchorTag { position: relative; z-index: 1; }
+html[data-studio="pro"] #anchorText { margin-left: -18px; padding-left: 48px; border-left: 1px solid var(--line); border-bottom: 3px solid transparent; border-image: var(--bar) 0 0 1 0 / 0 0 3px 0 stretch; }
+html[data-studio="pro"] #tickerLabel { clip-path: var(--clip); padding-right: 44px; }
 
 /* ---- ticker ---- */
 #ticker { position: absolute; left: 0; right: 0; bottom: 0; height: 86px; display: flex; background: #05070d; color: #fff; z-index: 6; box-shadow: 0 0 0 100vmax #05070d; clip-path: inset(0 -100vmax -100vmax -100vmax); }
@@ -243,10 +248,48 @@ body.ui #controls, #controls:focus-within { opacity: 1; }
 #soundGate { position: fixed; left: 50%; top: 22px; transform: translateX(-50%); z-index: 60; padding: 18px 30px; border-radius: 999px; border: 0; cursor: pointer; font: 800 24px 'Inter', sans-serif; background: #fff; color: #000; box-shadow: 0 10px 40px rgba(0,0,0,.5); animation: pulse 2s infinite; }
 @keyframes pulse { 50% { transform: translateX(-50%) scale(1.05); } }
 #loading { position: fixed; inset: 0; display: grid; place-items: center; color: #fff; font: 700 28px 'Inter', sans-serif; z-index: 70; background: #000; }
+/* ---- glass panels over a slow-moving background ---- */
+#aurora { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+#aurora i { position: absolute; width: 1000px; height: 1000px; border-radius: 50%; opacity: .5; will-change: transform;
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 50%, transparent) 0%, transparent 65%); animation: aur 40s ease-in-out infinite alternate; }
+#aurora i:nth-child(1) { left: -260px; top: -320px; }
+#aurora i:nth-child(2) { right: -300px; top: 120px; background: radial-gradient(circle, color-mix(in srgb, var(--accent-2) 42%, transparent) 0%, transparent 65%); animation-duration: 52s; animation-direction: alternate-reverse; }
+#aurora i:nth-child(3) { left: 560px; top: 520px; opacity: .28; background: radial-gradient(circle, color-mix(in srgb, var(--hot) 40%, transparent) 0%, transparent 65%); animation-duration: 64s; }
+html[data-daypart="day"] #aurora i { opacity: .32; }
+@keyframes aur { from { transform: translate(0, 0) scale(1); } to { transform: translate(260px, 140px) scale(1.25); } }
+html:not([data-lite]) #stage, html:not([data-lite]) .card, html:not([data-lite]) #anchorText {
+  background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); }
+#stage, .card, #anchorText { box-shadow: inset 0 1px 0 rgba(255,255,255,.1), 0 20px 60px rgba(0,0,0,.15), var(--glow); }
+
+/* ---- team-color rim on the stage while a matchup is up ---- */
+#stage.rim { border-color: transparent; box-shadow: inset 0 1px 0 rgba(255,255,255,.1), -50px 0 90px -50px var(--rimA), 50px 0 90px -50px var(--rimB), 0 20px 60px rgba(0,0,0,.15); }
+#stage.rim::after { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 2px; pointer-events: none; z-index: 4;
+  background: linear-gradient(90deg, var(--rimA), var(--rimA) 40%, var(--rimB) 60%, var(--rimB));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: rimIn .9s ease both; }
+@keyframes rimIn { from { opacity: 0; } }
+
+/* ---- segment change: light sweep + label slide ---- */
+#stage.sweep::before { content: ''; position: absolute; top: 0; bottom: 0; left: -45%; width: 40%; z-index: 3; pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgba(255,255,255,.10) 40%, rgba(255,255,255,.28) 50%, rgba(255,255,255,.10) 60%, transparent); animation: sweepGo 1s cubic-bezier(.45,0,.2,1) both; }
+@keyframes sweepGo { to { transform: translateX(400%); } }
+#segLabel.lbl-in { animation: lblIn .6s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes lblIn { from { transform: translateX(-105%); } }
+
+/* ---- score changes roll up with a flash in the team's color ---- */
+.rolled { animation: rollFlash 1.2s ease; } span.rolled { display: inline-block; }
+@keyframes rollFlash { 0%, 30% { color: var(--c, var(--accent)); text-shadow: 0 0 26px var(--c, var(--accent)); transform: scale(1.07); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { #aurora i, #stage.sweep::before, #segLabel.lbl-in { animation: none; } #stage.sweep::before { display: none; } }
+
 /* ---- holiday sets (season-look.js sets html[data-seasonal-theme]; desk-fx.js sets data-holiday) ---- */
 #sl_canvas, #sl_fx, #sl_frost { display: none !important; } /* the site-wide particles; the desk draws its own inside the TV */
 #holidayFx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
 #top, #stage, #side, #anchor { z-index: 1; }
+/* month-long set dressing (desk-fx.js decorSvg): drawn over the panels' edges, under every overlay */
+.dk-layer { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; z-index: 2; overflow: visible; }
+.dk-layer.dk-under { z-index: 1; }
+.dk-bulb { animation: dkTwinkle 2.4s ease-in-out infinite; filter: drop-shadow(0 0 5px currentColor); }
+@keyframes dkTwinkle { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .dk-bulb { animation: none; } }
 html[data-holiday="halloween"] { --accent: #ff8a1f; --accent-2: #9b5cff; --hot: #ff5a1f; --bar: linear-gradient(90deg, #2a1240, #6d28d9 45%, #ff8a1f); }
 html[data-holiday="thanksgiving"] { --accent: #c9772b; --accent-2: #e8a33d; --bar: linear-gradient(90deg, #7a2e12, #b5441c 50%, #e8a33d); }
 html[data-holiday="christmas"] { --accent: #d62828; --accent-2: #18a058; --hot: #d62828; --bar: linear-gradient(90deg, #0b6b3a, #d62828 55%, #f2c14e); }
@@ -482,7 +525,7 @@ html[data-champ="on"] #tv::after { content: ''; position: absolute; inset: -30%;
 </head>
 <body>
 <div id="loading">Warming up the studio…</div>
-<div id="tv"><div id="frame">
+<div id="tv"><div id="aurora" aria-hidden="true"><i></i><i></i><i></i></div><div id="frame">
   <div id="top">
     <div id="brand"><div id="brandMark">—</div><div><div id="brandShow"></div><div id="brandSub"></div></div></div>
     <div id="live" class="off"><i></i><span>LIVE</span></div>
@@ -516,7 +559,7 @@ html[data-champ="on"] #tv::after { content: ''; position: absolute; inset: -30%;
 <script src="season-look.js?v=4"></script>
 <script src="desk-lines.js?v=5"></script>
 <script src="desk-music.js?v=6"></script>
-<script src="desk-fx.js?v=2"></script>
+<script src="desk-fx.js?v=5"></script>
 <script src="desk-data.js?v=7"></script>
 <script src="desk-records.js?v=1"></script>
 <script src="wp-chart.js?v=2"></script>
@@ -525,6 +568,6 @@ html[data-champ="on"] #tv::after { content: ''; position: absolute; inset: -30%;
 <script src="desk-logo3d.js?v=19"></script>
 <script src="desk-cine.js?v=1"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=17"></script>
+<script src="desk.js?v=18"></script>
 </body>
 </html>

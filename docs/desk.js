@@ -186,9 +186,9 @@
       const hasPlayers = L.lineups.size > 0;
       const html = `
         <div class="big-vs">
-          <div class="tm-big" style="--c:${esc(h.color)}">${icon(h)}<div style="min-width:0"><div class="nm" style="font-size:${nameSize(h.name)}px">${esc(h.name)}</div><div class="sc">${fmt(m.hs)}</div><div class="px">Projected ${fmt(m.hx)}</div></div></div>
+          <div class="tm-big" style="--c:${esc(h.color)}">${icon(h)}<div style="min-width:0"><div class="nm" style="font-size:${nameSize(h.name)}px">${esc(h.name)}</div><div class="sc" data-roll="${esc(m.id)}h">${fmt(m.hs)}</div><div class="px">Projected ${fmt(m.hx)}</div></div></div>
           <div class="mid-wp"><div class="p" style="color:${esc(leadH ? h.color : a.color)}">${P}%</div><div class="l">${m.done ? 'Final' : 'Win probability'}</div></div>
-          <div class="tm-big r" style="--c:${esc(a.color)}">${icon(a)}<div style="min-width:0"><div class="nm" style="font-size:${nameSize(a.name)}px">${esc(a.name)}</div><div class="sc">${fmt(m.as)}</div><div class="px">Projected ${fmt(m.ax)}</div></div></div>
+          <div class="tm-big r" style="--c:${esc(a.color)}">${icon(a)}<div style="min-width:0"><div class="nm" style="font-size:${nameSize(a.name)}px">${esc(a.name)}</div><div class="sc" data-roll="${esc(m.id)}a">${fmt(m.as)}</div><div class="px">Projected ${fmt(m.ax)}</div></div></div>
         </div>
         ${(() => { const hh = h2h(L, m.home, m.away); return hh ? `<div class="h2h">${esc(hh)}</div>` : ''; })()}
         <canvas class="chart" id="spotChart" style="height:${hasPlayers ? 190 : 310}px;margin-top:14px"></canvas>
@@ -206,7 +206,7 @@
         `This one started ${Math.round(m.pre >= 50 ? m.pre : 100 - m.pre)}% ${m.pre >= 50 ? h.name : a.name}. Now it’s ${ldr.name} at ${P}%. Drama!`,
         `Only ${gap} points between ${h.name} and ${a.name}. Somebody pass the chips.`,
       ];
-      return { key: 'spotlight', matchup: m, title: Lines.segmentTitle('spotlight', voice(L)), html, dur: 20000, line: lines[Math.floor(Math.random() * lines.length)],
+      return { key: 'spotlight', matchup: m, rim: [h.color, a.color], title: Lines.segmentTitle('spotlight', voice(L)), html, dur: 20000, line: lines[Math.floor(Math.random() * lines.length)],
         after() { drawChart($('spotChart'), m, h, a); } };
     },
     scoreboard(L) {
@@ -216,8 +216,8 @@
         const st = m.done ? '<span class="st-final">FINAL</span>' : '<span class="st-live">LIVE</span>';
         const left = hl != null ? `${hl + al} players left` : `${Math.round(Math.max(m.wp, 100 - m.wp))}% ${m.wp >= 50 ? esc(h.name) : esc(a.name)}`;
         return `<div class="sb">
-          <div class="row ${m.hs >= m.as ? 'lead' : ''}" style="--c:${esc(h.color)}">${icon(h)}<span class="n">${esc(h.name)}</span><span class="s">${fmt(m.hs)}</span></div>
-          <div class="row ${m.as > m.hs ? 'lead' : ''}" style="--c:${esc(a.color)}">${icon(a)}<span class="n">${esc(a.name)}</span><span class="s">${fmt(m.as)}</span></div>
+          <div class="row ${m.hs >= m.as ? 'lead' : ''}" style="--c:${esc(h.color)}">${icon(h)}<span class="n">${esc(h.name)}</span><span class="s" data-roll="${esc(m.id)}h">${fmt(m.hs)}</span></div>
+          <div class="row ${m.as > m.hs ? 'lead' : ''}" style="--c:${esc(a.color)}">${icon(a)}<span class="n">${esc(a.name)}</span><span class="s" data-roll="${esc(m.id)}a">${fmt(m.as)}</span></div>
           <div class="wpbar" style="height:10px;margin-top:10px"><i style="width:${m.wp}%;background:${esc(h.color)}"></i><i style="width:${100 - m.wp}%;background:${esc(a.color)}"></i></div>
           <div class="meta">${st}<span>${left}</span></div></div>`;
       }).join('')}</div>`;
@@ -710,14 +710,44 @@
   }
 
   function stopRecap() { if (recapPlayer) { recapPlayer.stop(); recapPlayer = null; } }
+  // Scores that changed since the last draw roll up to the new number (with a
+  // quick flash in the team's color) instead of just swapping.
+  function rollScores(body, prev) {
+    const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    body.querySelectorAll('[data-roll]').forEach((el) => {
+      const from = prev[el.dataset.roll], to = parseFloat(el.textContent);
+      if (from == null || !isFinite(from) || !isFinite(to) || Math.abs(to - from) < 0.05) return;
+      el.classList.remove('rolled'); void el.offsetWidth; el.classList.add('rolled');
+      if (reduce) return;
+      const t0 = performance.now(), dur = 900, dec = (el.textContent.split('.')[1] || '').length;
+      el.textContent = from.toFixed(dec);
+      const step = (t) => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = (from + (to - from) * e).toFixed(dec); if (k < 1 && el.isConnected) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    });
+  }
+  // Team-color rim around the stage while a matchup is on it (left team | right team).
+  function setRim(seg) {
+    const st = $('stage');
+    if (seg && seg.rim) { st.style.setProperty('--rimA', seg.rim[0]); st.style.setProperty('--rimB', seg.rim[1]); st.classList.add('rim'); }
+    else st.classList.remove('rim');
+  }
+  // Segment change: a light sweep across the stage and the label sliding in.
+  function sweep() {
+    const st = $('stage'); st.classList.remove('sweep'); void st.offsetWidth; st.classList.add('sweep');
+    const lb = $('segLabel'); lb.classList.remove('lbl-in'); void lb.offsetWidth; lb.classList.add('lbl-in');
+  }
   function showSegment(seg, animate) {
     if (seg.key !== 'recap' || animate) stopRecap();
     seg.leagueId = seg.leagueId || cur.id;
+    const body = $('segBody');
+    const prev = {};
+    if (!animate) body.querySelectorAll('[data-roll]').forEach((el) => { prev[el.dataset.roll] = parseFloat(el.textContent); });
     currentSeg = seg;
     $('segLabel').textContent = seg.title;
-    const body = $('segBody');
     body.innerHTML = seg.html;
-    if (animate) { body.classList.remove('seg-in'); void body.offsetWidth; body.classList.add('seg-in'); say(seg.line); }
+    setRim(seg);
+    if (!animate) rollScores(body, prev);
+    if (animate) { body.classList.remove('seg-in'); void body.offsetWidth; body.classList.add('seg-in'); sweep(); say(seg.line); }
     // On a refresh, draw charts right away so the old one never blinks out for a frame.
     if (seg.after) { if (animate) requestAnimationFrame(seg.after); else seg.after(); }
   }
@@ -763,6 +793,7 @@
     stopRecap();
     $('segLabel').textContent = L.studio === 'pro' ? 'A word from our sponsors' : 'Commercial break!';
     const body = $('segBody');
+    setRim(null); sweep();
     body.innerHTML = `<div class="ad"><div class="ad-k">${L.studio === 'pro' ? 'Paid programming' : 'And now a word from\u2026'}</div><div class="ad-brand">${esc(ad.brand)}</div><div class="ad-tag">${esc(ad.tag)}</div><div class="ad-body">${esc(ad.body)}</div><div class="ad-fine">${esc(ad.fine)}</div></div>`;
     body.classList.remove('seg-in'); void body.offsetWidth; body.classList.add('seg-in');
     M.sting('jingle');
@@ -942,7 +973,7 @@
     await sleep(550);
     // Start its entrance while still covered (~1.65s), so it slides in as the
     // wipe uncovers it instead of blinking out and back.
-    const body = $('segBody'); body.classList.remove('seg-in'); void body.offsetWidth; body.classList.add('seg-in');
+    const body = $('segBody'); body.classList.remove('seg-in'); void body.offsetWidth; body.classList.add('seg-in'); sweep();
     await sleep(950); // the wipe finishes sliding off
     say(first.line);
     segStarted = Date.now(); segDur = first.dur || 15000;
@@ -1378,6 +1409,7 @@
     addEventListener('mousemove', () => { document.body.classList.add('ui'); clearTimeout(hideUi); hideUi = setTimeout(() => document.body.classList.remove('ui'), 2500); });
     D.on(onEvent);
     D.__emit = onEvent;
+    window.__deskDebug = { refreshSegment, nextSegment }; // for testing from the console
     window.DeskShow = { segment: (k) => { const seg = SEGMENTS[k] && SEGMENTS[k](cur); if (seg) showSegment(seg, true); return !!seg; }, demo: () => demoEvent(), story: (t) => storyDemo(t), flush: () => flushStories(), commercial: () => commercialBreak(), handoff: (fromAd) => handoff(leagues.find((L) => L !== cur && L.year), { fromAd }), bumper: (i) => logoBumper(cur, cur.matchups[i || 0]), logo3d: (mode, i) => { const m = cur.matchups[i || 0]; const el = $('logo3d'); el.classList.add('show'); return Logo3D.play(el, { mode, teams: [D.team(cur, m.home), D.team(cur, m.away)], ms: 6000 }).then((ok) => { el.classList.remove('show'); return ok; }); }, champIntro: () => { champIntroAt.clear(); return champIntro(cur); }, champFinale: (id) => champFinale(cur, id || (bracketOf(cur) || {}).champion), bracket: () => bracketOf(cur), restudio: () => applyStudio(cur), checkPlayoffs: (q) => checkPlayoffs(q), replay: (i) => playReplay(cur, cur.matchups[i || 0]), get cur() { return cur; } }; // for testing
     try {
       leagues = (await D.init()).filter((L) => L.year);

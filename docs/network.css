@@ -1,0 +1,32 @@
+/* network.css -- the News Desk's broadcast look, shared by every page:
+   slanted tabs and buttons in the desk's condensed font, section headings as
+   slanted gradient tags (like the desk's segment labels), and a gradient rule
+   under the page title. Loaded after each page's own styles. Colors follow
+   --accent, so holiday weeks and dark mode carry through. */
+:root {
+  --net-font: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --net-bar: linear-gradient(90deg, color-mix(in srgb, var(--accent) 70%, #000), var(--accent) 55%, color-mix(in srgb, var(--accent) 55%, #3fd8ff));
+}
+
+/* Tabs and view switches: skewed broadcast chips. Skewing the whole chip (not
+   clipping it) keeps the border on every edge and slants the text with it. */
+.top-nav-link, .view-btn {
+  font-family: var(--net-font); font-weight: 700; font-size: 15px; letter-spacing: .05em; text-transform: uppercase;
+  border-radius: 3px; transform: skewX(-10deg); padding: 5px 15px;
+}
+.top-nav-link.is-active, .view-btn.active { background: var(--net-bar); border-color: transparent; color: #fff; box-shadow: 0 3px 12px color-mix(in srgb, var(--accent) 35%, transparent); }
+
+/* Section headings: a slanted gradient tag. */
+.section-title {
+  display: table; margin: 36px auto 10px; padding: 5px 26px 5px 18px;
+  font-family: var(--net-font); font-weight: 800; font-style: italic; text-transform: uppercase; letter-spacing: .04em;
+  background: var(--net-bar); color: #fff; clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+}
+
+/* Page titles: a short gradient rule underneath, slanted like the tags. */
+.page-title::after, .title-row h2::after {
+  content: ''; display: block; width: 72px; height: 4px; margin: 8px auto 0; background: var(--net-bar); transform: skewX(-24deg); border-radius: 1px;
+}
+
+/* The light/dark switch sits in the nav on some pages -- it's a setting, not a tab, so it keeps its round shape. */
+.top-nav-link#themeToggle { transform: none; border-radius: 999px; font-family: var(--font-body); font-weight: 400; text-transform: none; letter-spacing: 0; font-size: var(--text-sm, 13px); padding: 6px 14px; }
