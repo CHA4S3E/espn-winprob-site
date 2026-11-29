@@ -6183,7 +6183,7 @@ function buildWhatIfShell() {
       </div>
       <div id="whatIfCardSlot"></div>
       <div class="whatif-scoreline" id="whatIfScoreLine"></div>
-      <div class="whatif-note">Each team's own score is real and unaffected by this -- only who they're matched up against is hypothetical. Uses the same win-probability and Upset Watch models as the live site; see the comment near whatIfDynamicStddev for the one small approximation it makes.</div>
+      <div class="whatif-note">Each team's own score is real and unaffected by this -- only who they're matched up against is hypothetical. Uses the same win-probability and Upset Watch models as the live site.</div>
     </div>
   `;
 }

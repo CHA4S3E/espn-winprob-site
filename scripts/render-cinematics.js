@@ -37,7 +37,10 @@ const ALL = process.argv.includes('--all');
 const ONLY = (process.argv.find((a) => a.startsWith('--team=')) || '').slice(7);
 const TILES = process.argv.includes('--tiles'); // only re-make the emblem stills, keep the clips
 const ROLL = process.argv.includes('--roll'); // only (re)make the roll-call spin-in clips
-const ROLLCALL = process.argv.includes('--rollcall'); // only (re)make the one-shot kickoff roll call
+const ROLLCALL = process.argv.includes('--rollcall');
+const KEYFRAMES = (process.argv.find((a) => a.startsWith('--keyframes=')) || '').slice(12); // e.g. --keyframes=2,9,20 --out=/tmp/k : stills only
+const KF_OUT = (process.argv.find((a) => a.startsWith('--out=')) || '').slice(6);
+const NIGHT = process.argv.includes('--night'); // only (re)make the one-shot kickoff roll call
 
 function serve(dir) {
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png' };
@@ -54,7 +57,7 @@ const PAGE = `<!doctype html><meta charset="utf-8">
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }</script>
 <style>html,body{margin:0;background:#000} #host{position:relative;width:${RENDER[0]}px;height:${RENDER[1]}px} .logo3d-canvas{position:absolute;inset:0;width:100%!important;height:100%!important}</style>
 <div id="host"></div>
-<script src="config.js"></script><script src="wp-chart.js"></script><script src="desk-logo3d.js"></script>`;
+<script src="config.js"></script><script src="wp-chart.js"></script><script src="desk-logo3d.js"></script><script src="desk-world.js"></script>`;
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
@@ -131,7 +134,49 @@ const PAGE = `<!doctype html><meta charset="utf-8">
     // so the desk can put names on screen in sync with it.
     const stampOf = (t) => (/[?&]t=(\d+)/.exec(t.logoUrl) || [])[1] || t.logoUrl || t.emoji;
     const rcStamp = teams.slice().sort((a, b) => (a.id < b.id ? -1 : 1)).map((t) => t.id.slice(0, 8) + ':' + stampOf(t) + ':' + t.color).join('|');
-    if (!ONLY && !TILES && !ROLL && (ROLLCALL || ALL || !manifest.rollcall || manifest.rollcall.stamp !== rcStamp)) {
+    // The diorama version (docs/desk-world.js) when every team has a spot in
+    // scripts/world-spots.json; otherwise the studio carousel below.
+    const spotsPath = path.join(ROOT, 'scripts', 'world-spots.json');
+    const spotsCfg = !process.argv.includes('--studio') && fs.existsSync(spotsPath) ? JSON.parse(fs.readFileSync(spotsPath, 'utf8')) : null;
+    let world = null;
+    if (spotsCfg) {
+      const byName = new Map(teams.map((t) => [t.name, t]));
+      const build = (list) => {
+        const spots = list.map((s) => ({ key: s.key, lat: s.lat, lon: s.lon, ids: s.teams.map((n) => (byName.get(n) || {}).id).filter(Boolean) }));
+        const ids = spots.flatMap((s) => s.ids), ts = ids.map((id) => teams.find((t) => t.id === id));
+        const league = ts[0] && ts[0].league;
+        return { league, spots, teams: ts, complete: !!league && ts.every((t) => t.league === league) && teams.filter((t) => t.league === league).every((t) => ids.includes(t.id)) };
+      };
+      const b = build(spotsCfg.branford), n = build(spotsCfg.northeast);
+      if (b.complete && n.complete && b.league !== n.league) world = { branford: b, northeast: n };
+      else console.log('world roll call: not every team has a spot in scripts/world-spots.json -- using the studio version');
+    }
+    const cfgHash = spotsCfg ? require('crypto').createHash('md5').update(JSON.stringify(spotsCfg)).digest('hex').slice(0, 8) : 'studio';
+    const rcStampAll = rcStamp + '|' + (world ? 'world:' + cfgHash : 'studio');
+    if (world && KEYFRAMES) {
+      const times = KEYFRAMES.split(',').map(Number), out = KF_OUT || path.join(require('os').tmpdir(), 'keyframes');
+      fs.mkdirSync(out, { recursive: true });
+      await page.exposeFunction('saveKey', (i, dataUrl) => fs.writeFileSync(path.join(out, `${NIGHT ? 'night' : 'day'}-${String(times[i]).padStart(5, '0')}.jpg`), Buffer.from(dataUrl.split(',')[1], 'base64')));
+      const res = await page.evaluate(async ({ world, landmarks, night, times }) => {
+        const geo = await (await fetch('cinematics/world-geo.json')).json();
+        return DeskWorld.render(document.getElementById('host'), { geo, branford: world.branford, northeast: world.northeast, landmarks, night, keyframes: { times, onFrame: (cv, i) => window.saveKey(i, cv.toDataURL('image/jpeg', 0.92)) } });
+      }, { world, landmarks: spotsCfg.landmarks || {}, night: NIGHT, times });
+      console.log('keyframes saved to', out, '| total', res.total.toFixed(1) + 's', '| shots', JSON.stringify(res.shots.map((s) => +s.t0.toFixed(1))));
+    } else if (world && !ONLY && !TILES && !ROLL && (ROLLCALL || ALL || !manifest.rollcall || manifest.rollcall.stamp !== rcStampAll)) {
+      console.log('rendering the world roll call');
+      const dir = fs.mkdtempSync(path.join(tmp, 'world-')), t0 = Date.now();
+      const res = await page.evaluate(async ({ world, fps, dir, landmarks, night }) => {
+        const geo = await (await fetch('cinematics/world-geo.json')).json();
+        const host = document.getElementById('host');
+        return DeskWorld.render(host, { geo, branford: world.branford, northeast: world.northeast, landmarks, night, record: { fps, onFrame: (cv, i) => window.saveFrame(dir, i, cv.toDataURL('image/jpeg', 0.92)) } });
+      }, { world, fps: FPS, dir, landmarks: spotsCfg.landmarks || {}, night: NIGHT });
+      const file = 'cinematics/rollcall.mp4';
+      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(dir, '%04d.jpg'), '-vf', `scale=${SIZE[0]}:${SIZE[1]}:flags=lanczos`, '-c:v', 'libx264', '-preset', 'slow', '-crf', '21', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', path.join(DOCS, file)]);
+      fs.rmSync(dir, { recursive: true, force: true });
+      manifest.rollcall = { file, kind: 'world', stamp: rcStampAll, bpm: 104, trackEnd: res.trackEnd, total: res.total, slots: res.slots };
+      fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 1));
+      console.log(`  world roll call: ${((Date.now() - t0) / 1000).toFixed(0)}s, ${(fs.statSync(path.join(DOCS, file)).size / 1e6).toFixed(2)} MB`);
+    } else if (!world && !ONLY && !TILES && !ROLL && (ROLLCALL || ALL || !manifest.rollcall || manifest.rollcall.stamp !== rcStampAll)) {
       const BPM = 104, beat = 60000 / BPM, leaguesOrder = [...new Set(teams.map((t) => t.league))].sort();
       const slots = [];
       leaguesOrder.forEach((lid, row) => {
@@ -148,7 +193,7 @@ const PAGE = `<!doctype html><meta charset="utf-8">
       execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(dir, '%04d.jpg'), '-vf', `scale=${SIZE[0]}:${SIZE[1]}:flags=lanczos`, '-c:v', 'libx264', '-preset', 'slow', '-crf', '22', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', path.join(DOCS, file)]);
       fs.rmSync(dir, { recursive: true, force: true });
       let at = 0;
-      manifest.rollcall = { file, stamp: rcStamp, bpm: BPM, trackEnd: res.trackEnd / 1000, total: res.total / 1000,
+      manifest.rollcall = { file, stamp: rcStampAll, bpm: BPM, trackEnd: res.trackEnd / 1000, total: res.total / 1000,
         slots: slots.map((s) => { at += s.d; return s.kind === 'gap' ? { kind: 'gap', league: s.league, at: at / 1000 } : { kind: 'team', id: s.team.id, league: s.team.league, at: at / 1000 }; }) };
       fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 1));
       console.log(`  roll call: ${((Date.now() - t0) / 1000).toFixed(0)}s, ${(fs.statSync(path.join(DOCS, file)).size / 1e6).toFixed(2)} MB`);

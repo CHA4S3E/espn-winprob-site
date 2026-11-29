@@ -703,7 +703,7 @@
     rowKeys.forEach((r, ri) => {
       const bx = -totalW / 2 + ri * (blockW + GAP) + blockW / 2, n = rows[r].length;
       rows[r].forEach((i, c) => { const rr = Math.floor(c / COLS), cc = c % COLS, nr = Math.min(COLS, n - rr * COLS);
-        target.set(i, { x: bx + (cc - (nr - 1) / 2) * GX, y: 0.35 + ((maxRows - 1) / 2 - rr) * GY, order: ri * 20 + c }); });
+        target.set(i, { x: bx + (cc - (nr - 1) / 2) * GX, y: 0.8 + ((maxRows - 1) / 2 - rr) * GY, order: ri * 20 + c }); });
     });
     const { camera, cv } = e;
     cv.style.opacity = 0; host.appendChild(cv);
@@ -750,7 +750,7 @@
       const pb = io(Math.min(1, fu / (finaleMs * 0.9)));
       const drift = fu > finaleMs ? (fu - finaleMs) / holdMs : 0;
       camera.position.copy(V(lerp(0.6 * Math.sin(s * 0.45), 0, pb), lerp(0.75 + 0.1 * Math.sin(s * 0.6), 0.75, pb), lerp(5.1, fitZ, pb) - drift * 0.5));
-      camera.lookAt(V(0, lerp(0.5, 0.78, pb), lerp(0.6, 1.0, pb))); // formation sits in the lower part of the frame, under the title
+      camera.lookAt(V(0, lerp(0.5, 1.23, pb), lerp(0.6, 1.0, pb))); // formation sits in the lower part of the frame, under the title
       e.key.position.set(7 * Math.sin(s * 0.7), 5, 6);
       e.flare.material.opacity = (T().bloom ? 0.42 : 0.55) + 0.06 * Math.sin(s * 1.3);
       cv.style.opacity = rec ? 1 : Math.max(0, Math.min(1, el / 400));
@@ -899,5 +899,8 @@
     return true;
   }
 
-  window.Logo3D = { _debug: { logoCanvas, reliefNormal, lookFor }, play, supported, warm, prepare, tier: () => tierName, preloadAll: () => T().preloadAll };
+  // For the offline diorama renderer (desk-world.js): the shared Three.js
+  // build, renderer and environment light, and the emblem builder.
+  async function world() { const e = await warm(); if (!e) return null; return { L3: e.L3, renderer: e.renderer, env: e.scene.environment, emblem: (t) => emblem(t, false) }; }
+  window.Logo3D = { _world: world, _debug: { logoCanvas, reliefNormal, lookFor }, play, supported, warm, prepare, tier: () => tierName, preloadAll: () => T().preloadAll };
 })();
