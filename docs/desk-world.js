@@ -1865,6 +1865,11 @@
       const sh = shots[si], u = clamp01((sTime - sh.t0) / sh.d), S = sh.S;
       if (curScene !== S) { curScene = S; for (const [, g] of emblems) if (g.parent) g.parent.remove(g); }
       const c = galleryView || camFor(sTime); camera.position.copy(c.pos); camera.lookAt(c.look);
+      if (!galleryView) { // like a drone pilot: bank into turns (from how fast the heading swings), plus the faintest airborne drift
+        const qa = camFor(Math.max(0, sTime - 0.12)), qb = camFor(sTime + 0.12), yaw = (q2) => Math.atan2(q2.look.x - q2.pos.x, q2.look.z - q2.pos.z);
+        let dy = qa.S === qb.S ? yaw(qb) - yaw(qa) : 0; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+        const roll = Math.max(-0.13, Math.min(0.13, dy / 0.24 * 0.075)) + Math.sin(sTime * 0.53) * 0.004 + Math.sin(sTime * 0.91 + 1) * 0.003;
+        camera.rotateZ(roll); }
       const focus = c.pos.distanceTo(c.look);
       // Depth precision follows the shot: the near plane sits as far out as the closest thing
       // could be (a fraction of the camera's height and of the distance to what it looks at),
