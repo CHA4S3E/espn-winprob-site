@@ -1343,7 +1343,7 @@
     // the shore is the terrain itself: it slopes smoothly down past the coastline and under the water,
     // so its (grid-stepped) outer edge is hidden beneath the sea and land meets water as a sandy beach
     const sstep = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
-    const fieldB = sdfField(THREE, landXY, TB, 0.006), sdB = fieldB.sd;
+    const fieldB = sdfField(THREE, landXY, TB, 0.006, 8), sdB = fieldB.sd;
     const shoreB = (x, z) => lerp(WY - 0.012, TYB, sstep(-0.02, 0.07, sdB(x, z))); // a ~120 m beach, at the true coastline
     const top = (x, z) => (sdB(x, z) > -0.05 ? shoreB(x, z) + Hb(x, z) : WY);
     root.add(map.ribbon((B.land || [...B.town, ...B.neighbors]).map((p) => p[0]), (x, z) => top(x, z) + 0.0015, 0.006, layer(new THREE.MeshStandardMaterial({ color: 0x2fd0c4, emissive: 0x2fd0c4, emissiveIntensity: night ? 1.6 : 0.55, roughness: 0.4, transparent: true, opacity: 0.8 }), 6))); // the reference's glowing teal coastline
@@ -1423,6 +1423,7 @@
       const ang = r() * Math.PI, ca = Math.cos(ang), sa = Math.sin(ang), rows = 2 + Math.floor(r() * 2), len = R0 * 1.8;
       for (let k = 0; k < rows; k++) {
         const off = (k - (rows - 1) / 2) * 0.09, sx = x - sa * off, sz = z + ca * off;
+        if (sdB(sx, sz) < 0.05) continue; // (streets are flat strips: not on the beach slope)
         streets.push({ x: sx, y: top(sx, sz) + 0.0012, z: sz, s: 1, sx: len, sy: 0.0015, sz: 0.012, ry: -ang, c: night ? '#2a2520' : '#9a948a' });
         for (let d = -len / 2 + 0.02; d < len / 2; d += 0.034 + r() * 0.012) for (const sd of [-1, 1]) {
           if (r() < 0.12) continue;
@@ -1439,6 +1440,8 @@
       const x = lerp(pa.x, pb.x, r()), z = lerp(pb.z, pa.z, r()); if (!onLand(x, z)) continue;
       const shore = !onLand(x, z + 0.18) || !onLand(x + 0.18, z) || !onLand(x - 0.18, z) || !onLand(x, z - 0.18);
       const rr = 0.08 + r() * 0.12; if (!free(x, z, rr)) continue;
+      // a flat patch only where the ground is flat enough to hold it, and off the beach (else it floats or clips)
+      if (sdB(x, z) < rr + 0.05) continue; { let lo = 1e9, hi = -1e9; for (const [dx, dz] of [[0, 0], [rr, 0], [-rr, 0], [0, rr], [0, -rr]]) { const h2 = top(x + dx, z + dz); lo = Math.min(lo, h2); hi = Math.max(hi, h2); } if (hi - lo > 0.003) continue; }
       if (shore) { patches.push({ x, y: top(x, z) + 0.001, z, s: rr, sy: 0.002, sz: rr * (0.5 + r() * 0.5), ry: r() * 6, c: night ? '#3a3a22' : ['#b8a868', '#a6a25c', '#c2b070'][Math.floor(r() * 3)] }); occupied.push({ x, z, r: rr * 0.8 }); n++; }
       else if (!inTown(x, z) || r() < 0.35) { const fc = night ? '#2c2a18' : ['#d9c26a', '#c7a94a', '#9caf55', '#b89a5a', '#cfb25c'][Math.floor(r() * 5)]; patches.push({ x, y: top(x, z) + 0.001, z, s: rr * 1.4, sy: 0.002, sz: rr * 0.9, ry: r() * 3.14, c: fc, field: true }); occupied.push({ x, z, r: rr }); n++; }
     }
@@ -1469,7 +1472,7 @@
     // (out to ~34 km, where the haze takes over) gets forest too, so the map never just stops
     const farTrees = [];
     { const [wx0, wz0, wx1, wz1] = B.wide, a = map.P(wz0, wx0), b2 = map.P(wz1, wx1), WB = { x0: Math.max(a.x, -34), x1: Math.min(b2.x, 34), z0: Math.max(b2.z, -34), z1: Math.min(a.z, 34) };
-      const landW = rasterMask(landXY, WB, 0.05, 0), FN = noise2(17), sdW = sdfField(THREE, landXY, WB, 0.03).sd;
+      const landW = rasterMask(landXY, WB, 0.05, 0), FN = noise2(17), sdW = sdfField(THREE, landXY, WB, 0.03, 3).sd;
       // the ground beyond the town map (the detailed terrain covers the middle, a hair higher): the same
       // distance-field beach all round, grass inland, so the far woods stand on land and nothing is a cliff
       const farY = (x, z) => lerp(WY - 0.012, TYB - 0.003, sstep(-0.03, 0.12, sdW(x, z)));
