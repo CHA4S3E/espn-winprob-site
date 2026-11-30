@@ -276,7 +276,7 @@
   // sd(x, z) is the distance to the shore, + on land, - at sea. Shapes the beaches (thin land like Long
   // Island's forks keeps its full shape -- a blur would shrink it away) and the waves, whose contours
   // then run parallel to the visible shore. nearTex(dFar): 1 at the shore fading to 0 at dFar offshore.
-  function sdfField(THREE, polysXY, box, px) {
+  function sdfField(THREE, polysXY, box, px, closeR = 3) {
     const W = Math.round((box.x1 - box.x0) / px), H = Math.round((box.z1 - box.z0) / px), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const g = cv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.fillStyle = '#fff';
     // round off stair-stepped corners in the shoreline data (corner cutting keeps thin land intact, unlike a blur);
@@ -293,6 +293,10 @@
       for (let x = 0; x < W; x++) { for (let y = 0; y < H; y++) f[y] = src(x + y * W) ? 0 : INF; pass(H); for (let y = 0; y < H; y++) D[x + y * W] = d[y]; }
       for (let y = 0; y < H; y++) { for (let x = 0; x < W; x++) f[x] = D[x + y * W]; pass(W); for (let x = 0; x < W; x++) D[x + y * W] = d[x]; }
       return D; };
+    // close hairline gaps: neighboring outlines (a town and the next town over, two states) don't quite
+    // meet, and the slivers between them read as winding sandy "rivers". Grow the land by closeR pixels,
+    // then shrink it back: slivers fill in, real rivers and bays (wider than ~2 closeR) stay open
+    if (closeR > 0) { const r2 = closeR * closeR, grown = edt((i) => land[i]), back = edt((i) => grown[i] > r2); for (let i = 0; i < N; i++) land[i] = back[i] > r2 ? 1 : 0; }
     const toLand = edt((i) => land[i]), toSea = edt((i) => !land[i]), sdv = new Float32Array(N);
     for (let i = 0; i < N; i++) sdv[i] = (land[i] ? Math.sqrt(toSea[i]) - 0.5 : 0.5 - Math.sqrt(toLand[i])) * px;
     for (let pass = 0; pass < 4; pass++) { const t2 = new Float32Array(N); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let a = 0, c = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < W && yy < H) { a += sdv[xx + yy * W]; c++; } } t2[x + y * W] = a / c; } sdv.set(t2); } // four soft passes: the pixel corners of the raster round off into a smooth shoreline
@@ -556,7 +560,7 @@
         diffuseColor.rgb *= mix(1.0, 0.82 + 0.36 * leaf, fFade);`}`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { vec3 sX = dFdx(-vViewPosition), sY = dFdy(-vViewPosition); vec3 R1 = cross(sY, normal), R2 = cross(normal, sX); float det = dot(sX, R1);
-          vec3 gH = sign(det) * (dFdx(fH) * R1 + dFdy(fH) * R2); normal = normalize(abs(det) * normal - gH * ${pine ? '1.4 * fFade' : '0.9'}); }`)
+          vec3 gH = sign(det) * (dFdx(fH) * R1 + dFdy(fH) * R2); vec3 nb = abs(det) * normal - gH * ${pine ? '1.4 * fFade' : '0.9'}; normal = dot(nb, nb) > 1e-12 ? normalize(nb) : normal; }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance += diffuseColor.rgb * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0) * 0.14 * (0.4 + 0.6 * fH);`);
     };
@@ -1981,7 +1985,7 @@
     const VS = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
     const mk = (fs, uniforms, extra) => new THREE.ShaderMaterial(Object.assign({ vertexShader: VS, fragmentShader: fs, uniforms, depthTest: false, depthWrite: false, toneMapped: false }, extra || {}));
     // accumulate one sub-frame (additively, 1/K of it)
-    const add = mk('uniform sampler2D tSrc; uniform float uW; varying vec2 vUv; void main() { gl_FragColor = vec4(texture2D(tSrc, vUv).rgb * uW, 1.0); }',
+    const add = mk('uniform sampler2D tSrc; uniform float uW; varying vec2 vUv; void main() { vec3 c = texture2D(tSrc, vUv).rgb; if (!(c.r >= 0.0 && c.g >= 0.0 && c.b >= 0.0 && c.r < 6e4 && c.g < 6e4 && c.b < 6e4)) c = vec3(0.0); gl_FragColor = vec4(c * uW, 1.0); }', // (a stray NaN pixel spread into black blocks)
       { tSrc: { value: null }, uW: { value: 1 } }, { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true });
     // bloom: bright parts, then a separable blur at quarter size
     const bright = mk('uniform sampler2D tSrc; uniform float uTh; varying vec2 vUv; void main() { vec3 c = texture2D(tSrc, vUv).rgb; float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); gl_FragColor = vec4(c * smoothstep(uTh, uTh * 1.8, l), 1.0); }',
