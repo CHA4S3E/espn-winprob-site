@@ -171,7 +171,9 @@
       const len = 0.6 * (0.86 + bump) * (n.y < -0.2 ? 0.86 + 0.14 * (1 + n.y) : 1); // a flatter underside
       v.copy(n).multiplyScalar(len); p.setXYZ(i, v.x, v.y * 0.92, v.z); k.push(bump);
       const ao = 0.5 + 0.5 * Math.min(1, (n.y + 1) / 1.4); const crease = 0.82 + 0.18 * Math.min(1, bump / 0.12);
-      const c = Math.min(1, ao * crease + 0.12); col.push(c, c, c);
+      // a sunlit crown (warmer, lighter on top), and leaf-to-leaf variation across the canopy
+      const sun = Math.max(0, n.y - 0.35) * 0.28, jit = (r() - 0.5) * 0.12;
+      const c = Math.min(1.25, ao * crease + 0.12 + jit); col.push(Math.min(1.3, c + sun * 1.1), Math.min(1.3, c + sun * 0.9), Math.min(1.3, c + sun * 0.4));
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
   }
@@ -590,8 +592,9 @@
       .map(([la, lo, sx, sy, k]) => { const c = map.P(la, lo); return { x: c.x, z: c.z, rx: sx * map.kx / 2, rz: sy * map.kz / 2, k }; });
     const Hraw = (x, z) => {
       let m = 0; for (const R of RANGES) { const e = Math.exp(-(((x - R.x) / R.rx) ** 2 + ((z - R.z) / R.rz) ** 2) * 1.4); if (e > 0.01) m += e * R.k; }
-      const roll = 0.03 * NZ.fbm(x * 0.32, z * 0.32, 4);
-      return roll + Math.min(1.2, m) * (0.1 + 0.42 * NZ.ridged(x * 0.42, z * 0.42, 5));
+      const roll = 0.07 * Math.pow(NZ.fbm(x * 0.45, z * 0.45, 4), 1.6);
+      const rg = NZ.ridged(x * 0.85, z * 0.85, 6);
+      return roll + Math.min(1.3, m) * (0.06 + 0.95 * Math.pow(rg, 1.7));
     };
     const flat = (x, z) => { let f = 1; for (const p of spotPts) { const d = Math.hypot(p.x - x, p.z - z); f = Math.min(f, clamp01((d - 0.5) / 0.9)); } return f * f * (3 - 2 * f); };
     const Hgt = (x, z) => { const ms = landSoft(x, z); return ms <= 0.001 ? 0 : Hraw(x, z) * ms * ms * flat(x, z); };
@@ -711,12 +714,12 @@
       const wing = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.01, 0.42), pm); const tail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.1, 0.01), pm); tail.position.set(-0.18, 0.05, 0);
       const trail = new THREE.Mesh(new THREE.PlaneGeometry(4, 0.05), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: night ? 0 : 0.5, depthWrite: false, side: THREE.DoubleSide })); trail.position.x = -2.2; trail.rotation.x = Math.PI / 2;
       p.add(body, wing, tail, trail); if (night) { const blink = new THREE.PointLight(0xff3030, 0.6, 1); p.add(blink); }
-      root.add(p); planes.push({ p, x0: lerp(-20, 15, r()), z0: lerp(-15, 8, r()), a: r() * 6.28, h: 7 + r() * 3, v: 1.1 });
+      root.add(p); planes.push({ p, x0: lerp(-20, 15, r()), z0: lerp(-15, 8, r()), a: r() * 6.28, h: 13 + r() * 3, v: 1.1 }); // above every camera path
     }
     const balloons = [];
     if (!night) for (let i = 0; i < 7; i++) {
       const b = new THREE.Group(), col = ['#d9482b', '#e8b02a', '#3a7ad9', '#6ab04c', '#c33c9a', '#f07a2a', '#2ab0b0'][i];
-      const env = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 12), new THREE.MeshStandardMaterial({ color: col, roughness: 0.6 })); env.scale.y = 1.15;
+      const env = new THREE.Mesh(new THREE.SphereGeometry(0.16, 24, 18), new THREE.MeshStandardMaterial({ color: col, roughness: 0.6, transparent: true })); env.scale.y = 1.15;
       const basket = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.05), new THREE.MeshStandardMaterial({ color: 0x6a4a2a })); basket.position.y = -0.24;
       b.add(env, basket); b.traverse((m) => { m.castShadow = true; });
       const p = map.P(lerp(41.3, 43.6, r()), lerp(-74.5, -70.8, r())); b.position.set(p.x, 1.6 + r() * 1.6, p.z); root.add(b); balloons.push({ b, y0: b.position.y, ph: r() * 6 });
@@ -762,7 +765,8 @@
     }
     const tick = (s) => { neTick(s); waterN.offset.set(s * 0.008, s * 0.005); clouds.forEach((c, i) => { c.c.position.x = c.x0 + s * 0.1 * (1 + (i % 3)); }); for (const [, rg] of rigs) rg.st.wave(s); };
     const lowClouds = cloudLayer(THREE, root, rng(91), 46, { x: [-30, 26], y: [3, 9], z: [-24, 18], s: [3, 7] }, night);
-    return { scene, root, map, rigs, tick: (s, cam) => { tick(s); lowClouds(s, cam); }, P: map.P, size: SIZE, night };
+    const fadeNear = (s, cam) => { if (!cam) return; for (const bl of balloons) { const d = bl.b.position.distanceTo(cam), k = clamp01((d - 0.6) / 1.4); bl.b.visible = k > 0.01; bl.b.traverse((m) => { if (m.material) { m.material.transparent = true; m.material.opacity = k; } }); } };
+    return { scene, root, map, rigs, tick: (s, cam) => { tick(s); lowClouds(s, cam); fadeNear(s, cam); }, P: map.P, size: SIZE, night };
   }
 
   // ------------------------------------------------------------------ the camera "lens"
