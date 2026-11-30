@@ -119,12 +119,81 @@
     const inPolys = (polysXY, x, z) => polysXY.some((rings) => pointIn(rings, x, -z));
     return { P, ringXY, extrude, ribbon, path, inPolys, kx, kz };
   }
+  // Layers that lie flat on top of each other (town over land, fields and streets over the
+  // town, roads over those; states over land and borders/highways over states) are only a
+  // millimeter or two apart in the model -- far from the camera the depth buffer can't tell
+  // them apart and they flicker through each other (z-fighting). Each layer is pushed
+  // toward the camera in depth by its place in the stack instead.
+  const layer = (m, n) => { m.polygonOffset = true; m.polygonOffsetFactor = -n; m.polygonOffsetUnits = -n * 4; return m; };
   function scatter(THREE, parent, geo, mat, list, castShadow) {
     if (!list.length) return null;
     const m = new THREE.InstancedMesh(geo, mat, list.length), q = new THREE.Object3D(), c = new THREE.Color();
     list.forEach((it, i) => { q.position.set(it.x, it.y, it.z); q.rotation.set(it.rx || 0, it.ry || 0, 0); q.scale.set(it.sx || it.s, it.sy || it.s, it.sz || it.s); q.updateMatrix(); m.setMatrixAt(i, q.matrix); c.set(it.c); m.setColorAt(i, c); });
     m.castShadow = !!castShadow; m.receiveShadow = true; parent.add(m); return m;
   }
+
+
+  // ------------------------------------------------------------------ softer shapes
+  // Trees as round, lumpy clumps (not gems): a dense sphere pushed out by a few
+  // big bumps, smooth-shaded, with vertex colors that darken toward the bottom
+  // and into the creases -- a cheap stand-in for ambient occlusion.
+  function leafClump(THREE, seed) {
+    const g = new THREE.IcosahedronGeometry(0.6, 3), p = g.attributes.position, r = rng(seed), v = new THREE.Vector3();
+    const bumps = Array.from({ length: 7 }, () => ({ d: new THREE.Vector3(r() - 0.5, r() * 0.8 - 0.1, r() - 0.5).normalize(), a: 0.1 + r() * 0.14, w: 0.5 + r() * 0.4 }));
+    const col = [], k = [];
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i); const n = v.clone().normalize();
+      let bump = 0; for (const b of bumps) bump += b.a * Math.max(0, n.dot(b.d) - (1 - b.w)) / b.w;
+      const len = 0.6 * (0.86 + bump) * (n.y < -0.2 ? 0.86 + 0.14 * (1 + n.y) : 1); // a flatter underside
+      v.copy(n).multiplyScalar(len); p.setXYZ(i, v.x, v.y * 0.92, v.z); k.push(bump);
+      const ao = 0.5 + 0.5 * Math.min(1, (n.y + 1) / 1.4); const crease = 0.82 + 0.18 * Math.min(1, bump / 0.12);
+      const c = Math.min(1, ao * crease + 0.12); col.push(c, c, c);
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
+  }
+  // A pine: three stacked cones, smooth, darker underneath each tier.
+  function pineGeo(THREE) {
+    const parts = [[0.5, 0.55, 0.22], [0.4, 0.5, 0.5], [0.28, 0.42, 0.76]].map(([rad, h, y]) => { const c = new THREE.ConeGeometry(rad, h, 12, 2).toNonIndexed(); c.translate(0, y - 0.5, 0); return c; });
+    const pos = [], col = [];
+    for (const c of parts) { const a = c.attributes.position; for (let i = 0; i < a.count; i++) { pos.push(a.getX(i), a.getY(i), a.getZ(i)); const t = 0.55 + 0.45 * Math.min(1, Math.max(0, (a.getY(i) + 0.5))); col.push(t, t, t); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
+  }
+  // A smooth mountain: a many-sided cone roughened with low-frequency noise.
+  function mountainGeo(THREE, seed) {
+    const g = new THREE.ConeGeometry(0.6, 1, 28, 8), p = g.attributes.position, r = rng(seed), ph = [r() * 6, r() * 6, r() * 6], col = [];
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(z, x), h = y + 0.5;
+      const n = 1 + 0.16 * Math.sin(a * 3 + ph[0]) + 0.09 * Math.sin(a * 7 + ph[1] + h * 4) + 0.05 * Math.sin(a * 13 + ph[2]);
+      const k = Math.pow(1 - h, 0.85) / Math.max(1e-3, 1 - h); p.setXYZ(i, x * n * (h < 0.999 ? k : 1), y, z * n * (h < 0.999 ? k : 1));
+      const t = 0.62 + 0.38 * h; col.push(t, t, t);
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
+  }
+  // Soft clouds: sprites drawn from a few overlapping puffs, at camera height so shots fly through them.
+  function cloudTex(THREE, seed) {
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 160; const x = cv.getContext('2d'), r = rng(seed);
+    for (let i = 0; i < 14; i++) {
+      const cx = 50 + r() * 156, cy = 70 + r() * 40 - (Math.abs(cx - 128) < 50 ? 18 : 0), rad = 28 + r() * 34;
+      const gr = x.createRadialGradient(cx, cy, 0, cx, cy, rad); gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(0.55, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = gr; x.beginPath(); x.arc(cx, cy, rad, 0, Math.PI * 2); x.fill();
+    }
+    // a slightly shaded underside
+    const sh = x.createLinearGradient(0, 60, 0, 150); sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(40,60,90,.35)');
+    x.globalCompositeOperation = 'source-atop'; x.fillStyle = sh; x.fillRect(0, 0, 256, 160);
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+  }
+  function cloudLayer(THREE, root, r, n, box, night) {
+    const texs = [1, 2, 3, 4].map((k) => cloudTex(THREE, k * 31));
+    const list = [];
+    for (let i = 0; i < n; i++) {
+      const m = new THREE.SpriteMaterial({ map: texs[i % 4], transparent: true, depthWrite: false, opacity: night ? 0.22 : 0.92, color: night ? 0x8090b8 : 0xffffff, fog: true });
+      const sp = new THREE.Sprite(m), sz = lerp(box.s[0], box.s[1], r());
+      sp.scale.set(sz, sz * 0.6, 1); sp.position.set(lerp(box.x[0], box.x[1], r()), lerp(box.y[0], box.y[1], r()), lerp(box.z[0], box.z[1], r()));
+      root.add(sp); list.push({ sp, x0: sp.position.x, v: 0.02 + r() * 0.03 });
+    }
+    return (s) => { for (const c of list) c.sp.position.x = c.x0 + s * c.v * (box.s[1] / 2); };
+  }
+
 
   // ------------------------------------------------------------------ team stadium
   // A small bowl in the team's colors with a striped field, light towers and
@@ -213,8 +282,8 @@
     const B = opts.geo.branford, LM = opts.landmarks || {}, night = opts.night, r = rng(7);
     const scene = new THREE.Scene(), root = new THREE.Group(); scene.add(root);
     scene.environment = env;
-    scene.background = night ? skyTex(THREE, [[0, '#050a1c'], [0.4, '#0c1a3a'], [0.5, '#1d2c52'], [1, '#1d2c52']]) : skyTex(THREE, [[0, '#3f6fb0'], [0.38, '#9dbfe0'], [0.5, '#f2d3a6'], [1, '#f2d3a6']]);
-    scene.fog = night ? new THREE.Fog(0x1d2c52, 8, 22) : new THREE.Fog(0xf2d3a6, 8, 22);
+    scene.background = night ? skyTex(THREE, [[0, '#050a1c'], [0.4, '#0c1a3a'], [0.5, '#1d2c52'], [1, '#1d2c52']]) : skyTex(THREE, [[0, '#4f8fda'], [0.22, '#78acE6'], [0.4, '#b4d3ef'], [0.5, '#dde9f2'], [1, '#e6edf1']]);
+    scene.fog = night ? new THREE.Fog(0x1d2c52, 8, 24) : new THREE.Fog(0xdce7ef, 9, 30);
     const map = makeMap(THREE, { lat: 41.278, lon: -72.795, k: 1 }); // 1 unit = 1 km
     // water
     const waterN = waterNormal(THREE, 3); waterN.repeat.set(36, 36);
@@ -224,7 +293,7 @@
     const insetHide = [water];
     // the lighter water near shore: three stacked bands, so it fades out from the beach
     (Array.isArray(B.shallows[0][0][0]) && Array.isArray(B.shallows[0][0][0][0]) ? B.shallows : [B.shallows]).forEach((band, i) =>
-      root.add(map.extrude(band, 0.0004, new THREE.MeshStandardMaterial({ color: night ? 0x2a5f80 : 0x63c6d8, transparent: true, opacity: night ? 0.12 : 0.2, roughness: 0.15, depthWrite: false }), WY + 0.0012 + i * 0.0002)));
+      root.add(map.extrude(band, 0.0004, layer(new THREE.MeshStandardMaterial({ color: night ? 0x2a5f80 : 0x63c6d8, transparent: true, opacity: night ? 0.12 : 0.2, roughness: 0.15, depthWrite: false }), 1 + i), WY + 0.0012 + i * 0.0002)));
     // land: the town brighter than its neighbors; sandy edges
     const grass = noiseTex(THREE, night ? '#1d2a16' : '#7a9a45', 0.12, 512, 11); grass.repeat.set(2, 2);
     const grass2 = noiseTex(THREE, night ? '#1b2416' : '#8c9c5c', 0.1, 512, 12); grass2.repeat.set(2, 2);
@@ -232,14 +301,14 @@
     const envI = night ? 0.25 : 1;
     // one piece of land with a gently sloped sandy edge (a beach, not a cliff), the town as a flat tint on top
     root.add(map.extrude(B.land || [...B.town, ...B.neighbors], 0.004, [new THREE.MeshStandardMaterial({ map: grass2, roughness: 0.95, envMapIntensity: envI }), sand], 0.003, { t: 0.045, s: 0.085 }));
-    root.add(map.extrude(B.town, 0.002, new THREE.MeshStandardMaterial({ map: grass, roughness: 0.95, envMapIntensity: envI }), 0.052));
+    root.add(map.extrude(B.town, 0.002, layer(new THREE.MeshStandardMaterial({ map: grass, roughness: 0.95, envMapIntensity: envI }), 1), 0.052));
     const townXY = B.town.map((p) => p.map(map.ringXY)), landXY = [...townXY, ...B.neighbors.map((p) => p.map(map.ringXY))];
     const inTown = (x, z) => map.inPolys(townXY, x, z), onLand = (x, z) => map.inPolys(landXY, x, z);
     const top = (x, z) => (inTown(x, z) ? 0.054 : 0.052);
     // the town line glows faintly
-    root.add(map.ribbon(B.town.map((p) => p[0]).filter((ring) => ring.length > 60), 0.0555, 0.016, new THREE.MeshBasicMaterial({ color: night ? 0x7fd8ff : 0xfff2c0, transparent: true, opacity: 0.6 })));
+    root.add(map.ribbon(B.town.map((p) => p[0]).filter((ring) => ring.length > 60), 0.0555, 0.016, layer(new THREE.MeshBasicMaterial({ color: night ? 0x7fd8ff : 0xfff2c0, transparent: true, opacity: 0.6 }), 4)));
     // roads: I-95 and Route 1, with traffic
-    const asph = new THREE.MeshStandardMaterial({ color: night ? 0x232833 : 0x4b4f57, roughness: 0.8, emissive: night ? 0x3a2408 : 0, emissiveIntensity: 1 });
+    const asph = layer(new THREE.MeshStandardMaterial({ color: night ? 0x232833 : 0x4b4f57, roughness: 0.8, emissive: night ? 0x3a2408 : 0, emissiveIntensity: 1 }), 4);
     const i95 = (B.roads && B.roads.i95) || [], us1 = (B.roads && B.roads.us1) || [];
     root.add(map.ribbon(i95, 0.0565, 0.06, asph)); root.add(map.ribbon(us1, 0.056, 0.03, asph));
     const lanes = i95.map((l) => map.path(l)), lanes1 = us1.filter((l) => l.length > 4).map((l) => map.path(l));
@@ -301,9 +370,9 @@
       if (shore) { patches.push({ x, y: top(x, z) + 0.001, z, s: rr, sy: 0.002, sz: rr * (0.5 + r() * 0.5), ry: r() * 6, c: night ? '#3a3a22' : ['#b8a868', '#a6a25c', '#c2b070'][Math.floor(r() * 3)] }); occupied.push({ x, z, r: rr * 0.8 }); n++; }
       else if (!inTown(x, z) || r() < 0.35) { const fc = night ? '#2c2a18' : ['#d9c26a', '#c7a94a', '#9caf55', '#b89a5a', '#cfb25c'][Math.floor(r() * 5)]; patches.push({ x, y: top(x, z) + 0.001, z, s: rr * 1.4, sy: 0.002, sz: rr * 0.9, ry: r() * 3.14, c: fc, field: true }); occupied.push({ x, z, r: rr }); n++; }
     }
-    scatter(THREE, root, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 1 }), streets, false);
-    scatter(THREE, root, new THREE.CylinderGeometry(1, 1, 1, 9), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), patches.filter((p) => !p.field), false);
-    scatter(THREE, root, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 1 }), patches.filter((p) => p.field), false);
+    scatter(THREE, root, new THREE.BoxGeometry(1, 1, 1), layer(new THREE.MeshStandardMaterial({ roughness: 1 }), 3), streets, false);
+    scatter(THREE, root, new THREE.CylinderGeometry(1, 1, 1, 9), layer(new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), 2), patches.filter((p) => !p.field), false);
+    scatter(THREE, root, new THREE.BoxGeometry(1, 1, 1), layer(new THREE.MeshStandardMaterial({ roughness: 1 }), 2), patches.filter((p) => p.field), false);
     // woods: bigger trees in dense stands, out of the neighborhoods, marshes and fields
     for (let i = 0; i < 220000 && trees.length < 34000; i++) {
       const x = lerp(pa.x, pb.x, r()), z = lerp(pb.z, pa.z, r());
@@ -313,10 +382,11 @@
       const pine = r() < 0.3, s = 0.02 + r() * 0.024;
       trees.push({ x, y: top(x, z) + (pine ? s * 0.95 : s * 0.7), z, s, sy: pine ? s * 2.1 : s * 0.95, ry: r() * 6, c: pine ? PINES[Math.floor(r() * 3)] : leafColor(r), pine });
     }
-    const leafMat = new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true, envMapIntensity: envI });
+    const leafMat = new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true, envMapIntensity: envI });
     if (night) for (const t of trees) t.c = new THREE.Color(t.c).multiplyScalar(0.55).getStyle();
-    scatter(THREE, root, new THREE.ConeGeometry(0.5, 1, 7), leafMat, trees.filter((t) => t.pine), true);
-    scatter(THREE, root, new THREE.DodecahedronGeometry(0.62, 0), leafMat, trees.filter((t) => !t.pine), true);
+    scatter(THREE, root, pineGeo(THREE), leafMat, trees.filter((t) => t.pine), true);
+    { const broad = trees.filter((t) => !t.pine), half = broad.length >> 1; // two clump shapes, so the woods don't repeat
+      scatter(THREE, root, leafClump(THREE, 11), leafMat, broad.slice(0, half), true); scatter(THREE, root, leafClump(THREE, 23), leafMat, broad.slice(half), true); }
     scatter(THREE, root, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.7 }), houses, true);
     scatter(THREE, root, new THREE.ConeGeometry(0.75, 1, 4), new THREE.MeshStandardMaterial({ roughness: 0.8, flatShading: true }), roofs, true);
     if (windows.length) scatter(THREE, root, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffb860, emissiveIntensity: 2.4, roughness: 1 }), windows, false);
@@ -407,7 +477,7 @@
     for (const p of spotPts) {
       const g = emblems.get(p.id); if (!g) continue;
       const st = stadium(THREE, g.userData.team, R, night); st.g.position.set(p.x, top(p.x, p.z), p.z); root.add(st.g);
-      rigs.set(p.id, { g, st, at: { x: p.x, y: top(p.x, p.z), z: p.z }, size: SIZE, hover: R * 1.25, water: !onLand(p.x, p.z + 0.3) });
+      rigs.set(p.id, { g, st, at: { x: p.x, y: top(p.x, p.z), z: p.z }, size: SIZE, hover: R * 0.75, water: !onLand(p.x, p.z + 0.3) });
     }
     const tick = (s) => {
       waterN.offset.set(s * 0.012, s * 0.007);
@@ -422,7 +492,8 @@
     // a diorama base for the finale, when this whole model rises out of the Sound
     const base = new THREE.Mesh(new THREE.BoxGeometry(17, 0.4, 10), [sand, sand, new THREE.MeshStandardMaterial({ color: night ? 0x0a1f3a : 0x2a6e9c, roughness: 0.15, metalness: 0.1 }), sand, sand, sand]);
     base.position.set(0.3, -0.2, -0.6); base.visible = false; root.add(base);
-    return { scene, root, map, rigs, tick, P: map.P, size: SIZE, night, onLand, insetHide, base };
+    const clouds = cloudLayer(THREE, root, rng(77), 16, { x: [-6, 6], y: [2.3, 4.2], z: [-5, 7], s: [0.8, 1.8] }, night);
+    return { scene, root, map, rigs, tick: (s) => { tick(s); clouds(s); }, P: map.P, size: SIZE, night, onLand, insetHide, base };
   }
 
   // ------------------------------------------------------------------ Northeast
@@ -430,8 +501,8 @@
     const N = opts.geo.northeast, night = opts.night, r = rng(19);
     const scene = new THREE.Scene(), root = new THREE.Group(); scene.add(root);
     scene.environment = env;
-    scene.background = night ? skyTex(THREE, [[0, '#040918'], [0.4, '#0b1736'], [0.5, '#1c2a4e'], [1, '#1c2a4e']]) : skyTex(THREE, [[0, '#3a68aa'], [0.38, '#98bbe0'], [0.5, '#f2d3a6'], [1, '#f2d3a6']]);
-    scene.fog = night ? new THREE.Fog(0x1c2a4e, 24, 70) : new THREE.Fog(0xf2d3a6, 24, 70);
+    scene.background = night ? skyTex(THREE, [[0, '#040918'], [0.4, '#0b1736'], [0.5, '#1c2a4e'], [1, '#1c2a4e']]) : skyTex(THREE, [[0, '#4f8fda'], [0.22, '#78acE6'], [0.4, '#b4d3ef'], [0.5, '#dde9f2'], [1, '#e6edf1']]);
+    scene.fog = night ? new THREE.Fog(0x1c2a4e, 24, 75) : new THREE.Fog(0xdce7ef, 28, 95);
     const map = makeMap(THREE, { lat: 42.3, lon: -73.6, k: 25 }); // 1 unit = 25 km
     const waterN = waterNormal(THREE, 5); waterN.repeat.set(48, 48);
     const water = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), new THREE.MeshStandardMaterial({ color: night ? 0x08192f : 0x1c5788, roughness: 0.1, metalness: 0.1, normalMap: waterN, normalScale: new THREE.Vector2(0.3, 0.3), envMapIntensity: night ? 0.4 : 1.1 }));
@@ -439,14 +510,14 @@
     const sand = new THREE.MeshStandardMaterial({ color: night ? 0x5d5644 : 0xcdb586, roughness: 0.9 });
     const far = noiseTex(THREE, night ? '#25311f' : '#7f8a58', 0.1, 512, 21); far.repeat.set(0.25, 0.25);
     const envI = night ? 0.25 : 1;
-    (N.shallows || []).forEach((band, i) => root.add(map.extrude(band, 0.002, new THREE.MeshStandardMaterial({ color: night ? 0x2a5f80 : 0x63c6d8, transparent: true, opacity: night ? 0.12 : 0.2, roughness: 0.15, depthWrite: false }), 0.004 + i * 0.002)));
+    (N.shallows || []).forEach((band, i) => root.add(map.extrude(band, 0.002, layer(new THREE.MeshStandardMaterial({ color: night ? 0x2a5f80 : 0x63c6d8, transparent: true, opacity: night ? 0.12 : 0.2, roughness: 0.15, depthWrite: false }), 1 + i), 0.004 + i * 0.002)));
     root.add(map.extrude(N.coast || N.land, 0.02, [new THREE.MeshStandardMaterial({ map: far, roughness: 0.95, envMapIntensity: envI }), sand], 0.03, { t: 0.06, s: 0.3 }));
     const tones = { CT: '#8fae55', RI: '#a3b965', MA: '#86a853', VT: '#7c9a4c', NH: '#869f52', ME: '#73964d', NY: '#94b060', PA: '#8aa758', NJ: '#9cb562' };
     const stXY = [];
     for (const [k, polys] of Object.entries(N.states)) {
       const t = noiseTex(THREE, night ? new THREE.Color(tones[k] || '#8fae55').multiplyScalar(0.4).getStyle() : tones[k] || '#8fae55', 0.09, 256, k.charCodeAt(0) * 7 + k.charCodeAt(1)); t.repeat.set(0.3, 0.3);
-      root.add(map.extrude(polys, 0.004, new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, envMapIntensity: envI }), 0.108));
-      root.add(map.ribbon(polys.map((p) => p[0]), 0.114, 0.05, new THREE.MeshBasicMaterial({ color: night ? 0x9fd8ff : 0xffffff, transparent: true, opacity: night ? 0.55 : 0.8 })));
+      root.add(map.extrude(polys, 0.004, layer(new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, envMapIntensity: envI }), 2), 0.108));
+      root.add(map.ribbon(polys.map((p) => p[0]), 0.114, 0.05, layer(new THREE.MeshBasicMaterial({ color: night ? 0x9fd8ff : 0xffffff, transparent: true, opacity: night ? 0.55 : 0.8 }), 4)));
       stXY.push(...polys.map((p) => p.map(map.ringXY)));
     }
     const landXY = N.land.map((p) => p.map(map.ringXY));
@@ -495,7 +566,7 @@
       [[41.31, -72.92], [41.76, -72.68], [42.1, -72.59], [42.6, -72.55], [43.12, -72.45], [43.64, -72.32], [44.43, -72.0]],
       [[40.92, -74.17], [40.98, -75.2], [41.13, -76.13], [41.05, -77.6], [41.0, -78.6], [41.0, -80.4]],
       [[40.73, -74.17], [40.22, -74.76], [39.95, -75.16]]];
-    const hwMat = new THREE.MeshStandardMaterial({ color: night ? 0x2a2722 : 0x6a6a6a, roughness: 0.8, emissive: night ? 0x3a2408 : 0 });
+    const hwMat = layer(new THREE.MeshStandardMaterial({ color: night ? 0x2a2722 : 0x6a6a6a, roughness: 0.8, emissive: night ? 0x3a2408 : 0 }), 5);
     root.add(map.ribbon(HWY.map((l) => l.map(([la, lo]) => [lo, la])), 0.114, 0.07, hwMat));
     const hPaths = HWY.map((l) => map.path(l.map(([la, lo]) => [lo, la]))), hCars = [];
     for (const pth of hPaths) for (let i = 0; i < Math.floor(pth.len * 3); i++) hCars.push({ pth, d0: r() * pth.len, dir: r() < 0.5 ? 1 : -1, v: 0.5 + r() * 0.3, c: night ? '#ffd27a' : ['#e8e8e8', '#202020', '#9a2a2a', '#2a4a8a', '#8a8a8a', '#d0c0a0'][Math.floor(r() * 6)] });
@@ -549,11 +620,12 @@
       for (const bl of balloons) { bl.b.position.y = bl.y0 + Math.sin(s * 0.5 + bl.ph) * 0.12; bl.b.position.x += 0.0015; }
       for (const bm of beams) bm.rotation.y = s * 1.3;
     };
-    const mat = new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true, envMapIntensity: envI });
+    const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true, envMapIntensity: envI });
     if (night) for (const t of [...peaks, ...trees]) t.c = new THREE.Color(t.c).multiplyScalar(0.5).getStyle();
-    scatter(THREE, root, new THREE.ConeGeometry(0.6, 1, 6), mat, peaks, true);
-    scatter(THREE, root, new THREE.ConeGeometry(0.5, 1, 6), mat, trees.filter((t) => t.pine), true);
-    scatter(THREE, root, new THREE.IcosahedronGeometry(0.6, 1), mat, trees.filter((t) => !t.pine), true);
+    { const half = peaks.length >> 1; scatter(THREE, root, mountainGeo(THREE, 5), mat, peaks.slice(0, half), true); scatter(THREE, root, mountainGeo(THREE, 9), mat, peaks.slice(half), true); }
+    scatter(THREE, root, pineGeo(THREE), mat, trees.filter((t) => t.pine), true);
+    { const broad = trees.filter((t) => !t.pine), half = broad.length >> 1;
+      scatter(THREE, root, leafClump(THREE, 11), mat, broad.slice(0, half), true); scatter(THREE, root, leafClump(THREE, 23), mat, broad.slice(half), true); }
     scatter(THREE, root, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.5, emissive: night ? 0x3a3020 : 0 }), towers, true);
     if (lights.length) scatter(THREE, root, new THREE.SphereGeometry(0.5, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffffff }), lights, false);
     const clouds = [];
@@ -578,10 +650,110 @@
     for (const p of spotPts) {
       const g = emblems.get(p.id); if (!g) continue;
       const st = stadium(THREE, g.userData.team, R, night); st.g.position.set(p.x, 0.112, p.z); root.add(st.g);
-      rigs.set(p.id, { g, st, at: { x: p.x, y: 0.112, z: p.z }, size: SIZE, hover: R * 1.25 });
+      rigs.set(p.id, { g, st, at: { x: p.x, y: 0.112, z: p.z }, size: SIZE, hover: R * 0.75 });
     }
     const tick = (s) => { neTick(s); waterN.offset.set(s * 0.008, s * 0.005); clouds.forEach((c, i) => { c.c.position.x = c.x0 + s * 0.1 * (1 + (i % 3)); }); for (const [, rg] of rigs) rg.st.wave(s); };
-    return { scene, root, map, rigs, tick, P: map.P, size: SIZE, night };
+    const lowClouds = cloudLayer(THREE, root, rng(91), 46, { x: [-30, 26], y: [3, 9], z: [-24, 18], s: [3, 7] }, night);
+    return { scene, root, map, rigs, tick: (s) => { tick(s); lowClouds(s); }, P: map.P, size: SIZE, night };
+  }
+
+  // ------------------------------------------------------------------ the camera "lens"
+  // What turns the model into a miniature on film, like the Big Ten map spot:
+  //   - motion blur + antialiasing: each video frame averages several sub-frames
+  //     spread across a 180-degree shutter, each nudged by a sub-pixel (so even a
+  //     still frame is supersampled),
+  //   - tilt-shift depth of field: a thin-lens blur from the depth buffer, strong,
+  //     so the map reads as a tabletop model with the team in focus,
+  //   - aerial haze, a soft bloom on bright things, a warm grade and a vignette.
+  function makePost(THREE, renderer, W, H, night) {
+    const HF = THREE.HalfFloatType, rt = (w, h, depth) => {
+      const t = new THREE.WebGLRenderTarget(w, h, { type: HF, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: !!depth });
+      if (depth) { t.depthTexture = new THREE.DepthTexture(w, h); t.depthTexture.type = THREE.FloatType; }
+      return t;
+    };
+    const scene = rt(W, H, true), accum = rt(W, H, false), q = Math.max(2, Math.round(W / 4)), qh = Math.max(2, Math.round(H / 4));
+    const bA = rt(q, qh, false), bB = rt(q, qh, false);
+    const quadScene = new THREE.Scene(), quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); quad.frustumCulled = false; quadScene.add(quad);
+    const VS = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+    const mk = (fs, uniforms, extra) => new THREE.ShaderMaterial(Object.assign({ vertexShader: VS, fragmentShader: fs, uniforms, depthTest: false, depthWrite: false, toneMapped: false }, extra || {}));
+    // accumulate one sub-frame (additively, 1/K of it)
+    const add = mk('uniform sampler2D tSrc; uniform float uW; varying vec2 vUv; void main() { gl_FragColor = vec4(texture2D(tSrc, vUv).rgb * uW, 1.0); }',
+      { tSrc: { value: null }, uW: { value: 1 } }, { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true });
+    // bloom: bright parts, then a separable blur at quarter size
+    const bright = mk('uniform sampler2D tSrc; uniform float uTh; varying vec2 vUv; void main() { vec3 c = texture2D(tSrc, vUv).rgb; float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); gl_FragColor = vec4(c * smoothstep(uTh, uTh * 1.8, l), 1.0); }',
+      { tSrc: { value: null }, uTh: { value: night ? 0.9 : 1.6 } });
+    const blur = mk(`uniform sampler2D tSrc; uniform vec2 uDir; varying vec2 vUv;
+      void main() { vec3 c = texture2D(tSrc, vUv).rgb * 0.2270;
+        c += (texture2D(tSrc, vUv + uDir * 1.3846).rgb + texture2D(tSrc, vUv - uDir * 1.3846).rgb) * 0.3162;
+        c += (texture2D(tSrc, vUv + uDir * 3.2308).rgb + texture2D(tSrc, vUv - uDir * 3.2308).rgb) * 0.0703;
+        gl_FragColor = vec4(c, 1.0); }`, { tSrc: { value: null }, uDir: { value: new THREE.Vector2() } });
+    // the lens: depth of field (golden-angle disc, 48 taps, depth-aware so sharp things in front
+    // don't smear backgrounds into them), haze, bloom, tone map, grade
+    const lens = mk(`#include <common>
+      uniform sampler2D tColor; uniform sampler2D tDepth; uniform sampler2D tBloom;
+      uniform float uNear; uniform float uFar; uniform float uFocus; uniform float uAperture; uniform float uMaxCoc; uniform vec2 uPx;
+      uniform vec3 uHaze; uniform float uHazeK; uniform float uBloom; uniform float uExposure; uniform float uNight; uniform float uVig; uniform float uCurve; uniform float uAspect;
+      varying vec2 vUv;
+      float lin(float d) { float z = d * 2.0 - 1.0; return (2.0 * uNear * uFar) / (uFar + uNear - z * (uFar - uNear)); }
+      float coc(float d) { return clamp(uAperture * abs(1.0 - uFocus / max(d, 1e-4)), 0.0, uMaxCoc); }
+      vec3 aces(vec3 x) { x *= uExposure / 0.6; const float a = 2.51; const float b = 0.03; const float c = 2.43; const float d = 0.59; const float e = 0.14; return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0); }
+      void main() {
+        // curved earth: a gentle barrel warp (corners stay put, the middle is magnified), so the
+        // horizon arches like a little planet -- in screen space, so nothing in the model distorts
+        vec2 dd = (vUv - 0.5) * vec2(uAspect, 1.0); float rr = dot(dd, dd), rmax = 0.25 * (uAspect * uAspect + 1.0);
+        vec2 uv = 0.5 + (vUv - 0.5) * (1.0 + uCurve * rr / rmax) / (1.0 + uCurve);
+        float raw = texture2D(tDepth, uv).r, d0 = lin(raw), c0 = coc(d0);
+        vec3 acc = texture2D(tColor, uv).rgb; float wsum = 1.0;
+        if (c0 > 0.6) {
+          for (int i = 1; i < 48; i++) {
+            float r = sqrt(float(i) / 48.0) * c0, th = float(i) * 2.39996323;
+            vec2 o = vec2(cos(th), sin(th)) * r * uPx;
+            float ds = lin(texture2D(tDepth, uv + o).r), cs = coc(ds);
+            // a sample counts if it's blurry enough to reach here, or behind the center pixel
+            float w = smoothstep(r - 1.0, r + 0.5, ds > d0 ? c0 : cs);
+            acc += texture2D(tColor, uv + o).rgb * w; wsum += w;
+          }
+        }
+        vec3 col = acc / wsum;
+        // aerial perspective: distant things fade toward the sky
+        if (raw < 0.99999) col = mix(col, uHaze, (1.0 - exp(-d0 * uHazeK)) * 0.3); // scenery only, not the sky
+        col += texture2D(tBloom, uv).rgb * uBloom;
+        col = aces(col);
+        col = pow(col, vec3(1.0 / 2.2));
+        // grade: a touch more color and contrast, warm highlights (cool, moonlit blacks at night)
+        float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
+        col = mix(vec3(l), col, 1.22);
+        col = mix(col, col * col * (3.0 - 2.0 * col), 0.22);
+        col *= mix(vec3(1.03, 1.0, 0.95), vec3(0.95, 0.98, 1.06), uNight);
+        vec2 v = vUv - 0.5; col *= 1.0 - uVig * dot(v, v) * 1.6;
+        gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+      }`, {
+      tColor: { value: accum.texture }, tDepth: { value: scene.depthTexture }, tBloom: { value: bB.texture },
+      uNear: { value: 0.01 }, uFar: { value: 500 }, uFocus: { value: 1 }, uAperture: { value: 6 }, uMaxCoc: { value: 14 }, uPx: { value: new THREE.Vector2(1 / W, 1 / H) },
+      uHaze: { value: new THREE.Color(night ? 0x15203d : 0xcfe0f0) }, uHazeK: { value: 0.02 }, uBloom: { value: night ? 0.9 : 0.35 }, uExposure: { value: 1 }, uNight: { value: night ? 1 : 0 }, uVig: { value: 0.55 }, uCurve: { value: 0 }, uAspect: { value: W / H },
+    });
+    const pass = (mat, target) => { quad.material = mat; renderer.setRenderTarget(target); renderer.render(quadScene, quadCam); };
+    return {
+      // one sub-frame of the scene into the running average
+      sub(scn, cam, first, wgt) {
+        renderer.setRenderTarget(scene); renderer.render(scn, cam);
+        if (first) { renderer.setRenderTarget(accum); renderer.setClearColor(0x000000, 1); renderer.clear(true, false, false); }
+        add.uniforms.tSrc.value = scene.texture; add.uniforms.uW.value = wgt; pass(add, accum);
+      },
+      // the finished frame to the canvas
+      finish(cam, o) {
+        bright.uniforms.tSrc.value = accum.texture; pass(bright, bA);
+        for (let i = 0; i < 2; i++) {
+          blur.uniforms.tSrc.value = bA.texture; blur.uniforms.uDir.value.set(1 / q, 0); pass(blur, bB);
+          blur.uniforms.tSrc.value = bB.texture; blur.uniforms.uDir.value.set(0, 1 / qh); pass(blur, bA);
+        }
+        lens.uniforms.tBloom.value = bA.texture;
+        const u = lens.uniforms; u.uNear.value = cam.near; u.uFar.value = cam.far; u.uFocus.value = o.focus; u.uAperture.value = o.aperture; u.uExposure.value = o.exposure; u.uHazeK.value = o.haze; u.uCurve.value = o.curve || 0;
+        pass(lens, null);
+      },
+      dispose() { for (const t of [scene, accum, bA, bB]) t.dispose(); },
+    };
   }
 
   // ------------------------------------------------------------------ render
@@ -596,7 +768,7 @@
       const g = await w.emblem(t); g.userData.team = t; g.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = false; } }); emblems.set(t.id, g);
     }
     const BR = buildBranford(THREE, opts, w.env, emblems), NE = buildNortheast(THREE, opts, w.env, emblems);
-    const camera = new THREE.PerspectiveCamera(36, W / H, 0.01, 500);
+    const camera = new THREE.PerspectiveCamera(36, W / H, 0.02, 300);
     const V = (x, y, z) => new THREE.Vector3(x, y, z);
     const at = (S, id) => { const rg = S.rigs.get(id); return rg ? rg.at : { x: 0, y: 0, z: 0 }; };
     const center = (S, ids) => { const ps = ids.map((id) => at(S, id)); if (!ps.length) return { x: 0, y: 0, z: 0 }; return { x: ps.reduce((a, p) => a + p.x, 0) / ps.length, y: ps[0].y, z: ps.reduce((a, p) => a + p.z, 0) / ps.length }; };
@@ -674,6 +846,17 @@
       const b = new THREE.Mesh(new THREE.CylinderGeometry(rg.size * 0.35, rg.size * 0.5, rg.size * 12, 24, 1, true), beamMat()); b.position.set(rg.at.x, rg.at.y + rg.size * 6, rg.at.z); S.root.add(b); rg.beam = b;
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 48), new THREE.MeshBasicMaterial({ color: new THREE.Color(rg.g.userData.team.color || '#fff'), transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.set(rg.at.x, rg.at.y + 0.004, rg.at.z); S.root.add(ring); rg.ring = ring;
     }
+    // One flowing camera: each shot glides out of where the last one ended (over its first
+    // ~0.9 s, eased, so a far jump becomes a fast swoop the motion blur smears) instead of
+    // cutting. Only the flash between the two maps is a real cut.
+    const GLIDE = 0.9;
+    const camFor = (sTime) => {
+      let si = 0; while (si < shots.length - 1 && sTime >= shots[si + 1].t0) si++;
+      const sh = shots[si], c = sh.cam(clamp01((sTime - sh.t0) / sh.d)), prev = shots[si - 1], dt = sTime - sh.t0;
+      if (!prev || prev.S !== sh.S || sh.flashIn || dt >= GLIDE) return c;
+      const p = prev.cam(1), k = ease(clamp01(dt / Math.min(GLIDE, sh.d * 0.5)));
+      return { pos: p.pos.clone().lerp(c.pos, k), look: p.look.clone().lerp(c.look, k) };
+    };
     // ---- frame
     cv.style.opacity = 1; host.appendChild(cv);
     let curScene = null;
@@ -698,7 +881,15 @@
       let si = 0; while (si < shots.length - 1 && sTime >= shots[si + 1].t0) si++;
       const sh = shots[si], u = clamp01((sTime - sh.t0) / sh.d), S = sh.S;
       if (curScene !== S) { curScene = S; for (const [, g] of emblems) if (g.parent) g.parent.remove(g); }
-      const c = sh.cam(u); camera.position.copy(c.pos); camera.lookAt(c.look);
+      const c = camFor(sTime); camera.position.copy(c.pos); camera.lookAt(c.look);
+      const focus = c.pos.distanceTo(c.look);
+      // Depth precision follows the shot: the near plane sits as far out as the closest thing
+      // could be (a fraction of the camera's height and of the distance to what it looks at),
+      // instead of a fixed 0.01 that spent the whole depth buffer on the first centimeter.
+      const camH0 = c.pos.y, curve0 = S === NE ? lerp(0.08, 0.3, clamp01((camH0 - 1) / 7)) : lerp(0.07, 0.26, clamp01((camH0 - 0.6) / 4));
+      // the lens's barrel warp magnifies the middle by (1 + curve): widen the lens to match, so framing stays the same
+      camera.fov = 2 * Math.atan(Math.tan(18 * D2R) * (1 + curve0)) / D2R;
+      camera.near = Math.max(0.02, Math.min(c.pos.y * 0.35, focus * 0.25)); camera.far = 260; camera.updateProjectionMatrix();
       // camera shake on hard landings
       for (const k of shakes) { const dt = sTime - k; if (dt > 0 && dt < 0.5) { const a = (1 - dt / 0.5) * 0.012 * (S === NE ? 8 : 1); camera.position.x += Math.sin(dt * 90) * a; camera.position.y += Math.cos(dt * 77) * a; } }
       for (const [id, rg] of S.rigs) {
@@ -741,12 +932,36 @@
       let ex = night ? 1.15 : 1;
       if (sh.flashOut) ex *= 1 + 5 * Math.pow(u, 3);
       if (sh.flashIn) ex *= 1 + 5 * Math.pow(clamp01(1 - u / 0.18), 2);
-      renderer.toneMappingExposure = ex;
-      renderer.render(S.scene, camera);
+      // curved earth (a lens effect in post): a little everywhere, more when the camera is high
+      return { S, ex, focus, ap: sh.ap, curve: curve0 };
     };
-    if (opts.keyframes) { for (let i = 0; i < opts.keyframes.times.length; i++) { curScene = null; step(opts.keyframes.times[i] * 1000); await opts.keyframes.onFrame(cv, i); } }
-    else if (opts.record) { const n = Math.round(total * opts.record.fps); for (let i = 0; i < n; i++) { step((i * 1000) / opts.record.fps); await opts.record.onFrame(cv, i); } }
-    else await new Promise((res) => { const t0 = performance.now(); const f = (now) => { const el = now - t0; step(el); if (el < total * 1000) requestAnimationFrame(f); else res(); }; requestAnimationFrame(f); });
+    // A finished video frame: K sub-frames across a 180-degree shutter (motion blur), each with a
+    // sub-pixel jitter (antialiasing), averaged, then through the lens. K follows how fast the
+    // picture is moving, so slow drifts stay cheap and whip pans get a proper smear.
+    const post = makePost(THREE, renderer, W, H, night);
+    const camAt = camFor;
+    const JIT = [[0.25, -0.375], [-0.375, 0.125], [0.125, 0.375], [-0.125, -0.125], [0.375, 0.25], [-0.25, -0.375], [0, 0.0625], [0.4375, -0.1875]];
+    const frame = (el, frameMs, kMax) => {
+      const a = camAt(el / 1000), b = camAt((el + frameMs) / 1000);
+      const da = a.look.clone().sub(a.pos).normalize().angleTo(b.look.clone().sub(b.pos).normalize()), dp = a.pos.distanceTo(b.pos) / Math.max(0.05, a.pos.distanceTo(a.look));
+      const px = (da + dp) * H / (36 * D2R);
+      const K = Math.max(2, Math.min(kMax, Math.ceil(px / 5)));
+      const order = [...Array(K).keys()].filter((k) => k !== (K >> 1)).concat([K >> 1]); // the middle sub-frame last: its depth drives the lens
+      let st = null;
+      order.forEach((k, n) => {
+        st = step(el + ((k + 0.5) / K - 0.5) * frameMs * 0.5);
+        const j = JIT[k % JIT.length]; camera.setViewOffset(W, H, j[0], j[1], W, H);
+        post.sub(st.S.scene, camera, n === 0, 1 / K);
+      });
+      camera.clearViewOffset();
+      post.finish(camera, { focus: st.focus, aperture: st.ap != null ? st.ap : 11, exposure: st.ex, haze: st.S === NE ? 0.012 : 0.05, curve: st.curve });
+      return K;
+    };
+    const kMax = Number(opts.subframes) || 6;
+    if (opts.keyframes) { for (let i = 0; i < opts.keyframes.times.length; i++) { curScene = null; frame(opts.keyframes.times[i] * 1000, 1000 / 30, kMax); await opts.keyframes.onFrame(cv, i); } }
+    else if (opts.record) { const n = Math.round(total * opts.record.fps), fm = 1000 / opts.record.fps; for (let i = 0; i < n; i++) { frame(i * fm, fm, kMax); await opts.record.onFrame(cv, i); } }
+    else await new Promise((res) => { const t0 = performance.now(); const f = (now) => { const el = now - t0; frame(el, 1000 / 30, 2); if (el < total * 1000) requestAnimationFrame(f); else res(); }; requestAnimationFrame(f); });
+    post.dispose(); renderer.setRenderTarget(null);
     cv.remove();
     for (const [, g] of emblems) { if (g.parent) g.parent.remove(g); g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); g.scale.setScalar(1); }
     renderer.shadowMap.enabled = prevShadow; renderer.toneMappingExposure = prevExp;
