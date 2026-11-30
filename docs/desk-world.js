@@ -391,6 +391,45 @@
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return weld(THREE, g);
   }
+  // Foliage: the trees' leaves, in the shader (60k+ trees can't each carry thousands of vertices).
+  // Per tree: the crown's outline breaks into lumpy lobes (seeded by where it stands, so no two match);
+  // over the surface, leaf clusters bump the lighting, gaps between them go dark, outer clumps catch
+  // the sun, and the edges glow a little where light comes through. Detail fades with distance.
+  function foliage(THREE, mat, pine) {
+    const NOISE = `
+      float fhash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+      float fnoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(fhash(i), fhash(i + vec3(1, 0, 0)), f.x), mix(fhash(i + vec3(0, 1, 0)), fhash(i + vec3(1, 1, 0)), f.x), f.y),
+                   mix(mix(fhash(i + vec3(0, 0, 1)), fhash(i + vec3(1, 0, 1)), f.x), mix(fhash(i + vec3(0, 1, 1)), fhash(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+      varying vec3 vFolP;`;
+    mat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>' + NOISE).replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vec3 fSeed = instanceMatrix[3].xyz * 13.7;
+        #else
+          vec3 fSeed = vec3(0.0);
+        #endif
+        ${pine ? `vec3 fDir = normalize(vec3(position.x, 0.0, position.z) + 1e-4);
+          float fLob = fnoise(position * vec3(6.0, 9.0, 6.0) + fSeed) - 0.5; transformed += fDir * fLob * 0.07;`
+        : `vec3 fDir = normalize(position + 1e-4);
+          float fLob = (fnoise(position * 3.4 + fSeed) * 0.65 + fnoise(position * 7.5 + fSeed.yzx) * 0.35) - 0.5; transformed += fDir * fLob * 0.2;`}
+        vFolP = position${pine ? ' * vec3(1.0, 2.6, 1.0)' : ''} + fract(fSeed * 0.071) * 10.0;`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + NOISE).replace('#include <color_fragment>', `#include <color_fragment>
+        const float FF = ${pine ? '24.0' : '15.0'};
+        float fFade = clamp(1.6 - length(fwidth(vFolP)) * FF * 0.9, 0.0, 1.0);
+        float fH = fnoise(vFolP * FF) * 0.55 + fnoise(vFolP * FF * 2.2 + 3.1) * 0.3 + fnoise(vFolP * FF * 4.7 + 7.7) * 0.15;
+        float fClump = fnoise(vFolP * FF * 0.35 + 11.0);
+        diffuseColor.rgb *= mix(1.0, (0.62 + 0.62 * smoothstep(0.2, 0.8, fH)) * (0.88 + 0.24 * fClump), fFade);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 1.08, 0.86), fFade * smoothstep(0.65, 0.9, fClump) * 0.6);`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { vec3 sX = dFdx(-vViewPosition), sY = dFdy(-vViewPosition); vec3 R1 = cross(sY, normal), R2 = cross(normal, sX); float det = dot(sX, R1);
+          vec3 gH = sign(det) * (dFdx(fH) * R1 + dFdy(fH) * R2); normal = normalize(abs(det) * normal - gH * ${pine ? '1.4' : '2.2'} * fFade); }`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += diffuseColor.rgb * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0) * 0.16 * (0.5 + 0.5 * fH);`);
+    };
+    mat.customProgramCacheKey = () => 'foliage' + (pine ? 'P' : 'B');
+    return mat;
+  }
   // A pine: three stacked cones, smooth, darker underneath each tier.
   function pineGeo(THREE) {
     const parts = [[0.5, 0.55, 0.22], [0.4, 0.5, 0.5], [0.28, 0.42, 0.76]].map(([rad, h, y]) => { const c = new THREE.ConeGeometry(rad, h, 18, 2).toNonIndexed(); c.translate(0, y - 0.5, 0); return c; });
@@ -1126,15 +1165,18 @@
         const pine = r() < 0.3, sc = 0.03 + r() * 0.03;
         farTrees.push({ x, y: 0.052 + (pine ? sc * 0.95 : sc * 0.6), z, s: sc, sy: pine ? sc * 2.1 : sc * 0.95, ry: r() * 6.28, c: pine ? PINES[Math.floor(r() * 3)] : leafColor(r), pine });
       } }
-    const leafMat = new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true, envMapIntensity: envI });
+    const leafMat = foliage(THREE, new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true, envMapIntensity: envI }), false), pineMat = foliage(THREE, new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true, envMapIntensity: envI }), true);
+    const barkMat = new THREE.MeshStandardMaterial({ color: night ? 0x1e1610 : 0x4a3626, roughness: 0.95 }), trunkG = new THREE.CylinderGeometry(0.05, 0.08, 1, 7);
+    const trunks = (list) => list.map((t) => ({ x: t.x, y: t.y - t.sy * 0.55, z: t.z, s: t.s, sy: t.sy * 0.62, sz: t.s, c: '#ffffff' }));
     if (night) for (const t of [...trees, ...farTrees]) t.c = new THREE.Color(t.c).multiplyScalar(0.55).getStyle();
     scatter(THREE, root, leafClump(THREE, 31, 1), leafMat, farTrees.filter((t) => !t.pine), false); // far away: lighter model, no shadow casting
-    scatter(THREE, root, pineGeo(THREE), leafMat, farTrees.filter((t) => t.pine), false);
-    scatter(THREE, root, pineGeo(THREE), leafMat, trees.filter((t) => t.pine), true);
+    scatter(THREE, root, pineGeo(THREE), pineMat, farTrees.filter((t) => t.pine), false);
+    scatter(THREE, root, pineGeo(THREE), pineMat, trees.filter((t) => t.pine), true);
     { const broad = trees.filter((t) => !t.pine), half = broad.length >> 1; // two clump shapes, so the woods don't repeat
       const camZone = [...spotPts, ...['green', 'station', 'stonyCreekDock', 'branfordPoint', 'quarry'].filter((k) => LM[k]).map((k) => map.P(LM[k].lat, LM[k].lon))];
       const near = (t) => camZone.some((p) => Math.hypot(p.x - t.x, p.z - t.z) < 2.2), hi = broad.filter(near), lo = broad.filter((t) => !near(t)), hh = hi.length >> 1, lh = lo.length >> 1;
       scatter(THREE, root, leafClump(THREE, 11, 3), leafMat, hi.slice(0, hh), true); scatter(THREE, root, leafClump(THREE, 23, 3), leafMat, hi.slice(hh), true);
+      scatter(THREE, root, trunkG, barkMat, trunks(hi), true);
       scatter(THREE, root, leafClump(THREE, 11, 2), leafMat, lo.slice(0, lh), true); scatter(THREE, root, leafClump(THREE, 23, 2), leafMat, lo.slice(lh), true); }
     scatter(THREE, root, roundBox(THREE, 0.08), new THREE.MeshStandardMaterial({ roughness: 0.7 }), houses, true);
     scatter(THREE, root, gableRoof(THREE), new THREE.MeshStandardMaterial({ roughness: 0.8 }), roofs, true);
@@ -1537,9 +1579,11 @@
       for (const c of landmarksAt) solid.add(c.x, c.z, c.r);
       for (const p of spotPts) solid.add(p.x, p.z, STAD_R * 1.85);
       for (let k = trees.length - 1; k >= 0; k--) { const t = trees[k]; if (solid.hit(t.x, t.z, t.s * 0.5)) trees.splice(k, 1); } }
-    scatter(THREE, root, pineGeo(THREE), mat, trees.filter((t) => t.pine), true);
-    { const broad = trees.filter((t) => !t.pine), half = broad.length >> 1;
-      scatter(THREE, root, leafClump(THREE, 11, 2), mat, broad.slice(0, half), true); scatter(THREE, root, leafClump(THREE, 23, 2), mat, broad.slice(half), true); }
+    const fMat = () => new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true, envMapIntensity: envI });
+    scatter(THREE, root, pineGeo(THREE), foliage(THREE, fMat(), true), trees.filter((t) => t.pine), true);
+    { const broad = trees.filter((t) => !t.pine), half = broad.length >> 1, leafM = foliage(THREE, fMat(), false);
+      scatter(THREE, root, leafClump(THREE, 11, 2), leafM, broad.slice(0, half), true); scatter(THREE, root, leafClump(THREE, 23, 2), leafM, broad.slice(half), true);
+      scatter(THREE, root, new THREE.CylinderGeometry(0.05, 0.08, 1, 7), new THREE.MeshStandardMaterial({ color: night ? 0x1e1610 : 0x4a3626, roughness: 0.95 }), broad.map((t) => ({ x: t.x, y: t.y - t.sy * 0.55, z: t.z, s: t.s, sy: t.sy * 0.62, sz: t.s, c: '#ffffff' })), false); }
     scatter(THREE, root, roundBox(THREE, 0.05), new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.5, emissive: night ? 0x3a3020 : 0 }), towers, true);
     if (lights.length) scatter(THREE, root, new THREE.SphereGeometry(0.5, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), lights, false);
     const clouds = [];
