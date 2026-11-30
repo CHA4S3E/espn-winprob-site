@@ -34,7 +34,7 @@ const DOCS = path.join(ROOT, 'docs');
 const OUT = path.join(DOCS, 'cinematics');
 const SIZE = [1280, 720], RENDER = [1920, 1080], FPS = Number(process.env.CINE_FPS) || 24; // rendered at 1080p and scaled down: every edge smoothed twice
 // The world roll call runs smoother (30 fps, each frame several motion-blurred sub-frames -- see desk-world.js).
-const WORLD_FPS = Number(process.env.CINE_WORLD_FPS) || 30, WORLD_SUB = Number(process.env.CINE_SUBFRAMES) || 6;
+const WORLD_FPS = Number(process.env.CINE_WORLD_FPS) || 30, WORLD_SUB = Number(process.env.CINE_SUBFRAMES) || 4;
 const CLIPS = { closeup: 2600, wide: 3800, champion: 6000, roll: 1400 };
 const ALL = process.argv.includes('--all');
 const ONLY = (process.argv.find((a) => a.startsWith('--team=')) || '').slice(7);

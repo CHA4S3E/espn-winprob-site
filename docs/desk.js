@@ -232,7 +232,9 @@
     const left = Math.max(m.hx - m.hs, 0) + Math.max(m.ax - m.as, 0);
     if (low <= 30 && P >= 60) return { cls: 'comeback', tag: 'COMEBACK', note: `${ldr.name}: ${low}% → ${P}%`,
       line: pro ? `${ldr.name} were down to ${low}% in this one. They have fought all the way back to ${P}%.` : `${ldr.name} were at ${low}%! Now they’re at ${P}%. What a turnaround.` };
-    if (lead === dogPre && dogPct <= 43 && P >= 58) return { cls: 'upset', tag: 'UPSET BREWING', note: `${dogPct}% before kickoff → ${P}% now`,
+    if (lead === dogPre && dogPct <= 40 && P >= 90) return { cls: 'upset', tag: 'UPSET ALL BUT DONE', note: `${dogPct}% before kickoff → ${P}% now`,
+      line: pro ? `${ldr.name} came in at ${dogPct}% and are now ${P}% to beat ${trl.name}. The upset is nearly in the books.` : `${ldr.name} were only ${dogPct}% before the games. Now ${P}%. They’re about to pull it off!` };
+    if (lead === dogPre && dogPct <= 40 && P >= 60) return { cls: 'upset', tag: 'UPSET BREWING', note: `${dogPct}% before kickoff → ${P}% now`,
       line: pro ? `The underdog has it: ${ldr.name} came in at ${dogPct}% and now lead ${trl.name}, ${P}% to win.` : `Nobody picked ${ldr.name}. ${dogPct}% before the games, ${P}% now!` };
     if (Math.abs(swing) >= 15) return { cls: 'momentum', tag: 'MOMENTUM', note: `${swingTeam.name} +${Math.abs(swing)} pts of win % in 30 min`,
       line: pro ? `All the momentum is with ${swingTeam.name}: a ${Math.abs(swing)}-point swing in win probability over the last half hour.` : `${swingTeam.name} are on a heater: up ${Math.abs(swing)} points of win chance in half an hour!` };
@@ -1492,7 +1494,8 @@
     const v = { L: L ? L.name : '', T: ev.team && ev.team.name, O: ev.opp && ev.opp.name, P: ev.pct != null ? ev.pct : ev.wp, S: ev.score, OS: ev.oppScore, M: ev.margin,
       PRE: ev.prePct, SW: ev.swing, MARK: ev.mark || (ev.detail && ev.detail.mark), PL: ev.player, POS: ev.pos, PRO: ev.pro, PTS: ev.pts, D: ev.delta, GAP: ev.gap,
       Y: ev.detail && ev.detail.yards, PROJ: ev.detail && ev.detail.proj != null ? Number(ev.detail.proj).toFixed(1) : '' };
-    if (v.P != null) v.OPCT = 100 - Number(v.P);
+    if (v.P != null) { v.OPCT = 100 - Number(v.P); // near-certain games read "under 1%" / "over 99%", not "0%" / "100%"
+      if (Number(v.P) >= 99.5) { v.P = '99+'; v.OPCT = 'under 1'; } else if (Number(v.P) <= 0.5) { v.P = 'under 1'; v.OPCT = '99+'; } }
     if (ev.low != null) v.LOW = ev.low; if (ev.rise != null) v.RISE = ev.rise;
     if (ev.kind === 'big_swing') { v.T = ev.up.name; v.O = ev.down.name; }
     if (ev.round) { v.RD = ev.round; v.NX = ev.next || ''; }
@@ -1554,9 +1557,14 @@
     if (ev.kind === 'news') { ev.pid = ev.newsItem.pid; ev.pro = ev.newsItem.pro; }
     if (!w) return;
     const tc = L && ev.team && ev.team.id != null && L.teams[ev.team.id] ? teamColorIn(L, ev.team.id) : ev.team && ev.team.color ? vis(ev.team.color) : null; // the story's team color (dots, ticker)
-    const item = { head: w.head, body: w.body, line: w.line, ts: ev.ts || Date.now(), priority: ev.priority, fresh: !ev.old, color: tc };
+    // Game-state stories (upset, lock, lead change, swing, nail-biter, final...) are one per
+    // matchup in the rundown: the newest replaces the last, so a game never reads as both
+    // "upset brewing" and "all but locked" at once. Player plays and news stay separate.
+    // ...and one per player: a later play by the same player replaces the earlier note about him
+    const mk = L && ev.matchup && !/^player_|^news|^txn/.test(ev.kind) ? L.id + '|' + ev.matchup.id : L && /^player_/.test(ev.kind) && ev.pid != null ? L.id + '|p|' + ev.pid : null;
+    const item = { head: w.head, body: w.body, line: w.line, ts: ev.ts || Date.now(), priority: ev.priority, fresh: !ev.old, color: tc, mk };
     const targets = L ? [L] : leagues;
-    for (const t of targets) { const arr = rundown.get(t.id) || []; arr.unshift(item); rundown.set(t.id, arr.slice(0, 30)); }
+    for (const t of targets) { let arr = rundown.get(t.id) || []; if (mk) arr = arr.filter((x) => x.mk !== mk); arr.unshift(item); rundown.set(t.id, arr.slice(0, 30)); }
     if (!ev.old) { tickerHeads.unshift({ lg: L ? shortName(L).toUpperCase() : '', text: w.head, color: L && ev.team && ev.team.id != null ? teamColorIn(L, ev.team.id, true) : ev.team && ev.team.color ? WPChart.teamColor(ev.team.color, true) : null }); tickerHeads.length = Math.min(tickerHeads.length, 12); }
     if (ev.old) { renderSide(); return; }
     if (lock !== 'auto' && L && L.id !== lock) return;
