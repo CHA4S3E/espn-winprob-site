@@ -135,6 +135,16 @@
   }
 
 
+  // The tops of the woods, on a coarse grid: the camera treats the canopy as ground, so it skims
+  // over treetops instead of flying through them (or parking behind a wall of them)
+  function canopy(trees, cell) {
+    const m = new Map(), key = (i, j) => i * 100003 + j;
+    for (const t of trees) { const top2 = t.y + (t.sy || t.s) * 0.55, rr = Math.ceil((t.s * 0.6) / cell); const i0 = Math.floor(t.x / cell), j0 = Math.floor(t.z / cell);
+      for (let di = -rr; di <= rr; di++) for (let dj = -rr; dj <= rr; dj++) { const k = key(i0 + di, j0 + dj); if (!(m.get(k) >= top2)) m.set(k, top2); } }
+    return (x, z) => { const fx = x / cell - 0.5, fz = z / cell - 0.5, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, g2 = (a, b) => m.get(key(a, b)) || -1e9;
+      const a = g2(i, j), b = g2(i + 1, j), c = g2(i, j + 1), d = g2(i + 1, j + 1); if (Math.max(a, b, c, d) < -1e8) return -1e9; const f = (q) => (q < -1e8 ? Math.max(a, b, c, d) - 0.02 : q);
+      return (f(a) * (1 - u) + f(b) * u) * (1 - v) + (f(c) * (1 - u) + f(d) * u) * v; };
+  }
   // ------------------------------------------------------------------ nothing clips
   // Footprints of everything solid (houses, roads, landmarks, stadiums) in a spatial hash, so
   // trees never grow through them.
@@ -224,7 +234,7 @@
   // plow lines at any distance (painted into the ground texture they were ~10 px each: blocky). The
   // painted texture's farm mask says where fields go; the pattern itself is computed here.
   function fieldShader(THREE, mat, farmTex, cell, night) {
-    const cols = FIELDS.map((h) => { const c = new THREE.Color(h).convertSRGBToLinear(); if (night) c.multiplyScalar(0.4); return c; });
+    const cols = FIELDS.map((h) => { const c = new THREE.Color(h).convertSRGBToLinear(); if (night) c.multiplyScalar(0.7); return c; });
     const U = { uFarm: { value: farmTex }, uCell: { value: cell }, uFields: { value: cols }, uHedge: { value: new THREE.Color('#3f5a2a').convertSRGBToLinear().multiplyScalar(night ? 0.4 : 1) } };
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U);
@@ -1106,7 +1116,7 @@
     {
       const W = TB.x1 - TB.x0, D = TB.z1 - TB.z0, NX = Math.round(W / 0.022), NZc = Math.round(D / 0.022), nv = (NX + 1) * (NZc + 1);
       const pos = new Float32Array(nv * 3), col = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), on = new Uint8Array(nv), hgrid = new Float32Array(nv);
-      const tTown = new THREE.Color(night ? '#1d2a16' : '#7fa647').convertSRGBToLinear(), tCountry = new THREE.Color(night ? '#1b2416' : '#86a64e').convertSRGBToLinear();
+      const tTown = new THREE.Color(night ? '#5a7a3c' : '#7fa647').convertSRGBToLinear(), tCountry = new THREE.Color(night ? '#5e7a40' : '#86a64e').convertSRGBToLinear();
       const CANOPY = ['#6a9a3a', '#c8862e', '#d0652c', '#e0a03a', '#e8c14a', '#b84a2a', '#7fa83f', '#d98a32'].map((h) => new THREE.Color(h).convertSRGBToLinear());
       const fc = new THREE.Color(), HEDGE = new THREE.Color('#3f5a2a').convertSRGBToLinear();
       const c = new THREE.Color();
@@ -1122,7 +1132,7 @@
         if (fm > 0.02) { const q = NB.fbm(x * 14, z * 14, 3); c.lerp(CANOPY[Math.min(CANOPY.length - 1, Math.floor(q * q * CANOPY.length * 1.6))], fm * 0.45); }
         const farm = (1 - fm) * (1 - townRaw(x, z)) * clamp01((NB.fbm(x * 1.1 + 20, z * 1.1, 3) - 0.47) / 0.08);
         c.farm = farm; // fields: drawn by the terrain shader (fieldShader)
-        c.multiplyScalar((0.93 + 0.18 * NB.fbm(x * 9, z * 9, 2) + 0.08 * (NB.n(x * 140, z * 140) - 0.5)) * (night ? 0.55 : 1.0));
+        c.multiplyScalar((0.93 + 0.18 * NB.fbm(x * 9, z * 9, 2) + 0.08 * (NB.n(x * 140, z * 140) - 0.5)) * (night ? 0.8 : 1.0));
       };
       const paint = paintGround(THREE, TB, 4096, { NX, NZ: NZc, h: hgrid }, colorAt);
       const idx = [];
@@ -1157,7 +1167,7 @@
     const free = (x, z, rr) => !nearSpot(x, z, STAD_R * 1.7 + rr) && occupied.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + rr);
     const house = (x, z, s, ry, big) => {
       const w = s * (0.9 + r() * 0.6), y = top(x, z), hc = HC[Math.floor(r() * HC.length)], hgt = s * (big ? 1.6 : 0.85);
-      houses.push({ x, y: y + hgt / 2, z, s: w, sy: hgt, sz: s, ry, c: night ? new THREE.Color(hc).multiplyScalar(0.45).getStyle() : hc });
+      houses.push({ x, y: y + hgt / 2, z, s: w, sy: hgt, sz: s, ry, c: night ? new THREE.Color(hc).multiplyScalar(0.72).getStyle() : hc });
       if (r() < 0.55) { const ox = (r() < 0.5 ? -1 : 1) * w * 0.28; chimneys.push({ x: x + Math.cos(ry) * ox, y: y + hgt + s * 0.3, z: z - Math.sin(ry) * ox, s: s * 0.14, sy: s * 0.5, sz: s * 0.14, ry, c: night ? '#3a2420' : ['#8a4a3a', '#7a3e30', '#9a6a5a'][Math.floor(r() * 3)] }); }
       roofs.push({ x, y: y + hgt + s * 0.21, z, s: w * 0.81, sx: w * 0.81, sz: s * 0.82, sy: s * 0.42, ry, c: RC[Math.floor(r() * RC.length)] }); // roof geometry is 1.36 across: fits width w and depth s separately (a square roof was up to 1.6x too deep)
       if (night && r() < 0.8) windows.push({ x, y: y + hgt * 0.5, z, s: w * 1.04, sy: hgt * 0.3, sz: s * 1.04, ry, c: '#ffc46b' });
@@ -1233,7 +1243,7 @@
     const leafMat = foliage(THREE, new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true, envMapIntensity: envI }), false), pineMat = foliage(THREE, new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true, envMapIntensity: envI }), true);
     const barkMat = new THREE.MeshStandardMaterial({ color: night ? 0x1e1610 : 0x4a3626, roughness: 0.95 }), trunkG = new THREE.CylinderGeometry(0.05, 0.08, 1, 7);
     const trunks = (list) => list.map((t) => ({ x: t.x, y: t.y - t.sy * 0.55, z: t.z, s: t.s, sy: t.sy * 0.62, sz: t.s, c: '#ffffff' }));
-    if (night) for (const t of [...trees, ...farTrees]) t.c = new THREE.Color(t.c).multiplyScalar(0.55).getStyle();
+    if (night) for (const t of [...trees, ...farTrees]) t.c = new THREE.Color(t.c).multiplyScalar(0.8).getStyle();
     scatter(THREE, root, leafClump(THREE, 31, 1), leafMat, farTrees.filter((t) => !t.pine), false); // far away: lighter model, no shadow casting
     scatter(THREE, root, pineGeo(THREE), pineMat, farTrees.filter((t) => t.pine), false);
     scatter(THREE, root, pineGeo(THREE), pineMat, trees.filter((t) => t.pine), true);
@@ -1376,7 +1386,7 @@
     const flyB = geese(THREE, root, rng(55), 5, { x: [-4, 4], y: [0.5, 1.1], z: [-3, 3] }, 0.012, night);
     const smoke = chimneySmoke(THREE, root, houses.filter((h, i) => i % 23 === 0).slice(0, 14).map((h, i) => ({ x: h.x, y: h.y + h.sy * 0.7, z: h.z, seed: i * 0.137 })), 0.012, night);
     const clouds = cloudLayer(THREE, root, rng(77), 16, { x: [-6, 6], y: [2.3, 4.2], z: [-5, 7], s: [0.8, 1.8] }, night);
-    return { water, groundAt: top, clearance: 0.075, scene, root, map, rigs, tick: (s, cam) => { tick(s); clouds(s, cam); flyB(s); smoke(s); if (cam) for (const gl of gulls) gl.m.visible = gl.m.position.distanceTo(cam) > 0.18; }, P: map.P, size: SIZE, night, onLand, insetHide, base };
+    const canB = canopy(trees, 0.06); return { water, groundAt: (x, z) => Math.max(top(x, z), canB(x, z)), clearance: 0.075, scene, root, map, rigs, tick: (s, cam) => { tick(s); clouds(s, cam); flyB(s); smoke(s); if (cam) for (const gl of gulls) gl.m.visible = gl.m.position.distanceTo(cam) > 0.18; }, P: map.P, size: SIZE, night, onLand, insetHide, base };
   }
 
   // ------------------------------------------------------------------ Northeast
@@ -1464,7 +1474,7 @@
         // farm country between the woods: low, open land in a patchwork of fields
         const farm = (1 - fm) * (1 - clamp01((h - 0.18) / 0.15)) * clamp01((NZ.fbm(x * 0.6 + 40, z * 0.6, 3) - 0.45) / 0.1);
         c.farm = farm; // fields: drawn by the terrain shader (fieldShader)
-        c.multiplyScalar(1.0 + 0.22 * NZ.fbm(x * 5, z * 5, 2) + 0.08 * (NZ.n(x * 60, z * 60) - 0.5)); if (night) c.multiplyScalar(0.4);
+        c.multiplyScalar(1.0 + 0.22 * NZ.fbm(x * 5, z * 5, 2) + 0.08 * (NZ.n(x * 60, z * 60) - 0.5)); if (night) c.multiplyScalar(0.72);
       };
       const paint = paintGround(THREE, BOX, 4096, { NX, NZ: NZc, h: hgrid }, colorAt);
       const idx = [];
@@ -1504,7 +1514,7 @@
         const a = r() * 6.28, d = Math.sqrt(r()) * 0.42, x = c.x + Math.cos(a) * d, z = c.z + Math.sin(a) * d; if (top(x, z) < 0.112) continue;
         const sz = 0.035 + r() * 0.025, ry = r() * 6.28, hc = HC2[Math.floor(r() * HC2.length)];
         const gy = ground(x, z);
-        tHouses.push({ x, y: gy + sz * 0.4, z, s: sz, sy: sz * 0.8, ry, c: night ? new THREE.Color(hc).multiplyScalar(0.45).getStyle() : hc });
+        tHouses.push({ x, y: gy + sz * 0.4, z, s: sz, sy: sz * 0.8, ry, c: night ? new THREE.Color(hc).multiplyScalar(0.72).getStyle() : hc });
         tRoofs.push({ x, y: gy + sz * 1.0, z, s: sz * 0.81, sy: sz * 0.4, ry, c: ['#5b4a42', '#3e4a5a', '#7a3b2e', '#4b4b4b'][Math.floor(r() * 4)] });
         if (r() < 0.55) tChim.push({ x: x + Math.cos(ry) * sz * 0.22, y: gy + sz * 1.0, z: z - Math.sin(ry) * sz * 0.22, s: sz * 0.12, sy: sz * 0.45, sz: sz * 0.12, ry, c: night ? '#3a2420' : '#8a4a3a' });
       }
@@ -1648,7 +1658,7 @@
       for (const bm of beams) bm.rotation.y = bm.userData.ph + s * bm.userData.spd;
     };
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true, envMapIntensity: envI });
-    if (night) for (const t of [...peaks, ...trees]) t.c = new THREE.Color(t.c).multiplyScalar(0.5).getStyle();
+    if (night) for (const t of [...peaks, ...trees]) t.c = new THREE.Color(t.c).multiplyScalar(0.78).getStyle();
     { const half = peaks.length >> 1; scatter(THREE, root, mountainGeo(THREE, 5), mat, peaks.slice(0, half), true); scatter(THREE, root, mountainGeo(THREE, 9), mat, peaks.slice(half), true); }
     // nothing grows through anything: trees cleared off the highways, town houses and steeples,
     // city towers, lighthouses and stadiums
@@ -1697,7 +1707,7 @@
     const lowClouds = cloudLayer(THREE, root, rng(91), 46, { x: [-30, 26], y: [9.8, 12.5], z: [-24, 18], s: [3, 7] }, night); // above the opening descent (a near cloud smeared into a 'stem')
     console.log(`[world] northeast: ${ships.length} ships on clear courses, ${trees.length} trees`);
     const fadeNear = (s, cam) => { if (!cam) return; for (const bl of balloons) { const d = bl.b.position.distanceTo(cam), k = clamp01((d - 1.2) / 2.2); bl.b.visible = k > 0.01; bl.b.traverse((m) => { if (m.material) { m.material.transparent = true; m.material.opacity = k; } }); } };
-    return { water, groundAt: ground, clearance: 0.32, scene, root, map, rigs, tick: (s, cam) => { tick(s); lowClouds(s, cam); fadeNear(s, cam); flyN(s); }, P: map.P, size: SIZE, night, lmPops };
+    const canN = canopy(trees, 0.5); return { water, groundAt: (x, z) => Math.max(ground(x, z), canN(x, z)), clearance: 0.32, scene, root, map, rigs, tick: (s, cam) => { tick(s); lowClouds(s, cam); fadeNear(s, cam); flyN(s); }, P: map.P, size: SIZE, night, lmPops };
   }
 
   // ------------------------------------------------------------------ the camera "lens"
@@ -1912,7 +1922,7 @@
       shots.push({ S, d: 3.8, rise: [...rise(ns('smithfield'), 0.5, 0), ...rise(ns('boston'), 2.3, 0.6)], shake: [0.5 + 0.45], cam: (u) => { const e = ramp(u); return { pos: V(lerp(SM.x - 1.1, BO.x - 0.5, e), Y + lerp(1.5, 1.15, e), lerp(SM.z + 4.3, BO.z + 3.0, e)), look: V(lerp(SM.x, BO.x, e), Y - 0.05, lerp(SM.z, BO.z, e)) }; } });
       { const D = dist(ns('dover'), 2.0); shots.push({ S, d: 3.0, rise: rise(ns('dover'), 0.5, 0.6), cam: (u) => { const e = easeOut(u); return { pos: V(DO.x + lerp(1.8, 0.4, e), Y + lerp(0.15, 0.35, e), DO.z + lerp(D * 1.6, D, e)), look: V(DO.x, Y, DO.z) }; } }); }
       shots.push({ S, d: 2.4, rise: rise(ns('springfield'), 1.2, 0), cam: (u) => { const e = Math.pow(ease(u), 1.3); return { pos: V(lerp(DO.x + 0.5, SP.x + 1.2, e), lerp(2.6, Y + 0.6, e), lerp(DO.z + 4.2, SP.z + 2.2, e)), look: V(lerp(DO.x, SP.x, e), Y, lerp(DO.z, SP.z, e)) }; } });
-      shots.push({ S, d: 3.8, rise: rise(ns('statecollege'), 2.7, 0), shake: [2.7 + 0.45], cam: (u) => { const e = ease(u); return { pos: V(lerp(SP.x + 1.2, SC.x + 1.6, e), lerp(Y + 0.6, Y + 0.6, e) + Math.sin(u * Math.PI) * 2.4, lerp(SP.z + 2.2, SC.z + 2.2, e)), look: V(lerp(SP.x, SC.x, e), Y, lerp(SP.z, SC.z, e)) }; } });
+      shots.push({ S, d: 3.8, rise: rise(ns('statecollege'), 2.7, 0), shake: [2.7 + 0.45], cam: (u) => { const e = ease(u); return { pos: V(lerp(SP.x + 1.2, SC.x + 1.6, e), lerp(Y + 0.6, Y + 0.6, e) + Math.sin(u * Math.PI) * 2.4, lerp(SP.z + 2.2, SC.z + 2.2, e)), look: V(lerp(SP.x, SC.x, ease(clamp01(u * 2.2))), Y, lerp(SP.z, SC.z, ease(clamp01(u * 2.2)))) }; } }); // eyes on State College early: the arc never stares at empty woods
       // finale: everyone comes together. Branford League sweeps in over Long Island Sound,
       // Family League lifts off its stadiums, and all of them meet in the sky over New England.
       const FC = formation.center, CAM = V(FC.x + 0.2, FC.y + 0.9, FC.z + formation.dist);
@@ -2056,7 +2066,7 @@
         b.sp.material.opacity = (b.op || (night ? 0.5 : 0.96)) * clamp01((d - b.sz * 0.15) / (b.sz * 0.5)) * gone; b.sp.visible = gone > 0; }
       // the finale's fireworks, bursting behind the gathered emblems
       if (S === NE) { const ft = sTime - finaleShot.t0; for (const fw of finaleFw) fw.tick(ft); }
-      let ex = night ? 1.15 : 1.12;
+      let ex = night ? 1.4 : 1.12;
       // the dissolve into the Northeast: how far into it this moment is (0..1)
       const xk = sh.xfade ? clamp01((sTime - (sh.t0 + sh.d - sh.xfade)) / sh.xfade) : 0;
       // Branford's fog scales with the climb, so 30 km up it isn't all haze
