@@ -90,20 +90,16 @@
       ['{O} JUST FELT THAT', '{O} just lost {SW} points of hope. {T} {P}%.'],
       ['ZOOM ZOOM', 'Zoom! {T} climbed {SW} points in no time.'],
     ] },
+    // Upset Watch (the site's rule, upset-watch.js): {O} had been up to {PEAK}% and fell 33+ points; {T} are now at {P}%
     upset_watch: { mood: 'hype', pro: [
-      ['UPSET WATCH', '{T} started at just {PRE}% — now they’re {P}% to beat {O}.'],
-      ['UPSET ALERT: {T}', 'Underdog alert: {T}, {PRE}% at kickoff, now lead {O} at {P}%.'],
-      ['{O} ON UPSET WATCH', 'Favorites {O} are in real danger. {T} up to {P}% from {PRE}%.'],
-      ['DOG IS BARKING', 'The underdog is barking: {T} {P}% after starting at {PRE}%.'],
-      ['STUNNER BREWING', 'A stunner could be brewing — {T} over {O}, {P}%.'],
-      ['UNDERDOG RISING', '{T} were given {PRE}% before kickoff. Now: {P}%.'],
+      ['UPSET WATCH: {T} VS {O}', '{O} were up to {PEAK}% in this one. Now {T} are at {P}% and very much alive.'],
+      ['{O} IN TROUBLE', '{O} had this at {PEAK}%. It’s slipping: {T} up to {P}%.'],
+      ['UPSET ALERT: {T}', 'From {O} at {PEAK}% to a real game. {T} are {P}% to win.'],
+      ['THE FAVORITE IS WOBBLING', '{O} peaked at {PEAK}%. {T} have clawed back to {P}%.'],
     ], casual: [
-      ['UPSET WATCH!!', '{T} were only {PRE}% to win and now they’re at {P}%! Get the popcorn.'],
-      ['THE UNDERDOG IS EATING', '{T} came in at {PRE}%. Now {P}%. {O}, you okay?'],
-      ['{O} IS SWEATING', '{O} were the favorites. Were. {T} now {P}%.'],
-      ['CINDERELLA ALERT', 'Somebody get {T} a glass slipper. {PRE}% to {P}%!'],
-      ['NOBODY PICKED THIS', 'Nobody had {T} beating {O} on their bingo card. {P}% now.'],
-      ['DOGGY STYLE (THE GOOD KIND)', 'Underdog {T} are barking at {O}: {P}%!'],
+      ['UPSET WATCH!!', '{O} were at {PEAK}% and now it’s a ballgame. {T} up to {P}%!'],
+      ['{O} IS SWEATING', '{O} had it at {PEAK}%. Now {T} are at {P}%. Uh oh!'],
+      ['NOT SO FAST, {O}', '{O} were cruising at {PEAK}%. {T} have other ideas: {P}%.'],
     ] },
     // {LOW} the team's low point (win %), {RISE} points climbed since
     comeback: { mood: 'hype', pro: [
@@ -115,14 +111,14 @@
       ['DON\u2019T CALL IT A COMEBACK', 'Okay, call it a comeback. {T}: {LOW}% to {P}% against {O}.'],
       ['{O}, WHAT HAPPENED?', '{T} climbed from {LOW}% to {P}%. Wild.'],
     ] },
-    // an upset that's nearly finished (the underdog at 90%+): not "brewing" any more
+    // the challenger has taken over (reached 70%) after an Upset Watch
     upset_done: { mood: 'hype', pro: [
-      ['UPSET ALL BUT DONE: {T}', '{T} came in at just {PRE}% and are now {P}% to beat {O}. This one is nearly in the books.'],
-      ['{O} ON THE BRINK', 'Favorites {O} are down to {OPCT}% against {T}, who started the week at {PRE}%.'],
-      ['{T} CLOSING IN ON THE UPSET', 'Given {PRE}% before kickoff, {T} now sit at {P}% over {O}.'],
+      ['{T} HAVE TAKEN OVER', '{O} were up to {PEAK}% in this one. Now it’s {T} at {P}%.'],
+      ['THE TABLES HAVE TURNED', '{T} now {P}% to beat {O}, who had been at {PEAK}%.'],
+      ['{O} ON THE BRINK', '{O} went from {PEAK}% to {OPCT}%. {T} are in control.'],
     ], casual: [
-      ['{T} ARE ABOUT TO PULL IT OFF', '{T} were only {PRE}% to win. Now? {P}%. {O}, it’s not looking good.'],
-      ['IT’S HAPPENING', '{T} ({PRE}% before kickoff) are {P}% to beat {O}. Nearly there!'],
+      ['{T} ARE ABOUT TO PULL IT OFF', '{O} were at {PEAK}%. Now {T} are at {P}%!'],
+      ['IT’S HAPPENING', '{T} have flipped it: {P}% now. {O} had been at {PEAK}%.'],
     ] },
     favorite_scare: { mood: 'bad', pro: [
       ['{T} IN A FIGHT', 'Heavy favorites at {PRE}%, {T} are now hanging on at {P}% against {O}.'],
@@ -205,15 +201,13 @@
       ['NEVER COUNT OUT {T}', '{LOW}% chance at their worst. Final: {T} {S}, {O} {OS}.'],
     ] },
     final_upset: { mood: 'hype', pro: [
-      ['UPSET! {T} STUN {O}', '{T}, {PRE}% at kickoff, knock off {O}, {S}–{OS}.'],
-      ['SHOCKER IN {L}', 'Shocker: {T} take down {O}. They started at {PRE}%.'],
-      ['THE UPSET IS COMPLETE', 'It’s complete — {T} over {O}, {S}–{OS}.'],
-      ['GIANT SLAYERS', '{T} slay the giant. Just {PRE}% before kickoff, and they won it.'],
+      ['UPSET! {T} STUN {O}', '{O} were up to {PEAK}% in this one. {T} win it anyway, {S}–{OS}.'],
+      ['SHOCKER IN {L}', '{T} take down {O}, {S}–{OS}, after {O} had it at {PEAK}%.'],
+      ['THE UPSET IS COMPLETE', 'It’s complete: {T} over {O}, {S}–{OS}. {O} had peaked at {PEAK}%.'],
     ], casual: [
-      ['UPSET!!!', '{T} beat {O}!!! They were only {PRE}% to win! Wow!'],
-      ['NOBODY SAW THIS COMING', '{T} over {O}, {S}–{OS}. Not one person picked this.'],
-      ['DAVID BEAT GOLIATH', '{T} slingshot {O}! {PRE}% chance and they did it!'],
-      ['THE DOGS WIN', 'The underdogs win! {T} beat {O}!'],
+      ['UPSET!!!', '{O} were at {PEAK}% and {T} STILL beat them, {S}–{OS}!'],
+      ['NOBODY SAW THIS COMING', '{T} over {O}, {S}–{OS}. {O} had it at {PEAK}%!'],
+      ['DAVID BEAT GOLIATH', '{T} slingshot {O}! From {PEAK}% for {O} to a {T} win!'],
     ] },
     // ----- players
     player_pass_td: { mood: 'hype', pro: [
