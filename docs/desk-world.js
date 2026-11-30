@@ -1300,8 +1300,8 @@
     const B = opts.geo.branford, LM = opts.landmarks || {}, night = opts.night, r = rng(7);
     const scene = new THREE.Scene(), root = new THREE.Group(); scene.add(root);
     scene.environment = env;
-    scene.background = night ? skyTex(THREE, [[0, '#050a1c'], [0.4, '#0c1a3a'], [0.5, '#1d2c52'], [1, '#1d2c52']]) : skyTex(THREE, [[0, '#6aa3e6'], [0.22, '#8cbcee'], [0.4, '#bcd9f2'], [0.5, '#e2ecf4'], [1, '#e9eff3']]);
-    scene.fog = night ? new THREE.Fog(0x1d2c52, 10, 30) : new THREE.Fog(0xdce7ef, 14, 46);
+    scene.background = night ? skyTex(THREE, [[0, '#050a1c'], [0.4, '#0c1a3a'], [0.5, '#1d2c52'], [1, '#1d2c52']]) : skyTex(THREE, [[0, '#6aa3e6'], [0.22, '#8cbcee'], [0.4, '#bcd9f2'], [0.5, '#d6e6f3'], [1, '#dce9f4']]);
+    scene.fog = night ? new THREE.Fog(0x1d2c52, 10, 30) : new THREE.Fog(0xcfe0f0, 14, 46);
     const map = makeMap(THREE, { lat: 41.278, lon: -72.795, k: 1 }); // 1 unit = 1 km
     // water
     const waterN = waterNormal(THREE, 3); waterN.repeat.set(36, 36);
@@ -1638,8 +1638,8 @@
     const N = opts.geo.northeast, night = opts.night, r = rng(19);
     const scene = new THREE.Scene(), root = new THREE.Group(); scene.add(root);
     scene.environment = env;
-    scene.background = night ? skyTex(THREE, [[0, '#040918'], [0.4, '#0b1736'], [0.5, '#1c2a4e'], [1, '#1c2a4e']]) : skyTex(THREE, [[0, '#6aa3e6'], [0.22, '#8cbcee'], [0.4, '#bcd9f2'], [0.5, '#e2ecf4'], [1, '#e9eff3']]);
-    scene.fog = night ? new THREE.Fog(0x1c2a4e, 24, 75) : new THREE.Fog(0xdce7ef, 28, 95);
+    scene.background = night ? skyTex(THREE, [[0, '#040918'], [0.4, '#0b1736'], [0.5, '#1c2a4e'], [1, '#1c2a4e']]) : skyTex(THREE, [[0, '#6aa3e6'], [0.22, '#8cbcee'], [0.4, '#bcd9f2'], [0.5, '#d6e6f3'], [1, '#dce9f4']]);
+    scene.fog = night ? new THREE.Fog(0x1c2a4e, 24, 75) : new THREE.Fog(0xcfe0f0, 28, 95);
     const map = makeMap(THREE, { lat: 42.3, lon: -73.6, k: 25 }); // 1 unit = 25 km
     const waterN = waterNormal(THREE, 5); waterN.repeat.set(48, 48);
     const water = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), new THREE.MeshStandardMaterial({ color: night ? 0x08192f : 0x2672a8, roughness: night ? 0.1 : 0.08, metalness: night ? 0.15 : 0.0, normalMap: waterN, normalScale: new THREE.Vector2(0.5, 0.5), envMapIntensity: night ? 0.3 : 0.35 }));
@@ -2199,7 +2199,7 @@
     // the finale's fireworks: big bursts behind the formation once everyone has arrived
     const finaleFw = [];
     { const FC = formation.center, rr = rng(777);
-      for (let k = 0; k < 9; k++) {
+      for (let k = 0; k < (night ? 9 : 0); k++) { // night only: by day, behind the depth of field, they read as blurred pastel smudges
         const N = 140, pos = new Float32Array(N * 3), dirs = [], cc = new THREE.Color().setHSL(rr(), 0.95, 0.62);
         for (let i = 0; i < N; i++) { const u = rr() * 2 - 1, t = rr() * 6.283, q = Math.sqrt(1 - u * u); dirs.push([q * Math.cos(t), u, q * Math.sin(t), 0.8 + rr() * 0.4]); }
         const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
