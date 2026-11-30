@@ -1455,7 +1455,7 @@
       const wide = Math.max(opts.branford.teams.length, opts.northeast.teams.length) * GAP;
       return { center, slots, scale: 0.78, dist: (wide * 0.56) / Math.tan((camera.fov * Math.PI) / 360) / camera.aspect + 0.6 };
     })();
-    const shots = [];
+    const shots = [], bank = [];
     // framing helpers: the height emblems float at, and how far a group of stadiums spreads
     const fy = (S) => { const rg = [...S.rigs.values()][0]; return rg ? rg.at.y + rg.hover + rg.size * 0.5 : 0.3; };
     const spread = (S, ids) => { const c = center(S, ids); return Math.max(0, ...ids.map((id) => { const p = at(S, id); return Math.hypot(p.x - c.x, p.z - c.z); })); };
@@ -1463,7 +1463,12 @@
     { const S = BR, Y = fy(S), Ld = BC('leetes'), C = BC('conifer'), Hh = BC('hotchkiss'), M = BC('milo'), NW = BC('northwest'), dock = lp(S, 'stonyCreekDock'), green = lp(S, 'green'), q = lp(S, 'quarry'), pt = lp(S, 'branfordPoint');
       const dist = (ids, k) => 0.55 + spread(S, ids) * k;
       // 1. establishing: high over the Sound, drifting in toward the Thimble Islands
-      shots.push({ S, d: 4.2, card: { league: opts.branford.league, at: 1.8 }, cam: (u) => { const e = ease(u); return { pos: V(lerp(dock.x - 3.0, dock.x - 1.1, e), lerp(3.2, 1.7, e), lerp(dock.z + 6.5, dock.z + 3.7, e)), look: V(lerp(dock.x - 1.2, dock.x - 0.25, e), 0, lerp(dock.z + 0.8, dock.z + 0.1, e)) }; } });
+      //    -- it opens ABOVE a bank of clouds and dives straight through them: the reveal
+      shots.push({ S, d: 5.4, card: { league: opts.branford.league, at: 2.6 }, cam: (u) => { const e = ease(u), dv = easeOut(clamp01(u * 1.35)); return { pos: V(lerp(dock.x - 3.4, dock.x - 1.1, e), lerp(8.5, 1.7, dv), lerp(dock.z + 7.2, dock.z + 3.7, e)), look: V(lerp(dock.x - 1.6, dock.x - 0.25, e), lerp(2.0, 0, dv), lerp(dock.z + 2.5, dock.z + 0.1, e)) }; } });
+      { // the cloud bank the opening dives through: thick, soft, sunlit on top; it only thins right at the lens
+        const tx = [0, 1, 2, 3].map((k) => cloudTex(THREE, 900 + k * 17)), rr = rng(313);
+        for (let i = 0; i < 70; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx[i % 4], transparent: true, depthWrite: false, color: night ? 0x6f7a96 : 0xffffff, opacity: night ? 0.5 : 0.96 })), sz = 1.2 + rr() * 1.8;
+          sp.scale.set(sz, sz * 0.55, 1); sp.position.set(dock.x - 3.2 + (rr() - 0.5) * 6, 3.6 + rr() * 1.8, dock.z + 6.6 + (rr() - 0.5) * 4); S.root.add(sp); bank.push({ sp, sz }); } }
       // 2. low over the water, past the islands and ferries, rising into Stony Creek as its three arrive
       { const D = dist(bs('leetes'), 1.9); shots.push({ S, d: 4.8, rise: rise(bs('leetes'), 2.3, 0.55), cam: (u) => { const e = ramp(u); return { pos: V(lerp(dock.x - 0.6, Ld.x - 0.1, e), lerp(0.1, Y + 0.32, easeIn(u)), lerp(dock.z + 1.7, Ld.z + D, e)), look: V(lerp(dock.x + 0.05, Ld.x, e), lerp(0.03, Y, u), lerp(dock.z + 0.2, Ld.z, e)) }; } }); }
       // 3. whip pan west, then a low crane-up as Conifer's slams down
@@ -1506,6 +1511,20 @@
     const order = [...rises.entries()].sort((a, b) => a[1].t - b[1].t);
     order.forEach(([id, r2], i) => { const next = order[i + 1] ? order[i + 1][1].t : r2.t + 1.2; const tm = emblems.get(id).userData.team; slots.push({ kind: 'team', id, league: tm.league, at: r2.t + 0.4, half: Math.max(0.3, Math.min(0.75, (next - r2.t) / 2)) }); });
     slots.sort((a, b) => a.at - b.at);
+    // the finale's fireworks: big bursts behind the formation once everyone has arrived
+    const finaleFw = [];
+    { const FC = formation.center, rr = rng(777);
+      for (let k = 0; k < 9; k++) {
+        const N = 140, pos = new Float32Array(N * 3), dirs = [], cc = new THREE.Color().setHSL(rr(), 0.95, 0.62);
+        for (let i = 0; i < N; i++) { const u = rr() * 2 - 1, t = rr() * 6.283, q = Math.sqrt(1 - u * u); dirs.push([q * Math.cos(t), u, q * Math.sin(t), 0.8 + rr() * 0.4]); }
+        const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: cc, size: 0.09, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+        const cx = FC.x + (rr() - 0.5) * 9, cy = FC.y + 0.6 + rr() * 2.2, cz = FC.z - 2.5 - rr() * 2.5, rad = 0.8 + rr() * 0.7, start = 3.2 + k * 0.42 + rr() * 0.3, per = 2.4 + rr() * 0.8;
+        NE.scene.add(pts);
+        finaleFw.push({ tick: (ft) => { const tt = ft - start; if (tt < 0) { pts.material.opacity = 0; return; } const ph = (tt % per) / per, e = 1 - Math.pow(1 - ph, 3);
+          for (let i = 0; i < N; i++) { const [dx, dy, dz, sp] = dirs[i]; pos[i * 3] = cx + dx * e * rad * sp; pos[i * 3 + 1] = cy + dy * e * rad * sp - ph * ph * rad * 0.4; pos[i * 3 + 2] = cz + dz * e * rad * sp; }
+          geo.attributes.position.needsUpdate = true; pts.material.opacity = ph < 0.05 ? 0 : (1 - ph) * 1.1; } });
+      } }
     // beam meshes reused per arrival
     const beamMat = () => softBeam(THREE, 0xffffff, 0, 1.4); // a column of light up from the stadium, fading as it rises
     for (const S of [BR, NE]) for (const [, rg] of S.rigs) {
@@ -1595,6 +1614,9 @@
         if (ft > 3.6) for (const [id, slot] of formation.slots) { const g = emblems.get(id); if (g && g.parent === NE.scene) g.position.y = slot.y + Math.sin(sTime * 1.4 + slot.x) * 0.05; }
       }
       BR.tick(sTime, camera.position); NE.tick(sTime, camera.position);
+      for (const b of bank) { const d = b.sp.position.distanceTo(camera.position); b.sp.material.opacity = (night ? 0.5 : 0.96) * clamp01((d - b.sz * 0.15) / (b.sz * 0.5)); }
+      // the finale's fireworks, bursting behind the gathered emblems
+      if (S === NE) { const ft = sTime - finaleShot.t0; for (const fw of finaleFw) fw.tick(ft); }
       let ex = night ? 1.15 : 1.12;
       if (sh.flashOut) ex *= 1 + 5 * Math.pow(u, 3);
       if (sh.flashIn) ex *= 1 + 5 * Math.pow(clamp01(1 - u / 0.18), 2);
