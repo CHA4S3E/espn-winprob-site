@@ -115,6 +115,15 @@
       ['DON\u2019T CALL IT A COMEBACK', 'Okay, call it a comeback. {T}: {LOW}% to {P}% against {O}.'],
       ['{O}, WHAT HAPPENED?', '{T} climbed from {LOW}% to {P}%. Wild.'],
     ] },
+    // an upset that's nearly finished (the underdog at 90%+): not "brewing" any more
+    upset_done: { mood: 'hype', pro: [
+      ['UPSET ALL BUT DONE: {T}', '{T} came in at just {PRE}% and are now {P}% to beat {O}. This one is nearly in the books.'],
+      ['{O} ON THE BRINK', 'Favorites {O} are down to {OPCT}% against {T}, who started the week at {PRE}%.'],
+      ['{T} CLOSING IN ON THE UPSET', 'Given {PRE}% before kickoff, {T} now sit at {P}% over {O}.'],
+    ], casual: [
+      ['{T} ARE ABOUT TO PULL IT OFF', '{T} were only {PRE}% to win. Now? {P}%. {O}, it’s not looking good.'],
+      ['IT’S HAPPENING', '{T} ({PRE}% before kickoff) are {P}% to beat {O}. Nearly there!'],
+    ] },
     favorite_scare: { mood: 'bad', pro: [
       ['{T} IN A FIGHT', 'Heavy favorites at {PRE}%, {T} are now hanging on at {P}% against {O}.'],
       ['FAVORITE UNDER PRESSURE', '{O} are pushing {T} — what was {PRE}% is now {P}%.'],
@@ -303,7 +312,7 @@
     player_big_day: { mood: 'hype', pro: [
       ['{PL}: {PTS} POINTS', '{PL} is up to {PTS} for {T}. A monster day.'],
       ['MONSTER GAME: {PL}', '{PL} cracks {MARK} fantasy points. {T} rolling.'],
-      ['{PL} CARRYING {T}', '{PL} is carrying {T} on his back — {PTS} points.'],
+      ['{PL} CARRYING {T}', '{PL} is carrying {T} — {PTS} points and counting.'],
     ], casual: [
       ['{PL} IS HIM', '{PL} has {PTS} points. He is HIM.'],
       ['{PL} WENT OFF', '{PL} went off for {T}: {PTS} points!'],

@@ -10,9 +10,10 @@
   // numbers are less extreme, so each old threshold was moved to the value
   // that fires about as often on this season's games (old value in brackets).
   const WP = {
-    upsetDog: 43,      // pregame underdog at or below this (35)
-    upsetLead: 61,     // ...and now leading at or above this (65)
-    finalUpsetDog: 46, // a final counts as an upset (40)
+    upsetDog: 40,      // pregame underdog at or below this (a 43% side is a coin flip, not an underdog)
+    upsetLead: 62,     // ...and now leading at or above this
+    upsetDone: 90,     // ...at or above this it's no longer "brewing": the upset is all but done
+    finalUpsetDog: 42, // a final counts as an upset
     scareFav: 59,      // pregame favorite at or above this (70)
     scareLead: 53,     // ...now down to this (55)
     lock: 91,          // "lock" (97)
@@ -361,10 +362,17 @@
         const flags = new Set();
         if (m.done) { const upset = lead === dogPre && dogPrePct <= WP.finalUpsetDog; out.push({ ...base, kind: upset ? 'final_upset' : 'final', priority: 1, score: sc(lead).toFixed(1), oppScore: sc(trail).toFixed(1), margin: Math.abs(m.hs - m.as).toFixed(1), prePct: dogPrePct, old: true, ts: m.updated }); }
         else {
-          if (lead === dogPre && dogPrePct <= WP.upsetDog && leadPct >= WP.upsetLead) { flags.add('upset'); out.push({ ...base, kind: 'upset_watch', priority: 2, prePct: dogPrePct, low: trend(m, lead).low, old: true, ts: m.updated }); }
+          // Where the game already stands goes in the rundown as ONE quiet item (not a stack of
+          // "alerts" for things that happened hours ago): an upset nearly done, an upset in
+          // progress, or a lock -- whichever describes it best.
+          const dogUp = lead === dogPre && dogPrePct <= WP.upsetDog && leadPct >= WP.upsetLead;
+          if (dogUp) flags.add('upset');
           if (trend(m, lead).low <= 30 && leadPct >= WP.upsetLead) flags.add('comeback');
           if (lead === favPre && Math.round(Math.max(m.pre, 100 - m.pre)) >= WP.scareFav && leadPct <= WP.scareLead) { flags.add('scare'); }
-          if (leadPct >= WP.lock) { flags.add('lock'); out.push({ ...base, kind: 'lock', priority: 1, old: true, ts: m.updated }); }
+          if (leadPct >= WP.lock) flags.add('lock');
+          if (dogUp && leadPct >= WP.upsetDone) { flags.add('upsetDone'); out.push({ ...base, kind: 'upset_done', priority: 1, prePct: dogPrePct, old: true, ts: m.updated }); }
+          else if (dogUp) out.push({ ...base, kind: 'upset_watch', priority: 1, prePct: dogPrePct, old: true, ts: m.updated });
+          else if (leadPct >= WP.lock) out.push({ ...base, kind: 'lock', priority: 0, old: true, ts: m.updated });
           if (leadPct <= WP.nail && Math.max(m.hx - m.hs, 0) + Math.max(m.ax - m.as, 0) < 25) flags.add('nail');
           for (const [id, s] of [[m.home, m.hs], [m.away, m.as]]) for (const mark of [100, 125, 150, 175]) if (s >= mark) flags.add(id + mark);
         }
@@ -393,7 +401,9 @@
           out.push({ ...base, kind: 'comeback', priority: 2, low: tr.low, rise: tr.rise, prePct: lead === dogPre ? dogPrePct : Math.round(Math.max(m.pre, 100 - m.pre)) });
         }
         const fresh = tr.recent >= 8 || tr.ledFor < 60 * 60 * 1000;
-        if (lead === dogPre && dogPrePct <= WP.upsetDog && leadPct >= WP.upsetLead && fresh && !flags.has('upset')) { flags.add('upset'); out.push({ ...base, kind: 'upset_watch', priority: 2, prePct: dogPrePct, low: tr.low }); }
+        const dogUp = lead === dogPre && dogPrePct <= WP.upsetDog && leadPct >= WP.upsetLead;
+        if (dogUp && leadPct >= WP.upsetDone && !flags.has('upsetDone')) { flags.add('upsetDone'); flags.add('upset'); flags.add('lock'); out.push({ ...base, kind: 'upset_done', priority: 2, prePct: dogPrePct }); }
+        else if (dogUp && fresh && !flags.has('upset')) { flags.add('upset'); out.push({ ...base, kind: 'upset_watch', priority: 2, prePct: dogPrePct, low: tr.low }); }
         if (lead === favPre && Math.round(Math.max(m.pre, 100 - m.pre)) >= WP.scareFav && leadPct <= WP.scareLead && !flags.has('scare')) { flags.add('scare'); out.push({ ...base, kind: 'favorite_scare', priority: 1, prePct: Math.round(Math.max(m.pre, 100 - m.pre)) }); }
         if (leadPct >= WP.lock && !flags.has('lock')) { flags.add('lock'); out.push({ ...base, kind: 'lock', priority: 1 }); }
         const close = leadPct <= WP.nail && Math.max(m.hx - m.hs, 0) + Math.max(m.ax - m.as, 0) < 25;
