@@ -195,6 +195,24 @@
   }
 
 
+  // A soft shaft of light (lighthouse sweeps, the beam-in entrance): brightest at its source,
+  // fading along its length and toward its silhouette, added onto the scene -- no hard cone
+  // edges. `from` is which end the light comes from (uv.y 1 = cone tip / cylinder top, 0 = base).
+  // .opacity works like a normal material's.
+  function softBeam(THREE, color, from, fall) {
+    const m = new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: new THREE.Color(color) }, uOp: { value: 0 }, uFrom: { value: from }, uFall: { value: fall || 1.6 } },
+      vertexShader: 'varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+      fragmentShader: `uniform vec3 uColor; uniform float uOp; uniform float uFrom; uniform float uFall; varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+        void main() { float t = mix(1.0 - vUv.y, vUv.y, uFrom); float along = pow(clamp(t, 0.0, 1.0), uFall);
+          float edge = pow(abs(dot(normalize(vN), normalize(vV))), 1.8);
+          gl_FragColor = vec4(uColor * along * edge * uOp, 1.0); }`,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
+    });
+    Object.defineProperty(m, 'opacity', { get: () => m.uniforms.uOp.value, set: (v) => { m.uniforms.uOp.value = v; }, configurable: true });
+    return m;
+  }
+
   // ------------------------------------------------------------------ team stadium
   // A small bowl in the team's colors with a striped field, light towers and
   // two flags; the emblem floats above it.
@@ -580,7 +598,7 @@
       const band = new THREE.Mesh(new THREE.CylinderGeometry(0.041, 0.044, 0.07, 10), new THREE.MeshStandardMaterial({ color: 0xc0302a })); band.position.y = 0.17;
       const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), new THREE.MeshStandardMaterial({ color: 0xfff3c0, emissive: 0xfff3c0, emissiveIntensity: night ? 2.5 : 0.6 })); lamp.position.y = 0.33;
       lh.add(tw, band, lamp); lh.traverse((m) => { m.castShadow = true; }); lh.position.set(c.x, 0.11, c.z); root.add(lh);
-      if (night) { const bm = new THREE.Mesh(new THREE.ConeGeometry(0.25, 2.4, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff3c0, transparent: true, opacity: 0.1, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); bm.rotation.z = Math.PI / 2; bm.position.x = 1.2; const piv = new THREE.Group(); piv.add(bm); piv.position.set(c.x, 0.44, c.z); root.add(piv); beams.push(piv); }
+      if (night) { const bmMat = softBeam(THREE, 0xfff3c0, 1, 1.3); bmMat.opacity = 0.55; const bm = new THREE.Mesh(new THREE.ConeGeometry(0.25, 2.4, 32, 1, true), bmMat); bm.rotation.z = Math.PI / 2; bm.position.x = 1.2; const piv = new THREE.Group(); piv.add(bm); piv.position.set(c.x, 0.44, c.z); root.add(piv); beams.push(piv); }
     }
     // ships and sailboats on the Sound and the Atlantic
     const ships = [];
@@ -841,7 +859,7 @@
     order.forEach(([id, r2], i) => { const next = order[i + 1] ? order[i + 1][1].t : r2.t + 1.2; const tm = emblems.get(id).userData.team; slots.push({ kind: 'team', id, league: tm.league, at: r2.t + 0.4, half: Math.max(0.3, Math.min(0.75, (next - r2.t) / 2)) }); });
     slots.sort((a, b) => a.at - b.at);
     // beam meshes reused per arrival
-    const beamMat = () => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+    const beamMat = () => softBeam(THREE, 0xffffff, 0, 1.4); // a column of light up from the stadium, fading as it rises
     for (const S of [BR, NE]) for (const [, rg] of S.rigs) {
       const b = new THREE.Mesh(new THREE.CylinderGeometry(rg.size * 0.35, rg.size * 0.5, rg.size * 12, 24, 1, true), beamMat()); b.position.set(rg.at.x, rg.at.y + rg.size * 6, rg.at.z); S.root.add(b); rg.beam = b;
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 48), new THREE.MeshBasicMaterial({ color: new THREE.Color(rg.g.userData.team.color || '#fff'), transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.set(rg.at.x, rg.at.y + 0.004, rg.at.z); S.root.add(ring); rg.ring = ring;
@@ -871,7 +889,7 @@
       g.position.set(rg.at.x, y + bob, rg.at.z); g.scale.setScalar(rg.size * Math.max(0.001, sc)); g.rotation.set(0, yawTo + spin, 0);
       // burst ring on landing, light beam for the beam entrance
       const land = style === 'drop' ? since - 0.45 : since - 0.15, bk = clamp01(land / 1.0);
-      rg.ring.material.opacity = land > 0 ? (1 - bk) * 0.8 : 0; rg.ring.scale.setScalar(rg.size * lerp(0.5, 4, easeOut(bk)));
+      rg.ring.material.opacity = land > 0 ? (1 - bk) * 0.5 : 0; rg.ring.scale.setScalar(rg.size * lerp(0.5, 4, easeOut(bk)));
       rg.beam.material.opacity = style === 'beam' ? Math.max(0, Math.sin(clamp01(since / 1.2) * Math.PI)) * 0.5 : 0;
       if (rg.st.light) rg.st.light.intensity = (S.night ? 0.6 : 0) * clamp01(since / 0.6);
       for (const tw of rg.st.towers) tw.material.emissiveIntensity = (S.night ? 1.4 : 0.3) * clamp01(since / 0.5);
