@@ -25,7 +25,7 @@
   // Early-to-mid fall: about two thirds of the broadleaf trees have turned.
   const FALL = ['#d9822b', '#c4512a', '#e3a32f', '#a8243a', '#e8bf4a', '#b8462a', '#d96f2b', '#8e1f30', '#c99a2e'];
   const STILL_GREEN = ['#3f7a34', '#4f8a3a', '#5d9840', '#6a9e46', '#3a6e30', '#57873a'];
-  const PINES = ['#3a7038', '#457d3f', '#336633'];
+  const PINES = ['#4c8a46', '#57964f', '#43803f']; // (they rendered nearly black in the woods)
   const FALLN = noise2(4711);
   // mostly green, with fall in patches (whole stands of red and gold together, like the reference) rather than sprinkled
   const leafColor = (r, x, z, f = 0.55) => { const pch = x == null ? 0.3 : clamp01((FALLN.fbm(x * f, z * f, 3) - 0.47) / 0.12); return r() < 0.1 + pch * 0.8 ? FALL[Math.floor(r() * FALL.length)] : STILL_GREEN[Math.floor(r() * STILL_GREEN.length)]; };
@@ -646,7 +646,7 @@
           for (const sd of [-1, 1]) { pos.push(cx + side.x * sd * ww * 0.5, cy + 0.01 * (1 - u), cz + side.z * sd * ww * 0.5); uv.push(sd < 0 ? 0 : 1, u); const nv = new THREE.Vector3(dir.x * 0.3, 1, dir.z * 0.3).normalize(); nn.push(nv.x, nv.y, nv.z); const k2 = shade * (0.85 + 0.25 * u); col.push(k2, k2, k2); } }
         for (let j = 0; j < SEG; j++) { const b = o + j * 2; idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); } } }
     const fronds = new THREE.BufferGeometry(); fronds.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); fronds.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); fronds.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); fronds.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); fronds.setIndex(idx);
-    const core = new THREE.ConeGeometry(0.13, 0.95, 10, 1); core.translate(0, 0.02, 0); { const cp = core.attributes.position, cc = []; for (let i = 0; i < cp.count; i++) cc.push(0.42, 0.42, 0.42); core.setAttribute('color', new THREE.Float32BufferAttribute(cc, 3)); }
+    const core = new THREE.ConeGeometry(0.13, 0.95, 10, 1); core.translate(0, 0.02, 0); { const cp = core.attributes.position, cc = []; for (let i = 0; i < cp.count; i++) cc.push(0.55, 0.55, 0.55); core.setAttribute('color', new THREE.Float32BufferAttribute(cc, 3)); }
     return { fronds, core };
   }
   // Level of detail without a visible switch: across a band of distance the detailed and the simple
