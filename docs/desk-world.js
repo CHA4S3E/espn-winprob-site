@@ -967,11 +967,13 @@
       const order = [...Array(K).keys()].filter((k) => k !== (K >> 1)).concat([K >> 1]); // the middle sub-frame last: its depth drives the lens
       let st = null;
       order.forEach((k, n) => {
+        // shadows once per frame: sub-frames are milliseconds apart and the shadow pass is the costly one
+        renderer.shadowMap.autoUpdate = n === 0; if (n === 0) renderer.shadowMap.needsUpdate = true;
         st = step(el + ((k + 0.5) / K - 0.5) * frameMs * 0.5);
         const j = JIT[k % JIT.length]; camera.setViewOffset(W, H, j[0], j[1], W, H);
         post.sub(st.S.scene, camera, n === 0, 1 / K);
       });
-      camera.clearViewOffset();
+      camera.clearViewOffset(); renderer.shadowMap.autoUpdate = true;
       post.finish(camera, { focus: st.focus, aperture: st.ap != null ? st.ap : 11, exposure: st.ex, haze: st.S === NE ? 0.012 : 0.05, curve: st.curve });
       return K;
     };
