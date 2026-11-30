@@ -173,7 +173,8 @@
   function cloudTex(THREE, seed) {
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 160; const x = cv.getContext('2d'), r = rng(seed);
     for (let i = 0; i < 14; i++) {
-      const cx = 50 + r() * 156, cy = 70 + r() * 40 - (Math.abs(cx - 128) < 50 ? 18 : 0), rad = 28 + r() * 34;
+      // puffs along a band, taller in the middle, never hanging below the base line (no "stem")
+      const cx = 46 + r() * 164, mid = 1 - Math.abs(cx - 128) / 90, rad = 22 + r() * 26 + mid * 14, cy = Math.min(112 - rad * 0.55, 86 - mid * 22 + r() * 10);
       const gr = x.createRadialGradient(cx, cy, 0, cx, cy, rad); gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(0.55, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
       x.fillStyle = gr; x.beginPath(); x.arc(cx, cy, rad, 0, Math.PI * 2); x.fill();
     }
@@ -191,7 +192,11 @@
       sp.scale.set(sz, sz * 0.6, 1); sp.position.set(lerp(box.x[0], box.x[1], r()), lerp(box.y[0], box.y[1], r()), lerp(box.z[0], box.z[1], r()));
       root.add(sp); list.push({ sp, x0: sp.position.x, v: 0.02 + r() * 0.03 });
     }
-    return (s) => { for (const c of list) c.sp.position.x = c.x0 + s * c.v * (box.s[1] / 2); };
+    const base = night ? 0.22 : 0.92;
+    return (s, cam) => { for (const c of list) {
+      c.sp.position.x = c.x0 + s * c.v * (box.s[1] / 2);
+      if (cam) { const d = c.sp.position.distanceTo(cam), sz = c.sp.scale.x; c.sp.material.opacity = base * Math.max(0, Math.min(1, (d - sz * 0.6) / (sz * 1.2))); }
+    } };
   }
 
 
@@ -511,7 +516,7 @@
     const base = new THREE.Mesh(new THREE.BoxGeometry(17, 0.4, 10), [sand, sand, new THREE.MeshStandardMaterial({ color: night ? 0x0a1f3a : 0x2a6e9c, roughness: 0.15, metalness: 0.1 }), sand, sand, sand]);
     base.position.set(0.3, -0.2, -0.6); base.visible = false; root.add(base);
     const clouds = cloudLayer(THREE, root, rng(77), 16, { x: [-6, 6], y: [2.3, 4.2], z: [-5, 7], s: [0.8, 1.8] }, night);
-    return { scene, root, map, rigs, tick: (s) => { tick(s); clouds(s); }, P: map.P, size: SIZE, night, onLand, insetHide, base };
+    return { scene, root, map, rigs, tick: (s, cam) => { tick(s); clouds(s, cam); }, P: map.P, size: SIZE, night, onLand, insetHide, base };
   }
 
   // ------------------------------------------------------------------ Northeast
@@ -679,7 +684,7 @@
     }
     const tick = (s) => { neTick(s); waterN.offset.set(s * 0.008, s * 0.005); clouds.forEach((c, i) => { c.c.position.x = c.x0 + s * 0.1 * (1 + (i % 3)); }); for (const [, rg] of rigs) rg.st.wave(s); };
     const lowClouds = cloudLayer(THREE, root, rng(91), 46, { x: [-30, 26], y: [3, 9], z: [-24, 18], s: [3, 7] }, night);
-    return { scene, root, map, rigs, tick: (s) => { tick(s); lowClouds(s); }, P: map.P, size: SIZE, night };
+    return { scene, root, map, rigs, tick: (s, cam) => { tick(s); lowClouds(s, cam); }, P: map.P, size: SIZE, night };
   }
 
   // ------------------------------------------------------------------ the camera "lens"
@@ -895,8 +900,8 @@
       else if (style === 'spin') { y = base + lerp(-rg.size * 1.2, 0, easeOut(k)); spin = (1 - easeOut(clamp01(since / 1.1))) * Math.PI * 6; sc = lerp(0.3, 1, easeOut(k)); }
       g.position.set(rg.at.x, y + bob, rg.at.z); g.scale.setScalar(rg.size * Math.max(0.001, sc)); g.rotation.set(0, yawTo + spin, 0);
       // burst ring on landing, light beam for the beam entrance
-      const land = style === 'drop' ? since - 0.45 : since - 0.15, bk = clamp01(land / 1.0);
-      rg.ring.material.opacity = land > 0 ? (1 - bk) * 0.5 : 0; rg.ring.scale.setScalar(rg.size * lerp(0.5, 4, easeOut(bk)));
+      const land = style === 'drop' ? since - 0.45 : since - 0.15, bk = clamp01(land / 0.7);
+      rg.ring.material.opacity = land > 0 ? Math.pow(1 - bk, 2) * 0.5 : 0; rg.ring.scale.setScalar(rg.size * lerp(0.5, 2.2, easeOut(bk)));
       rg.beam.material.opacity = style === 'beam' ? Math.max(0, Math.sin(clamp01(since / 1.2) * Math.PI)) * 0.5 : 0;
       if (rg.st.light) rg.st.light.intensity = (S.night ? 0.6 : 0) * clamp01(since / 0.6);
       for (const tw of rg.st.towers) tw.material.emissiveIntensity = (S.night ? 1.4 : 0.3) * clamp01(since / 0.5);
@@ -953,7 +958,7 @@
         // once together, the whole formation breathes gently
         if (ft > 3.6) for (const [id, slot] of formation.slots) { const g = emblems.get(id); if (g && g.parent === NE.scene) g.position.y = slot.y + Math.sin(sTime * 1.4 + slot.x) * 0.05; }
       }
-      BR.tick(sTime); NE.tick(sTime);
+      BR.tick(sTime, camera.position); NE.tick(sTime, camera.position);
       let ex = night ? 1.15 : 1;
       if (sh.flashOut) ex *= 1 + 5 * Math.pow(u, 3);
       if (sh.flashIn) ex *= 1 + 5 * Math.pow(clamp01(1 - u / 0.18), 2);
