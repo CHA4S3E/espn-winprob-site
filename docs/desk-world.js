@@ -23,10 +23,10 @@
   'use strict';
   const D2R = Math.PI / 180;
   // Early-to-mid fall: about two thirds of the broadleaf trees have turned.
-  const FALL = ['#d9822b', '#c4512a', '#e3a32f', '#b8462a', '#e8bf4a', '#a8682e', '#d96f2b', '#9c3b26'];
-  const STILL_GREEN = ['#4f8a3a', '#5d9840', '#6aa04a', '#7a9a45'];
+  const FALL = ['#d9822b', '#c4512a', '#e3a32f', '#a8243a', '#e8bf4a', '#b8462a', '#d96f2b', '#8e1f30', '#c99a2e'];
+  const STILL_GREEN = ['#3f7a34', '#4f8a3a', '#5d9840', '#6a9e46', '#3a6e30', '#57873a'];
   const PINES = ['#2f5f33', '#376b39', '#28512d'];
-  const leafColor = (r) => (r() < 0.68 ? FALL[Math.floor(r() * FALL.length)] : STILL_GREEN[Math.floor(r() * STILL_GREEN.length)]);
+  const leafColor = (r) => (r() < 0.5 ? FALL[Math.floor(r() * FALL.length)] : STILL_GREEN[Math.floor(r() * STILL_GREEN.length)]);
 
   // ------------------------------------------------------------------ helpers
   function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -964,7 +964,7 @@
     const map = makeMap(THREE, { lat: 41.278, lon: -72.795, k: 1 }); // 1 unit = 1 km
     // water
     const waterN = waterNormal(THREE, 3); waterN.repeat.set(36, 36);
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshStandardMaterial({ color: night ? 0x0a1f3a : 0x2a78ae, roughness: night ? 0.08 : 0.07, metalness: night ? 0.15 : 0.0, normalMap: waterN, normalScale: new THREE.Vector2(0.6, 0.6), envMapIntensity: night ? 0.3 : 0.55 })); // low: the reflection environment's light panels streaked across glassy water
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshStandardMaterial({ color: night ? 0x0a1f3a : 0x2f6a94, roughness: night ? 0.08 : 0.07, metalness: night ? 0.15 : 0.0, normalMap: waterN, normalScale: new THREE.Vector2(0.6, 0.6), envMapIntensity: night ? 0.3 : 0.55 })); // low: the reflection environment's light panels streaked across glassy water
     const WY = 0.04; // water level: the land rises only ~12 m above it, through a gentle sandy slope
     water.rotation.x = -Math.PI / 2; water.position.y = WY; water.receiveShadow = true; root.add(water);
     const insetHide = [water];
@@ -980,7 +980,7 @@
     root.add(map.extrude(B.land || [...B.town, ...B.neighbors], 0.004, [new THREE.MeshStandardMaterial({ map: grass2, roughness: 0.95, envMapIntensity: envI }), sand], 0.003, { t: 0.045, s: 0.085 }));
     // white surf along every shoreline, just above the water
     const seaTick = (() => { const [wx0, wz0, wx1, wz1] = B.wide, a = map.P(wz0, wx0), b2 = map.P(wz1, wx1);
-      return shoreWater(THREE, water.material, (B.land || [...B.town, ...B.neighbors]).map((p) => p.map(map.ringXY)), { x0: a.x, x1: b2.x, z0: b2.z, z1: a.z }, 0.04, { near: 7, far: 26, deep: night ? '#0e2a4c' : '#3a96d0', shallow: night ? '#1d4f6e' : '#6ad2de', foam: night ? 0.25 : 0.85, ripple: 1 }); })();
+      return shoreWater(THREE, water.material, (B.land || [...B.town, ...B.neighbors]).map((p) => p.map(map.ringXY)), { x0: a.x, x1: b2.x, z0: b2.z, z1: a.z }, 0.04, { near: 7, far: 26, deep: night ? '#0e2a4c' : '#2f6f9e', shallow: night ? '#1d4f6e' : '#5fb0bf', foam: night ? 0.25 : 0.85, ripple: 1 }); })();
     root.add(map.extrude(B.town, 0.002, layer(new THREE.MeshStandardMaterial({ map: grass, roughness: 0.95, envMapIntensity: envI }), 1), 0.052));
     const townXY = B.town.map((p) => p.map(map.ringXY)), landXY = [...townXY, ...B.neighbors.map((p) => p.map(map.ringXY))];
     const inTown = (x, z) => map.inPolys(townXY, x, z), onLand = (x, z) => map.inPolys(landXY, x, z);
@@ -1003,7 +1003,7 @@
     {
       const W = TB.x1 - TB.x0, D = TB.z1 - TB.z0, NX = Math.round(W / 0.022), NZc = Math.round(D / 0.022), nv = (NX + 1) * (NZc + 1);
       const pos = new Float32Array(nv * 3), col = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), on = new Uint8Array(nv), hgrid = new Float32Array(nv);
-      const tTown = new THREE.Color(night ? '#1d2a16' : '#93c04f').convertSRGBToLinear(), tCountry = new THREE.Color(night ? '#1b2416' : '#a2bd5e').convertSRGBToLinear();
+      const tTown = new THREE.Color(night ? '#1d2a16' : '#7fa647').convertSRGBToLinear(), tCountry = new THREE.Color(night ? '#1b2416' : '#86a64e').convertSRGBToLinear();
       const CANOPY = ['#6a9a3a', '#c8862e', '#d0652c', '#e0a03a', '#e8c14a', '#b84a2a', '#7fa83f', '#d98a32'].map((h) => new THREE.Color(h).convertSRGBToLinear());
       const fc = new THREE.Color(), HEDGE = new THREE.Color('#3f5a2a').convertSRGBToLinear();
       const c = new THREE.Color();
@@ -1019,7 +1019,7 @@
         if (fm > 0.02) { const q = NB.fbm(x * 14, z * 14, 3); c.lerp(CANOPY[Math.min(CANOPY.length - 1, Math.floor(q * q * CANOPY.length * 1.6))], fm * 0.45); }
         const farm = (1 - fm) * (1 - townRaw(x, z)) * clamp01((NB.fbm(x * 1.1 + 20, z * 1.1, 3) - 0.47) / 0.08);
         c.farm = farm; // fields: drawn by the terrain shader (fieldShader)
-        c.multiplyScalar((0.93 + 0.18 * NB.fbm(x * 9, z * 9, 2) + 0.08 * (NB.n(x * 140, z * 140) - 0.5)) * (night ? 0.55 : 1.08));
+        c.multiplyScalar((0.93 + 0.18 * NB.fbm(x * 9, z * 9, 2) + 0.08 * (NB.n(x * 140, z * 140) - 0.5)) * (night ? 0.55 : 1.0));
       };
       const paint = paintGround(THREE, TB, 4096, { NX, NZ: NZc, h: hgrid }, colorAt);
       const idx = [];
@@ -1233,11 +1233,11 @@
     }
     // light
     if (night) {
-      scene.add(new THREE.HemisphereLight(0x4a62a0, 0x0c0e14, 0.22));
-      const moon = new THREE.DirectionalLight(0x9fb8ff, 0.55); moon.position.set(6, 9, -4); moon.castShadow = true; moon.shadow.mapSize.set(4096, 4096); Object.assign(moon.shadow.camera, { left: -8, right: 8, top: 7, bottom: -7, near: 0.5, far: 30 }); moon.shadow.bias = -0.0004; scene.add(moon);
+      scene.add(new THREE.HemisphereLight(0x5a76bc, 0x11151f, 0.42));
+      const moon = new THREE.DirectionalLight(0xaec6ff, 1.05); moon.position.set(6, 9, -4); moon.castShadow = true; moon.shadow.mapSize.set(4096, 4096); Object.assign(moon.shadow.camera, { left: -8, right: 8, top: 7, bottom: -7, near: 0.5, far: 30 }); moon.shadow.bias = -0.0004; scene.add(moon);
     } else {
-      scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x6a6040, 0.6));
-      const sun = new THREE.DirectionalLight(0xffcf8f, 3.0); sun.position.set(-9, 4.2, 4); sun.target.position.set(0, 0, -1);
+      scene.add(new THREE.HemisphereLight(0xbcd6ff, 0x5a6238, 1.0));
+      const sun = new THREE.DirectionalLight(0xfff0da, 2.6); sun.position.set(-7, 8.5, 5); sun.target.position.set(0, 0, -1);
       sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 7, bottom: -7, near: 0.5, far: 30 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.008;
       scene.add(sun, sun.target);
     }
@@ -1286,8 +1286,8 @@
     // by that much, so thin land (Long Island, Cape Cod, the CT peninsulas) collapsed into broken
     // slabs floating on the water, with the state plates left hanging over the sea. Same top height.
     root.add(map.extrude(N.coast || N.land, 0.05, [new THREE.MeshStandardMaterial({ map: far, roughness: 0.95, envMapIntensity: envI }), sand], 0.03, { t: 0.03, s: 0.07 }));
-    const seaTick = shoreWater(THREE, water.material, (N.coast || N.land).map((p) => p.map(map.ringXY)), { x0: -34, x1: 30, z0: -28, z1: 22 }, 0.016, { near: 5, far: 22, deep: night ? '#0c2646' : '#3891cc', shallow: night ? '#1a4a68' : '#66ccdb', foam: night ? 0.2 : 0.75, ripple: 0.25 });
-    const tones = { CT: '#8fae55', RI: '#a3b965', MA: '#86a853', VT: '#7c9a4c', NH: '#869f52', ME: '#73964d', NY: '#94b060', PA: '#8aa758', NJ: '#9cb562' };
+    const seaTick = shoreWater(THREE, water.material, (N.coast || N.land).map((p) => p.map(map.ringXY)), { x0: -34, x1: 30, z0: -28, z1: 22 }, 0.016, { near: 5, far: 22, deep: night ? '#0c2646' : '#2d6c9a', shallow: night ? '#1a4a68' : '#5cadbc', foam: night ? 0.2 : 0.75, ripple: 0.25 });
+    const tones = { CT: '#7fa24b', RI: '#8eab56', MA: '#78a04a', VT: '#6c9244', NH: '#76984a', ME: '#648c45', NY: '#84a552', PA: '#7a9e4d', NJ: '#88aa55' };
     const stXY = [], borderLines = [];
     for (const [k, polys] of Object.entries(N.states)) {
       const t = noiseTex(THREE, night ? new THREE.Color(tones[k] || '#8fae55').multiplyScalar(0.4).getStyle() : tones[k] || '#8fae55', 0.09, 256, k.charCodeAt(0) * 7 + k.charCodeAt(1)); t.repeat.set(0.3, 0.3);
@@ -1552,11 +1552,11 @@
       const pos = []; for (let i = 0; i < 2000; i++) { const th = r() * Math.PI * 2, ph = r() * 0.45 + 0.08; pos.push(Math.cos(th) * Math.cos(ph) * 150, Math.sin(ph) * 150, Math.sin(th) * Math.cos(ph) * 150); }
       const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       scene.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 0.4, fog: false })));
-      scene.add(new THREE.HemisphereLight(0x4a62a0, 0x0c0e14, 0.22));
-      const moon = new THREE.DirectionalLight(0x9fb8ff, 0.55); moon.position.set(18, 22, -12); moon.castShadow = true; moon.shadow.mapSize.set(4096, 4096); Object.assign(moon.shadow.camera, { left: -32, right: 32, top: 28, bottom: -28, near: 1, far: 90 }); scene.add(moon);
+      scene.add(new THREE.HemisphereLight(0x5a76bc, 0x11151f, 0.42));
+      const moon = new THREE.DirectionalLight(0xaec6ff, 1.05); moon.position.set(18, 22, -12); moon.castShadow = true; moon.shadow.mapSize.set(4096, 4096); Object.assign(moon.shadow.camera, { left: -32, right: 32, top: 28, bottom: -28, near: 1, far: 90 }); scene.add(moon);
     } else {
-      scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x5e5a3a, 0.65));
-      const sun = new THREE.DirectionalLight(0xffcf8f, 2.9); sun.position.set(-24, 11, 12); sun.target.position.set(0, 0, 0);
+      scene.add(new THREE.HemisphereLight(0xbcd6ff, 0x5a6238, 1.0));
+      const sun = new THREE.DirectionalLight(0xfff0da, 2.5); sun.position.set(-20, 24, 14); sun.target.position.set(0, 0, 0);
       sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 28, bottom: -28, near: 1, far: 90 }); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.03;
       scene.add(sun, sun.target);
     }
@@ -1646,21 +1646,24 @@
           col *= 1.0 - uAoK * occ / 16.0;
         }
         // aerial perspective: distant things fade toward the sky
-        if (raw < 0.99999) col = mix(col, uHaze, (1.0 - exp(-d0 * uHazeK)) * 0.3); // scenery only, not the sky
+        if (raw < 0.99999) col = mix(col, uHaze, (1.0 - exp(-d0 * uHazeK)) * 0.42); // scenery only, not the sky
         col += texture2D(tBloom, uv).rgb * uBloom;
         col = aces(col);
         col = pow(col, vec3(1.0 / 2.2));
         // grade: a touch more color and contrast, warm highlights (cool, moonlit blacks at night)
         float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
-        col = mix(vec3(l), col, 1.22);
-        col = mix(col, col * col * (3.0 - 2.0 * col), 0.22);
-        col *= mix(vec3(1.03, 1.0, 0.95), vec3(0.95, 0.98, 1.06), uNight);
+        col = mix(vec3(l), col, 1.12);
+        // natural greens (the reference's look): pull neon yellow-greens deeper and a little bluer
+        float gr = clamp((col.g - max(col.r, col.b)) * 3.0, 0.0, 1.0) * (1.0 - uNight);
+        col = mix(col, vec3(l) * vec3(0.86, 1.0, 0.9), gr * 0.22); col *= 1.0 - gr * 0.07;
+        col = mix(col, col * col * (3.0 - 2.0 * col), 0.15);
+        col *= mix(vec3(1.02, 1.0, 0.97), vec3(0.95, 0.98, 1.06), uNight);
         vec2 v = vUv - 0.5; col *= 1.0 - uVig * dot(v, v) * 1.6;
         gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
       }`, {
       tColor: { value: accum.texture }, tDepth: { value: scene.depthTexture }, tBloom: { value: bB.texture },
       uNear: { value: 0.01 }, uFar: { value: 500 }, uFocus: { value: 1 }, uAperture: { value: 6 }, uMaxCoc: { value: 14 }, uPx: { value: new THREE.Vector2(1 / W, 1 / H) },
-      uHaze: { value: new THREE.Color(night ? 0x15203d : 0xcfe0f0) }, uHazeK: { value: 0.02 }, uBloom: { value: night ? 0.9 : 0.35 }, uExposure: { value: 1 }, uNight: { value: night ? 1 : 0 }, uVig: { value: 0.35 }, uCurve: { value: 0 }, uAspect: { value: W / H }, uAoR: { value: 0.05 }, uAoK: { value: 0.55 }, uFocal: { value: H / (2 * Math.tan(18 * Math.PI / 180)) },
+      uHaze: { value: new THREE.Color(night ? 0x1a2748 : 0xd8e6f0) }, uHazeK: { value: 0.02 }, uBloom: { value: night ? 0.9 : 0.35 }, uExposure: { value: 1 }, uNight: { value: night ? 1 : 0 }, uVig: { value: 0.35 }, uCurve: { value: 0 }, uAspect: { value: W / H }, uAoR: { value: 0.05 }, uAoK: { value: 0.55 }, uFocal: { value: H / (2 * Math.tan(18 * Math.PI / 180)) },
     });
     const pass = (mat, target) => { quad.material = mat; renderer.setRenderTarget(target); renderer.render(quadScene, quadCam); };
     return {
