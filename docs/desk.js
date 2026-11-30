@@ -202,12 +202,18 @@
   // ------------------------------------------------------------------ segments
   // How interesting a game is right now: close, swinging, scoring, an upset brewing.
   // Games shown in the last few minutes count less, so the spotlight moves around.
+  // Pregame odds are context from before kickoff, not the truth all week: once any points are
+  // on the board (or the game is over), every "% to win" on the desk is the live number.
+  const started = (m) => m.done || m.hs > 0 || m.as > 0 || (m.series && m.series.length > 1);
+  const liveOdds = (m) => (started(m) ? m.wp : m.pre); // home side's win %, as of now
   const lastShown = new Map(), lastSpot = new Map(); // lastSpot: the game the previous spotlight featured, per league
   function heat(m) {
     if (m.done) return -100;
     const s = m.series, now = Date.now(), ago = (min) => { for (let i = s.length - 1; i >= 0; i--) if (now - s[i].t > min * 60000) return s[i]; return s[0] || { wp: m.wp, hs: m.hs, as: m.as }; };
     const then = ago(15), swing = Math.abs(m.wp - then.wp), scored = (m.hs - (then.hs || 0)) + (m.as - (then.as || 0));
-    const upset = (m.pre >= 60 && m.wp < 50) || (m.pre <= 40 && m.wp > 50) ? 15 : 0;
+    const homeLow = s.length ? Math.min(...s.map((p) => p.wp)) : m.wp, awayLow = s.length ? Math.min(...s.map((p) => 100 - p.wp)) : 100 - m.wp;
+    const us = D.upsetState && D.upsetState(m);
+    const upset = (us && us.watch) || (m.wp > 55 && homeLow <= 30) || (m.wp < 45 && awayLow <= 30) ? 15 : 0; // the site's Upset Watch, or a comeback
     const fresh = now - m.updated < 6 * 60000 ? 8 : 0, shown = lastShown.get(m.id);
     // just shown: step aside for a couple of minutes; then the longer a game waits, the more it's owed a turn
     const since = shown ? (now - shown) / 60000 : 30, rest = since < 2.5 ? -40 * (1 - since / 2.5) : Math.min(30, (since - 2.5) * 2.5);
@@ -232,9 +238,13 @@
     const left = Math.max(m.hx - m.hs, 0) + Math.max(m.ax - m.as, 0);
     if (low <= 30 && P >= 60) return { cls: 'comeback', tag: 'COMEBACK', note: `${ldr.name}: ${low}% → ${P}%`,
       line: pro ? `${ldr.name} were down to ${low}% in this one. They have fought all the way back to ${P}%.` : `${ldr.name} were at ${low}%! Now they’re at ${P}%. What a turnaround.` };
-    if (lead === dogPre && dogPct <= 40 && P >= 90) return { cls: 'upset', tag: 'UPSET ALL BUT DONE', note: `${dogPct}% before kickoff → ${P}% now`,
-      line: pro ? `${ldr.name} came in at ${dogPct}% and are now ${P}% to beat ${trl.name}. The upset is nearly in the books.` : `${ldr.name} were only ${dogPct}% before the games. Now ${P}%. They’re about to pull it off!` };
-    if (lead === dogPre && dogPct <= 40 && P >= 60) return { cls: 'upset', tag: 'UPSET BREWING', note: `${dogPct}% before kickoff → ${P}% now`,
+    const us = D.upsetState && D.upsetState(m), ep = us && us.eps[us.eps.length - 1];
+    if (us && us.watch) { const up = us.upsetId === m.home ? h : a, fav = us.favId === m.home ? h : a, pUp = Math.round(us.upsetId === m.home ? m.wp : 100 - m.wp);
+      return { cls: 'upset', tag: 'UPSET WATCH', note: `${fav.name} were up to ${ep.peak}% · ${up.name} now ${pUp}%`,
+        line: pro ? `Upset watch: ${fav.name} had this at ${ep.peak}%, and ${up.name} have fought back to ${pUp}%.` : `Upset watch! ${fav.name} were at ${ep.peak}% and now ${up.name} are at ${pUp}%!` }; }
+    if (ep && ep.upsetId === lead && P >= 70) return { cls: 'upset', tag: 'UPSET IN PROGRESS', note: `${trl.name} were up to ${ep.peak}% · now ${ldr.name} ${P}%`,
+      line: pro ? `${ldr.name} have taken this one over: ${trl.name} were up to ${ep.peak}%, now it’s ${ldr.name} at ${P}%.` : `${ldr.name} flipped it! ${trl.name} had ${ep.peak}%, now ${ldr.name} are at ${P}%.` };
+    if (false) return { cls: 'upset', tag: 'UPSET BREWING', note: `${dogPct}% before kickoff → ${P}% now`,
       line: pro ? `The underdog has it: ${ldr.name} came in at ${dogPct}% and now lead ${trl.name}, ${P}% to win.` : `Nobody picked ${ldr.name}. ${dogPct}% before the games, ${P}% now!` };
     if (Math.abs(swing) >= 15) return { cls: 'momentum', tag: 'MOMENTUM', note: `${swingTeam.name} +${Math.abs(swing)} pts of win % in 30 min`,
       line: pro ? `All the momentum is with ${swingTeam.name}: a ${Math.abs(swing)}-point swing in win probability over the last half hour.` : `${swingTeam.name} are on a heater: up ${Math.abs(swing)} points of win chance in half an hour!` };
@@ -343,13 +353,15 @@
     // ---- Player spotlight: the one player swinging this week the most -- beating his projection
     // by the most (live or finished), his stat line, who rosters him in both leagues, and what
     // he means to his team's matchup.
-    pstar(L) {
+    pstar(L, pinPid) {
       if (!L.lineups.size) return null;
       const cand = [];
+      // a refresh of the segment on screen stays on the same player (it used to re-pick and hop to someone else)
+      if (pinPid != null) for (const [tid, ps] of L.lineups) for (const p of ps) if (p.id === pinPid && !p.bench) cand.push({ p, tid, score: Infinity });
       for (const [tid, ps] of L.lineups) for (const p of ps) if (!p.bench && p.g !== 'pre' && p.pts >= 14) cand.push({ p, tid, score: (p.pts - (p.proj || 0)) + (p.g === 'in' ? 4 : 0) + p.pts * 0.15 });
       if (!cand.length) return null;
       cand.sort((a, b) => b.score - a.score);
-      const pick = cand.find((c) => c.p.id !== pstarLast.get(L.id)) || cand[0]; pstarLast.set(L.id, pick.p.id);
+      const pick = cand[0].score === Infinity ? cand[0] : cand.find((c) => c.p.id !== pstarLast.get(L.id)) || cand[0]; pstarLast.set(L.id, pick.p.id);
       const { p, tid } = pick, team = T(L, tid), m = L.matchups.find((x) => x.home === tid || x.away === tid);
       const opp = m ? T(L, m.home === tid ? m.away : m.home) : null, wp = m ? Math.round(m.home === tid ? m.wp : 100 - m.wp) : null;
       const teamPts = m ? (m.home === tid ? m.hs : m.as) : 0, share = teamPts > 0 ? Math.round((p.pts / teamPts) * 100) : null;
@@ -373,20 +385,20 @@
         </div></div>`;
       const lineTxt = pro ? `${p.n} has ${fmt(p.pts)} points${p.proj ? ` against a ${fmt(p.proj)} projection` : ''}, carrying ${team.name}${share != null ? ` — ${share}% of their total` : ''}.`
         : `${p.n} is cooking: ${fmt(p.pts)} points for ${team.name}${p.proj ? `, way past the ${fmt(p.proj)} projection` : ''}!`;
-      return { key: 'pstar', title: Lines.segmentTitle('pstar', voice(L)), html, dur: 16000, line: lineTxt, teamId: tid };
+      return { key: 'pstar', title: Lines.segmentTitle('pstar', voice(L)), html, dur: 16000, line: lineTxt, teamId: tid, pid: p.id };
     },
     // ---- The swing: the matchup whose win probability moved the most in the last hour, as one
     // big before -> after graphic, its chart, and the plays that did it.
-    swing(L) {
+    swing(L, pinM) {
       const now = Date.now(); let best = null;
-      for (const m of L.matchups) {
+      for (const m of (pinM ? L.matchups.filter((x) => x.id === pinM.id && x.home === pinM.home) : L.matchups)) {
         if (m.done || !m.series || m.series.length < 3) continue;
         const end = m.series[m.series.length - 1];
         if (now - end.t > 75 * 60 * 1000) continue; // nothing new lately
         let from = m.series[0]; for (const pt of m.series) if (end.t - pt.t <= 60 * 60 * 1000) { from = pt; break; }
         const d = end.wp - from.wp; if (!best || Math.abs(d) > Math.abs(best.d)) best = { m, d, from: from.wp, to: end.wp, t0: from.t };
       }
-      if (!best || Math.abs(best.d) < 15) return null;
+      if (!best || (!pinM && Math.abs(best.d) < 15)) return null;
       const { m } = best, h = T(L, m.home), a = T(L, m.away), upId = best.d > 0 ? m.home : m.away, up = best.d > 0 ? h : a, dn = best.d > 0 ? a : h;
       const fromUp = Math.round(best.d > 0 ? best.from : 100 - best.from), toUp = Math.round(best.d > 0 ? best.to : 100 - best.to);
       // what drove it: player events for either team since the swing began
@@ -612,14 +624,14 @@
     preview(L) {
       if (!L.matchups.length) return null;
       const html = `<div class="grid-sb">${L.matchups.map((m) => {
-        const h = T(L, m.home), a = T(L, m.away), favH = m.pre >= 50;
+        const h = T(L, m.home), a = T(L, m.away), o = liveOdds(m), favH = o >= 50, live = started(m);
         return `<div class="sb">
           <div class="row ${favH ? 'lead' : ''}" style="--c:${esc(h.color)}">${icon(h)}<span class="n">${esc(h.name)}</span><span class="s">${fmt(m.hx)}</span></div>
           <div class="row ${!favH ? 'lead' : ''}" style="--c:${esc(a.color)}">${icon(a)}<span class="n">${esc(a.name)}</span><span class="s">${fmt(m.ax)}</span></div>
-          <div class="wpbar" style="height:10px;margin-top:10px"><i style="width:${m.pre}%;background:${esc(h.color)}"></i><i style="width:${100 - m.pre}%;background:${esc(a.color)}"></i></div>
-          <div class="meta"><span>Projected</span><span>${Math.round(Math.max(m.pre, 100 - m.pre))}% ${esc(favH ? h.name : a.name)}</span></div></div>`;
+          <div class="wpbar" style="height:10px;margin-top:10px"><i style="width:${o}%;background:${esc(h.color)}"></i><i style="width:${100 - o}%;background:${esc(a.color)}"></i></div>
+          <div class="meta"><span>${m.done ? 'Final' : live ? 'Live' : 'Projected'}</span><span>${Math.round(Math.max(o, 100 - o))}% ${esc(favH ? h.name : a.name)}</span></div></div>`;
       }).join('')}</div>`;
-      const tight = L.matchups.slice().sort((x, y) => Math.abs(x.pre - 50) - Math.abs(y.pre - 50))[0];
+      const tight = L.matchups.slice().sort((x, y) => Math.abs(liveOdds(x) - 50) - Math.abs(liveOdds(y) - 50))[0];
       const line = voice(L) === 'pro' ? `The closest matchup on paper: ${T(L, tight.home).name} and ${T(L, tight.away).name}, nearly a coin flip.` : `Keep an eye on ${T(L, tight.home).name} vs ${T(L, tight.away).name}. That one’s a toss-up!`;
       return { key: 'preview', title: Lines.segmentTitle('preview', voice(L)), html, dur: 16000, line };
     },
@@ -631,13 +643,25 @@
       for (const r of L.summary) { if (r.week >= L.week) continue; const k = r.week + '|' + r.team_id; const ex = last.get(k); if (!ex || r.ts > ex.ts) last.set(k, r); }
       const byWeekMatch = new Map();
       for (const r of last.values()) { const k = r.week + '|' + r.matchup_id; if (!byWeekMatch.has(k)) byWeekMatch.set(k, []); byWeekMatch.get(k).push(r); }
+      // past games through the site's Upset Watch: who won as the upset side, who lost after being the armed favorite
+      const hist = new Map();
+      if (window.UpsetWatch) {
+        const rows = new Map(); for (const r of L.summary) { if (r.week >= L.week) continue; const k = r.week + '|' + r.matchup_id; if (!rows.has(k)) rows.set(k, []); rows.get(k).push(r); }
+        for (const [k, rs] of rows) {
+          rs.sort((a, b) => (a.ts < b.ts ? -1 : 1)); let hs = 0, as = 0; const wp = [], rz = [], homeId = (rs.find((x) => x.is_home) || {}).team_id, awayId = (rs.find((x) => !x.is_home) || {}).team_id;
+          for (const r of rs) { if (r.is_home) hs = Number(r.actual_score); else as = Number(r.actual_score); if (r.is_home) { wp.push(Number(r.win_prob)); rz.push(hs >= 0.5 || as >= 0.5 ? false : 'skip'); } }
+          const st = UpsetWatch.walk(wp, undefined, rz); hist.set(k, st.episodes.map((e) => ({ up: e.upsetSide === 'home' ? homeId : awayId, fav: e.favoriteSide === 'home' ? homeId : awayId, peak: Math.round(e.peakFavoritePct) })));
+        }
+      }
       const story = (id) => {
         const out = [];
         for (const g of byWeekMatch.values()) {
           if (g.length !== 2 || !g[0].all_starters_done || !g[1].all_starters_done) continue;
           const me = g.find((x) => x.team_id === id), op = g.find((x) => x.team_id !== id); if (!me) continue;
           const sc = Number(me.actual_score), os = Number(op.actual_score), pre = me.pregame_win_prob != null ? Number(me.pregame_win_prob) : null;
-          out.push({ week: me.week, opp: op.team_id, sc, os, res: sc > os ? 'W' : sc < os ? 'L' : 'T', pre: pre == null ? null : (me.is_home ? pre : 100 - pre), proj: me.pregame_expected_score != null ? Number(me.pregame_expected_score) : null });
+          const eps = hist.get(me.week + '|' + me.matchup_id) || [], won = sc > os;
+          out.push({ week: me.week, opp: op.team_id, sc, os, res: sc > os ? 'W' : sc < os ? 'L' : 'T', pre: pre == null ? null : (me.is_home ? pre : 100 - pre),
+            upsetWin: won ? (eps.filter((e) => e.up === id).pop() || null) : null, blown: !won ? (eps.filter((e) => e.fav === id).pop() || null) : null, proj: me.pregame_expected_score != null ? Number(me.pregame_expected_score) : null });
         }
         return out.sort((a, b) => a.week - b.week);
       };
@@ -657,12 +681,15 @@
       let streak = 0; for (let i = n - 1; i >= 0 && games[i].res === games[n - 1].res; i--) streak++;
       const best = games.reduce((a, g) => (g.sc > a.sc ? g : a)), worst = games.reduce((a, g) => (g.sc < a.sc ? g : a));
       const bigWin = games.filter((g) => g.res === 'W').sort((a, b) => (b.sc - b.os) - (a.sc - a.os))[0];
-      const upsets = games.filter((g) => g.res === 'W' && g.pre != null && g.pre < 40), heartbreaks = games.filter((g) => g.res === 'L' && g.pre != null && g.pre > 60);
+      const upsets = games.filter((g) => g.upsetWin), heartbreaks = games.filter((g) => g.blown); // the site's Upset Watch, game by game
       const projDiff = games.filter((g) => g.proj).reduce((a, g) => a + (g.sc - g.proj), 0) / Math.max(1, games.filter((g) => g.proj).length);
       const firstHalf = games.slice(0, Math.ceil(n / 2)), secondHalf = games.slice(Math.ceil(n / 2));
       const fw = firstHalf.filter((g) => g.res === 'W').length, sw = secondHalf.filter((g) => g.res === 'W').length;
       const o = odds.get(id), oddsNow = o ? oddsText(o) : null;
-      const m = L.matchups.find((x) => x.home === id || x.away === id), opp = m ? T(L, m.home === id ? m.away : m.home) : null, myPre = m ? Math.round(m.home === id ? m.pre : 100 - m.pre) : null;
+      const m = L.matchups.find((x) => x.home === id || x.away === id), opp = m ? T(L, m.home === id ? m.away : m.home) : null;
+      // this week, as it stands NOW: final score, live win % and score, or (before kickoff) the projection
+      const myNow = m ? Math.round(m.home === id ? liveOdds(m) : 100 - liveOdds(m)) : null, mySc = m ? (m.home === id ? m.hs : m.as) : 0, opSc = m ? (m.home === id ? m.as : m.hs) : 0;
+      const weekTxt = !m ? '' : m.done ? `${mySc > opSc ? 'Won' : mySc < opSc ? 'Lost' : 'Tied'} ${fmt(mySc)}-${fmt(opSc)}` : started(m) ? `${mySc >= opSc ? 'Up' : 'Down'} ${fmt(mySc)}-${fmt(opSc)} · ${myNow}% to win` : `${myNow}% to win (projected)`;
       const cut = L.playoffSpots || 0, rank = row.rank, lineTeam = cut ? st[cut - 1] : null, nextOut = cut ? st[cut] : null;
       const gb = (a, b) => ((a.w - b.w) + (b.l - a.l)) / 2;
       const where = !cut ? '' : rank <= cut ? (nextOut ? `${gb(row, nextOut) > 0 ? gb(row, nextOut) + ' game' + (gb(row, nextOut) === 1 ? '' : 's') + ' clear of' : 'Level with'} the first team out` : '') : `${gb(lineTeam, row)} game${gb(lineTeam, row) === 1 ? '' : 's'} back of the last playoff spot`;
@@ -671,8 +698,8 @@
       if (streak >= 3) pts.push(games[n - 1].res === 'W' ? (pro ? `Riding a ${streak}-game win streak` : `${streak} wins in a row!`) : (pro ? `Have dropped ${streak} straight` : `Lost ${streak} in a row… yikes`));
       if (sw - fw >= 2) pts.push(pro ? `Surging: ${sw}-${secondHalf.length - sw} since Week ${secondHalf[0].week}, after a ${fw}-${firstHalf.length - fw} start` : `Way better lately: ${sw}-${secondHalf.length - sw} since Week ${secondHalf[0].week}`);
       else if (fw - sw >= 2) pts.push(pro ? `Cooling off: ${sw}-${secondHalf.length - sw} since Week ${secondHalf[0].week} after a ${fw}-${firstHalf.length - fw} start` : `Started hot (${fw}-${firstHalf.length - fw}), slower since`);
-      if (upsets.length) pts.push(pro ? `${upsets.length} upset win${upsets.length > 1 ? 's' : ''} as the underdog${upsets.length === 1 ? ` (Week ${upsets[0].week}, ${Math.round(upsets[0].pre)}% going in)` : ''}` : `Beat the odds ${upsets.length} time${upsets.length > 1 ? 's' : ''}!`);
-      if (heartbreaks.length) pts.push(pro ? `${heartbreaks.length} loss${heartbreaks.length > 1 ? 'es' : ''} as the favorite` : `Blew it as the favorite ${heartbreaks.length}x`);
+      if (upsets.length) pts.push(pro ? `${upsets.length} upset win${upsets.length > 1 ? 's' : ''} as the underdog${upsets.length === 1 ? ` (Week ${upsets[0].week}, after ${T(L, upsets[0].opp).name} had been up to ${upsets[0].upsetWin.peak}%)` : ''}` : `Beat the odds ${upsets.length} time${upsets.length > 1 ? 's' : ''}!`);
+      if (heartbreaks.length) pts.push(pro ? `${heartbreaks.length} loss${heartbreaks.length > 1 ? 'es' : ''} after being up big (${heartbreaks.map((g) => `${g.blown.peak}% in Week ${g.week}`).slice(0, 2).join(', ')})` : `Blew a big lead ${heartbreaks.length}x`);
       pts.push(pro ? `${ppg.toFixed(1)} points a week (${pfRank}${['th', 'st', 'nd', 'rd'][pfRank % 10 > 3 || [11, 12, 13].includes(pfRank % 100) ? 0 : pfRank % 10]} in the league), ${ppg >= leagueAvg ? '+' : ''}${(ppg - leagueAvg).toFixed(1)} vs average` : `Scores ${ppg.toFixed(1)} a week, ${ppg >= leagueAvg ? 'above' : 'below'} the league average`);
       if (Math.abs(projDiff) >= 4) pts.push(projDiff > 0 ? (pro ? `Beating their projections by ${projDiff.toFixed(1)} a week` : `Keep beating their projections!`) : (pro ? `Falling ${(-projDiff).toFixed(1)} short of projections each week` : `Keep missing their projections`));
       if (bigWin) pts.push(pro ? `Best win: Week ${bigWin.week}, ${fmt(bigWin.sc)}-${fmt(bigWin.os)} over ${T(L, bigWin.opp).name}` : `Biggest W: by ${(bigWin.sc - bigWin.os).toFixed(1)} over ${T(L, bigWin.opp).name}`);
@@ -687,20 +714,21 @@
           <div class="tf-rec">${w}-${l}${row.t ? '-' + row.t : ''}</div><div class="tf-rank">${rank}${['th', 'st', 'nd', 'rd'][rank % 10 > 3 || [11, 12, 13].includes(rank % 100) ? 0 : rank % 10]} in ${esc(L.name)}</div>
           ${oddsNow ? `<div class="tf-odds"><b>${oddsNow}</b><small>playoff odds</small></div>` : ''}
           ${where ? `<div class="tf-where">${esc(where)}</div>` : ''}
-          ${opp ? `<div class="tf-next"><small>${pro ? 'This week' : 'Up next'}</small>vs <b style="color:${esc(opp.color)}">${esc(opp.name)}</b> · ${myPre}% to win</div>` : ''}
+          ${opp ? `<div class="tf-next"><small>${m.done ? (pro ? 'This week' : 'This week') : started(m) ? (pro ? 'Right now' : 'Live') : (pro ? 'This week' : 'Up next')}</small>vs <b style="color:${esc(opp.color)}">${esc(opp.name)}</b> · ${esc(weekTxt)}</div>` : ''}
         </div><div class="tf-right">
           <h4>${pro ? 'The road here' : 'How they got here'}</h4><div class="tf-wks">${chips}</div>${spark}
           <h4>${pro ? 'Storylines' : 'The tea'}</h4><ul class="tf-pts">${pts.slice(0, 4).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
         </div></div>`;
       const stakesLine = o && o.status === 'clinched' ? (pro ? 'They’ve already clinched a playoff spot.' : 'Already in the playoffs!') : o && o.status === 'eliminated' ? (pro ? 'Playing for pride now.' : 'Just playing for fun now.') : oddsNow ? (pro ? `Playoff odds sit at ${oddsNow}.` : `Playoff chances: ${oddsNow}.`) : '';
       const ord = (k) => k + ['th', 'st', 'nd', 'rd'][k % 10 > 3 || [11, 12, 13].includes(k % 100) ? 0 : k % 10];
-      const line = pro ? `${t.name}: ${w}-${l}, ${ord(rank)} in the league${oddsNow && !(o && (o.status === 'clinched' || o.status === 'eliminated')) ? `, ${oddsNow} to make the playoffs` : ''}.${opp ? ` Next: ${opp.name}, ${myPre}% to win.` : ''}`
+      const line = pro ? `${t.name}: ${w}-${l}, ${ord(rank)} in the league${oddsNow && !(o && (o.status === 'clinched' || o.status === 'eliminated')) ? `, ${oddsNow} to make the playoffs` : ''}.${opp ? (m.done ? ` This week: ${weekTxt.toLowerCase()} against ${opp.name}.` : started(m) ? ` Right now against ${opp.name}: ${weekTxt.toLowerCase()}.` : ` Next: ${opp.name}, ${myNow}% to win.`) : ''}`
         : `Let’s talk ${t.name}! ${w}-${l} so far${oddsNow ? `, ${oddsNow} playoff odds` : ''}.${opp ? ` Next up: ${opp.name}.` : ''}`;
       return { key: 'focus', teamId: id, title: Lines.segmentTitle('focus', voice(L), { T: t.name }), html, dur: 22000, line };
     },
     picks(L) {
       if (!L.matchups.length) return null;
-      const pk = L.matchups.map((m) => ({ m, fav: m.pre >= 50 ? m.home : m.away, dog: m.pre >= 50 ? m.away : m.home, p: Math.max(m.pre, 100 - m.pre) }));
+      const pk = L.matchups.filter((m) => !m.done).map((m) => { const o = liveOdds(m); return { m, fav: o >= 50 ? m.home : m.away, dog: o >= 50 ? m.away : m.home, p: Math.max(o, 100 - o) }; });
+      if (!pk.length) return null;
       // The top pick's label matches how sure the model really is: only 80%+ is a
       // "lock". The upset is a genuine underdog with a real shot (25-42%), not a coin flip.
       const lock = pk.slice().sort((a, b) => b.p - a.p)[0];
@@ -1496,7 +1524,7 @@
       Y: ev.detail && ev.detail.yards, PROJ: ev.detail && ev.detail.proj != null ? Number(ev.detail.proj).toFixed(1) : '' };
     if (v.P != null) { v.OPCT = 100 - Number(v.P); // near-certain games read "under 1%" / "over 99%", not "0%" / "100%"
       if (Number(v.P) >= 99.5) { v.P = '99+'; v.OPCT = 'under 1'; } else if (Number(v.P) <= 0.5) { v.P = 'under 1'; v.OPCT = '99+'; } }
-    if (ev.low != null) v.LOW = ev.low; if (ev.rise != null) v.RISE = ev.rise;
+    if (ev.low != null) v.LOW = ev.low; if (ev.rise != null) v.RISE = ev.rise; if (ev.peak != null) v.PEAK = ev.peak;
     if (ev.kind === 'big_swing') { v.T = ev.up.name; v.O = ev.down.name; }
     if (ev.round) { v.RD = ev.round; v.NX = ev.next || ''; }
     if (ev.kind === 'player_stat_correction') {
@@ -1819,7 +1847,7 @@
     if (ev.kind === 'advance' && L) { const seg = SEGMENTS.bracket(L); if (seg) { showSegment(seg, true); segTimer && clearTimeout(segTimer); segTimer = setTimeout(nextSegment, 12000); } }
     lastBreakingAt = Date.now();
     busy = false;
-    if (currentSeg) { const again = SEGMENTS[currentSeg.key] && SEGMENTS[currentSeg.key](cur); if (again) showSegment(again, true); }
+    if (currentSeg && SEGMENTS[currentSeg.key] && currentSeg.leagueId === cur.id) { const again = rebuildSegment(currentSeg); if (again) { again.title = currentSeg.title; again.line = currentSeg.line; again.dur = currentSeg.dur; showSegment(again, true); } }
   }
   async function playAlert({ ev, w }) {
     busy = true;
@@ -1952,16 +1980,22 @@
   // showing: the same game for game segments (re-running the segment would
   // pick the next game in its rotation and flip to another chart), and
   // leaving segments that pick something at random alone.
-  function refreshSegment() {
-    const c = currentSeg;
-    if (!c || busy || c.leagueId !== cur.id || c.key === 'recap' || c.key === 'records' || !SEGMENTS[c.key]) return;
+  // The segment on screen, rebuilt with fresh numbers but the SAME subject (team, player, game).
+  function rebuildSegment(c) {
     let s = null;
     if (c.matchup) {
       const m = cur.matchups.find((x) => x.id === c.matchup.id && x.home === c.matchup.home);
-      if (!m) return;
+      if (!m) return null;
       if (c.key === 'champLive') s = SEGMENTS.champLive(cur);
+      else if (c.key === 'swing') s = SEGMENTS.swing(cur, m); // same game, fresh numbers (it used to turn into a plain spotlight)
       else { s = SEGMENTS.spotlight(cur, m); if (s) s.key = c.key; }
-    } else s = c.key === 'focus' ? SEGMENTS.focus(cur, c.teamId) : SEGMENTS[c.key](cur);
+    } else s = c.key === 'focus' ? SEGMENTS.focus(cur, c.teamId) : c.key === 'pstar' ? SEGMENTS.pstar(cur, c.pid) : SEGMENTS[c.key](cur);
+    return s;
+  }
+  function refreshSegment() {
+    const c = currentSeg;
+    if (!c || busy || c.leagueId !== cur.id || c.key === 'recap' || c.key === 'records' || !SEGMENTS[c.key]) return;
+    const s = rebuildSegment(c);
     if (!s) return;
     s.title = c.title; s.line = c.line; s.dur = c.dur;
     showSegment(s, false);

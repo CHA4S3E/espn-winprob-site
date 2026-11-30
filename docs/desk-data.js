@@ -10,11 +10,11 @@
   // numbers are less extreme, so each old threshold was moved to the value
   // that fires about as often on this season's games (old value in brackets).
   const WP = {
-    upsetDog: 40,      // pregame underdog at or below this (a 43% side is a coin flip, not an underdog)
+    upsetDog: 30,      // a real underdog: 30% or less going in (a 39% side winning isn't an upset)
     upsetLead: 62,     // ...and now leading at or above this
     upsetDone: 90,     // ...at or above this it's no longer "brewing": the upset is all but done
-    finalUpsetDog: 42, // a final counts as an upset
-    scareFav: 59,      // pregame favorite at or above this (70)
+    finalUpsetDog: 30, // a final counts as an upset only for a real underdog
+    scareFav: 70,      // a real favorite (70%+) in trouble
     scareLead: 53,     // ...now down to this (55)
     lock: 91,          // "lock" (97)
     nail: 57,          // nail-biter: leader at or below this (60)
@@ -343,6 +343,15 @@
     if (ago30 == null) ago30 = pts.length ? mine(pts[0]) : cur;
     return { cur, low: Math.round(low), ago30: Math.round(ago30), rise: Math.round(cur - low), recent: Math.round(cur - ago30), ledFor: ledSince == null ? Infinity : now - ledSince };
   }
+  // The site's Upset Watch (upset-watch.js), over the game so far. Nothing counts until points are
+  // on the board (before that the number is pure projection), exactly like the site's cards.
+  function upsetState(m) {
+    const pts = m.series || []; if (!window.UpsetWatch || pts.length < 2) return null;
+    const resets = pts.map((p) => (!(p.hs >= 0.5) && !(p.as >= 0.5) ? 'skip' : false));
+    const st = UpsetWatch.walk(pts.map((p) => p.wp), undefined, resets);
+    const side = (k) => (k === 'home' ? m.home : k === 'away' ? m.away : null);
+    return Object.assign(st, { upsetId: side(st.upsetSide), favId: side(st.armed), eps: st.episodes.map((e) => ({ upsetId: side(e.upsetSide), favId: side(e.favoriteSide), peak: Math.round(e.peakFavoritePct) })) });
+  }
   function detect(L) {
     const quiet = L.firstLoad;
     const out = [];
@@ -360,18 +369,18 @@
         // First time we see this game: whatever is already true is old news.
         // Mark it as seen (so it never "breaks" later) and put it in the rundown quietly.
         const flags = new Set();
-        if (m.done) { const upset = lead === dogPre && dogPrePct <= WP.finalUpsetDog; out.push({ ...base, kind: upset ? 'final_upset' : 'final', priority: 1, score: sc(lead).toFixed(1), oppScore: sc(trail).toFixed(1), margin: Math.abs(m.hs - m.as).toFixed(1), prePct: dogPrePct, old: true, ts: m.updated }); }
+        if (m.done) { const us = upsetState(m), ep = us && us.eps.filter((e) => e.upsetId === lead).pop(), upset = !!ep; out.push({ ...base, kind: upset ? 'final_upset' : 'final', priority: 1, score: sc(lead).toFixed(1), oppScore: sc(trail).toFixed(1), margin: Math.abs(m.hs - m.as).toFixed(1), prePct: dogPrePct, peak: ep ? ep.peak : null, old: true, ts: m.updated }); }
         else {
           // Where the game already stands goes in the rundown as ONE quiet item (not a stack of
           // "alerts" for things that happened hours ago): an upset nearly done, an upset in
           // progress, or a lock -- whichever describes it best.
-          const dogUp = lead === dogPre && dogPrePct <= WP.upsetDog && leadPct >= WP.upsetLead;
-          if (dogUp) flags.add('upset');
+          const us = upsetState(m);
+          if (us) { flags.add('ep' + us.eps.length); if (us.watch) flags.add('watching'); }
           if (trend(m, lead).low <= 30 && leadPct >= WP.upsetLead) flags.add('comeback');
           if (lead === favPre && Math.round(Math.max(m.pre, 100 - m.pre)) >= WP.scareFav && leadPct <= WP.scareLead) { flags.add('scare'); }
           if (leadPct >= WP.lock) flags.add('lock');
-          if (dogUp && leadPct >= WP.upsetDone) { flags.add('upsetDone'); out.push({ ...base, kind: 'upset_done', priority: 1, prePct: dogPrePct, old: true, ts: m.updated }); }
-          else if (dogUp) out.push({ ...base, kind: 'upset_watch', priority: 1, prePct: dogPrePct, old: true, ts: m.updated });
+          if (us && us.watch) { const ep = us.eps[us.eps.length - 1], up = us.upsetId, pUp = Math.round(up === m.home ? m.wp : 100 - m.wp);
+            out.push({ ...base, team: T(up), opp: T(us.favId), pct: pUp, peak: ep.peak, kind: 'upset_watch', priority: 1, old: true, ts: m.updated }); }
           else if (leadPct >= WP.lock) out.push({ ...base, kind: 'lock', priority: 0, old: true, ts: m.updated });
           if (leadPct <= WP.nail && Math.max(m.hx - m.hs, 0) + Math.max(m.ax - m.as, 0) < 25) flags.add('nail');
           for (const [id, s] of [[m.home, m.hs], [m.away, m.as]]) for (const mark of [100, 125, 150, 175]) if (s >= mark) flags.add(id + mark);
@@ -381,11 +390,11 @@
       }
       const flags = prev.flags;
       if (m.done && !prev.done) {
-        const upset = lead === dogPre && dogPrePct <= WP.finalUpsetDog;
+        const us = upsetState(m), upEp = us && us.eps.filter((e) => e.upsetId === lead).pop(), upset = !!upEp; // the site's rule: the winner was the upset side of a real Upset Watch
         // A win from 25% or worse at any point in the game is a comeback, whatever the pregame line said.
         const lowAll = Math.round(Math.min(...(m.series || []).map((p) => (m.home === lead ? p.wp : 100 - p.wp)), 100));
         const comeback = lowAll <= 25;
-        out.push({ ...base, kind: comeback ? 'final_comeback' : upset ? 'final_upset' : (Math.abs(m.hs - m.as) < 5 ? 'final_close' : (Math.abs(m.hs - m.as) > 40 ? 'final_blowout' : 'final')), priority: upset || comeback ? 3 : 2, low: lowAll,
+        out.push({ ...base, kind: comeback ? 'final_comeback' : upset ? 'final_upset' : (Math.abs(m.hs - m.as) < 5 ? 'final_close' : (Math.abs(m.hs - m.as) > 40 ? 'final_blowout' : 'final')), priority: upset || comeback ? 3 : 2, low: lowAll, peak: upEp ? upEp.peak : null,
           score: sc(lead).toFixed(1), oppScore: sc(trail).toFixed(1), margin: Math.abs(m.hs - m.as).toFixed(1), prePct: dogPrePct });
       } else if (!m.done) {
         const crossed = (prev.wp < 45 && m.wp > 55) || (prev.wp > 55 && m.wp < 45);
@@ -401,10 +410,20 @@
           out.push({ ...base, kind: 'comeback', priority: 2, low: tr.low, rise: tr.rise, prePct: lead === dogPre ? dogPrePct : Math.round(Math.max(m.pre, 100 - m.pre)) });
         }
         const fresh = tr.recent >= 8 || tr.ledFor < 60 * 60 * 1000;
-        const dogUp = lead === dogPre && dogPrePct <= WP.upsetDog && leadPct >= WP.upsetLead;
-        if (dogUp && leadPct >= WP.upsetDone && !flags.has('upsetDone')) { flags.add('upsetDone'); flags.add('upset'); flags.add('lock'); out.push({ ...base, kind: 'upset_done', priority: 2, prePct: dogPrePct }); }
-        else if (dogUp && fresh && !flags.has('upset')) { flags.add('upset'); out.push({ ...base, kind: 'upset_watch', priority: 2, prePct: dogPrePct, low: tr.low }); }
-        if (lead === favPre && Math.round(Math.max(m.pre, 100 - m.pre)) >= WP.scareFav && leadPct <= WP.scareLead && !flags.has('scare')) { flags.add('scare'); out.push({ ...base, kind: 'favorite_scare', priority: 1, prePct: Math.round(Math.max(m.pre, 100 - m.pre)) }); }
+        const us = upsetState(m);
+        if (us) {
+          const ep = us.eps[us.eps.length - 1];
+          if (us.watch && !flags.has('ep' + us.eps.length)) { // a new Upset Watch, exactly when the site's card lights up
+            flags.add('ep' + us.eps.length); flags.add('watching');
+            const up = us.upsetId, pUp = Math.round(up === m.home ? m.wp : 100 - m.wp);
+            out.push({ ...base, team: T(up), opp: T(us.favId), pct: pUp, peak: ep.peak, kind: 'upset_watch', priority: 2 });
+          } else if (!us.watch && flags.has('watching')) {
+            flags.delete('watching');
+            const last = us.eps[us.eps.length - 1], up = last && last.upsetId, pUp = up ? Math.round(up === m.home ? m.wp : 100 - m.wp) : 0;
+            if (last && pUp >= 70) { flags.add('lock'); out.push({ ...base, team: T(up), opp: T(last.favId), pct: pUp, peak: last.peak, kind: 'upset_done', priority: 2 }); } // the challenger took over
+          }
+        }
+        // (the old pregame-based 'favorite scare' is covered by Upset Watch now)
         if (leadPct >= WP.lock && !flags.has('lock')) { flags.add('lock'); out.push({ ...base, kind: 'lock', priority: 1 }); }
         const close = leadPct <= WP.nail && Math.max(m.hx - m.hs, 0) + Math.max(m.ax - m.as, 0) < 25;
         if (close && !flags.has('nail')) { flags.add('nail'); out.push({ ...base, kind: 'nail_biter', priority: 2, gap: Math.abs(m.hs - m.as).toFixed(1) }); }
@@ -534,6 +553,7 @@
   const anyLive = () => nfl.games.some((g) => g.state === 'in') || leagues.some((L) => L.matchups.some((m) => !m.done && m.series.length > 1 && Date.now() - m.updated < 30 * 60 * 1000));
 
   window.DeskData = {
+    upsetState,
     sb, init, leagues, refreshLeague, refreshNfl, refreshNews, news, nfl, isNight, anyLive,
     on: (fn) => listeners.push(fn),
     team: (L, id) => L.teams[id] || { name: 'Unknown', color: '#888' },
