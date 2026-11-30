@@ -97,7 +97,7 @@
     // (the bevel's offset overshoots), so beveled outlines get their corners rounded first
     const chaikin = (ring, n) => { let r = ring; for (let k = 0; k < n; k++) { const out = []; for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length]; out.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); } r = out; } return r; };
     function extrude(polys, depth, mats, y0 = 0, bevel) {
-      if (bevel) polys = polys.map((ring) => chaikin(ring, 2));
+      if (bevel) polys = polys.map((poly) => poly.map((ring) => (ring.length > 6 ? chaikin(ring, 2) : ring))); // each polygon is a list of rings
       const g = new THREE.ExtrudeGeometry(shapes(polys), bevel ? { depth, bevelEnabled: true, bevelThickness: bevel.t, bevelSize: bevel.s, bevelOffset: -bevel.s, bevelSegments: 2, curveSegments: 1 } : { depth, bevelEnabled: false, curveSegments: 1 });
       const m = new THREE.Mesh(g, mats); m.rotation.x = -Math.PI / 2; m.position.y = y0; m.receiveShadow = true; return m;
     }
@@ -203,7 +203,7 @@
 
   // A patchwork of farm fields (golden stubble, plowed brown, green pasture, pale hay) in tilted
   // blocks with dark hedgerows between them. Returns how much of a field covers (x, z) and its color.
-  const FIELDS = ['#a9c46a', '#9dbb5e', '#b8cc78', '#c9cf8a', '#92b458', '#d4cf92', '#a4c070', '#b5c46a', '#c2c87e'];
+  const FIELDS = ['#a9c46a', '#9dbb5e', '#b0c878', '#b8c884', '#92b458', '#a8c46e', '#a4c070', '#b5c46a', '#bcc67c'];
   function fieldAt(NZ, x, z, cell, out) {
     const ang = NZ.n(x * 0.08, z * 0.08) * 1.4, ca = Math.cos(ang), sa = Math.sin(ang), u = (x * ca - z * sa) / cell, v = (x * sa + z * ca) / (cell * 0.7);
     const iu = Math.floor(u), iv = Math.floor(v), fu = u - iu, fv = v - iv;
@@ -258,7 +258,7 @@
             float sx = k > 0.5 ? f.x : f.y, fade = 1.0 - clamp(fwidth(sx) * 18.0, 0.0, 1.0); // plow lines fade out before they'd shimmer
             fc *= 1.0 + 0.07 * sin(sx * 40.0) * fade;
             float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)), aa = fwidth(edge) * 1.2;
-            float hedge = (1.0 - smoothstep(0.016, 0.016 + aa + 0.004, edge)) * 0.75;
+            float hedge = (1.0 - smoothstep(0.012, 0.012 + aa + 0.003, edge)) * 0.42;
             diffuseColor.rgb = mix(diffuseColor.rgb, mix(fc, uHedge, hedge * 0.9), farm * 0.88);
           } }`);
     };
@@ -440,7 +440,14 @@
           float trim = smoothstep(0.455, 0.47, abs((xFace ? vFacP.z : vFacP.x)));
           vec3 wall = diffuseColor.rgb * sid; wall = mix(wall, vec3(0.93, 0.92, 0.88), trim * 0.8); wall = mix(wall, wall * 0.55, found);
           vec3 glass = door ? diffuseColor.rgb * 0.35 + vec3(0.06, 0.04, 0.03) : mix(vec3(0.13, 0.17, 0.22), vec3(0.42, 0.52, 0.62), smoothstep(0.3, 0.76, f.y) * 0.6);
-          vec3 c = mix(wall, vec3(0.95, 0.94, 0.9), clamp(frame, 0.0, 1.0) * aa); c = mix(c, glass, inW * aa);
+          float wy = (f.y - lo.y) / (hi.y - lo.y); glass *= mix(1.0, 0.45, smoothstep(0.72, 1.0, wy)); // recessed: the lintel shades the top of the glass
+          float band = smoothstep(lo.x - 0.1, lo.x - 0.1 + fw, f.x) * (1.0 - smoothstep(hi.x + 0.1 - fw, hi.x + 0.1, f.x));
+          float sill = door ? 0.0 : band * smoothstep(lo.y - 0.11, lo.y - 0.11 + fw, f.y) * (1.0 - smoothstep(lo.y - 0.065 - fw, lo.y - 0.065, f.y));
+          float shut = 0.0; if (!door && floors < 2.5 && vFacId > 0.3) { float inY = smoothstep(lo.y, lo.y + fw, f.y) * (1.0 - smoothstep(hi.y - fw, hi.y, f.y));
+            shut = inY * (smoothstep(lo.x - 0.2, lo.x - 0.2 + fw, f.x) * (1.0 - smoothstep(lo.x - 0.09 - fw, lo.x - 0.09, f.x)) + smoothstep(hi.x + 0.09, hi.x + 0.09 + fw, f.x) * (1.0 - smoothstep(hi.x + 0.2 - fw, hi.x + 0.2, f.x))); }
+          vec3 shutC = vFacId > 0.75 ? vec3(0.05, 0.06, 0.07) : vFacId > 0.55 ? vec3(0.08, 0.2, 0.12) : vFacId > 0.42 ? vec3(0.08, 0.11, 0.22) : vec3(0.32, 0.07, 0.06);
+          vec3 c = mix(wall, shutC * (0.85 + 0.15 * step(0.5, fract(f.y * 14.0))), clamp(shut, 0.0, 1.0) * aa);
+          c = mix(c, vec3(0.95, 0.94, 0.9), clamp(frame + sill, 0.0, 1.0) * aa); c = mix(c, glass, inW * aa);
           diffuseColor.rgb = c;
           ${night ? 'facLit = (door ? 0.0 : step(0.55, facH(vec3(id, vFacId * 91.0 + (xFace ? 3.0 : 7.0) + sign(xFace ? vFacN.x : vFacN.z))))) * inW;' : ''}
         }`)
@@ -478,9 +485,15 @@
   function foliage(THREE, mat, pine) {
     const NOISE = `
       float fhash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+      vec3 fhash3(vec3 p) { return vec3(fhash(p), fhash(p + 19.19), fhash(p + 47.77)); }
       float fnoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(mix(fhash(i), fhash(i + vec3(1, 0, 0)), f.x), mix(fhash(i + vec3(0, 1, 0)), fhash(i + vec3(1, 1, 0)), f.x), f.y),
                    mix(mix(fhash(i + vec3(0, 0, 1)), fhash(i + vec3(1, 0, 1)), f.x), mix(fhash(i + vec3(0, 1, 1)), fhash(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+      // cellular noise: x = distance to the nearest leaf-clump center, y = to the second, z = that clump's id
+      vec3 fcell(vec3 p) { vec3 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0, id = 0.0;
+        for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec3 o = vec3(x, y, z), c = o + fhash3(i + o) * 0.85 + 0.075; float d = length(c - f);
+          if (d < d1) { d2 = d1; d1 = d; id = fhash(i + o + 3.3); } else if (d < d2) d2 = d; }
+        return vec3(d1, d2, id); }
       varying vec3 vFolP;`;
     mat.onBeforeCompile = (sh) => {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>' + NOISE).replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -489,32 +502,43 @@
         #else
           vec3 fSeed = vec3(0.0);
         #endif
+        vec3 fO = fract(fSeed * 0.071) * 10.0;
         ${pine ? `vec3 fDir = normalize(vec3(position.x, 0.0, position.z) + 1e-4);
-          float fLob = fnoise(position * vec3(6.0, 9.0, 6.0) + fSeed) - 0.5; transformed += fDir * fLob * 0.07;`
-        : `vec3 fDir = normalize(position + 1e-4);
-          float fLob = (fnoise(position * 3.4 + fSeed) * 0.65 + fnoise(position * 7.5 + fSeed.yzx) * 0.35) - 0.5; transformed += fDir * fLob * 0.2;`}
-        vFolP = position${pine ? ' * vec3(1.0, 2.6, 1.0)' : ''} + fract(fSeed * 0.071) * 10.0;`);
+          transformed += fDir * (fnoise(position * vec3(9.0, 4.0, 9.0) + fSeed) - 0.5) * 0.06;
+          vFolP = position * vec3(1.0, 2.6, 1.0) + fO;`
+        : `// the crown bulges into leaf clumps: each cell of the cellular noise is one dome
+          vec3 fDir = normalize(position + 1e-4); vec3 cc = fcell(position * 4.6 + fO);
+          float dome = 1.0 - clamp(cc.x * 1.25, 0.0, 1.0);
+          transformed += fDir * ((dome - 0.45) * 0.26 + (fnoise(position * 2.3 + fSeed) - 0.5) * 0.14);
+          vFolP = position + fO;`}`);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + NOISE).replace('#include <color_fragment>', `#include <color_fragment>
-        const float FF = ${pine ? '24.0' : '15.0'};
+        ${pine ? `const float FF = 24.0;
         float fFade = clamp(1.6 - length(fwidth(vFolP)) * FF * 0.9, 0.0, 1.0);
         float fH = fnoise(vFolP * FF) * 0.55 + fnoise(vFolP * FF * 2.2 + 3.1) * 0.3 + fnoise(vFolP * FF * 4.7 + 7.7) * 0.15;
-        float fClump = fnoise(vFolP * FF * 0.35 + 11.0);
-        diffuseColor.rgb *= mix(1.0, (0.62 + 0.62 * smoothstep(0.2, 0.8, fH)) * (0.88 + 0.24 * fClump), fFade);
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 1.08, 0.86), fFade * smoothstep(0.65, 0.9, fClump) * 0.6);`)
+        diffuseColor.rgb *= mix(1.0, 0.62 + 0.62 * smoothstep(0.2, 0.8, fH), fFade);`
+        : `// leaf clumps (cellular, matching the bulges) with dark seams between them, and fine leaves on each
+        vec3 cc = fcell(vFolP * 4.6); float dome = 1.0 - clamp(cc.x * 1.25, 0.0, 1.0), seam = smoothstep(0.0, 0.16, cc.y - cc.x);
+        float fFade = clamp(1.6 - length(fwidth(vFolP)) * 30.0 * 0.9, 0.0, 1.0);
+        float leaf = fnoise(vFolP * 30.0) * 0.6 + fnoise(vFolP * 66.0 + 3.1) * 0.4;
+        float fH = dome * 0.75 + leaf * 0.25 * fFade;
+        diffuseColor.rgb *= (0.5 + 0.5 * seam) * (0.82 + 0.3 * dome) * (0.9 + 0.2 * cc.z) * mix(1.0, 0.78 + 0.44 * leaf, fFade);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.08, 1.1, 0.85), smoothstep(0.6, 0.95, cc.z) * 0.5);`}`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { vec3 sX = dFdx(-vViewPosition), sY = dFdy(-vViewPosition); vec3 R1 = cross(sY, normal), R2 = cross(normal, sX); float det = dot(sX, R1);
-          vec3 gH = sign(det) * (dFdx(fH) * R1 + dFdy(fH) * R2); normal = normalize(abs(det) * normal - gH * ${pine ? '1.4' : '2.2'} * fFade); }`)
+          vec3 gH = sign(det) * (dFdx(fH) * R1 + dFdy(fH) * R2); normal = normalize(abs(det) * normal - gH * ${pine ? '1.4 * fFade' : '3.0'}); }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance += diffuseColor.rgb * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0) * 0.16 * (0.5 + 0.5 * fH);`);
+        totalEmissiveRadiance += diffuseColor.rgb * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0) * 0.14 * (0.4 + 0.6 * fH);`);
     };
-    mat.customProgramCacheKey = () => 'foliage' + (pine ? 'P' : 'B');
+    mat.customProgramCacheKey = () => 'foliage2' + (pine ? 'P' : 'B');
     return mat;
   }
   // A pine: three stacked cones, smooth, darker underneath each tier.
   function pineGeo(THREE) {
-    const parts = [[0.5, 0.55, 0.22], [0.4, 0.5, 0.5], [0.28, 0.42, 0.76]].map(([rad, h, y]) => { const c = new THREE.ConeGeometry(rad, h, 18, 2).toNonIndexed(); c.translate(0, y - 0.5, 0); return c; });
+    // a conifer like the reference's: tall and narrow, eight drooping tiers, each darker underneath
+    const parts = []; for (let k = 0; k < 8; k++) { const t = k / 7, c = new THREE.ConeGeometry(0.4 * (1 - t * 0.8), 0.24 * (1 - t * 0.3), 16, 1).toNonIndexed(); c.translate(0, -0.5 + 0.14 + t * 0.72, 0); parts.push(c); }
     const pos = [], col = [];
-    for (const c of parts) { const a = c.attributes.position; for (let i = 0; i < a.count; i++) { pos.push(a.getX(i), a.getY(i), a.getZ(i)); const t = 0.55 + 0.45 * Math.min(1, Math.max(0, (a.getY(i) + 0.5))); col.push(t, t, t); } }
+    for (const c of parts) { const a = c.attributes.position; let lo = 1e9, hi = -1e9; for (let i = 0; i < a.count; i++) { lo = Math.min(lo, a.getY(i)); hi = Math.max(hi, a.getY(i)); }
+      for (let i = 0; i < a.count; i++) { pos.push(a.getX(i), a.getY(i), a.getZ(i)); const t = 0.5 + 0.5 * (a.getY(i) - lo) / Math.max(1e-4, hi - lo), h = 0.8 + 0.2 * (a.getY(i) + 0.5); col.push(t * h, t * h, t * h); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return weld(THREE, g);
   }
   // A smooth mountain: a many-sided cone roughened with low-frequency noise.
@@ -1224,7 +1248,7 @@
     for (const [k, rr] of [['green', 0.2], ['station', 0.09], ['quarry', 0.17], ['stonyCreekDock', 0.06], ['branfordPoint', 0.05]]) if (LM[k]) { const c = map.P(LM[k].lat, LM[k].lon); solid.add(c.x, c.z, rr); }
     for (const p of spotPts) solid.add(p.x, p.z, STAD_R * 2.35);
     // woods: bigger trees in dense stands, out of the neighborhoods, marshes and fields
-    for (let i = 0; i < 400000 && trees.length < 60000; i++) {
+    for (let i = 0; i < 700000 && trees.length < 100000; i++) { // dense woods: the reference's forests are a nearly continuous canopy
       const x = lerp(pa.x, pb.x, r()), z = lerp(pb.z, pa.z, r());
       if (!onLand(x, z) || nearSpot(x, z, STAD_R * 1.95)) continue;
       if (r() > wood(x, z)) continue;
@@ -1260,7 +1284,7 @@
       scatter(THREE, root, leafClump(THREE, 11, 3), leafMat, hi.slice(0, hh), true); scatter(THREE, root, leafClump(THREE, 23, 3), leafMat, hi.slice(hh), true);
       scatter(THREE, root, trunkG, barkMat, trunks(hi), true);
       scatter(THREE, root, leafClump(THREE, 11, 2), leafMat, lo.slice(0, lh), true); scatter(THREE, root, leafClump(THREE, 23, 2), leafMat, lo.slice(lh), true); }
-    scatter(THREE, root, roundBox(THREE, 0.08), facade(THREE, new THREE.MeshStandardMaterial({ roughness: 0.7 }), night), houses, true);
+    scatter(THREE, root, roundBox(THREE, 0.035), facade(THREE, new THREE.MeshStandardMaterial({ roughness: 0.7 }), night), houses, true);
     scatter(THREE, root, roundBox(THREE, 0.15), new THREE.MeshStandardMaterial({ roughness: 0.85 }), chimneys, true);
     scatter(THREE, root, gableRoof(THREE), shingles(THREE, new THREE.MeshStandardMaterial({ roughness: 0.8 })), roofs, true);
     // (lit windows are drawn by the facade shader now)
@@ -1492,7 +1516,7 @@
     }
     // state borders, draped over the hills
     root.add(map.ribbon(borderLines.flat(), (x, z) => ground(x, z) + 0.006, 0.05, layer(new THREE.MeshBasicMaterial({ color: night ? 0x9fd8ff : 0xffffff, transparent: true, opacity: night ? 0.55 : 0.8 }), 6)));
-    const peaks = [], trees = [], towers = [], lights = [];
+    const peaks = [], trees = [], towers = [], lights = [], roofUnits = [];
     let neTick = () => {};
     const HC2 = ['#f4f1ea', '#e8e2d4', '#c9d3dc', '#f0e6cf', '#b6c3c9', '#d9c7a6', '#8fa3b5', '#c98f6a'];
     const ranges = [[44.2, -71.4, 0.9, 0.6], [44.0, -72.85, 0.4, 1.2], [44.1, -74.2, 1.0, 0.8], [42.15, -74.3, 0.5, 0.35], [41.2, -76.8, 1.6, 0.6], [40.8, -78.3, 1.3, 0.5], [45.2, -69.6, 1.2, 0.8], [42.7, -73.1, 0.4, 0.5]];
@@ -1500,7 +1524,7 @@
       const p = map.P(lat + (r() - 0.5) * sy, lon + (r() - 0.5) * sx); const t0 = top(p.x, p.z); if (t0 < 0.112 || nearSpot(p.x, p.z, 1.2)) continue;
       const s = 0.25 + r() * 0.45; peaks.push({ x: p.x, y: t0 + s * 0.45, z: p.z, s, sy: s * (0.7 + r() * 0.6), ry: r() * 6, c: r() < 0.22 ? '#8b8f7a' : r() < 0.6 ? ['#b07a3a', '#a85a2e', '#c08a3c', '#9c6a32'][Math.floor(r() * 4)] : ['#4f7a45', '#5a8650', '#466e3e'][Math.floor(r() * 3)] });
     }
-    for (let i = 0; i < 700000 && trees.length < 95000; i++) {
+    for (let i = 0; i < 1200000 && trees.length < 150000; i++) {
       const x = lerp(-30, 26, r()), z = lerp(-24, 18, r()); if (landRaw(x, z) < 0.5 || nearSpot(x, z, 0.75)) continue;
       const h = Hgt(x, z), dens = forest(x, z) * (0.55 + clamp01(h / 0.4)) * (NZ.fbm(x * 0.9, z * 0.9, 3) > 0.42 ? 1 : 0.25); // woods in stands, thickest on the hills
       if (r() > dens || h > 1.05) continue; // bare rock above the treeline
@@ -1509,7 +1533,10 @@
       const s = 0.06 + r() * 0.06, pine = r() < 0.3 + clamp01(h / 0.8) * 0.4, y0 = TY + h;
       trees.push({ x, y: y0 + (pine ? s * 0.9 : s * 0.6), z, s, sy: pine ? s * 1.8 : s * 1.0, ry: r() * 6.28, pine, c: pine ? PINES[Math.floor(r() * 3)] : leafColor(r, x, z, 1.1) });
     }
-    const city = (lat, lon, n, h, spread) => { const c = map.P(lat, lon); for (let i = 0; i < n; i++) { const x = c.x + (r() - 0.5) * spread, z = c.z + (r() - 0.5) * spread, hh = h * 0.6 * (0.3 + r() * r()); if (nearSpot(x, z, 1.0)) continue; towers.push({ x, y: ground(x, z) + hh / 2, z, s: 0.09 + r() * 0.06, sy: hh, c: ['#c9d3dc', '#9fb0c0', '#e6e9ec', '#7f93a6'][Math.floor(r() * 4)] }); if (night) for (let k = 0; k < 3; k++) lights.push({ x: x + (r() - 0.5) * 0.4, y: 0.12, z: z + (r() - 0.5) * 0.4, s: 0.03, c: '#ffc46b' }); } };
+    const city = (lat, lon, n, h, spread) => { const c = map.P(lat, lon); for (let i = 0; i < n; i++) { const x = c.x + (r() - 0.5) * spread, z = c.z + (r() - 0.5) * spread, hh = h * 0.6 * (0.3 + r() * r()); if (nearSpot(x, z, 1.0)) continue; const tw0 = 0.09 + r() * 0.06, tc = ['#c9d3dc', '#9fb0c0', '#e6e9ec', '#7f93a6', '#b8a58e', '#a8b8a8'][Math.floor(r() * 6)], gy = ground(x, z); towers.push({ x, y: gy + hh / 2, z, s: tw0, sy: hh, c: tc });
+        // a skyline, not boxes: setbacks stepping up the taller towers, mechanical units and a mast on the roofs
+        let topY = gy + hh, w = tw0; if (hh > 0.12) for (let k = 0; k < 1 + (hh > 0.22 ? 1 : 0); k++) { const sh = hh * (0.22 - k * 0.06); w *= 0.72; towers.push({ x, y: topY + sh / 2, z, s: w, sy: sh, c: tc }); topY += sh; }
+        roofUnits.push({ x: x + (r() - 0.5) * w * 0.3, y: topY + 0.006, z: z + (r() - 0.5) * w * 0.3, s: w * 0.35, sy: 0.012, sz: w * 0.28, c: '#8a8e94' }); if (hh > 0.25) roofUnits.push({ x, y: topY + 0.04, z, s: 0.006, sy: 0.08, c: '#c8ccd2' }); if (night) for (let k = 0; k < 3; k++) lights.push({ x: x + (r() - 0.5) * 0.4, y: 0.12, z: z + (r() - 0.5) * 0.4, s: 0.03, c: '#ffc46b' }); } };
     city(42.357, -71.06, 60, 1.3, 0.6); city(40.75, -73.99, 110, 2.2, 0.9); city(41.76, -72.68, 18, 0.6, 0.35); city(39.95, -75.16, 50, 1.4, 0.6); city(43.66, -70.26, 12, 0.4, 0.3); city(42.1, -72.59, 10, 0.5, 0.35); city(41.82, -71.41, 12, 0.6, 0.35); city(42.65, -73.75, 8, 0.4, 0.3); city(43.07, -70.76, 6, 0.3, 0.25); city(41.31, -72.92, 10, 0.35, 0.3); city(40.79, -77.86, 6, 0.25, 0.25);
     if (night) for (let i = 0; i < 6000; i++) { const x = lerp(-30, 26, r()), z = lerp(-24, 18, r()); if (top(x, z) >= 0.112 && r() < 0.35) lights.push({ x, y: ground(x, z) + 0.004, z, s: 0.02 + r() * 0.02, c: r() < 0.8 ? '#ffb85c' : '#ffe2a6' }); }
     // towns: little clusters of houses and a white steeple across New England and New York
@@ -1529,7 +1556,7 @@
       const body = new THREE.Mesh(roundBox(THREE, 0.08).scale(0.07, 0.07, 0.12), wm); body.position.y = 0.035; const spire = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.14, 20), wm); spire.position.set(0, 0.14, 0.05);
       st.add(body, spire); st.position.set(c.x, ground(c.x, c.z), c.z); steeples.push(c); st.traverse((m) => { m.castShadow = true; }); root.add(st);
     }
-    scatter(THREE, root, roundBox(THREE, 0.08), facade(THREE, new THREE.MeshStandardMaterial({ roughness: 0.7, envMapIntensity: envI }), night), tHouses, true);
+    scatter(THREE, root, roundBox(THREE, 0.035), facade(THREE, new THREE.MeshStandardMaterial({ roughness: 0.7, envMapIntensity: envI }), night), tHouses, true);
     scatter(THREE, root, gableRoof(THREE), shingles(THREE, new THREE.MeshStandardMaterial({ roughness: 0.8 })), tRoofs, true);
     scatter(THREE, root, roundBox(THREE, 0.15), new THREE.MeshStandardMaterial({ roughness: 0.85 }), tChim, true);
     if (tWin.length) scatter(THREE, root, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffb860, emissiveIntensity: 2.2 }), tWin, false);
@@ -1687,7 +1714,8 @@
     { const broad = trees.filter((t) => !t.pine), half = broad.length >> 1, leafM = foliage(THREE, fMat(), false);
       scatter(THREE, root, leafClump(THREE, 11, 2), leafM, broad.slice(0, half), true); scatter(THREE, root, leafClump(THREE, 23, 2), leafM, broad.slice(half), true);
       scatter(THREE, root, new THREE.CylinderGeometry(0.05, 0.08, 1, 7), new THREE.MeshStandardMaterial({ color: night ? 0x1e1610 : 0x4a3626, roughness: 0.95 }), broad.map((t) => ({ x: t.x, y: t.y - t.sy * 0.55, z: t.z, s: t.s, sy: t.sy * 0.62, sz: t.s, c: '#ffffff' })), false); }
-    scatter(THREE, root, roundBox(THREE, 0.05), facade(THREE, new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.25 }), night), towers, true); // city blocks: window grids floor by floor, lit at night
+    scatter(THREE, root, roundBox(THREE, 0.03), facade(THREE, new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.25 }), night), towers, true);
+    scatter(THREE, root, roundBox(THREE, 0.1), new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.3 }), roofUnits, true); // city blocks: window grids floor by floor, lit at night
     if (lights.length) scatter(THREE, root, new THREE.SphereGeometry(0.5, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), lights, false);
     const clouds = [];
     if (false) for (let i = 0; i < 10; i++) { // (old 3D-ball clouds: replaced by the soft sprite clouds, so every cloud matches)
