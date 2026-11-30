@@ -91,7 +91,11 @@
         return sh;
       });
     }
+    // corner-cutting (Chaikin): a beveled coastline spikes out at every sharp corner of its outline
+    // (the bevel's offset overshoots), so beveled outlines get their corners rounded first
+    const chaikin = (ring, n) => { let r = ring; for (let k = 0; k < n; k++) { const out = []; for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length]; out.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); } r = out; } return r; };
     function extrude(polys, depth, mats, y0 = 0, bevel) {
+      if (bevel) polys = polys.map((ring) => chaikin(ring, 2));
       const g = new THREE.ExtrudeGeometry(shapes(polys), bevel ? { depth, bevelEnabled: true, bevelThickness: bevel.t, bevelSize: bevel.s, bevelOffset: -bevel.s, bevelSegments: 2, curveSegments: 1 } : { depth, bevelEnabled: false, curveSegments: 1 });
       const m = new THREE.Mesh(g, mats); m.rotation.x = -Math.PI / 2; m.position.y = y0; m.receiveShadow = true; return m;
     }
@@ -1600,7 +1604,7 @@
     root.add(map.ribbon(HWY.map((l) => l.map(([la, lo]) => [lo, la])), (x, z) => ground(x, z) + 0.005, 0.07, hwMat));
     const hPaths = HWY.map((l) => map.path(l.map(([la, lo]) => [lo, la]))), hCars = [];
     for (const pth of hPaths) for (let i = 0; i < Math.floor(pth.len * 3); i++) hCars.push({ pth, d0: r() * pth.len, dir: r() < 0.5 ? 1 : -1, v: 0.5 + r() * 0.3, c: night ? '#ffd27a' : ['#e8e8e8', '#202020', '#9a2a2a', '#2a4a8a', '#8a8a8a', '#d0c0a0'][Math.floor(r() * 6)] });
-    const hCarMesh = hCars.length ? new THREE.InstancedMesh(roundBox(THREE, 0.22).scale(0.06, 0.03, 0.03), new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.3, emissive: night ? 0xffe2a0 : 0, emissiveIntensity: night ? 1.2 : 0 }), hCars.length) : null;
+    const hCarMesh = hCars.length ? new THREE.InstancedMesh(roundBox(THREE, 0.18).scale(0.034, 0.014, 0.016), new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.3, emissive: night ? 0xffe2a0 : 0, emissiveIntensity: night ? 1.2 : 0 }), hCars.length) : null;
     if (hCarMesh) { hCars.forEach((c, i) => hCarMesh.setColorAt(i, new THREE.Color(c.c))); root.add(hCarMesh); }
     // lighthouses on the coast (beam sweeps at night)
     const beams = [];
@@ -1676,7 +1680,7 @@
     { const broad = trees.filter((t) => !t.pine), half = broad.length >> 1, leafM = foliage(THREE, fMat(), false);
       scatter(THREE, root, leafClump(THREE, 11, 2), leafM, broad.slice(0, half), true); scatter(THREE, root, leafClump(THREE, 23, 2), leafM, broad.slice(half), true);
       scatter(THREE, root, new THREE.CylinderGeometry(0.05, 0.08, 1, 7), new THREE.MeshStandardMaterial({ color: night ? 0x1e1610 : 0x4a3626, roughness: 0.95 }), broad.map((t) => ({ x: t.x, y: t.y - t.sy * 0.55, z: t.z, s: t.s, sy: t.sy * 0.62, sz: t.s, c: '#ffffff' })), false); }
-    scatter(THREE, root, roundBox(THREE, 0.05), new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.5, emissive: night ? 0x3a3020 : 0 }), towers, true);
+    scatter(THREE, root, roundBox(THREE, 0.05), facade(THREE, new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.25 }), night), towers, true); // city blocks: window grids floor by floor, lit at night
     if (lights.length) scatter(THREE, root, new THREE.SphereGeometry(0.5, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), lights, false);
     const clouds = [];
     if (false) for (let i = 0; i < 10; i++) { // (old 3D-ball clouds: replaced by the soft sprite clouds, so every cloud matches)
