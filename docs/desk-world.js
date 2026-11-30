@@ -25,7 +25,7 @@
   // Early-to-mid fall: about two thirds of the broadleaf trees have turned.
   const FALL = ['#d9822b', '#c4512a', '#e3a32f', '#a8243a', '#e8bf4a', '#b8462a', '#d96f2b', '#8e1f30', '#c99a2e'];
   const STILL_GREEN = ['#3f7a34', '#4f8a3a', '#5d9840', '#6a9e46', '#3a6e30', '#57873a'];
-  const PINES = ['#2f5f33', '#376b39', '#28512d'];
+  const PINES = ['#3a7038', '#457d3f', '#336633'];
   const FALLN = noise2(4711);
   // mostly green, with fall in patches (whole stands of red and gold together, like the reference) rather than sprinkled
   const leafColor = (r, x, z, f = 0.55) => { const pch = x == null ? 0.3 : clamp01((FALLN.fbm(x * f, z * f, 3) - 0.47) / 0.12); return r() < 0.1 + pch * 0.8 ? FALL[Math.floor(r() * FALL.length)] : STILL_GREEN[Math.floor(r() * STILL_GREEN.length)]; };
@@ -575,6 +575,125 @@
   }
   // a trunk like the reference's: thick, tapering, flaring into roots at the ground (unit height)
   function trunkGeo(THREE) { const pr = [[0.16, 0], [0.11, 0.04], [0.085, 0.12], [0.07, 0.5], [0.06, 1]].map(([a, b2]) => new THREE.Vector2(a, b2)); const g = new THREE.LatheGeometry(pr, 10); g.translate(0, -0.5, 0); return g; }
+  // ---- trees, take three: modeled like a stylized game tree, with distance-based detail ----
+  // The crown's lobes (shared by the detailed and the simple version, so the silhouette never changes
+  // when one hands off to the other): a big lower mass, side lobes, a smaller top. ~0.6 wide, crown at 0.
+  const LOBES = (seed) => { const r = rng(seed * 7 + 1); const L = [[0, -0.02, 0, 0.3], [(r() - 0.5) * 0.12 - 0.17, 0.08, (r() - 0.5) * 0.2, 0.23], [0.18 + (r() - 0.5) * 0.08, 0.1, (r() - 0.5) * 0.2, 0.22], [(r() - 0.5) * 0.12, 0.3, (r() - 0.5) * 0.12, 0.2], [(r() - 0.5) * 0.2, 0.04, 0.17, 0.19], [(r() - 0.5) * 0.2, 0.06, -0.17, 0.19]]; return L.map(([x, y, z, rr]) => [x * 1.35, y * 1.35 - 0.08, z * 1.35, rr * 1.35]); }; // the old trees' size: same footprint and height in the woods
+  // simple version: the lobes as smooth spheres (far away, and the shadow caster everywhere)
+  function lobeCrown(THREE, seed, seg = 1) {
+    const base = weld(THREE, new THREE.IcosahedronGeometry(1, seg)), bp = base.attributes.position, bi = base.index.array, pos = [], col = [], idx = [];
+    for (const [cx, cy, cz, cr] of LOBES(seed)) { const o = pos.length / 3; for (let i = 0; i < bp.count; i++) { const nx = bp.getX(i), ny = bp.getY(i), nz = bp.getZ(i), x = cx + nx * cr, y = cy + ny * cr, z = cz + nz * cr; pos.push(x, y, z);
+        const k = (0.78 + 0.32 * Math.min(1, (y + 0.4) / 0.9)) * (0.75 + 0.25 * Math.min(1, Math.hypot(x, y - 0.05, z) / 0.65)); col.push(k + Math.max(0, ny) * 0.12, k + Math.max(0, ny) * 0.1, k); }
+      for (let i = 0; i < bi.length; i++) idx.push(bi[i] + o); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+  }
+  // detailed version: each lobe a dense fluff of small leaves at all angles over a dark core, with the
+  // branches reaching up into the lobes (seen through the gaps). Returns { leaves, cores, branches }.
+  function lobeTree(THREE, seed, nLeaves = 1400) {
+    const r = rng(seed), lobes = LOBES(seed), pos = [], uv = [], col = [], nn = [], idx = [], v = new THREE.Vector3(), n = new THREE.Vector3(), a1 = new THREE.Vector3(), a2 = new THREE.Vector3(), cN = new THREE.Vector3();
+    const area = lobes.reduce((a, l) => a + l[3] * l[3], 0);
+    for (const [cx, cy, cz, cr] of lobes) { const cnt = Math.round(nLeaves * cr * cr / area);
+      for (let k = 0; k < cnt; k++) {
+        const u = r() * 2 - 1, th = r() * 6.283, q = Math.sqrt(1 - u * u); n.set(q * Math.cos(th), u, q * Math.sin(th)); if (n.y < -0.5 && r() < 0.6) n.y *= 0.4, n.normalize();
+        const depth = 0.82 + r() * 0.24; v.set(cx + n.x * cr * depth, cy + n.y * cr * depth, cz + n.z * cr * depth);
+        // a leaf at a random angle, roughly facing out
+        a1.set(r() - 0.5, r() - 0.5, r() - 0.5).cross(n).normalize(); a2.crossVectors(n, a1).normalize(); const tw = (r() - 0.5) * 1.6, tl = (r() - 0.5) * 1.2;
+        const L = 0.1 + r() * 0.045, Wd = L * 0.66, d1 = a1.clone().multiplyScalar(Math.cos(tw)).addScaledVector(a2, Math.sin(tw)), d2 = new THREE.Vector3().crossVectors(n, d1).normalize().applyAxisAngle(d1, tl);
+        cN.crossVectors(d1, d2).normalize(); if (cN.dot(n) < 0) cN.negate();
+        const o = pos.length / 3, outer = Math.min(1, Math.hypot(v.x, v.y - 0.05, v.z) / 0.65);
+        const k2 = (0.86 + 0.3 * Math.min(1, (v.y + 0.4) / 0.9)) * (0.72 + 0.34 * outer) * (0.85 + r() * 0.3), sun = Math.max(0, n.y) * 0.22;
+        for (const [cu, cl] of [[-0.5, 1], [0.5, 1], [0.5, 0], [-0.5, 0]]) { const p2 = v.clone().addScaledVector(d1, cu * Wd).addScaledVector(d2, (cl - 0.5) * L); pos.push(p2.x, p2.y, p2.z); uv.push(cu + 0.5, cl);
+          const bn = n.clone().multiplyScalar(0.55).addScaledVector(cN, 0.45).normalize(); nn.push(bn.x, bn.y, bn.z); col.push(Math.min(1.35, k2 + sun), Math.min(1.35, k2 + sun * 0.85), Math.min(1.35, k2 * 0.97 + sun * 0.3)); }
+        idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+      } }
+    const leaves = new THREE.BufferGeometry(); leaves.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); leaves.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); leaves.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); leaves.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); leaves.setIndex(idx);
+    // the dark inside of each lobe (what shows between the leaves)
+    const cores = lobeCrown(THREE, seed, 1); { const cp = cores.attributes.position, cc = cores.attributes.color; for (let i = 0; i < cp.count; i++) { cp.setXYZ(i, cp.getX(i) * 0.82, cp.getY(i) * 0.82 + 0.01, cp.getZ(i) * 0.82); const k = 0.5 + 0.16 * Math.min(1, (cp.getY(i) + 0.3) / 0.75); cc.setXYZ(i, k, k, k); } cores.computeVertexNormals(); }
+    // branches: from the top of the trunk up into each lobe, forking once
+    const parts = []; const limb = (ax, ay, az, bx, by, bz, ra, rb) => { const A = new THREE.Vector3(ax, ay, az), B = new THREE.Vector3(bx, by, bz), d = B.clone().sub(A), c = new THREE.CylinderGeometry(rb, ra, d.length(), 6, 1, true); c.translate(0, d.length() / 2, 0); c.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); c.translate(ax, ay, az); parts.push(c); };
+    for (const [cx, cy, cz, cr] of lobes) { const mx = cx * 0.45, my = -0.18 + (cy + 0.2) * 0.4, mz = cz * 0.45; limb(0, -0.5, 0, mx, my, mz, 0.04, 0.026); limb(mx, my, mz, cx * 0.85, cy - cr * 0.2, cz * 0.85, 0.024, 0.01); limb(mx, my, mz, cx * 0.6 + (r() - 0.5) * 0.15, cy + cr * 0.3, cz * 0.6 + (r() - 0.5) * 0.15, 0.018, 0.008); }
+    const bpos = []; for (const pg of parts) { const q = pg.toNonIndexed().attributes.position; for (let i = 0; i < q.count; i++) bpos.push(q.getX(i), q.getY(i), q.getZ(i)); }
+    const branches = new THREE.BufferGeometry(); branches.setAttribute('position', new THREE.Float32BufferAttribute(bpos, 3)); branches.computeVertexNormals();
+    return { leaves, cores, branches };
+  }
+  // a small rounded leaf, bright (the old one started too dark)
+  let LEAF2 = null;
+  function leafTex2(THREE) {
+    if (LEAF2) return LEAF2; const cv = document.createElement('canvas'); cv.width = 96; cv.height = 128; const x = cv.getContext('2d');
+    const gr = x.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, '#e6e6e6'); x.fillStyle = gr;
+    x.beginPath(); x.moveTo(48, 126); x.bezierCurveTo(2, 96, 4, 30, 48, 2); x.bezierCurveTo(92, 30, 94, 96, 48, 126); x.fill();
+    x.strokeStyle = 'rgba(150,150,150,0.5)'; x.lineWidth = 2.5; x.beginPath(); x.moveTo(48, 122); x.lineTo(48, 14); x.stroke();
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.flipY = false; LEAF2 = t; return t;
+  }
+  // a needle frond: a reddish branch down the middle, needles angled off it, tapering to the tip
+  let FROND = null;
+  function frondTex(THREE) {
+    if (FROND) return FROND; const cv = document.createElement('canvas'); cv.width = 128; cv.height = 256; const x = cv.getContext('2d');
+    const half = (v) => (1 - Math.pow(v, 1.3)) * 56 + 4;
+    x.fillStyle = '#e6f4de'; x.beginPath(); x.moveTo(64, 2); for (let k = 0; k <= 40; k++) { const v = k / 40; x.lineTo(64 + half(v) * (k % 2 ? 0.78 : 1), 4 + v * 248); } for (let k = 40; k >= 0; k--) { const v = k / 40; x.lineTo(64 - half(v) * (k % 2 ? 0.78 : 1), 4 + v * 248); } x.closePath(); x.fill();
+    for (let k = 0; k < 140; k++) { const v = k / 140, y = 4 + v * 244, w = half(v), g = 170 + Math.round((Math.sin(k * 7.3) * 0.5 + 0.5) * 70); x.strokeStyle = `rgb(${Math.round(g * 0.75)},${g},${Math.round(g * 0.66)})`; x.lineWidth = 2;
+      for (const sd of [-1, 1]) { x.beginPath(); x.moveTo(64, y); x.lineTo(64 + sd * w * 0.95, y + 10 + w * 0.2); x.stroke(); } }
+    x.strokeStyle = '#c07a55'; x.lineWidth = 4; x.beginPath(); x.moveTo(64, 2); x.lineTo(64, 250); x.stroke();
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.flipY = false; FROND = t; return t;
+  }
+  // detailed pine: whorls of drooping fronds (each bent down toward its tip) around a dark core, unit height
+  function frondPine(THREE, seed) {
+    const r = rng(seed), pos = [], uv = [], col = [], nn = [], idx = [];
+    const W = 16; for (let w = 0; w < W; w++) { const t = w / (W - 1), y = -0.4 + t * 0.86, cnt = Math.max(6, Math.round(13 - t * 6)), L = 0.44 * (1 - t * 0.8) + 0.05;
+      for (let k = 0; k < cnt; k++) { const a = (k + (w % 2) * 0.5) / cnt * 6.283 + (r() - 0.5) * 0.3, dir = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), side = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)), wd = L * 0.95, droop = 0.14 + r() * 0.12;
+        const shade = (0.9 + 0.38 * t) * (0.88 + r() * 0.24), o = pos.length / 3, SEG = 4;
+        for (let j = 0; j <= SEG; j++) { const u = j / SEG, cx = dir.x * L * u, cy = y + 0.02 - droop * L * u * u * 1.6, cz = dir.z * L * u, ww = wd * (1 - u * 0.65);
+          for (const sd of [-1, 1]) { pos.push(cx + side.x * sd * ww * 0.5, cy + 0.01 * (1 - u), cz + side.z * sd * ww * 0.5); uv.push(sd < 0 ? 0 : 1, u); const nv = new THREE.Vector3(dir.x * 0.3, 1, dir.z * 0.3).normalize(); nn.push(nv.x, nv.y, nv.z); const k2 = shade * (0.85 + 0.25 * u); col.push(k2, k2, k2); } }
+        for (let j = 0; j < SEG; j++) { const b = o + j * 2; idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); } } }
+    const fronds = new THREE.BufferGeometry(); fronds.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); fronds.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); fronds.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); fronds.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); fronds.setIndex(idx);
+    const core = new THREE.ConeGeometry(0.13, 0.95, 10, 1); core.translate(0, 0.02, 0); { const cp = core.attributes.position, cc = []; for (let i = 0; i < cp.count; i++) cc.push(0.42, 0.42, 0.42); core.setAttribute('color', new THREE.Float32BufferAttribute(cc, 3)); }
+    return { fronds, core };
+  }
+  // Level of detail without a visible switch: across a band of distance the detailed and the simple
+  // tree dissolve into each other per pixel (screen-space dither, reseeded every sub-frame, so the
+  // motion-blur average turns it into a smooth crossfade).
+  const LOD_SEED = { value: 0 };
+  function lodFade(mat, d0, d1, near) {
+    const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey && mat.customProgramCacheKey.bind(mat);
+    mat.onBeforeCompile = (sh, rr) => { if (prev) prev(sh, rr); sh.uniforms.uLodSeed = LOD_SEED;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n varying float vLodK;').replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vec4 lodW = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        #else
+          vec4 lodW = modelMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        #endif
+        float lodD = distance(lodW.xyz, cameraPosition); vLodK = ${near ? '1.0 - ' : ''}smoothstep(${d0.toFixed(4)}, ${d1.toFixed(4)}, lodD);`);
+      sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'uniform float uLodSeed; varying float vLodK; float lodH(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\nvoid main() {\n  if (lodH(gl_FragCoord.xy + uLodSeed) >= vLodK) discard;');
+    };
+    mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|lod' + d0 + ',' + d1 + (near ? 'N' : 'F');
+    return mat;
+  }
+  // A forest with distance detail: the detailed meshes in spatial chunks (a chunk is only drawn when
+  // the camera is near it), the simple mesh everywhere (it also casts all the shadows, so they never
+  // flicker at the hand-off). parts: { near: [{ geo, mat }], far: [{ geo, mat }] } (mats get lodFade).
+  function lodForest(THREE, root, list, parts, cell, d0, d1) {
+    for (const f of parts.far) { lodFade(f.mat, d0, d1, false); const m = scatter(THREE, root, f.geo, f.mat, list, true); }
+    for (const nPart of parts.near) lodFade(nPart.mat, d0, d1, true);
+    const chunks = new Map(); for (const t of list) { const k = Math.floor(t.x / cell) + ':' + Math.floor(t.z / cell); (chunks.get(k) || chunks.set(k, []).get(k)).push(t); }
+    const live = []; for (const [, ts] of chunks) { let cx = 0, cz = 0; for (const t of ts) { cx += t.x; cz += t.z; } cx /= ts.length; cz /= ts.length; let rad = 0; for (const t of ts) rad = Math.max(rad, Math.hypot(t.x - cx, t.z - cz) + t.s);
+      const meshes = parts.near.map((nPart) => { const m = scatter(THREE, root, nPart.geo, nPart.mat, nPart.plain ? ts.map((t) => Object.assign({}, t, { c: '#ffffff' })) : ts, false); m.visible = false; return m; }); live.push({ cx, cy: ts[0].y, cz, rad, meshes }); }
+    return (cam) => { if (!cam) return; for (const c of live) { const on = Math.hypot(cam.x - c.cx, cam.y - c.cy, cam.z - c.cz) - c.rad < d1; for (const m of c.meshes) m.visible = on; } };
+  }
+  // The film's woods: detailed trees near the camera, simple ones beyond, dissolving into each other
+  // across [d0, d1] (see lodFade). Returns a tick(cam) that switches the detailed chunks on and off.
+  function plantForest(THREE, root, trees, envI, night, d0, d1, cell, nLeaves, g) {
+    const M = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.85, vertexColors: true, envMapIntensity: envI }, o));
+    const bark = () => new THREE.MeshStandardMaterial({ color: night ? 0x2e2016 : 0x6a4630, roughness: 0.9, envMapIntensity: envI });
+    const ticks = [], broad = trees.filter((t) => !t.pine), pines = trees.filter((t) => t.pine);
+    [broad.filter((t, i) => i % 2 === 0), broad.filter((t, i) => i % 2)].forEach((lst, k) => { const sd = k ? 23 : 11, lt = lobeTree(THREE, sd, nLeaves);
+      ticks.push(lodForest(THREE, root, lst, { far: [{ geo: lobeCrown(THREE, sd, 1), mat: foliage(THREE, M(), false) }],
+        near: [{ geo: lt.leaves, mat: M({ map: leafTex2(THREE), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.65 }) }, { geo: lt.cores, mat: M({ roughness: 0.9 }) }, { geo: lt.branches, mat: bark(), plain: true }] }, cell, d0, d1)); });
+    { const fp = frondPine(THREE, 5); ticks.push(lodForest(THREE, root, pines, { far: [{ geo: pineGeo(THREE), mat: foliage(THREE, M(), true) }],
+        near: [{ geo: fp.fronds, mat: M({ map: frondTex(THREE), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.75 }) }, { geo: fp.core, mat: M({ roughness: 0.9 }) }] }, cell, d0, d1)); }
+    // trunks on every broadleaf (slim, flaring at the ground)
+    scatter(THREE, root, trunkGeo(THREE), bark(), broad.map((t) => ({ x: t.x, y: t.y - t.sy * (g + 0.3) / 2, z: t.z, s: t.s * 0.7, sy: t.sy * (g - 0.3), sz: t.s * 0.7, c: '#ffffff' })), true);
+    return (cam) => { for (const f of ticks) f(cam); };
+  }
   // A pine: three stacked cones, smooth, darker underneath each tier.
   function pineGeo(THREE) {
     // a conifer like the reference's: tall and narrow, eight drooping tiers, each darker underneath
@@ -1315,20 +1434,10 @@
         farTrees.push({ x, y: 0.052 + (pine ? sc * 0.95 : sc * 0.6), z, s: sc, sy: pine ? sc * 2.1 : sc * 0.95, ry: r() * 6.28, c: pine ? PINES[Math.floor(r() * 3)] : leafColor(r, x, z), pine });
       } }
     const leafMat = foliage(THREE, new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true, envMapIntensity: envI }), false), pineMat = foliage(THREE, new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true, envMapIntensity: envI }), true);
-    const barkMat = new THREE.MeshStandardMaterial({ color: night ? 0x2e2016 : 0x7a5034, roughness: 0.9 }), trunkG = new THREE.CylinderGeometry(0.05, 0.08, 1, 7);
-    const trunks = (list) => list.map((t) => ({ x: t.x, y: t.y - t.sy * 0.5, z: t.z, s: t.s, sy: t.sy * 0.5, sz: t.s, c: '#ffffff' })); // root flare right on the ground
     if (night) for (const t of [...trees, ...farTrees]) t.c = new THREE.Color(t.c).multiplyScalar(0.8).getStyle();
-    scatter(THREE, root, leafClump(THREE, 31, 1), leafMat, farTrees.filter((t) => !t.pine), false); // far away: lighter model, no shadow casting
+    scatter(THREE, root, lobeCrown(THREE, 31, 1), leafMat, farTrees.filter((t) => !t.pine), false); // far away: the simple crowns, no shadow casting
     scatter(THREE, root, pineGeo(THREE), pineMat, farTrees.filter((t) => t.pine), false);
-    scatter(THREE, root, pineGeo(THREE), pineMat, trees.filter((t) => t.pine), true);
-    { const broad = trees.filter((t) => !t.pine), half = broad.length >> 1; // two clump shapes, so the woods don't repeat
-      const camZone = [...spotPts, ...['green', 'station', 'stonyCreekDock', 'branfordPoint', 'quarry'].filter((k) => LM[k]).map((k) => map.P(LM[k].lat, LM[k].lon))];
-      const near = (t) => camZone.some((p) => Math.hypot(p.x - t.x, p.z - t.z) < 2.2), hi = broad.filter(near), lo = broad.filter((t) => !near(t)), hh = hi.length >> 1, lh = lo.length >> 1;
-      { const c1 = cardTree(THREE, 11, 300), c2 = cardTree(THREE, 23, 300), cardM = new THREE.MeshStandardMaterial({ map: leafCardTex(THREE), alphaTest: 0.5, vertexColors: true, side: THREE.DoubleSide, roughness: 0.7, envMapIntensity: envI }), domeM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, envMapIntensity: envI });
-        // leaf-card trees where the camera gets close (shingled leaves, like a hand-modeled stylized tree)
-        scatter(THREE, root, c1.cards, cardM, hi.slice(0, hh), true); scatter(THREE, root, c2.cards, cardM, hi.slice(hh), true); scatter(THREE, root, c1.dome, domeM, hi.slice(0, hh), true); scatter(THREE, root, c2.dome, domeM, hi.slice(hh), true); }
-      scatter(THREE, root, trunkGeo(THREE), barkMat, trunks(hi), true);
-      scatter(THREE, root, leafClump(THREE, 11, 2), leafMat, lo.slice(0, lh), true); scatter(THREE, root, leafClump(THREE, 23, 2), leafMat, lo.slice(lh), true); }
+    const forestTick = plantForest(THREE, root, trees, envI, night, 1.1, 1.6, 0.5, 1000, 0.737); // detailed trees within ~1.1-1.6 km of the camera
     scatter(THREE, root, roundBox(THREE, 0.035), facade(THREE, new THREE.MeshStandardMaterial({ roughness: 0.7 }), night), houses, true);
     scatter(THREE, root, roundBox(THREE, 0.15), new THREE.MeshStandardMaterial({ roughness: 0.85 }), chimneys, true);
     scatter(THREE, root, gableRoof(THREE), shingles(THREE, new THREE.MeshStandardMaterial({ roughness: 0.8 })), roofs, true);
@@ -1462,7 +1571,7 @@
     const flyB = geese(THREE, root, rng(55), 5, { x: [-4, 4], y: [0.5, 1.1], z: [-3, 3] }, 0.012, night);
     const smoke = chimneySmoke(THREE, root, houses.filter((h, i) => i % 23 === 0).slice(0, 14).map((h, i) => ({ x: h.x, y: h.y + h.sy * 0.7, z: h.z, seed: i * 0.137 })), 0.012, night);
     const clouds = cloudLayer(THREE, root, rng(77), 16, { x: [-6, 6], y: [2.3, 4.2], z: [-5, 7], s: [0.8, 1.8] }, night);
-    const canB = canopy(trees, 0.06); return { water, groundAt: (x, z) => Math.max(top(x, z), canB(x, z)), clearance: 0.075, scene, root, map, rigs, tick: (s, cam) => { tick(s); clouds(s, cam); flyB(s); smoke(s); if (cam) for (const gl of gulls) gl.m.visible = gl.m.position.distanceTo(cam) > 0.18; }, P: map.P, size: SIZE, night, onLand, insetHide, base };
+    const canB = canopy(trees, 0.06); return { water, groundAt: (x, z) => Math.max(top(x, z), canB(x, z)), clearance: 0.075, scene, root, map, rigs, tick: (s, cam) => { tick(s); clouds(s, cam); flyB(s); smoke(s); forestTick(cam); if (cam) for (const gl of gulls) gl.m.visible = gl.m.position.distanceTo(cam) > 0.18; }, P: map.P, size: SIZE, night, onLand, insetHide, base };
   }
 
   // ------------------------------------------------------------------ Northeast
@@ -1754,15 +1863,7 @@
       for (const c of landmarksAt) solid.add(c.x, c.z, c.r);
       for (const p of spotPts) solid.add(p.x, p.z, STAD_R * 2.35);
       for (let k = trees.length - 1; k >= 0; k--) { const t = trees[k]; if (solid.hit(t.x, t.z, t.s * 0.5)) trees.splice(k, 1); } }
-    const fMat = () => new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true, envMapIntensity: envI });
-    scatter(THREE, root, pineGeo(THREE), foliage(THREE, fMat(), true), trees.filter((t) => t.pine), true);
-    { const broad = trees.filter((t) => !t.pine), half = broad.length >> 1, leafM = foliage(THREE, fMat(), false);
-      // leaf-card trees near the stadiums (where the camera comes in), clump crowns across the rest of the map
-      const nearS = (t) => spotPts.some((p) => Math.abs(p.x - t.x) < 2.6 && Math.abs(p.z - t.z) < 2.6), bn = broad.filter(nearS), bf = broad.filter((t) => !nearS(t)), hn = bn.length >> 1, hf = bf.length >> 1;
-      { const c1 = cardTree(THREE, 11, 170), c2 = cardTree(THREE, 23, 170), cardM = new THREE.MeshStandardMaterial({ map: leafCardTex(THREE), alphaTest: 0.5, vertexColors: true, side: THREE.DoubleSide, roughness: 0.7, envMapIntensity: envI }), domeM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, envMapIntensity: envI });
-        scatter(THREE, root, c1.cards, cardM, bn.slice(0, hn), true); scatter(THREE, root, c2.cards, cardM, bn.slice(hn), true); scatter(THREE, root, c1.dome, domeM, bn.slice(0, hn), true); scatter(THREE, root, c2.dome, domeM, bn.slice(hn), true); }
-      scatter(THREE, root, leafClump(THREE, 11, 2), leafM, bf.slice(0, hf), true); scatter(THREE, root, leafClump(THREE, 23, 2), leafM, bf.slice(hf), true);
-      scatter(THREE, root, trunkGeo(THREE), new THREE.MeshStandardMaterial({ color: night ? 0x2e2016 : 0x7a5034, roughness: 0.9 }), broad.map((t) => ({ x: t.x, y: t.y - t.sy * 0.4, z: t.z, s: t.s, sy: t.sy * 0.4, sz: t.s, c: '#ffffff' })), false); }
+    const forestTick = plantForest(THREE, root, trees, envI, night, 2.4, 3.4, 1.2, 1000, 0.6); // detailed trees within ~60-85 km of the camera (25 km units)
     scatter(THREE, root, roundBox(THREE, 0.03), facade(THREE, new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.25 }), night), towers, true);
     scatter(THREE, root, roundBox(THREE, 0.1), new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.3 }), roofUnits, true); // city blocks: window grids floor by floor, lit at night
     if (lights.length) scatter(THREE, root, new THREE.SphereGeometry(0.5, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), lights, false);
@@ -1795,7 +1896,7 @@
     const lowClouds = cloudLayer(THREE, root, rng(91), 46, { x: [-30, 26], y: [9.8, 12.5], z: [-24, 18], s: [3, 7] }, night); // above the opening descent (a near cloud smeared into a 'stem')
     console.log(`[world] northeast: ${ships.length} ships on clear courses, ${trees.length} trees`);
     const fadeNear = (s, cam) => { if (!cam) return; for (const bl of balloons) { const d = bl.b.position.distanceTo(cam), k = clamp01((d - 1.2) / 2.2); bl.b.visible = k > 0.01; bl.b.traverse((m) => { if (m.material) { m.material.transparent = true; m.material.opacity = k; } }); } };
-    const canN = canopy(trees, 0.5); return { water, groundAt: (x, z) => Math.max(ground(x, z), canN(x, z)), clearance: 0.32, scene, root, map, rigs, tick: (s, cam) => { tick(s); lowClouds(s, cam); fadeNear(s, cam); flyN(s); }, P: map.P, size: SIZE, night, lmPops };
+    const canN = canopy(trees, 0.5); return { water, groundAt: (x, z) => Math.max(ground(x, z), canN(x, z)), clearance: 0.32, scene, root, map, rigs, tick: (s, cam) => { tick(s); lowClouds(s, cam); fadeNear(s, cam); flyN(s); forestTick(cam); }, P: map.P, size: SIZE, night, lmPops };
   }
 
   // ------------------------------------------------------------------ the camera "lens"
@@ -2087,7 +2188,7 @@
     };
     let galleryView = null; // review mode: a fixed close-up camera on one model (opts.gallery)
     const step = (el) => {
-      const sTime = el / 1000;
+      const sTime = el / 1000; LOD_SEED.value = (LOD_SEED.value + 37.13) % 997;
       let si = 0; while (si < shots.length - 1 && sTime >= shots[si + 1].t0) si++;
       const sh = shots[si], u = clamp01((sTime - sh.t0) / sh.d), S = sh.S;
       if (curScene !== S) { curScene = S; for (const [, g] of emblems) if (g.parent) g.parent.remove(g); }
@@ -2224,18 +2325,25 @@
     scene.add(new THREE.HemisphereLight(0xbcd6ff, 0x5a6238, 1.0));
     const sun = new THREE.DirectionalLight(0xfff0da, 2.6); sun.position.set(-7, 8.5, 5); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 6, bottom: -6, near: 0.5, far: 40 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; scene.add(sun, sun.target);
     const ground = new THREE.Mesh(new THREE.CircleGeometry(30, 96), new THREE.MeshStandardMaterial({ map: noiseTex(THREE, '#7fa647', 0.12, 512, 11), roughness: 0.95 })); ground.material.map.repeat.set(8, 8); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
-    const leafM = foliage(THREE, new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true }), false), pineM = foliage(THREE, new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true }), true);
-    const COLS = ['#3f7a34', '#5d9840', '#6a9e46', '#e8bf4a', '#e3a32f', '#d9822b', '#c4512a', '#a8243a'], broad = [], pines = [];
-    COLS.forEach((c, i) => broad.push({ x: (i - 3.5) * 1.5, y: 0.7, z: i % 2 ? -0.5 : 0.5, s: 1, sy: 0.95, ry: i * 1.3, c }));
-    for (let i = 0; i < 4; i++) pines.push({ x: (i - 1.5) * 1.5 + 0.75, y: 0.95, z: -2.4, s: 0.8, sy: 1.75, ry: i, c: PINES[i % 3] });
-    { const ct = cardTree(THREE, 11), ct2 = cardTree(THREE, 23), cardM = new THREE.MeshStandardMaterial({ map: leafCardTex(THREE), alphaTest: 0.5, vertexColors: true, side: THREE.DoubleSide, roughness: 0.7 }), domeM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
-      const A = broad.filter((t, i) => i % 2 === 0), B = broad.filter((t, i) => i % 2);
-      scatter(THREE, scene, ct.cards, cardM, A, true); scatter(THREE, scene, ct2.cards, cardM, B, true); scatter(THREE, scene, ct.dome, domeM, A, true); scatter(THREE, scene, ct2.dome, domeM, B, true); }
-    scatter(THREE, scene, pineGeo(THREE), pineM, pines, true);
-    scatter(THREE, scene, trunkGeo(THREE), new THREE.MeshStandardMaterial({ color: 0x8a5a3a, roughness: 0.9 }), broad.map((t) => ({ x: t.x, y: t.y - t.sy * 0.5, z: t.z, s: t.s, sy: t.sy * 0.75, sz: t.s, c: '#ffffff' })), true);
+    // front row: the detailed trees; back row: the simple ones the far woods use (they should read as the same trees)
+    const COLS = ['#3f7a34', '#5d9840', '#6a9e46', '#e8bf4a', '#e3a32f', '#d9822b', '#c4512a', '#a8243a'], det = [], sim = [], pinesD = [], pinesS = [];
+    COLS.forEach((c, i) => { det.push({ x: (i - 3.5) * 1.5, y: 0.9, z: 1.2, s: 1, sy: 1, ry: i * 1.3, c }); sim.push({ x: (i - 3.5) * 1.5 + 0.4, y: 0.9, z: -1.6, s: 1, sy: 1, ry: i * 1.3, c }); });
+    for (let i = 0; i < 4; i++) { pinesD.push({ x: (i - 1.5) * 2.6 - 0.6, y: 1.05, z: 0, s: 1.1, sy: 2.1, ry: i, c: PINES[i % 3] }); pinesS.push({ x: (i - 1.5) * 2.6 + 0.9, y: 1.05, z: -3.4, s: 1.1, sy: 2.1, ry: i, c: PINES[i % 3] }); }
+    const lt = lobeTree(THREE, 11, 1000), fp = frondPine(THREE, 5);
+    // size check: one of the old trees (same scale) at the right end of the front row
+    scatter(THREE, scene, leafClump(THREE, 11, 3), foliage(THREE, new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true }), false), [{ x: 7.2, y: 0.9, z: 1.2, s: 1, sy: 1, ry: 0, c: '#5d9840' }], true);
+    scatter(THREE, scene, lt.leaves, new THREE.MeshStandardMaterial({ map: leafTex2(THREE), alphaTest: 0.5, vertexColors: true, side: THREE.DoubleSide, roughness: 0.65 }), det, true);
+    scatter(THREE, scene, lt.cores, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), det, true);
+    scatter(THREE, scene, lt.branches, new THREE.MeshStandardMaterial({ color: 0x6a4630, roughness: 0.9 }), det.map((t) => Object.assign({}, t, { c: '#ffffff' })), true);
+    scatter(THREE, scene, lobeCrown(THREE, 11, 2), foliage(THREE, new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true }), false), sim, true);
+    scatter(THREE, scene, fp.fronds, new THREE.MeshStandardMaterial({ map: frondTex(THREE), alphaTest: 0.45, vertexColors: true, side: THREE.DoubleSide, roughness: 0.75 }), pinesD, true);
+    scatter(THREE, scene, fp.core, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), pinesD, true);
+    scatter(THREE, scene, pineGeo(THREE), foliage(THREE, new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true }), true), pinesS, true);
+    const tr = (t, k) => ({ x: t.x, y: t.y - t.sy * 0.5 - (k ? 0.1 : 0), z: t.z, s: t.s * 0.7, sy: t.sy * (k ? 0.45 : 0.62), sz: t.s * 0.7, c: '#ffffff' });
+    scatter(THREE, scene, trunkGeo(THREE), new THREE.MeshStandardMaterial({ color: 0x8a5a3a, roughness: 0.9 }), [...det, ...sim].map((t) => tr(t, 0)).concat([...pinesD, ...pinesS].map((t) => tr(t, 1))), true);
     const camera = new THREE.PerspectiveCamera(30, W / H, 0.1, 200), post = makePost(THREE, renderer, W, H, false);
     const JIT = [[0.25, -0.375], [-0.375, 0.125], [0.125, 0.375], [-0.125, -0.125], [0.375, 0.25], [-0.25, -0.375], [0, 0.0625], [0.4375, -0.1875]];
-    const views = [['closeup', [0, 1.6, 9.5], [0, 0.8, -0.6]], ['aerial', [0, 9, 10.5], [0, 0.4, -0.8]]];
+    const views = [['closeup', [0, 1.8, 11], [0, 1.0, -0.6]], ['aerial', [0, 10, 12], [0, 0.4, -0.8]]];
     for (let v = 0; v < views.length; v++) { const [name, p, l] = views[v]; camera.position.set(...p); camera.lookAt(...l); camera.updateProjectionMatrix();
       for (let k = 0; k < 8; k++) { camera.setViewOffset(W, H, JIT[k][0], JIT[k][1], W, H); renderer.shadowMap.needsUpdate = true; post.sub(scene, camera, k === 0, 1 / 8); }
       camera.clearViewOffset(); post.finish(camera, { focus: camera.position.distanceTo(new THREE.Vector3(...l)), aperture: 1.5, exposure: 1.12, haze: 0.002, curve: 0, aoR: 0.06, aoK: 0.55 });
