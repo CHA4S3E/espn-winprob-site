@@ -529,7 +529,10 @@
     const far = noiseTex(THREE, night ? '#25311f' : '#7f8a58', 0.1, 512, 21); far.repeat.set(0.25, 0.25);
     const envI = night ? 0.25 : 1;
     (N.shallows || []).forEach((band, i) => root.add(map.extrude(band, 0.002, layer(new THREE.MeshStandardMaterial({ color: night ? 0x2a5f80 : 0x63c6d8, transparent: true, opacity: night ? 0.12 : 0.2, roughness: 0.15, depthWrite: false }), 1 + i), 0.004 + i * 0.002)));
-    root.add(map.extrude(N.coast || N.land, 0.02, [new THREE.MeshStandardMaterial({ map: far, roughness: 0.95, envMapIntensity: envI }), sand], 0.03, { t: 0.06, s: 0.3 }));
+    // The beach slope is a narrow bevel (~1.7 km). It was 7.5 km: the bevel first shrinks the shape
+    // by that much, so thin land (Long Island, Cape Cod, the CT peninsulas) collapsed into broken
+    // slabs floating on the water, with the state plates left hanging over the sea. Same top height.
+    root.add(map.extrude(N.coast || N.land, 0.05, [new THREE.MeshStandardMaterial({ map: far, roughness: 0.95, envMapIntensity: envI }), sand], 0.03, { t: 0.03, s: 0.07 }));
     const tones = { CT: '#8fae55', RI: '#a3b965', MA: '#86a853', VT: '#7c9a4c', NH: '#869f52', ME: '#73964d', NY: '#94b060', PA: '#8aa758', NJ: '#9cb562' };
     const stXY = [];
     for (const [k, polys] of Object.entries(N.states)) {
@@ -593,7 +596,11 @@
     // lighthouses on the coast (beam sweeps at night)
     const beams = [];
     for (const [la, lo] of [[43.623, -70.208], [42.04, -70.06], [41.071, -71.857], [41.316, -72.09], [41.361, -71.481], [42.38, -70.95], [43.07, -70.71], [44.47, -68.06]]) {
-      const c = map.P(la, lo), lh = new THREE.Group();
+      // real lighthouse spots, several of them on rocks offshore: at this scale that's a tower in open
+      // water, so each one moves to the nearest shoreline point that's on land
+      let c = map.P(la, lo);
+      if (top(c.x, c.z) < 0.11) { let best = null; for (let rr = 0.05; rr <= 1.5 && !best; rr += 0.05) for (let a = 0; a < 24; a++) { const x = c.x + Math.cos(a / 24 * 6.283) * rr, z = c.z + Math.sin(a / 24 * 6.283) * rr; if (top(x, z) >= 0.11) { best = { x, z }; break; } } if (best) c = best; }
+      const lh = new THREE.Group();
       const tw = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.3, 10), new THREE.MeshStandardMaterial({ color: 0xffffff })); tw.position.y = 0.15;
       const band = new THREE.Mesh(new THREE.CylinderGeometry(0.041, 0.044, 0.07, 10), new THREE.MeshStandardMaterial({ color: 0xc0302a })); band.position.y = 0.17;
       const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), new THREE.MeshStandardMaterial({ color: 0xfff3c0, emissive: 0xfff3c0, emissiveIntensity: night ? 2.5 : 0.6 })); lamp.position.y = 0.33;
