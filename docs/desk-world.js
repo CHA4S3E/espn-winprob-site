@@ -392,21 +392,25 @@
   // big bumps, smooth-shaded, with vertex colors that darken toward the bottom
   // and into the creases -- a cheap stand-in for ambient occlusion.
   function leafClump(THREE, seed, detail = 3) {
-    const g = new THREE.IcosahedronGeometry(0.6, detail), p = g.attributes.position, r = rng(seed), v = new THREE.Vector3();
-    const bumps = Array.from({ length: 7 }, () => ({ d: new THREE.Vector3(r() - 0.5, r() * 0.8 - 0.1, r() - 0.5).normalize(), a: 0.1 + r() * 0.14, w: 0.5 + r() * 0.4 }));
-    const col = [], k = [];
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i); const n = v.clone().normalize();
-      let bump = 0; for (const b of bumps) bump += b.a * Math.max(0, n.dot(b.d) - (1 - b.w)) / b.w;
-      const len = 0.6 * (0.86 + bump) * (n.y < -0.2 ? 0.86 + 0.14 * (1 + n.y) : 1); // a flatter underside
-      v.copy(n).multiplyScalar(len); p.setXYZ(i, v.x, v.y * 0.92, v.z); k.push(bump);
-      const ao = 0.5 + 0.5 * Math.min(1, (n.y + 1) / 1.4); const crease = 0.82 + 0.18 * Math.min(1, bump / 0.12);
-      // a sunlit crown (warmer, lighter on top), and leaf-to-leaf variation across the canopy
-      const sun = Math.max(0, n.y - 0.35) * 0.28, jit = (Math.sin(n.x * 91.7 + n.y * 47.3 + n.z * 13.1) * 0.5) * 0.12;
-      const c = Math.min(1.25, ao * crease + 0.12 + jit); col.push(Math.min(1.3, c + sun * 1.1), Math.min(1.3, c + sun * 0.9), Math.min(1.3, c + sun * 0.4));
-    }
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return weld(THREE, g);
+    // A broadleaf crown like the reference's: a cluster of smooth leaf clumps (spheres) packed into a
+    // rounded crown -- the seams between them, darker inside and underneath, sunlit on top. detail sets
+    // how many clumps (3: 14 near the camera, 2: 9, 1: 6 far away). About 0.6 across, like before.
+    const r = rng(seed), n = detail >= 3 ? 14 : detail === 2 ? 9 : 6, pos = [], col = [], idx = [];
+    const centers = [[0, 0.02, 0, 0.34]];
+    for (let k = 1; k < n; k++) { const a = k * 2.39996 + r() * 0.5, yy = lerp(-0.25, 0.75, (k + r() * 0.5) / n), rr = Math.sqrt(1 - yy * yy) * 0.36;
+      centers.push([Math.cos(a) * rr, yy * 0.34 + 0.02, Math.sin(a) * rr, 0.17 + r() * 0.09 + (yy < 0.3 ? 0.04 : 0)]); }
+    const base = weld(THREE, new THREE.IcosahedronGeometry(1, detail >= 3 ? 2 : 1)), bp = base.attributes.position, bi = base.index.array;
+    for (const [cx, cy, cz, cr] of centers) { const o = pos.length / 3, tint = 0.9 + r() * 0.2;
+      for (let i = 0; i < bp.count; i++) { const nx = bp.getX(i), ny = bp.getY(i), nz = bp.getZ(i), x = cx + nx * cr, y = cy + ny * cr * 0.92, z = cz + nz * cr;
+        pos.push(x, y, z);
+        const outer = Math.min(1, Math.hypot(x, z * 1.0, y - 0.02) / 0.55), top = Math.max(0, ny) * Math.max(0, (y + 0.1) / 0.6);
+        const ao = (0.48 + 0.52 * outer) * (0.62 + 0.38 * Math.min(1, (y + 0.32) / 0.6)) * tint;
+        col.push(Math.min(1.3, ao + top * 0.22), Math.min(1.3, ao + top * 0.18), Math.min(1.3, ao + top * 0.05)); }
+      for (let i = 0; i < bi.length; i++) idx.push(bi[i] + o); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+    return g;
   }
+
   // Buildings, in the shader: every wall gets real windows (rows by floor, framed, glass catching the
   // sky), a front door with its step, clapboard siding and corner trim, a darker foundation; at night a
   // random few rooms are lit, warm, per window. Works out each instance's size from its matrix, so
@@ -506,32 +510,71 @@
         ${pine ? `vec3 fDir = normalize(vec3(position.x, 0.0, position.z) + 1e-4);
           transformed += fDir * (fnoise(position * vec3(9.0, 4.0, 9.0) + fSeed) - 0.5) * 0.06;
           vFolP = position * vec3(1.0, 2.6, 1.0) + fO;`
-        : `// the crown bulges into leaf clumps: each cell of the cellular noise is one dome
-          vec3 fDir = normalize(position + 1e-4); vec3 cc = fcell(position * 4.6 + fO);
-          float dome = 1.0 - clamp(cc.x * 1.25, 0.0, 1.0);
-          transformed += fDir * ((dome - 0.45) * 0.26 + (fnoise(position * 2.3 + fSeed) - 0.5) * 0.14);
+        : `transformed += normalize(position + 1e-4) * (fnoise(position * 7.0 + fSeed) - 0.5) * 0.035; // a leafy fringe on the clumps
           vFolP = position + fO;`}`);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + NOISE).replace('#include <color_fragment>', `#include <color_fragment>
         ${pine ? `const float FF = 24.0;
         float fFade = clamp(1.6 - length(fwidth(vFolP)) * FF * 0.9, 0.0, 1.0);
         float fH = fnoise(vFolP * FF) * 0.55 + fnoise(vFolP * FF * 2.2 + 3.1) * 0.3 + fnoise(vFolP * FF * 4.7 + 7.7) * 0.15;
         diffuseColor.rgb *= mix(1.0, 0.62 + 0.62 * smoothstep(0.2, 0.8, fH), fFade);`
-        : `// leaf clumps (cellular, matching the bulges) with dark seams between them, and fine leaves on each
-        vec3 cc = fcell(vFolP * 4.6); float dome = 1.0 - clamp(cc.x * 1.25, 0.0, 1.0), seam = smoothstep(0.0, 0.16, cc.y - cc.x);
-        float fFade = clamp(1.6 - length(fwidth(vFolP)) * 30.0 * 0.9, 0.0, 1.0);
-        float leaf = fnoise(vFolP * 30.0) * 0.6 + fnoise(vFolP * 66.0 + 3.1) * 0.4;
-        float fH = dome * 0.75 + leaf * 0.25 * fFade;
-        diffuseColor.rgb *= (0.5 + 0.5 * seam) * (0.82 + 0.3 * dome) * (0.9 + 0.2 * cc.z) * mix(1.0, 0.78 + 0.44 * leaf, fFade);
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.08, 1.1, 0.85), smoothstep(0.6, 0.95, cc.z) * 0.5);`}`)
+        : `// fine leaves over each clump (the clumps themselves are geometry now)
+        float fFade = clamp(1.6 - length(fwidth(vFolP)) * 22.0 * 0.9, 0.0, 1.0);
+        float leaf = fnoise(vFolP * 22.0) * 0.6 + fnoise(vFolP * 47.0 + 3.1) * 0.4;
+        float fH = leaf * fFade;
+        diffuseColor.rgb *= mix(1.0, 0.82 + 0.36 * leaf, fFade);`}`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { vec3 sX = dFdx(-vViewPosition), sY = dFdy(-vViewPosition); vec3 R1 = cross(sY, normal), R2 = cross(normal, sX); float det = dot(sX, R1);
-          vec3 gH = sign(det) * (dFdx(fH) * R1 + dFdy(fH) * R2); normal = normalize(abs(det) * normal - gH * ${pine ? '1.4 * fFade' : '3.0'}); }`)
+          vec3 gH = sign(det) * (dFdx(fH) * R1 + dFdy(fH) * R2); normal = normalize(abs(det) * normal - gH * ${pine ? '1.4 * fFade' : '0.9'}); }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance += diffuseColor.rgb * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0) * 0.14 * (0.4 + 0.6 * fH);`);
     };
-    mat.customProgramCacheKey = () => 'foliage2' + (pine ? 'P' : 'B');
+    mat.customProgramCacheKey = () => 'foliage3' + (pine ? 'P' : 'B');
     return mat;
   }
+  // A broadleaf tree built like a hand-modeled stylized one: hundreds of leaf-shaped cards layered
+  // like shingles over a domed crown, each hanging tip-down, lighter at the tip and shaded where the
+  // row above overlaps it; a solid dome behind them so nothing shows through. Returns geometries for
+  // the cards (alpha-cut with leafCardTex) and the inner dome. About 0.6 across, crown centered at 0.
+  let LEAF_TEX = null;
+  function leafCardTex(THREE) {
+    if (LEAF_TEX) return LEAF_TEX;
+    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 192; const x = cv.getContext('2d');
+    // a pointed leaf: tip down (v=0 at the tip), a soft midrib, lighter toward the tip
+    const gr = x.createLinearGradient(0, 0, 0, 192); gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.6, '#f2f2f2'); gr.addColorStop(1, '#d4d4d4'); x.fillStyle = gr;
+    x.beginPath(); x.moveTo(64, 190); x.bezierCurveTo(4, 150, 2, 60, 64, 4); x.bezierCurveTo(126, 60, 124, 150, 64, 190); x.fill();
+    x.strokeStyle = 'rgba(120,120,120,0.55)'; x.lineWidth = 3; x.beginPath(); x.moveTo(64, 186); x.lineTo(64, 20); x.stroke();
+    x.lineWidth = 1.5; for (let k = 0; k < 5; k++) { const y = 160 - k * 28; x.beginPath(); x.moveTo(64, y); x.lineTo(30, y - 22); x.moveTo(64, y); x.lineTo(98, y - 22); x.stroke(); }
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.flipY = false; LEAF_TEX = t; return t;
+  }
+  function cardTree(THREE, seed, nCards = 340) {
+    const r = rng(seed), pos = [], uv = [], col = [], idx = [], cn = [], v = new THREE.Vector3(), nrm = new THREE.Vector3(), down = new THREE.Vector3(), side = new THREE.Vector3();
+    const RX = 0.56, RY = 0.46, CY = 0.04;
+    for (let k = 0; k < nCards; k++) {
+      // spread over the dome (golden-angle spiral), denser at the edges where the silhouette is
+      const t = (k + 0.5) / nCards, yy = lerp(0.99, -0.62, Math.pow(t, 1.25)), ring = Math.sqrt(Math.max(0, 1 - yy * yy)), a = k * 2.39996 + r() * 0.4;
+      v.set(Math.cos(a) * ring * RX, yy * RY + CY, Math.sin(a) * ring * RX); nrm.set(v.x / (RX * RX), (v.y - CY) / (RY * RY), v.z / (RX * RX)).normalize();
+      // the card hangs tip-down along the surface, tilted out like a shingle
+      // near the top there's no "down" along the surface: those leaves lie flat, pointing any way round
+      down.set(0, -1, 0).addScaledVector(nrm, nrm.y); if (down.lengthSq() < 0.04) { const ra = r() * 6.283; down.set(Math.cos(ra), 0, Math.sin(ra)).addScaledVector(nrm, -nrm.dot(down)); } down.normalize();
+      side.crossVectors(nrm, down).normalize();
+      const L = 0.18 + r() * 0.07, Wd = L * (0.62 + r() * 0.12), tilt = (0.12 + r() * 0.18) * Math.min(1, ring * 1.6), rot = (r() - 0.5) * 0.6; // shingled close to the crown; flatter still near the top
+      const d2 = down.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(nrm, Math.sin(tilt)).applyAxisAngle(nrm, rot), s2 = side.clone().applyAxisAngle(nrm, rot);
+      const base = v.clone().addScaledVector(nrm, 0.012).addScaledVector(d2, -L * 0.3); // the stem end sits up under the row above
+      const o = pos.length / 3, corners = [[-0.5, 1], [0.5, 1], [0.5, 0], [-0.5, 0]], cN = new THREE.Vector3().crossVectors(d2, s2).normalize(); if (cN.dot(nrm) < 0) cN.negate();
+      const shade = (0.74 + 0.3 * Math.min(1, (v.y + 0.3) / 0.75)) * (0.82 + r() * 0.34), sun = Math.max(0, nrm.y) * 0.2;
+      for (const [cu, cl] of corners) { const p2 = base.clone().addScaledVector(s2, cu * Wd).addScaledVector(d2, (1 - cl) * L); pos.push(p2.x, p2.y, p2.z); uv.push(cu + 0.5, cl); cn.push(cN.x, cN.y, cN.z); const tip = 1 - cl;
+        col.push(Math.min(1.3, shade * (0.92 + 0.1 * tip) + sun), Math.min(1.3, shade * (0.92 + 0.1 * tip) + sun * 0.85), Math.min(1.3, shade * (0.92 + 0.08 * tip) + sun * 0.3)); }
+      idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+    }
+    const cards = new THREE.BufferGeometry(); cards.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cards.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); cards.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); cards.setIndex(idx); cards.computeVertexNormals();
+    // normals from the dome, not the cards (so leaves light like the crown, not like flat paper)
+    { const np = cards.attributes.position, nn = cards.attributes.normal; for (let i = 0; i < np.count; i++) { nrm.set(np.getX(i) / (RX * RX), (np.getY(i) - CY) / (RY * RY), np.getZ(i) / (RX * RX)).normalize().multiplyScalar(0.6).add(new THREE.Vector3(cn[i * 3], cn[i * 3 + 1], cn[i * 3 + 2]).multiplyScalar(0.4)).normalize(); nn.setXYZ(i, nrm.x, nrm.y, nrm.z); } } // mostly the crown's light, part each leaf's own tilt: leaves catch the sun one by one
+    const dome = new THREE.SphereGeometry(1, 28, 18); dome.scale(RX * 0.93, RY * 0.93, RX * 0.93); dome.translate(0, CY, 0);
+    { const dp = dome.attributes.position, dc = []; for (let i = 0; i < dp.count; i++) { const k2 = 0.3 + 0.22 * Math.min(1, (dp.getY(i) + 0.3) / 0.75); dc.push(k2, k2, k2); } dome.setAttribute('color', new THREE.Float32BufferAttribute(dc, 3)); }
+    return { cards, dome };
+  }
+  // a trunk like the reference's: thick, tapering, flaring into roots at the ground (unit height)
+  function trunkGeo(THREE) { const pr = [[0.16, 0], [0.11, 0.04], [0.085, 0.12], [0.07, 0.5], [0.06, 1]].map(([a, b2]) => new THREE.Vector2(a, b2)); const g = new THREE.LatheGeometry(pr, 10); g.translate(0, -0.5, 0); return g; }
   // A pine: three stacked cones, smooth, darker underneath each tier.
   function pineGeo(THREE) {
     // a conifer like the reference's: tall and narrow, eight drooping tiers, each darker underneath
@@ -1272,8 +1315,8 @@
         farTrees.push({ x, y: 0.052 + (pine ? sc * 0.95 : sc * 0.6), z, s: sc, sy: pine ? sc * 2.1 : sc * 0.95, ry: r() * 6.28, c: pine ? PINES[Math.floor(r() * 3)] : leafColor(r, x, z), pine });
       } }
     const leafMat = foliage(THREE, new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true, envMapIntensity: envI }), false), pineMat = foliage(THREE, new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true, envMapIntensity: envI }), true);
-    const barkMat = new THREE.MeshStandardMaterial({ color: night ? 0x1e1610 : 0x4a3626, roughness: 0.95 }), trunkG = new THREE.CylinderGeometry(0.05, 0.08, 1, 7);
-    const trunks = (list) => list.map((t) => ({ x: t.x, y: t.y - t.sy * 0.55, z: t.z, s: t.s, sy: t.sy * 0.62, sz: t.s, c: '#ffffff' }));
+    const barkMat = new THREE.MeshStandardMaterial({ color: night ? 0x2e2016 : 0x7a5034, roughness: 0.9 }), trunkG = new THREE.CylinderGeometry(0.05, 0.08, 1, 7);
+    const trunks = (list) => list.map((t) => ({ x: t.x, y: t.y - t.sy * 0.5, z: t.z, s: t.s, sy: t.sy * 0.5, sz: t.s, c: '#ffffff' })); // root flare right on the ground
     if (night) for (const t of [...trees, ...farTrees]) t.c = new THREE.Color(t.c).multiplyScalar(0.8).getStyle();
     scatter(THREE, root, leafClump(THREE, 31, 1), leafMat, farTrees.filter((t) => !t.pine), false); // far away: lighter model, no shadow casting
     scatter(THREE, root, pineGeo(THREE), pineMat, farTrees.filter((t) => t.pine), false);
@@ -1281,8 +1324,10 @@
     { const broad = trees.filter((t) => !t.pine), half = broad.length >> 1; // two clump shapes, so the woods don't repeat
       const camZone = [...spotPts, ...['green', 'station', 'stonyCreekDock', 'branfordPoint', 'quarry'].filter((k) => LM[k]).map((k) => map.P(LM[k].lat, LM[k].lon))];
       const near = (t) => camZone.some((p) => Math.hypot(p.x - t.x, p.z - t.z) < 2.2), hi = broad.filter(near), lo = broad.filter((t) => !near(t)), hh = hi.length >> 1, lh = lo.length >> 1;
-      scatter(THREE, root, leafClump(THREE, 11, 3), leafMat, hi.slice(0, hh), true); scatter(THREE, root, leafClump(THREE, 23, 3), leafMat, hi.slice(hh), true);
-      scatter(THREE, root, trunkG, barkMat, trunks(hi), true);
+      { const c1 = cardTree(THREE, 11, 300), c2 = cardTree(THREE, 23, 300), cardM = new THREE.MeshStandardMaterial({ map: leafCardTex(THREE), alphaTest: 0.5, vertexColors: true, side: THREE.DoubleSide, roughness: 0.7, envMapIntensity: envI }), domeM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, envMapIntensity: envI });
+        // leaf-card trees where the camera gets close (shingled leaves, like a hand-modeled stylized tree)
+        scatter(THREE, root, c1.cards, cardM, hi.slice(0, hh), true); scatter(THREE, root, c2.cards, cardM, hi.slice(hh), true); scatter(THREE, root, c1.dome, domeM, hi.slice(0, hh), true); scatter(THREE, root, c2.dome, domeM, hi.slice(hh), true); }
+      scatter(THREE, root, trunkGeo(THREE), barkMat, trunks(hi), true);
       scatter(THREE, root, leafClump(THREE, 11, 2), leafMat, lo.slice(0, lh), true); scatter(THREE, root, leafClump(THREE, 23, 2), leafMat, lo.slice(lh), true); }
     scatter(THREE, root, roundBox(THREE, 0.035), facade(THREE, new THREE.MeshStandardMaterial({ roughness: 0.7 }), night), houses, true);
     scatter(THREE, root, roundBox(THREE, 0.15), new THREE.MeshStandardMaterial({ roughness: 0.85 }), chimneys, true);
@@ -1712,8 +1757,12 @@
     const fMat = () => new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true, envMapIntensity: envI });
     scatter(THREE, root, pineGeo(THREE), foliage(THREE, fMat(), true), trees.filter((t) => t.pine), true);
     { const broad = trees.filter((t) => !t.pine), half = broad.length >> 1, leafM = foliage(THREE, fMat(), false);
-      scatter(THREE, root, leafClump(THREE, 11, 2), leafM, broad.slice(0, half), true); scatter(THREE, root, leafClump(THREE, 23, 2), leafM, broad.slice(half), true);
-      scatter(THREE, root, new THREE.CylinderGeometry(0.05, 0.08, 1, 7), new THREE.MeshStandardMaterial({ color: night ? 0x1e1610 : 0x4a3626, roughness: 0.95 }), broad.map((t) => ({ x: t.x, y: t.y - t.sy * 0.55, z: t.z, s: t.s, sy: t.sy * 0.62, sz: t.s, c: '#ffffff' })), false); }
+      // leaf-card trees near the stadiums (where the camera comes in), clump crowns across the rest of the map
+      const nearS = (t) => spotPts.some((p) => Math.abs(p.x - t.x) < 2.6 && Math.abs(p.z - t.z) < 2.6), bn = broad.filter(nearS), bf = broad.filter((t) => !nearS(t)), hn = bn.length >> 1, hf = bf.length >> 1;
+      { const c1 = cardTree(THREE, 11, 170), c2 = cardTree(THREE, 23, 170), cardM = new THREE.MeshStandardMaterial({ map: leafCardTex(THREE), alphaTest: 0.5, vertexColors: true, side: THREE.DoubleSide, roughness: 0.7, envMapIntensity: envI }), domeM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, envMapIntensity: envI });
+        scatter(THREE, root, c1.cards, cardM, bn.slice(0, hn), true); scatter(THREE, root, c2.cards, cardM, bn.slice(hn), true); scatter(THREE, root, c1.dome, domeM, bn.slice(0, hn), true); scatter(THREE, root, c2.dome, domeM, bn.slice(hn), true); }
+      scatter(THREE, root, leafClump(THREE, 11, 2), leafM, bf.slice(0, hf), true); scatter(THREE, root, leafClump(THREE, 23, 2), leafM, bf.slice(hf), true);
+      scatter(THREE, root, trunkGeo(THREE), new THREE.MeshStandardMaterial({ color: night ? 0x2e2016 : 0x7a5034, roughness: 0.9 }), broad.map((t) => ({ x: t.x, y: t.y - t.sy * 0.4, z: t.z, s: t.s, sy: t.sy * 0.4, sz: t.s, c: '#ffffff' })), false); }
     scatter(THREE, root, roundBox(THREE, 0.03), facade(THREE, new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.25 }), night), towers, true);
     scatter(THREE, root, roundBox(THREE, 0.1), new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.3 }), roofUnits, true); // city blocks: window grids floor by floor, lit at night
     if (lights.length) scatter(THREE, root, new THREE.SphereGeometry(0.5, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), lights, false);
@@ -2163,5 +2212,36 @@
     return { slots, trackEnd, total, shots: shots.map((s) => ({ t0: s.t0, d: s.d })) };
   }
 
-  window.DeskWorld = { render };
+  // Review tool: every tree type on its own, under the film's daylight, materials and grade.
+  // Two stills (onFrame(canvas, i, name)): a close-up and an aerial at the film's angle.
+  async function treeStudio(host, opts) {
+    const w = await Logo3D._world(); if (!w) return null;
+    const { THREE } = w.L3, renderer = w.renderer, cv = renderer.domElement, W = cv.width, H = cv.height;
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9cc6ee);
+    { const c2 = document.createElement('canvas'); c2.width = 512; c2.height = 256; const x = c2.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#3d86d8'); gr.addColorStop(0.35, '#7fb6ea'); gr.addColorStop(0.49, '#e4eef5'); gr.addColorStop(0.52, '#8aa070'); gr.addColorStop(1, '#4a5a38'); x.fillStyle = gr; x.fillRect(0, 0, 512, 256);
+      const et = new THREE.CanvasTexture(c2); et.mapping = THREE.EquirectangularReflectionMapping; et.colorSpace = THREE.SRGBColorSpace; const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromEquirectangular(et).texture; pm.dispose(); } // the film's sky light
+    scene.add(new THREE.HemisphereLight(0xbcd6ff, 0x5a6238, 1.0));
+    const sun = new THREE.DirectionalLight(0xfff0da, 2.6); sun.position.set(-7, 8.5, 5); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 6, bottom: -6, near: 0.5, far: 40 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; scene.add(sun, sun.target);
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(30, 96), new THREE.MeshStandardMaterial({ map: noiseTex(THREE, '#7fa647', 0.12, 512, 11), roughness: 0.95 })); ground.material.map.repeat.set(8, 8); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+    const leafM = foliage(THREE, new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true }), false), pineM = foliage(THREE, new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true }), true);
+    const COLS = ['#3f7a34', '#5d9840', '#6a9e46', '#e8bf4a', '#e3a32f', '#d9822b', '#c4512a', '#a8243a'], broad = [], pines = [];
+    COLS.forEach((c, i) => broad.push({ x: (i - 3.5) * 1.5, y: 0.7, z: i % 2 ? -0.5 : 0.5, s: 1, sy: 0.95, ry: i * 1.3, c }));
+    for (let i = 0; i < 4; i++) pines.push({ x: (i - 1.5) * 1.5 + 0.75, y: 0.95, z: -2.4, s: 0.8, sy: 1.75, ry: i, c: PINES[i % 3] });
+    { const ct = cardTree(THREE, 11), ct2 = cardTree(THREE, 23), cardM = new THREE.MeshStandardMaterial({ map: leafCardTex(THREE), alphaTest: 0.5, vertexColors: true, side: THREE.DoubleSide, roughness: 0.7 }), domeM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+      const A = broad.filter((t, i) => i % 2 === 0), B = broad.filter((t, i) => i % 2);
+      scatter(THREE, scene, ct.cards, cardM, A, true); scatter(THREE, scene, ct2.cards, cardM, B, true); scatter(THREE, scene, ct.dome, domeM, A, true); scatter(THREE, scene, ct2.dome, domeM, B, true); }
+    scatter(THREE, scene, pineGeo(THREE), pineM, pines, true);
+    scatter(THREE, scene, trunkGeo(THREE), new THREE.MeshStandardMaterial({ color: 0x8a5a3a, roughness: 0.9 }), broad.map((t) => ({ x: t.x, y: t.y - t.sy * 0.5, z: t.z, s: t.s, sy: t.sy * 0.75, sz: t.s, c: '#ffffff' })), true);
+    const camera = new THREE.PerspectiveCamera(30, W / H, 0.1, 200), post = makePost(THREE, renderer, W, H, false);
+    const JIT = [[0.25, -0.375], [-0.375, 0.125], [0.125, 0.375], [-0.125, -0.125], [0.375, 0.25], [-0.25, -0.375], [0, 0.0625], [0.4375, -0.1875]];
+    const views = [['closeup', [0, 1.6, 9.5], [0, 0.8, -0.6]], ['aerial', [0, 9, 10.5], [0, 0.4, -0.8]]];
+    for (let v = 0; v < views.length; v++) { const [name, p, l] = views[v]; camera.position.set(...p); camera.lookAt(...l); camera.updateProjectionMatrix();
+      for (let k = 0; k < 8; k++) { camera.setViewOffset(W, H, JIT[k][0], JIT[k][1], W, H); renderer.shadowMap.needsUpdate = true; post.sub(scene, camera, k === 0, 1 / 8); }
+      camera.clearViewOffset(); post.finish(camera, { focus: camera.position.distanceTo(new THREE.Vector3(...l)), aperture: 1.5, exposure: 1.12, haze: 0.002, curve: 0, aoR: 0.06, aoK: 0.55 });
+      await opts.onFrame(cv, v, name); }
+    post.dispose(); renderer.setRenderTarget(null); return true;
+  }
+
+  window.DeskWorld = { render, treeStudio };
 })();

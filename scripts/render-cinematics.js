@@ -189,6 +189,12 @@ const PAGE = `<!doctype html><meta charset="utf-8">
     }
     const cfgHash = spotsCfg ? require('crypto').createHash('md5').update(JSON.stringify(spotsCfg)).digest('hex').slice(0, 8) : 'studio';
     const rcStampAll = rcStamp + '|' + (world ? 'world:' + cfgHash : 'studio');
+    if (process.argv.includes('--trees')) { // every tree type on its own, in the film's light (review)
+      const out = KF_OUT || path.join(require('os').tmpdir(), 'trees'); fs.mkdirSync(out, { recursive: true });
+      await page.exposeFunction('saveT', (name, dataUrl) => fs.writeFileSync(path.join(out, `trees-${name}.jpg`), Buffer.from(dataUrl.split(',')[1], 'base64')));
+      await page.evaluate(() => DeskWorld.treeStudio(document.getElementById('host'), { onFrame: (cv, i, name) => window.saveT(name, cv.toDataURL('image/jpeg', 0.95)) }));
+      console.log('trees saved to', out); return;
+    }
     if (world && process.argv.includes('--gallery')) { // close-ups of every venue and landmark, for review
       const out = KF_OUT || path.join(require('os').tmpdir(), 'gallery'); fs.mkdirSync(out, { recursive: true });
       await page.exposeFunction('saveG', (i, name, dataUrl) => fs.writeFileSync(path.join(out, `${NIGHT ? 'night' : 'day'}-${String(i).padStart(2, '0')}-${name.replace(/[^a-z0-9]+/gi, '_')}.jpg`), Buffer.from(dataUrl.split(',')[1], 'base64')));
