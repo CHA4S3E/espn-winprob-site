@@ -274,17 +274,21 @@ body.ui #controls, #controls:focus-within { opacity: 1; }
 #doors .dr-stripes { position: absolute; inset: 0; opacity: .18; background: repeating-linear-gradient(115deg, #fff 0 4px, transparent 4px 46px); }
 /* the team's 3D emblem, big and on its own, bleeding off the outer edge of the screen */
 /* each team's 3D emblem centered on its own door (the visible half of the screen), straight up */
-#doors .dr-cut { position: absolute; top: 50%; height: 72%; width: auto; max-width: 70%; object-fit: contain; filter: drop-shadow(0 30px 60px rgba(0,0,0,.55)) drop-shadow(0 0 40px color-mix(in srgb, var(--c) 60%, transparent)) brightness(1);
-  transition: transform .5s .05s cubic-bezier(.2,1.2,.35,1); will-change: transform, filter; backface-visibility: hidden; }
-#doors .dr.l .dr-cut { left: 44.6%; transform: translate(-50%, -50%) scale(.82); }
-#doors .dr.r .dr-cut { right: 44.6%; transform: translate(50%, -50%) scale(.82); }
-#doors.close .dr.l .dr-cut, #doors.hit .dr.l .dr-cut { transform: translate(-50%, -50%) scale(1); }
-#doors.close .dr.r .dr-cut, #doors.hit .dr.r .dr-cut { transform: translate(50%, -50%) scale(1); }
-#doors.hit .dr-cut { animation: drPunch .5s ease-out; }
-/* both ends list the same filters in the same order, so the glow fades smoothly back into the resting shadow
-   (an empty end frame can't be interpolated -- the shadows snapped off and flickered) */
-@keyframes drPunch { 0% { filter: drop-shadow(0 30px 60px rgba(0,0,0,.55)) drop-shadow(0 0 80px rgba(255,255,255,1)) brightness(1.35); }
-  100% { filter: drop-shadow(0 30px 60px rgba(0,0,0,.55)) drop-shadow(0 0 40px color-mix(in srgb, var(--c) 60%, transparent)) brightness(1); } }
+/* Each emblem is fixed inside its door and rides with it: no scale animation of its own
+   (that re-rasterized it mid-move -- soft, then a sharp pop), and no animated filters (the
+   old punch redrew two big blurred drop-shadows every frame: a boxy white haze and stutter).
+   The team-color halo and the impact flash are separate layers that only fade (cheap,
+   composited); the door itself is the one moving layer. */
+#doors .dr { will-change: transform; backface-visibility: hidden; }
+#doors .dr-cut { position: absolute; top: 50%; height: 72%; width: auto; max-width: 70%; object-fit: contain; filter: drop-shadow(0 26px 34px rgba(0,0,0,.5)); }
+#doors .dr.l .dr-cut { left: 44.6%; transform: translate(-50%, -50%); }
+#doors .dr.r .dr-cut { right: 44.6%; transform: translate(50%, -50%); }
+#doors .dr-halo { position: absolute; top: 50%; width: 62vh; height: 62vh; border-radius: 50%; transform: translate(-50%, -50%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--c) 55%, #fff) 0, color-mix(in srgb, var(--c) 35%, transparent) 38%, transparent 68%); opacity: .55; }
+#doors .dr.l .dr-halo { left: 44.6%; } #doors .dr.r .dr-halo { right: 44.6%; transform: translate(50%, -50%); }
+#doors .dr-flash { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse 60% 70% at 50% 50%, rgba(255,255,255,.75), transparent 70%); }
+#doors.hit .dr-flash { animation: drFlashIn .55s ease-out; }
+@keyframes drFlashIn { 0% { opacity: 0; } 18% { opacity: 1; } 100% { opacity: 0; } }
 #doors .dr-glow { position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, rgba(255,255,255,.28), transparent 55%); }
 #doors .dr.l .dr-glow { background: radial-gradient(circle at 35% 50%, rgba(255,255,255,.3), transparent 50%); }
 #doors .dr.r .dr-glow { background: radial-gradient(circle at 65% 50%, rgba(255,255,255,.3), transparent 50%); }
@@ -295,6 +299,7 @@ body.ui #controls, #controls:focus-within { opacity: 1; }
 @keyframes drFlash { from { opacity: 1; } to { opacity: .0; } }
 #doors .dr-badge { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%) scale(.6); opacity: 0; padding: 14px 34px; background: #05070d; color: #fff; font: italic 800 34px/1 'Barlow Condensed', sans-serif; letter-spacing: .06em; border: 3px solid #fff; transition: transform .35s cubic-bezier(.2,1.5,.4,1), opacity .2s; white-space: nowrap; }
 #doors.hit .dr-badge { opacity: 1; transform: translate(-50%,-50%) scale(1); }
+#doors.open .dr-badge { opacity: 0; transform: translate(-50%,-50%) scale(1); transition: opacity .12s; } /* fade out at full size (it used to shrink into a little grey box) */
 @media (prefers-reduced-motion: reduce) { #doors .dr, #doors .dr-emb { transition: none; } }
 
 /* ---- kickoff: top-bar countdown, final ten seconds, the cinematic (desk.js kickoffShow) ---- */
@@ -763,6 +768,6 @@ html[data-champ="on"] #tv::after { content: ''; position: absolute; inset: -30%;
 <script src="desk-logo3d.js?v=23"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=38"></script>
+<script src="desk.js?v=39"></script>
 </body>
 </html>

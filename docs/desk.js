@@ -1060,13 +1060,13 @@
     let [a, b] = ids || []; if (!a) a = pick(); if (!b) { b = pick(); for (let k = 0; k < 6 && b === a; k++) b = pick(); }
     const side = (id, cls) => {
       const t = T(L, id), t3 = T3(L, id), cut = window.Cine && Cine.ready && Cine.clipOf ? (cls === 'l' && Cine.clipOf(t3, 'cutoutL')) || Cine.clipOf(t3, 'cutout') : null; // left door: the emblem turned the other way, so the pair faces in /\
-      return `<div class="dr ${cls}" style="--c:${esc(t.color)}"><div class="dr-stripes"></div><div class="dr-glow"></div>${cut ? `<img class="dr-cut" src="${esc(cut)}" alt="">` : `<div class="dr-emb">${icon(t)}</div>`}</div>`;
+      return `<div class="dr ${cls}" style="--c:${esc(t.color)}"><div class="dr-stripes"></div><div class="dr-glow"></div>${cut ? `<div class="dr-halo"></div><img class="dr-cut" src="${esc(cut)}" alt="" decoding="sync">` : `<div class="dr-emb">${icon(t)}</div>`}</div>`;
     };
     busy = true;
-    el.innerHTML = side(a, 'l') + side(b, 'r') + `<div class="dr-seam"></div><div class="dr-badge">${esc(L.studio === 'pro' ? shortName(L).toUpperCase() : shortName(L))}</div>`;
+    el.innerHTML = side(a, 'l') + side(b, 'r') + `<div class="dr-flash"></div><div class="dr-seam"></div><div class="dr-badge">${esc(L.studio === 'pro' ? shortName(L).toUpperCase() : shortName(L))}</div>`;
     el.className = 'on'; void el.offsetWidth;
     // the 3D emblem cut-outs load before the doors move (they're small, and cached after the first time)
-    await Promise.all([...el.querySelectorAll('img.dr-cut')].map((im) => (im.complete ? null : new Promise((res) => { const tm = setTimeout(res, 900); im.onload = im.onerror = () => { clearTimeout(tm); res(); }; }))));
+    await Promise.all([...el.querySelectorAll('img.dr-cut')].map((im) => Promise.race([im.decode ? im.decode().catch(() => {}) : null, sleep(900)]))); // decoded, not just loaded: nothing pops in mid-slide
     M.sting('handoff');
     el.classList.add('close'); await sleep(520);
     el.classList.add('hit'); swap(); await sleep(620);
