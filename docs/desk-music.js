@@ -317,6 +317,7 @@
 
   // ---------------------------------------------------------------- stings
   function duck(seconds) {
+    if (held) return; // already silent for a cinematic -- don't let a sting bring it back
     const t = ctx.currentTime;
     duckGain.gain.cancelScheduledValues(t);
     duckGain.gain.setTargetAtTime(0.5, t, 0.08);
@@ -436,7 +437,10 @@
   function bed({ bpm, beats, prime, rise = [] }) {
     if (!running || !ctx) return;
     const t0 = ctx.currentTime + 0.05, b = 60 / bpm, B = sfxBus, root = (song ? 60 + song.root : 60) - 12;
-    duckGain.gain.cancelScheduledValues(t0); duckGain.gain.setTargetAtTime(0.08, t0, 0.15); duckGain.gain.setTargetAtTime(1, t0 + beats * b + 2.5, 1);
+    // The channel music goes fully silent under the bed (at 8% it was still audible, in another key and
+    // tempo, and it came back on a timer that could beat the end of the video). hold() keeps it out until
+    // the show calls release().
+    duckGain.gain.cancelScheduledValues(t0); duckGain.gain.setTargetAtTime(0, t0, 0.15); held = true;
     const prog = prime ? [[0, 3, 7], [-4, 0, 3], [-7, -4, 0], [-2, 2, 5]] : [[0, 4, 7], [-3, 0, 4], [-7, -3, 0], [-5, -1, 2]];
     for (let i = 0; i < beats; i++) {
       const t = t0 + i * b, bar = Math.floor(i / 4), ch = prog[bar % 4], fill = rise.includes(i + 1) || rise.includes(i + 2);
@@ -450,6 +454,10 @@
       if (rise.includes(i)) { INST.boom(t, 0.7, B); INST.clap(t, 0.7, B); }
     }
   }
+  // Fade the channel music fully out (a kickoff cinematic is starting) and keep it out until release().
+  let held = false;
+  function hold(fade = 1.2) { held = true; if (!ctx || !running) return; const t = ctx.currentTime; duckGain.gain.cancelScheduledValues(t); duckGain.gain.setValueAtTime(duckGain.gain.value, t); duckGain.gain.linearRampToValueAtTime(0, t + fade); }
+  function release(fade = 3) { held = false; if (!ctx || !running) return; const t = ctx.currentTime; duckGain.gain.cancelScheduledValues(t); duckGain.gain.setValueAtTime(duckGain.gain.value, t); duckGain.gain.linearRampToValueAtTime(1, t + fade); }
   function nowPlaying() { return song ? { style: STYLES[styleKey].name, key: song.keyName, tempo: song.tempo } : null; }
 
   // Recording hook (used to make listening samples): a MediaStream of the final mix.
@@ -489,5 +497,5 @@
     }
     return { key, seconds, peak: +peak.toFixed(3), clipped, clicks };
   }
-  window.DeskMusic = { start, stop, setStyle, sting, bed, setVolume, nowPlaying, tap, _dump, _render, get _late() { return late; }, get running() { return running; }, _styles: STYLES };
+  window.DeskMusic = { start, stop, setStyle, sting, bed, hold, release, setVolume, nowPlaying, tap, _dump, _render, get _late() { return late; }, get running() { return running; }, _styles: STYLES };
 })();

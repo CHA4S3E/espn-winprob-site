@@ -96,3 +96,13 @@ console.log('All lineups tests passed.');
   assert.deepStrictEqual(diffEvents(kick, td).map((e) => e.kind), ['dst_score']);
 }
 console.log('D/ST kickoff test passed.');
+
+// A stat correction carries the old score and which stat moved.
+{
+  const a = [{ id: 5, n: 'Corrected RB', pos: 'RB', tm: 'NYJ', g: 'post', pts: 14.7, proj: 12, bench: false, st: { rushYds: 87 } }];
+  const b = [{ ...a[0], pts: 11.2, st: { rushYds: 52 } }];
+  const ev = diffEvents(a, b).find((e) => e.kind === 'stat_correction');
+  assert.strictEqual(ev.detail.old, 14.7);
+  assert.deepStrictEqual(ev.detail.changed, [{ stat: 'rushYds', from: 87, to: 52 }]);
+}
+console.log('Stat correction test passed.');

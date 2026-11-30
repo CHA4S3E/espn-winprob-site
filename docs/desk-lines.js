@@ -105,6 +105,16 @@
       ['NOBODY PICKED THIS', 'Nobody had {T} beating {O} on their bingo card. {P}% now.'],
       ['DOGGY STYLE (THE GOOD KIND)', 'Underdog {T} are barking at {O}: {P}%!'],
     ] },
+    // {LOW} the team's low point (win %), {RISE} points climbed since
+    comeback: { mood: 'hype', pro: [
+      ['COMEBACK: {T}', '{T} were down to {LOW}% against {O}. They have climbed all the way to {P}%.'],
+      ['{T} ROAR BACK', 'From {LOW}% to {P}%: {T} have turned this one around on {O}.'],
+      ['MOMENTUM SHIFT', '{T} have gained {RISE} points of win probability and now sit at {P}%. {O} are down to {OPCT}%.'],
+    ], casual: [
+      ['{T} ARE BACK!!', '{T} were at {LOW}% and left for dead. Now? {P}%!'],
+      ['DON\u2019T CALL IT A COMEBACK', 'Okay, call it a comeback. {T}: {LOW}% to {P}% against {O}.'],
+      ['{O}, WHAT HAPPENED?', '{T} climbed from {LOW}% to {P}%. Wild.'],
+    ] },
     favorite_scare: { mood: 'bad', pro: [
       ['{T} IN A FIGHT', 'Heavy favorites at {PRE}%, {T} are now hanging on at {P}% against {O}.'],
       ['FAVORITE UNDER PRESSURE', '{O} are pushing {T} — what was {PRE}% is now {P}%.'],
@@ -177,6 +187,13 @@
       ['{T} BODIED {O}', '{T} won by {M}. That’s not a game, that’s a lesson.'],
       ['CALL THE POLICE', '{T} beat {O} by {M}. That should be illegal.'],
       ['OOF, {O}', '{O} lost by {M}. We don’t talk about it.'],
+    ] },
+    final_comeback: { mood: 'hype', pro: [
+      ['FINAL: {T} COMPLETE THE COMEBACK', '{T} were down to {LOW}% and beat {O}, {S} to {OS}.'],
+      ['COMEBACK COMPLETE', 'From {LOW}% to the win: {T} {S}, {O} {OS}.'],
+    ], casual: [
+      ['THEY DID IT!! {T} WIN', '{T} were at {LOW}% at one point and STILL beat {O}, {S}-{OS}!'],
+      ['NEVER COUNT OUT {T}', '{LOW}% chance at their worst. Final: {T} {S}, {O} {OS}.'],
     ] },
     final_upset: { mood: 'hype', pro: [
       ['UPSET! {T} STUN {O}', '{T}, {PRE}% at kickoff, knock off {O}, {S}–{OS}.'],
@@ -315,10 +332,13 @@
       ['BENCH REGRET', '{T} benched {PL}. {PL} scored {PTS}. Oops!'],
       ['{T}, WHY?', '{PL} scored {PTS} on {T}’s BENCH. We need to talk.'],
     ] },
+    // {WAS} the last score we recorded, {PTS} the corrected one, {D} the change, {WHAT} the stat that moved ("" if unknown)
     player_stat_correction: { mood: 'calm', pro: [
-      ['STAT CORRECTION', '{PL} adjusted to {PTS} for {T}.'],
+      ['STAT CORRECTION: {PL} {WAS} → {PTS}', '{PL} goes from {WAS} to {PTS} ({D}) for {T}{WHAT}.'],
+      ['{T}: {PL} REVISED TO {PTS}', 'Official scorers took {PL} from {WAS} down to {PTS}, a {D} change{WHAT}.'],
     ], casual: [
-      ['STAT FIX', 'ESPN fixed {PL}’s points: {PTS} now.'],
+      ['STAT FIX: {PL} {WAS} → {PTS}', 'ESPN took points back from {PL}: {WAS} down to {PTS} ({D}) for {T}{WHAT}.'],
+      ['TAKE-BACKSIES: {PL}', '{PL} was at {WAS}, now {PTS} ({D}){WHAT}. Sorry, {T}.'],
     ] },
     // ----- record book ({REC} record name, {V} new value, {OLD} old value, {WHO} old holder, {WHEN} when it was set)
     record_watch: { mood: 'hype', pro: [
@@ -402,13 +422,13 @@
       ['TWO FOR ONE DEAL', 'One {PRO} touchdown, {N} teams cheering across {WHERE}: {WHO}.'],
     ] },
     multi_play: { mood: 'hype', pro: [
-      ['{PL}: {N} TEAMS AFFECTED', 'The latest from {PL} touches {N} rosters in {WHERE}: {WHO}.'],
-      ['ONE PLAYER, {N} STORYLINES', '{PL} is owned by {WHO}. Here is what it means for each.'],
-      ['RIPPLES ACROSS {WHERE}', 'A {PRO} moment with fantasy consequences for {WHO}.'],
+      ['{PL} SWINGS {N} MATCHUPS', 'A big {PRO} play from {PL} moves {N} teams in {WHERE}: {WHO}.'],
+      ['{PL} BIG PLAY: WHO IT HELPS', '{PL} just broke one for {PRO}. Here is the effect: {WHO}.'],
+      ['{PL} DELIVERS FOR {N} TEAMS', 'One {PL} play, {N} fantasy teams in {WHERE} moving: {WHO}.'],
     ], casual: [
-      ['{PL} STRIKES AGAIN', '{PL} did a thing, and {N} teams in {WHERE} care: {WHO}.'],
-      ['WHO OWNS {PL}? LOTS OF YOU', 'This one hits {WHO}. Here\u2019s the damage.'],
-      ['{N} TEAMS, ONE PLAYER', '{PL} is on {WHO}. Buckle up.'],
+      ['{PL} JUST WENT OFF', '{PL} made a big play and it helps {N} teams: {WHO}.'],
+      ['{PL} HELPS {N} TEAMS AT ONCE', 'Shoutout {PL}! Here\u2019s who it helps: {WHO}.'],
+      ['ONE PLAY, {N} HAPPY TEAMS', '{PL} came through for {WHO}.'],
     ] },
     multi_injury: { mood: 'bad', pro: [
       ['INJURY HITS {N} TEAMS', '{PL} is {S2}, and that affects {WHO} in {WHERE}.'],
@@ -534,9 +554,57 @@
       ['Lucky Socks Laundry', 'We wash the luck right out.', 'Haven’t washed your lucky socks since week 1? Neither has {B}. We can help.', 'Luck not transferable.'],
     ],
   };
+  // Ads written around what's actually going on in the league this week (desk.js adStory):
+  //   rematch {A} {B} {WAS} (how their earlier game went)   bigGame {A} {B} (the week's marquee game)
+  //   comeback {A} {B} {LOW}   injury {A} {P}   bench {A} {P} {PTS}   top {A} (first place)   cellar {A} (last place)   rout {A} {B} {M}
+  const STORY_ADS = {
+    rematch: {
+      pro: [['Rematch™ Memory Foam', 'It remembers. So do they.', '{A} and {B} meet again this week. Last time: {WAS}. Our pillows never forget a grudge either.', 'Pillow does not guarantee revenge.'],
+            ['Grudge Match Garage Door Co.', 'Some doors stay open.', 'Last time {A} and {B} met, {WAS}. This week, round two. Install closure today.', 'Closure not included.']],
+      casual: [['Round Two Rubber Bands', 'For snapping back.', '{A} vs {B} AGAIN! Last time {WAS}. Somebody grab the popcorn.', 'Popcorn not included.']],
+    },
+    bigGame: {
+      pro: [['Marquee Matchup Mattress', 'Sleep easy -- unless you\u2019re in this game.', '{A} vs {B} is the game of the week in the {L}. Our mattresses can\u2019t help the loser rest.', 'Results may vary by final score.'],
+            ['Headliner Headphones', 'Tune out everything except {A} vs {B}.', 'The {L} game everyone\u2019s watching. Noise-cancelling, except for the group chat.', 'Does not cancel trash talk.']],
+      casual: [['Big Game Bean Dip', 'Made for {A} vs {B}.', 'The biggest game in the {L} this week deserves the biggest dip. Double-dipping encouraged.', 'Do not double-dip near {B}.']],
+    },
+    comeback: {
+      pro: [['Second Wind Sports Drink', 'From {LOW}% to "we\u2019re fine."', '{A} were down to {LOW}% this week. Now look at them. {B}, maybe hydrate.', 'Comebacks not guaranteed. Ask {B}.']],
+      casual: [['Never Say Die Hot Sauce', 'Hot from {LOW}%.', '{A} were at {LOW}% and came roaring back! {B} needs some cooling cream.', 'Cooling cream sold separately.']],
+    },
+    injury: {
+      pro: [['Next Man Up Staffing', 'Replacements, fast.', 'With {P} hurt, {A} need a plan. We place qualified backups in under 24 hours.', 'Backups may not be qualified.'],
+            ['Ice Bath Spa & Resort', 'Recovery is a lifestyle.', '{P} could use a week here. So could {A}\u2019s lineup.', 'Spa cannot clear the injury report.']],
+      casual: [['Get Well Soon Balloons', 'Floating good vibes.', '{P} is hurt and {A} is sad. Send a balloon. Or a waiver claim.', 'Balloons cannot play running back.']],
+    },
+    bench: {
+      pro: [['Hindsight Optics', 'See your lineup clearly. Too late.', '{A} left {P} and {PTS} points on the bench. Our lenses would have shown them... on Monday.', 'Lenses only work in retrospect.']],
+      casual: [['The Bench Press', 'Pressing benches since forever.', '{P} scored {PTS} on {A}\u2019s BENCH. We\u2019d like to press charges.', 'No actual charges filed.']],
+    },
+    top: {
+      pro: [['First Place Frame Shop', 'Frame the standings. Fast.', '{A} sit atop the {L}. Get it framed before next week changes everything.', 'Standings subject to change.']],
+      casual: [['Big Head Mirror Co.', 'For managers who know they\u2019re good.', '{A} are in first in the {L} and won\u2019t stop talking about it.', 'Mirror may crack under pressure.']],
+    },
+    cellar: {
+      pro: [['Basement Waterproofing Pros', 'Life at the bottom, made dry.', 'Settling into last place in the {L}? {A} know the feeling. We keep the basement comfortable.', 'Does not affect draft order.']],
+      casual: [['Draft Pick Piggy Bank', 'Save up for next year!', '{A} are in last place, which means... a great draft pick? Maybe? Start saving!', 'Draft order rules apply.']],
+    },
+    rout: {
+      pro: [['Mercy Rule Mattress', 'For games that ended early.', '{A} are up on {B} by {M}. Some games you just want to sleep through.', 'Pillow sold separately.']],
+      casual: [['Tissues for {B}', 'Extra soft for extra losses.', '{A} are winning by {M}. {B}, these are for you.', 'One box may not be enough.']],
+    },
+  };
   const adOrder = { pro: [], casual: [] };
-  function commercial(voice, vars) {
-    const v = voice === 'casual' ? 'casual' : 'pro', pool = ADS[v];
+  const storyOrder = new Map();
+  function commercial(voice, vars, story) {
+    const v0 = voice === 'casual' ? 'casual' : 'pro';
+    const st = story && STORY_ADS[story] && (STORY_ADS[story][v0] || STORY_ADS[story].pro);
+    if (st && st.length) {
+      const key = story + v0; let ord = storyOrder.get(key); if (!ord || !ord.length) { ord = st.map((_, i) => i).sort(() => Math.random() - 0.5); storyOrder.set(key, ord); }
+      const [brand, tag, body, fine] = st[ord.pop()].map((s) => fill(s, vars || {}));
+      return { brand, tag, body, fine, story };
+    }
+    const v = v0, pool = ADS[v];
     if (!adOrder[v].length) adOrder[v] = pool.map((_, i) => i).sort(() => Math.random() - 0.5);
     const [brand, tag, body, fine] = pool[adOrder[v].pop()].map((s) => fill(s, vars || {}));
     return { brand, tag, body, fine };
