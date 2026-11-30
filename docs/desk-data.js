@@ -324,6 +324,24 @@
   // ------------------------------------------------------------------ event detection
   // Compares this refresh with what the desk had already seen. On the very
   // first load nothing is "breaking": recent things go into the rundown quietly.
+  // Where a team's win % has been heading: its low over the last 90 minutes, where it
+  // stood 30 minutes ago, and how long it has held the lead. Upsets and comebacks
+  // weight THIS over the pregame line -- a dog that's led for hours is old news, a
+  // team that just climbed from 25% to 65% is the story.
+  function trend(m, teamId) {
+    const pts = m.series || [], now = pts.length ? pts[pts.length - 1].t : Date.now();
+    const mine = (p) => (m.home === teamId ? p.wp : 100 - p.wp);
+    const cur = m.home === teamId ? m.wp : 100 - m.wp;
+    let low = cur, ago30 = null, ledSince = null;
+    for (let i = pts.length - 1; i >= 0; i--) {
+      const p = pts[i], w = mine(p);
+      if (now - p.t <= 90 * 60 * 1000) low = Math.min(low, w);
+      if (ago30 == null && now - p.t >= 30 * 60 * 1000) ago30 = w;
+      if (ledSince === null && w < 50) ledSince = pts[i + 1] ? pts[i + 1].t : now;
+    }
+    if (ago30 == null) ago30 = pts.length ? mine(pts[0]) : cur;
+    return { cur, low: Math.round(low), ago30: Math.round(ago30), rise: Math.round(cur - low), recent: Math.round(cur - ago30), ledFor: ledSince == null ? Infinity : now - ledSince };
+  }
   function detect(L) {
     const quiet = L.firstLoad;
     const out = [];
@@ -343,7 +361,8 @@
         const flags = new Set();
         if (m.done) { const upset = lead === dogPre && dogPrePct <= WP.finalUpsetDog; out.push({ ...base, kind: upset ? 'final_upset' : 'final', priority: 1, score: sc(lead).toFixed(1), oppScore: sc(trail).toFixed(1), margin: Math.abs(m.hs - m.as).toFixed(1), prePct: dogPrePct, old: true, ts: m.updated }); }
         else {
-          if (lead === dogPre && dogPrePct <= WP.upsetDog && leadPct >= WP.upsetLead) { flags.add('upset'); out.push({ ...base, kind: 'upset_watch', priority: 2, prePct: dogPrePct, old: true, ts: m.updated }); }
+          if (lead === dogPre && dogPrePct <= WP.upsetDog && leadPct >= WP.upsetLead) { flags.add('upset'); out.push({ ...base, kind: 'upset_watch', priority: 2, prePct: dogPrePct, low: trend(m, lead).low, old: true, ts: m.updated }); }
+          if (trend(m, lead).low <= 30 && leadPct >= WP.upsetLead) flags.add('comeback');
           if (lead === favPre && Math.round(Math.max(m.pre, 100 - m.pre)) >= WP.scareFav && leadPct <= WP.scareLead) { flags.add('scare'); }
           if (leadPct >= WP.lock) { flags.add('lock'); out.push({ ...base, kind: 'lock', priority: 1, old: true, ts: m.updated }); }
           if (leadPct <= WP.nail && Math.max(m.hx - m.hs, 0) + Math.max(m.ax - m.as, 0) < 25) flags.add('nail');
@@ -355,14 +374,26 @@
       const flags = prev.flags;
       if (m.done && !prev.done) {
         const upset = lead === dogPre && dogPrePct <= WP.finalUpsetDog;
-        out.push({ ...base, kind: upset ? 'final_upset' : (Math.abs(m.hs - m.as) < 5 ? 'final_close' : (Math.abs(m.hs - m.as) > 40 ? 'final_blowout' : 'final')), priority: upset ? 3 : 2,
+        // A win from 25% or worse at any point in the game is a comeback, whatever the pregame line said.
+        const lowAll = Math.round(Math.min(...(m.series || []).map((p) => (m.home === lead ? p.wp : 100 - p.wp)), 100));
+        const comeback = lowAll <= 25;
+        out.push({ ...base, kind: comeback ? 'final_comeback' : upset ? 'final_upset' : (Math.abs(m.hs - m.as) < 5 ? 'final_close' : (Math.abs(m.hs - m.as) > 40 ? 'final_blowout' : 'final')), priority: upset || comeback ? 3 : 2, low: lowAll,
           score: sc(lead).toFixed(1), oppScore: sc(trail).toFixed(1), margin: Math.abs(m.hs - m.as).toFixed(1), prePct: dogPrePct });
       } else if (!m.done) {
         const crossed = (prev.wp < 45 && m.wp > 55) || (prev.wp > 55 && m.wp < 45);
         if (crossed) out.push({ ...base, kind: 'lead_change', priority: 2, from: Math.round(prev.wp >= 50 ? prev.wp : 100 - prev.wp) });
         const swing = Math.abs(m.wp - prev.wp);
         if (!crossed && swing >= 18) out.push({ ...base, kind: 'big_swing', priority: 2, swing: Math.round(swing), up: m.wp > prev.wp ? T(m.home) : T(m.away), down: m.wp > prev.wp ? T(m.away) : T(m.home) });
-        if (lead === dogPre && dogPrePct <= WP.upsetDog && leadPct >= WP.upsetLead && !flags.has('upset')) { flags.add('upset'); out.push({ ...base, kind: 'upset_watch', priority: 2, prePct: dogPrePct }); }
+        // Comeback: climbed from 30% or worse inside 90 minutes to a real lead -- favorite or not.
+        // Upset watch: the pregame underdog now leads AND got there recently (still rising, or
+        // took the lead within the hour). A dog that's been ahead all day doesn't "break" again.
+        const tr = trend(m, lead);
+        if (leadPct >= WP.upsetLead && tr.low <= 30 && tr.rise >= 30 && !flags.has('comeback')) {
+          flags.add('comeback'); if (lead === dogPre) flags.add('upset');
+          out.push({ ...base, kind: 'comeback', priority: 2, low: tr.low, rise: tr.rise, prePct: lead === dogPre ? dogPrePct : Math.round(Math.max(m.pre, 100 - m.pre)) });
+        }
+        const fresh = tr.recent >= 8 || tr.ledFor < 60 * 60 * 1000;
+        if (lead === dogPre && dogPrePct <= WP.upsetDog && leadPct >= WP.upsetLead && fresh && !flags.has('upset')) { flags.add('upset'); out.push({ ...base, kind: 'upset_watch', priority: 2, prePct: dogPrePct, low: tr.low }); }
         if (lead === favPre && Math.round(Math.max(m.pre, 100 - m.pre)) >= WP.scareFav && leadPct <= WP.scareLead && !flags.has('scare')) { flags.add('scare'); out.push({ ...base, kind: 'favorite_scare', priority: 1, prePct: Math.round(Math.max(m.pre, 100 - m.pre)) }); }
         if (leadPct >= WP.lock && !flags.has('lock')) { flags.add('lock'); out.push({ ...base, kind: 'lock', priority: 1 }); }
         const close = leadPct <= WP.nail && Math.max(m.hx - m.hs, 0) + Math.max(m.ax - m.as, 0) < 25;
@@ -393,6 +424,22 @@
   // ESPN's public NFL news, kept only when it's about a player on one of the
   // leagues' rosters. Checked every 10 minutes.
   const news = { items: [], at: 0, seen: new Set(), first: true };
+  // News tiers. Only real availability/role news about a STARTER is breaking; the
+  // rest is graded so a pound-cake story never airs as a wire report.
+  //   breaking: out / IR / season-ending / surgery / suspended / traded / released / benched / ruled out
+  //   team:     practice reports, questionable, game-time decisions, returns, role and depth-chart changes
+  //   light:    off-the-field fun (food, family, fashion, celebrities, viral moments)
+  //   league:   everything else (analysis, rankings, quotes)
+  const NEWS_TIERS = [
+    ['breaking', /\b(ruled out|won'?t play|will not play|out for (the )?(season|year|game|week)|season[- ]ending|injured reserve|placed on ir|to ir\b|torn|tears?|acl|achilles|fracture|broken|surgery|concussion|suspend|arrest|traded?|trade to|released|waived|cut by|benched|demoted|out indefinitely|carted off|will miss|expected to miss|retire)/i],
+    ['light', /\b(cake|pound cake|cookie|pizza|burger|recipe|chef|baking|birthday|wedding|engaged|baby|newborn|dog|puppy|cat|outfit|fashion|cleats design|tattoo|haircut|hair|movie|film|tv show|commercial|podcast|tiktok|viral|dance|celebrity|taylor swift|concert|music video|golf|charity|donat|prank|meme|halloween|costume|thanksgiving dinner|turkey|fans? (cheer|sing)|video game|madden rating)\b/i],
+    ['team', /\b(questionable|doubtful|game[- ]time|limited|did not practice|dnp|full practice|practic|injur|hamstring|ankle|knee|groin|calf|shoulder|back|illness|return|activated|designated|cleared|expected to play|will start|named starter|starting|snap|role|depth chart|workload|targets|carries|backup|replace|sign|contract|extension|holdout)\b/i],
+  ];
+  function newsTier(it) {
+    const txt = `${it.head} ${it.desc}`;
+    for (const [tier, re] of NEWS_TIERS) if (re.test(txt)) return tier;
+    return 'league';
+  }
   async function refreshNews() {
     if (Date.now() - news.at < 10 * 60 * 1000) return news;
     news.at = Date.now();
@@ -407,7 +454,11 @@
         if (!hits.length) continue;
         const it = { id: String(a.id || a.headline), head: a.headline, desc: a.description || '', ts: Date.parse(a.published || a.lastModified || Date.now()), hits, pid: hits[0].p.id, pro: hits[0].p.tm };
         items.push(it);
-        if (!news.first && !news.seen.has(it.id)) emit({ kind: 'news', priority: hits.some((h) => h.starter) ? 1 : 0, league: hits[0].L, newsItem: it, ts: it.ts });
+        it.tier = newsTier(it);
+        const starter = hits.some((h) => h.starter);
+        // breaking + starter -> cut-in; breaking (bench) or team news for a starter -> alert; the rest -> rundown/ticker only
+        const pri = it.tier === 'breaking' ? (starter ? 2 : 1) : it.tier === 'team' && starter ? 1 : 0;
+        if (!news.first && !news.seen.has(it.id)) emit({ kind: 'news', priority: pri, league: hits[0].L, newsItem: it, ts: it.ts });
         news.seen.add(it.id);
       }
       news.items = items.sort((x, y) => y.ts - x.ts); news.first = false;
@@ -433,8 +484,14 @@
       const j = await (await fetch(NFL_SB)).json();
       const games = (j.events || []).map((e) => {
         const c = (e.competitions && e.competitions[0]) || {};
-        const side = (ha) => { const t = (c.competitors || []).find((x) => x.homeAway === ha) || {}; return { abbr: t.team && t.team.abbreviation, name: t.team && t.team.shortDisplayName, score: Number(t.score || 0), color: t.team && t.team.color ? '#' + t.team.color : '#666', logo: t.team && t.team.logo }; };
-        return { id: e.id, date: Date.parse(e.date), state: e.status && e.status.type && e.status.type.state, detail: e.status && e.status.type && e.status.type.shortDetail, period: e.status && e.status.period, clock: e.status && e.status.displayClock, home: side('home'), away: side('away'), broadcast: (c.broadcasts && c.broadcasts[0] && c.broadcasts[0].names || [])[0] || '' };
+        const side = (ha) => { const t = (c.competitors || []).find((x) => x.homeAway === ha) || {}; return { abbr: t.team && t.team.abbreviation, name: t.team && t.team.shortDisplayName, score: Number(t.score || 0), color: t.team && t.team.color ? '#' + t.team.color : '#666', logo: t.team && t.team.logo, tid: t.team && t.team.id }; };
+        // Live situation (only while a game is on): who has the ball, down & distance, red zone.
+        const sit = c.situation || null, hs = side('home'), as = side('away');
+        const situation = sit && e.status && e.status.type && e.status.type.state === 'in' ? {
+          poss: sit.possession ? (String(sit.possession) === String(hs.tid) ? 'home' : String(sit.possession) === String(as.tid) ? 'away' : null) : null,
+          dd: sit.shortDownDistanceText || sit.downDistanceText || '', spot: sit.possessionText || '', red: !!sit.isRedZone,
+          last: sit.lastPlay && sit.lastPlay.text ? String(sit.lastPlay.text).slice(0, 140) : '' } : null;
+        return { id: e.id, date: Date.parse(e.date), state: e.status && e.status.type && e.status.type.state, detail: e.status && e.status.type && e.status.type.shortDetail, period: e.status && e.status.period, clock: e.status && e.status.displayClock, home: hs, away: as, situation, broadcast: (c.broadcasts && c.broadcasts[0] && c.broadcasts[0].names || [])[0] || '' };
       }).sort((a, b) => a.date - b.date);
       const first = !nfl.at;
       for (const g of games) {

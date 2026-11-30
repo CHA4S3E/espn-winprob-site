@@ -113,7 +113,13 @@ function diffEvents(prevPlayers, players) {
     const dstKickoff = p.pos === 'D/ST' && q.g === 'pre' && p.g !== 'pre';
     if (p.pos === 'D/ST' && !dstKickoff && d >= 5.5) { push(p, 'dst_score', d, {}); scored = true; }
     if (!scored && !dstKickoff && d >= 8) push(p, 'big_play', d, {});
-    if (d <= -2.5 && p.pts < q.pts) push(p, 'stat_correction', d, {});
+    if (d <= -2.5 && p.pts < q.pts) {
+      // What changed: the old score and any stat that moved, so the desk can say
+      // "14.2 -> 10.7: rushing yards 87 -> 72" instead of just the new total.
+      const changed = Object.keys(STAT).filter((k) => (Number(s[k]) || 0) !== (Number(t[k]) || 0))
+        .map((k) => ({ stat: k, from: Number(t[k]) || 0, to: Number(s[k]) || 0 }));
+      push(p, 'stat_correction', d, { old: round1(q.pts), changed });
+    }
 
     for (const m of MILESTONES) {
       const before = Number(t[m.key]) || 0, now = Number(s[m.key]) || 0;

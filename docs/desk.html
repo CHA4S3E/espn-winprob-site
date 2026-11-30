@@ -240,6 +240,14 @@ table.st .mv-up { color: var(--good); font-weight: 800; } table.st .mv-dn { colo
 .ng .r .n { flex: 1; } .ng .r .s { font-variant-numeric: tabular-nums; }
 .ng .d { display: flex; justify-content: space-between; font: 600 14px var(--font-body); color: var(--muted); margin-top: 6px; }
 .ng.live { border-color: var(--hot); box-shadow: 0 0 0 1px var(--hot) inset; } .ng.live .d b { color: var(--hot); }
+/* live situation: who has the ball, down & distance, red zone */
+.ng .poss { font-style: normal; font-size: 18px; color: #f2c14e; margin-left: 10px; vertical-align: middle; text-shadow: 0 0 8px rgba(242,193,78,.6); }
+.ng .poss.red { color: #e11d2e; animation: possPulse 1.2s ease-in-out infinite; }
+@keyframes possPulse { 50% { opacity: .35; } }
+.ng .sit { display: flex; gap: 8px; align-items: center; font: 700 15px var(--font-body); margin-top: 6px; color: var(--fg); }
+.ng .sit em { font-style: normal; font-size: 12px; letter-spacing: .06em; padding: 2px 6px; border-radius: 4px; background: #e11d2e; color: #fff; }
+.ng.live:has(.sit.red) { border-color: #e11d2e; box-shadow: 0 0 0 1px #e11d2e inset, 0 0 24px rgba(225,29,46,.25); }
+#ticker .pct.rz { color: #ff5a67; }
 .empty-seg { display: grid; place-items: center; height: 100%; text-align: center; font: 700 40px var(--font-head); color: var(--muted); }
 
 /* ---- controls (appear on mouse move) ---- */
@@ -266,14 +274,17 @@ body.ui #controls, #controls:focus-within { opacity: 1; }
 #doors .dr-stripes { position: absolute; inset: 0; opacity: .18; background: repeating-linear-gradient(115deg, #fff 0 4px, transparent 4px 46px); }
 /* the team's 3D emblem, big and on its own, bleeding off the outer edge of the screen */
 /* each team's 3D emblem centered on its own door (the visible half of the screen), straight up */
-#doors .dr-cut { position: absolute; top: 50%; height: 72%; width: auto; max-width: 70%; object-fit: contain; filter: drop-shadow(0 30px 60px rgba(0,0,0,.55)) drop-shadow(0 0 40px color-mix(in srgb, var(--c) 60%, transparent));
-  transition: transform .5s .05s cubic-bezier(.2,1.2,.35,1); will-change: transform; }
+#doors .dr-cut { position: absolute; top: 50%; height: 72%; width: auto; max-width: 70%; object-fit: contain; filter: drop-shadow(0 30px 60px rgba(0,0,0,.55)) drop-shadow(0 0 40px color-mix(in srgb, var(--c) 60%, transparent)) brightness(1);
+  transition: transform .5s .05s cubic-bezier(.2,1.2,.35,1); will-change: transform, filter; backface-visibility: hidden; }
 #doors .dr.l .dr-cut { left: 44.6%; transform: translate(-50%, -50%) scale(.82); }
 #doors .dr.r .dr-cut { right: 44.6%; transform: translate(50%, -50%) scale(.82); }
 #doors.close .dr.l .dr-cut, #doors.hit .dr.l .dr-cut { transform: translate(-50%, -50%) scale(1); }
 #doors.close .dr.r .dr-cut, #doors.hit .dr.r .dr-cut { transform: translate(50%, -50%) scale(1); }
 #doors.hit .dr-cut { animation: drPunch .5s ease-out; }
-@keyframes drPunch { 0% { filter: drop-shadow(0 30px 60px rgba(0,0,0,.55)) drop-shadow(0 0 80px #fff) brightness(1.35); } 100% { } }
+/* both ends list the same filters in the same order, so the glow fades smoothly back into the resting shadow
+   (an empty end frame can't be interpolated -- the shadows snapped off and flickered) */
+@keyframes drPunch { 0% { filter: drop-shadow(0 30px 60px rgba(0,0,0,.55)) drop-shadow(0 0 80px rgba(255,255,255,1)) brightness(1.35); }
+  100% { filter: drop-shadow(0 30px 60px rgba(0,0,0,.55)) drop-shadow(0 0 40px color-mix(in srgb, var(--c) 60%, transparent)) brightness(1); } }
 #doors .dr-glow { position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, rgba(255,255,255,.28), transparent 55%); }
 #doors .dr.l .dr-glow { background: radial-gradient(circle at 35% 50%, rgba(255,255,255,.3), transparent 50%); }
 #doors .dr.r .dr-glow { background: radial-gradient(circle at 65% 50%, rgba(255,255,255,.3), transparent 50%); }
@@ -493,6 +504,11 @@ table.rec td { padding: 9px 10px; font-size: 20px; } table.rec td small { font-s
 .recap-dl { position: absolute; right: 18px; bottom: 16px; z-index: 2; font: 700 16px var(--font-body); padding: 9px 16px; border-radius: 999px; border: 0; background: rgba(0,0,0,.6); color: #fff; cursor: pointer; }
 
 /* ---- head-to-head line (spotlight) ---- */
+.sit-tag { display: flex; align-items: center; gap: 12px; justify-content: center; margin: -4px 0 10px; font: 700 16px var(--font-body); color: var(--fg); }
+.sit-tag b { font: italic 800 18px/1 var(--font-head); letter-spacing: .08em; padding: 5px 12px; border-radius: 6px; background: var(--hot); color: #fff; }
+.sit-tag.comeback b { background: #16a34a; } .sit-tag.upset b { background: #e11d2e; } .sit-tag.momentum b { background: #f59e0b; color: #111; }
+.sit-tag.close b { background: #7c3aed; } .sit-tag.blowout b { background: #475569; } .sit-tag.rematch b { background: #0e7490; }
+.sit-tag span { color: var(--muted); }
 .h2h { margin-top: 12px; text-align: center; font: 700 17px var(--font-body); color: var(--muted); letter-spacing: .02em; }
 
 /* ---- countdown ---- */
@@ -736,10 +752,10 @@ html[data-champ="on"] #tv::after { content: ''; position: absolute; inset: -30%;
 </div>
 <script src="config.js"></script>
 <script src="season-look.js?v=4"></script>
-<script src="desk-lines.js?v=8"></script>
-<script src="desk-music.js?v=9"></script>
+<script src="desk-lines.js?v=9"></script>
+<script src="desk-music.js?v=10"></script>
 <script src="desk-fx.js?v=5"></script>
-<script src="desk-data.js?v=9"></script>
+<script src="desk-data.js?v=10"></script>
 <script src="desk-records.js?v=1"></script>
 <script src="wp-chart.js?v=2"></script>
 <script src="desk-playoffs.js?v=2"></script>
@@ -747,6 +763,6 @@ html[data-champ="on"] #tv::after { content: ''; position: absolute; inset: -30%;
 <script src="desk-logo3d.js?v=23"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=37"></script>
+<script src="desk.js?v=38"></script>
 </body>
 </html>

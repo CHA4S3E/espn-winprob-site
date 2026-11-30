@@ -39,7 +39,7 @@
     const n = parseInt(m[1], 16), lum = (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
     return lum < 0.45;
   };
-  const vis = (hex) => WPChart.teamColor(hex, isDark());
+  const vis = (hex) => legible(WPChart.teamColor(hex, isDark()), isDark());
   // Team colors exactly as the main site shows them: near-black colors lifted
   // on dark backgrounds, then any that end up looking alike pulled apart,
   // across the whole league (WPChart.leaguePalette mirrors app.js).
@@ -49,7 +49,30 @@
     if (!palettes.has(key)) palettes.set(key, WPChart.leaguePalette(Object.values(L.teams), dark));
     return palettes.get(key);
   };
-  const teamColorIn = (L, id, dark) => palette(L, dark == null ? isDark() : dark)[id] || vis(D.team(L, id).color);
+  // The site's rule only lifts colors under 20% HSL lightness, but HSL isn't how
+  // bright a color looks: a navy at 28% (Stony Creek's) still disappears on the
+  // dark studio. On the desk every team color also has to clear a real contrast
+  // ratio against its background -- lifted (dark) or deepened (light) keeping
+  // its hue until it does.
+  const relLum = (hex) => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0); };
+  const ratio = (a, b) => { const x = relLum(a), y = relLum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const hslHex = (h, s, l) => { const f = (p, q, t) => { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q; return '#' + (s ? [f(p, q, h + 1 / 3), f(p, q, h), f(p, q, h - 1 / 3)] : [l, l, l]).map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join(''); };
+  const inkCache = new Map();
+  function legible(hex, dark) {
+    if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return hex;
+    const k = hex + dark; if (inkCache.has(k)) return inkCache.get(k);
+    const bg = dark ? '#0b0f19' : '#ffffff', need = dark ? 3.6 : 2.6;
+    let c = hex.toLowerCase();
+    if (ratio(c, bg) < need) {
+      const n = parseInt(c.slice(1), 16); let r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+      const mx = Math.max(r, g, b), mn = Math.min(r, g, b); let h = 0, sat = 0, l = (mx + mn) / 2;
+      if (mx !== mn) { const d = mx - mn; sat = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn); h = (mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) / 6; }
+      for (let i = 0; i < 30 && ratio(c, bg) < need; i++) { l = Math.max(0, Math.min(1, l + (dark ? 0.025 : -0.025))); c = hslHex(h, sat, l); }
+    }
+    inkCache.set(k, c); return c;
+  }
+  const teamColorIn = (L, id, dark) => { dark = dark == null ? isDark() : dark; return legible(palette(L, dark)[id] || WPChart.teamColor(D.team(L, id).color, dark), dark); };
   const T3 = (L, id) => Object.assign({}, D.team(L, id), { color: teamColorIn(L, id, true) }); // the 3D stage is always dark
   const T = (L, id) => { const t = D.team(L, id); return Object.assign({}, t, { color: L ? teamColorIn(L, id) : vis(t.color) }); };
   const fmt = (x) => Number(x || 0).toFixed(1);
@@ -58,7 +81,7 @@
     if (t.logoUrl) return `<span class="ic"><img src="${esc(t.logoUrl)}" alt=""></span>`;
     if (t.emoji) return `<span class="ic">${esc(t.emoji)}</span>`;
     const ini = String(t.name || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
-    return `<span class="ic ini" style="background:${esc(t.color)}">${esc(ini)}</span>`;
+    return `<span class="ic ini" style="background:${esc(t.color)};color:${/^#[0-9a-f]{6}$/i.test(t.color || '') && relLum(t.color) > 0.35 ? '#111' : '#fff'}">${esc(ini)}</span>`;
   }
   // ESPN headshots by player id (D/ST ids are negative: use the NFL team logo instead).
   function headshot(id, tm, cls) {
@@ -133,7 +156,12 @@
   // ------------------------------------------------------------------ side column
   function renderSide() {
     if (!cur) return;
-    const list = (rundown.get(cur.id) || []).slice(0, 5);
+    // Selective: the five items that matter most right now -- importance minus age
+    // (an hour costs about one priority level), one per headline, then newest first.
+    const now = Date.now(), seenHead = new Set();
+    const list = (rundown.get(cur.id) || []).filter((r) => { const k = r.head; if (seenHead.has(k)) return false; seenHead.add(k); return true; })
+      .map((r) => ({ r, score: (r.priority || 0) - (now - r.ts) / 3600000 }))
+      .sort((x, y) => y.score - x.score).slice(0, 5).map((x) => x.r).sort((x, y) => y.ts - x.ts);
     $('rundownSub').textContent = shortName(cur);
     $('rundownList').innerHTML = list.length ? list.map((r, i) => `<div class="rd p${r.priority}${r.fresh && i === 0 ? ' new' : ''}"><i class="dot"${r.color ? ` style="background:${esc(r.color)}"` : ''}></i><div><b>${esc(r.head)}</b><span>${esc(r.body)}</span></div><time>${ago(r.ts)}</time></div>`).join('')
       : `<div class="rd"><i class="dot"></i><div><b>${voice(cur) === 'pro' ? 'QUIET ON THE WIRE' : 'NOTHING YET'}</b><span>${voice(cur) === 'pro' ? 'Headlines appear here as games move.' : 'We’ll holler when something happens.'}</span></div><time></time></div>`;
@@ -188,6 +216,32 @@
   }
   function drama(m) { return (50 - Math.abs(m.wp - 50)) + (m.done ? -40 : 0) + Math.min(30, (m.series.length > 2 ? Math.abs(m.series[m.series.length - 1].wp - m.series[Math.max(0, m.series.length - 6)].wp) : 0)); }
 
+  // What kind of game this is right now, so a comeback doesn't get covered like a blowout:
+  // comeback, upset brewing, momentum swing, nail-biter, blowout or rematch.
+  function gameSituation(L, m, h, a) {
+    if (!m || m.done) return null;
+    const pro = voice(L) === 'pro', lead = m.wp >= 50 ? m.home : m.away, ldr = lead === m.home ? h : a, trl = lead === m.home ? a : h;
+    const P = Math.round(Math.max(m.wp, 100 - m.wp)), gap = Math.abs(m.hs - m.as), mine = (p) => (lead === m.home ? p.wp : 100 - p.wp);
+    const pts = m.series || [], tEnd = pts.length ? pts[pts.length - 1].t : 0;
+    const low = Math.round(Math.min(100, ...pts.map(mine)));
+    let ago = null; for (let i = pts.length - 1; i >= 0; i--) if (tEnd - pts[i].t >= 30 * 60 * 1000) { ago = Math.round(pts[i].wp); break; }
+    const swing = ago == null ? 0 : Math.round(m.wp - ago), swingTeam = swing > 0 ? h : a;
+    const dogPre = m.pre >= 50 ? m.away : m.home, dogPct = Math.round(Math.min(m.pre, 100 - m.pre));
+    const left = Math.max(m.hx - m.hs, 0) + Math.max(m.ax - m.as, 0);
+    if (low <= 30 && P >= 60) return { cls: 'comeback', tag: 'COMEBACK', note: `${ldr.name}: ${low}% → ${P}%`,
+      line: pro ? `${ldr.name} were down to ${low}% in this one. They have fought all the way back to ${P}%.` : `${ldr.name} were at ${low}%! Now they’re at ${P}%. What a turnaround.` };
+    if (lead === dogPre && dogPct <= 43 && P >= 58) return { cls: 'upset', tag: 'UPSET BREWING', note: `${dogPct}% before kickoff → ${P}% now`,
+      line: pro ? `The underdog has it: ${ldr.name} came in at ${dogPct}% and now lead ${trl.name}, ${P}% to win.` : `Nobody picked ${ldr.name}. ${dogPct}% before the games, ${P}% now!` };
+    if (Math.abs(swing) >= 15) return { cls: 'momentum', tag: 'MOMENTUM', note: `${swingTeam.name} +${Math.abs(swing)} pts of win % in 30 min`,
+      line: pro ? `All the momentum is with ${swingTeam.name}: a ${Math.abs(swing)}-point swing in win probability over the last half hour.` : `${swingTeam.name} are on a heater: up ${Math.abs(swing)} points of win chance in half an hour!` };
+    if (P <= 60 && gap < 12) return { cls: 'close', tag: 'NAIL-BITER', note: `${fmt(gap)} points apart, ${fmt(left)} projected still to come`,
+      line: pro ? `Too close to call: ${fmt(gap)} points between them with about ${fmt(left)} projected points left to play.` : `Only ${fmt(gap)} points apart and lots of football left. Bite those nails.` };
+    if (P >= 92 && gap >= 30) return { cls: 'blowout', tag: 'BLOWOUT', note: `${ldr.name} up ${fmt(gap)}`,
+      line: pro ? `${ldr.name} have this well in hand, up ${fmt(gap)}. ${trl.name} would need nearly everything left to break their way.` : `${ldr.name} are up by ${fmt(gap)}. ${trl.name}... there’s always next week.` };
+    const hh = h2h(L, m.home, m.away);
+    if (hh) return { cls: 'rematch', tag: 'REMATCH', note: hh, line: pro ? `These two have history: ${hh}` : `Round two! ${hh}` };
+    return null;
+  }
   const SEGMENTS = {
     spotlight(L, forced) {
       const live = L.matchups.some((x) => !x.done);
@@ -217,7 +271,9 @@
           `<div class="pl" style="background:transparent;color:var(--muted)"><span>${next.length} still to play</span><span>${on.length} on the field</span></div>`;
       };
       const hasPlayers = L.lineups.size > 0;
+      const sit = gameSituation(L, m, h, a);
       const html = `
+        ${sit ? `<div class="sit-tag ${sit.cls}"><b>${esc(sit.tag)}</b><span>${esc(sit.note)}</span></div>` : ''}
         <div class="big-vs">
           <div class="tm-big" style="--c:${esc(h.color)}">${icon(h)}<div style="min-width:0"><div class="nm" style="font-size:${nameSize(h.name)}px">${esc(h.name)}</div><div class="sc" data-roll="${esc(m.id)}h">${fmt(m.hs)}</div><div class="px">Projected ${fmt(m.hx)}</div></div></div>
           <div class="mid-wp"><div class="p" style="color:${esc(leadH ? h.color : a.color)}">${P}%</div><div class="l">${m.done ? 'Final' : 'Win probability'}</div></div>
@@ -239,7 +295,7 @@
         `This one started ${Math.round(m.pre >= 50 ? m.pre : 100 - m.pre)}% ${m.pre >= 50 ? h.name : a.name}. Now it’s ${ldr.name} at ${P}%. Drama!`,
         `Only ${gap} points between ${h.name} and ${a.name}. Somebody pass the chips.`,
       ];
-      return { key: 'spotlight', matchup: m, rim: [h.color, a.color], title: Lines.segmentTitle('spotlight', voice(L)), html, dur: 20000, line: lines[Math.floor(Math.random() * lines.length)],
+      return { key: 'spotlight', matchup: m, rim: [h.color, a.color], title: Lines.segmentTitle('spotlight', voice(L)), html, dur: 20000, line: sit && Math.random() < 0.75 ? sit.line : lines[Math.floor(Math.random() * lines.length)],
         after() { drawChart($('spotChart'), m, h, a); } };
     },
     scoreboard(L) {
@@ -301,6 +357,7 @@
     },
     nfl(L) {
       const g = D.nfl.games; if (!g.length) return null;
+      const poss = (x, side) => x.situation && x.situation.poss === side ? `<i class="poss${x.situation.red ? ' red' : ''}" title="ball">●</i>` : '';
       const starters = new Map();
       for (const LL of leagues) for (const ps of LL.lineups.values()) for (const p of ps) if (!p.bench && p.tm) starters.set(p.tm, (starters.get(p.tm) || 0) + 1);
       const order = { in: 0, pre: 1, post: 2 };
@@ -308,8 +365,9 @@
       const html = `<div class="nflg">${show.map((x) => {
         const n = (starters.get(x.home.abbr) || 0) + (starters.get(x.away.abbr) || 0);
         return `<div class="ng ${x.state === 'in' ? 'live' : ''}">
-          <div class="r">${x.away.logo ? `<img src="${esc(x.away.logo)}" alt="">` : ''}<span class="n">${esc(x.away.abbr)}</span><span class="s">${x.state === 'pre' ? '' : x.away.score}</span></div>
-          <div class="r">${x.home.logo ? `<img src="${esc(x.home.logo)}" alt="">` : ''}<span class="n">${esc(x.home.abbr)}</span><span class="s">${x.state === 'pre' ? '' : x.home.score}</span></div>
+          <div class="r">${x.away.logo ? `<img src="${esc(x.away.logo)}" alt="">` : ''}<span class="n">${esc(x.away.abbr)}${poss(x, 'away')}</span><span class="s">${x.state === 'pre' ? '' : x.away.score}</span></div>
+          <div class="r">${x.home.logo ? `<img src="${esc(x.home.logo)}" alt="">` : ''}<span class="n">${esc(x.home.abbr)}${poss(x, 'home')}</span><span class="s">${x.state === 'pre' ? '' : x.home.score}</span></div>
+          ${x.situation && x.situation.dd ? `<div class="sit${x.situation.red ? ' red' : ''}">${x.situation.red ? '<em>RED ZONE</em>' : ''}${esc(x.situation.dd)}</div>` : ''}
           <div class="d"><b>${esc(x.state === 'pre' ? new Date(x.date).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : x.detail)}</b><span>${n ? n + ' fantasy starter' + (n === 1 ? '' : 's') : esc(x.broadcast)}</span></div></div>`;
       }).join('')}</div>`;
       const live = g.filter((x) => x.state === 'in').length;
@@ -838,6 +896,7 @@
   function stopRecap() { if (recapPlayer) { recapPlayer.stop(); recapPlayer = null; } }
   // Scores that changed since the last draw roll up to the new number (with a
   // quick flash in the team's color) instead of just swapping.
+  const shownScores = new Map(); // 'leagueId:matchup side' -> last score on screen
   function rollScores(body, prev) {
     const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     body.querySelectorAll('[data-roll]').forEach((el) => {
@@ -865,13 +924,21 @@
     if (seg.key !== 'recap' || animate) stopRecap();
     seg.leagueId = seg.leagueId || cur.id;
     const body = $('segBody');
-    const prev = {};
-    if (!animate) body.querySelectorAll('[data-roll]').forEach((el) => { prev[el.dataset.roll] = parseFloat(el.textContent); });
+    // Every score that has been on screen is remembered (per league), so cutting back to a
+    // matchup later rolls up from the number viewers last saw, not just in-place refreshes.
+    const pre = (seg.leagueId || '') + ':';
+    body.querySelectorAll('[data-roll]').forEach((el) => { const v = parseFloat(el.textContent); if (isFinite(v)) shownScores.set((el.dataset.lg || currentSeg && currentSeg.leagueId || '') + ':' + el.dataset.roll, v); });
     currentSeg = seg;
     $('segLabel').textContent = seg.title;
     body.innerHTML = seg.html;
     setRim(seg);
+    const prev = {};
+    body.querySelectorAll('[data-roll]').forEach((el) => { el.dataset.lg = seg.leagueId; const v = shownScores.get(pre + el.dataset.roll); if (v != null) prev[el.dataset.roll] = v; });
     if (!animate) rollScores(body, prev);
+    else if (Object.keys(prev).length) { // a fresh cut: hold the old numbers through the entrance, then roll
+      body.querySelectorAll('[data-roll]').forEach((el) => { const v = prev[el.dataset.roll], to = parseFloat(el.textContent); if (v != null && isFinite(to) && Math.abs(to - v) >= 0.05) { el.dataset.to = el.textContent; el.textContent = v.toFixed((el.textContent.split('.')[1] || '').length); } });
+      setTimeout(() => { body.querySelectorAll('[data-to]').forEach((el) => { el.textContent = el.dataset.to; delete el.dataset.to; }); rollScores(body, prev); }, 1100);
+    }
     if (animate) { body.classList.remove('seg-in'); void body.offsetWidth; body.classList.add('seg-in'); sweep(); say(seg.line); }
     // On a refresh, draw charts right away so the old one never blinks out for a frame.
     if (seg.after) { if (animate) requestAnimationFrame(seg.after); else seg.after(); }
@@ -908,6 +975,40 @@
   }
 
   // ------------------------------------------------------------------ commercial break
+  // Something real to build an ad around: a rematch, the week's biggest game, a comeback,
+  // an injured starter, points left on a bench, the top or bottom of the table, or a rout.
+  // Most breaks use one (in random order); the rest fall back to the generic gags.
+  const adsUsed = new Map();
+  function adStory(L) {
+    if (Math.random() < 0.25) return null;
+    const out = [], nm = (id) => T(L, id).name, st = L.standings || [];
+    const prior = new Map(); // earlier meetings this season: "a|b" -> {winner, ws, ls}
+    {
+      const latest = new Map(); // week|matchup|team -> newest row
+      for (const r of L.summary || []) { if (r.week >= L.week) continue; const k = r.week + '|' + r.matchup_id + '|' + r.team_id, e = latest.get(k); if (!e || r.ts > e.ts) latest.set(k, r); }
+      const games = new Map(); for (const r of latest.values()) { const k = r.week + '|' + r.matchup_id; games.set(k, (games.get(k) || []).concat([r])); }
+      for (const g of games.values()) if (g.length === 2 && g[0].all_starters_done && g[1].all_starters_done) {
+        const [a, b] = g, sa = Number(a.actual_score), sb2 = Number(b.actual_score);
+        prior.set([a.team_id, b.team_id].sort().join('|'), { w: sa >= sb2 ? a.team_id : b.team_id, ws: Math.max(sa, sb2), ls: Math.min(sa, sb2) });
+      }
+    }
+    for (const m of L.matchups) {
+      const pr = prior.get([m.home, m.away].sort().join('|'));
+      if (pr) out.push({ kind: 'rematch', vars: { A: nm(m.home), B: nm(m.away), WAS: `${nm(pr.w)} won ${fmt(pr.ws)}-${fmt(pr.ls)}` } });
+      if (!m.done) { const lead = m.wp >= 50 ? m.home : m.away, low = Math.min(...(m.series || []).map((p) => (lead === m.home ? p.wp : 100 - p.wp)), 100); if (low <= 30 && Math.max(m.wp, 100 - m.wp) >= 60) out.push({ kind: 'comeback', vars: { A: nm(lead), B: nm(lead === m.home ? m.away : m.home), LOW: Math.round(low) } }); }
+      if (Math.abs(m.hs - m.as) >= 40) out.push({ kind: 'rout', vars: { A: nm(m.hs > m.as ? m.home : m.away), B: nm(m.hs > m.as ? m.away : m.home), M: fmt(Math.abs(m.hs - m.as)) } });
+    }
+    if (st.length >= 4) { const rank = new Map(st.map((r) => [r.id, r.rank])); const big = L.matchups.slice().sort((a, b) => (rank.get(a.home) + rank.get(a.away)) - (rank.get(b.home) + rank.get(b.away)))[0]; if (big) out.push({ kind: 'bigGame', vars: { A: nm(big.home), B: nm(big.away) } }); out.push({ kind: 'top', vars: { A: nm(st[0].id) } }, { kind: 'cellar', vars: { A: nm(st[st.length - 1].id) } }); }
+    for (const [tid, ps] of L.lineups) for (const p of ps) {
+      if (!p.bench && p.inj && /OUT|INJURY_RESERVE|DOUBTFUL/.test(p.inj)) out.push({ kind: 'injury', vars: { A: nm(tid), P: p.n } });
+      if (p.bench && p.pts >= 18) out.push({ kind: 'bench', vars: { A: nm(tid), P: p.n, PTS: fmt(p.pts) } });
+    }
+    if (!out.length) return null;
+    // least-used kind first, so the breaks rotate through the storylines
+    out.sort((a, b) => (adsUsed.get(a.kind) || 0) - (adsUsed.get(b.kind) || 0) || Math.random() - 0.5);
+    adsUsed.set(out[0].kind, (adsUsed.get(out[0].kind) || 0) + 1);
+    return out[0];
+  }
   async function commercialBreak() {
     if (busy) return false;
     busy = true;
@@ -917,7 +1018,9 @@
     const pick = () => ids[Math.floor(Math.random() * ids.length)];
     let star = 'Josh Allen';
     for (const ps of L.lineups.values()) for (const p of ps) if (!p.bench && p.pts > 15 && Math.random() < 0.3) star = p.n;
-    const ad = Lines.commercial(L.studio, { A: T(L, worst || pick()).name, B: T(L, best || pick()).name, L: L.name, P: star });
+    const story = adStory(L);
+    const ad = story ? Lines.commercial(L.studio, Object.assign({ L: L.name }, story.vars), story.kind)
+      : Lines.commercial(L.studio, { A: T(L, worst || pick()).name, B: T(L, best || pick()).name, L: L.name, P: star });
     const prevSeg = currentSeg;
     stopRecap();
     $('segLabel').textContent = L.studio === 'pro' ? 'A word from our sponsors' : 'Commercial break!';
@@ -1048,6 +1151,7 @@
   async function kickoffShow(s, withCount) {
     kickRunning = true; markShown(s.at);
     busy = true; stopRecap();
+    if (M.hold) M.hold(); // the channel music fades out for the whole cinematic (back in at the end)
     const fx = $('kickFx'), prime = s.prime, p = etParts(s.at);
     const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     fx.className = 'show' + (prime ? ' prime' : '');
@@ -1135,6 +1239,7 @@
     await sleep(prime ? 13000 : 11000); // hold on everyone, the title and the games
     fx.classList.add('out'); await sleep(800); fx.className = ''; fx.innerHTML = '';
     for (const v of vids.values()) { v.removeAttribute('src'); v.load(); }
+    if (M.release) M.release();
     busy = false; kickRunning = false;
   }
   // The flowing version: one continuous 3D shot (rendered ahead of time) with
@@ -1185,6 +1290,7 @@
     await sleep(6000); // hold on the formation, the title and the games
     fx.classList.add('out'); await sleep(800); fx.className = ''; fx.innerHTML = '';
     v.removeAttribute('src'); v.load();
+    if (M.release) M.release();
     busy = false; kickRunning = false;
   }
   function kickoffPreview(prime) { // ?kickoff=day|prime, or __deskDebug.kickoff(true) -- uses this week's real games
@@ -1321,8 +1427,20 @@
       PRE: ev.prePct, SW: ev.swing, MARK: ev.mark || (ev.detail && ev.detail.mark), PL: ev.player, POS: ev.pos, PRO: ev.pro, PTS: ev.pts, D: ev.delta, GAP: ev.gap,
       Y: ev.detail && ev.detail.yards, PROJ: ev.detail && ev.detail.proj != null ? Number(ev.detail.proj).toFixed(1) : '' };
     if (v.P != null) v.OPCT = 100 - Number(v.P);
+    if (ev.low != null) v.LOW = ev.low; if (ev.rise != null) v.RISE = ev.rise;
     if (ev.kind === 'big_swing') { v.T = ev.up.name; v.O = ev.down.name; }
     if (ev.round) { v.RD = ev.round; v.NX = ev.next || ''; }
+    if (ev.kind === 'player_stat_correction') {
+      // the last value we recorded (from the poller, or the new score minus the change for older events)
+      // (ev.delta is the size of the change; a correction always takes points away)
+      const was = ev.detail && ev.detail.old != null ? Number(ev.detail.old) : Number(ev.pts) + Math.abs(Number(ev.delta));
+      v.WAS = isFinite(was) ? was.toFixed(1) : '?'; v.PTS = isFinite(Number(ev.pts)) ? Number(ev.pts).toFixed(1) : ev.pts;
+      const diff = isFinite(was) ? Number(ev.pts) - was : -Math.abs(Number(ev.delta));
+      v.D = isFinite(diff) ? (diff > 0 ? '+' : '−') + Math.abs(diff).toFixed(1) : '';
+      const NAMES = { passYds: 'passing yards', passTd: 'passing TDs', passInt: 'interceptions', rushYds: 'rushing yards', rushTd: 'rushing TDs', recYds: 'receiving yards', recTd: 'receiving TDs', rec: 'catches', fumLost: 'fumbles lost', fgMade: 'field goals', fg50: '50+ yard field goals' };
+      const ch = (ev.detail && ev.detail.changed) || [];
+      v.WHAT = ch.length ? ' — ' + ch.slice(0, 2).map((c) => `${NAMES[c.stat] || c.stat} ${c.from} → ${c.to}`).join(', ') : '';
+    }
     if (ev.kind === 'player_injury') v.S2 = String((ev.detail && ev.detail.status) || 'questionable').replace('_', ' ').toLowerCase();
     if (ev.txn) {
       const d = txnText(L, ev.txn), nm = (i) => i.name || 'a player';
@@ -1336,7 +1454,7 @@
     return v;
   }
   function stingFor(kind) {
-    if (/upset/.test(kind)) return 'upset';
+    if (/upset|comeback/.test(kind)) return 'upset';
     if (/^final/.test(kind)) return 'final';
     if (kind === 'clinched' || kind === 'advance') return 'record';
     if (kind === 'eliminated' || kind === 'player_injury') return 'bad';
@@ -1348,11 +1466,25 @@
     return 'breaking';
   }
 
+  // News, told with its tier and who it matters to: "TEAM NEWS · Puka Nacua questionable"
+  // plus "Starting for Raiderz (61% to win)." Lighthearted stories say so.
+  const TIER_LABEL = { breaking: ['BREAKING', 'BREAKING'], team: ['TEAM NEWS', 'TEAM NEWS'], league: ['AROUND THE LEAGUE', 'LEAGUE BUZZ'], light: ['OFF THE FIELD', 'JUST FOR FUN'] };
+  function newsWords(it, L, onlyLeague) {
+    const pro = voice(L) === 'pro', tier = it.tier || 'league';
+    const hits = (it.hits || []).filter((h) => !onlyLeague || h.L === onlyLeague);
+    const ctx = hits.slice(0, 3).map((h) => {
+      const m = h.L.matchups.find((x) => x.home === h.teamId || x.away === h.teamId);
+      const wp = m && m.wp != null ? Math.round(m.home === h.teamId ? m.wp : 100 - m.wp) : null;
+      return `${h.starter ? (pro ? 'starting for ' : 'starts for ') : 'on the bench for '}${T(h.L, h.teamId).name}${wp != null && h.starter && tier !== 'light' ? ` (${wp}% to win)` : ''}`;
+    });
+    const who = ctx.length ? ` ${hits[0].p.n} is ${ctx.join('; ')}${hits.length > 3 ? `, and ${hits.length - 3} more` : ''}.` : '';
+    const head = `${TIER_LABEL[tier][pro ? 0 : 1]}: ${it.head}`.toUpperCase().slice(0, 78);
+    const desc = (it.desc || it.head).replace(/\s+$/, '');
+    return { head, body: desc + who, line: (tier === 'light' ? (pro ? 'On a lighter note: ' : 'Fun one: ') : '') + desc + who, tier };
+  }
   function publishEvent(ev) {
     const L = ev.league;
-    const w = ev.kind === 'news'
-      ? { head: (voice(L) === 'pro' ? 'NEWS: ' : '') + ev.newsItem.head.toUpperCase().slice(0, 70), body: ev.newsItem.desc || ev.newsItem.head, line: ev.newsItem.desc || ev.newsItem.head }
-      : Lines.write(ev.kind, voice(L), varsFor(ev));
+    const w = ev.kind === 'news' ? newsWords(ev.newsItem, L) : Lines.write(ev.kind, voice(L), varsFor(ev));
     if (ev.kind === 'news') { ev.pid = ev.newsItem.pid; ev.pro = ev.newsItem.pro; }
     if (!w) return;
     const tc = L && ev.team && ev.team.id != null && L.teams[ev.team.id] ? teamColorIn(L, ev.team.id) : ev.team && ev.team.color ? vis(ev.team.color) : null; // the story's team color (dots, ticker)
@@ -1428,11 +1560,22 @@
     if (names.length <= 3) return names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
     return names.slice(0, 2).join(', ') + ` and ${names.length - 2} more`;
   }
+  // Moments already on air (storyKey -> time): if the same play or news item shows up again
+  // later -- usually the other league's poll landing a minute behind -- it goes to the
+  // rundown only instead of airing a second time.
+  const aired = new Map(), AIRED_MS = 20 * 60 * 1000;
   function flushStories() {
     clearTimeout(gatherTimer);
     const batch = gather; gather = [];
     const groups = new Map(), singles = [];
-    for (const ev of batch) { const k = storyKey(ev); if (k) { if (!groups.has(k)) groups.set(k, []); groups.get(k).push(ev); } else singles.push(ev); }
+    const now = Date.now();
+    for (const [k, t] of aired) if (now - t > AIRED_MS) aired.delete(k);
+    for (const ev of batch) {
+      const k = storyKey(ev);
+      if (k && aired.has(k)) { publishEvent(Object.assign({}, ev, { old: true })); continue; }
+      if (k) { if (!groups.has(k)) groups.set(k, []); groups.get(k).push(ev); } else singles.push(ev);
+    }
+    for (const k of groups.keys()) aired.set(k, now);
     const absorbed = new Map(); // league id|matchup id -> story (lead changes caused by the story)
     for (const group of groups.values()) {
       const impacts = impactsOf(group);
@@ -1462,19 +1605,36 @@
     const pids = [...new Set(impacts.flatMap((x) => x.players.map((p) => p.pid)))];
     const anyStarter = impacts.some((x) => x.players.some((p) => p.starter));
     let pri = Math.max(...group.map((e) => e.priority || 0));
-    if (type === 'news') pri = anyStarter ? 2 : 1;
+    if (type === 'news') { const tier = (lead.newsItem && lead.newsItem.tier) || 'league'; pri = tier === 'breaking' ? (anyStarter ? 2 : 1) : tier === 'team' && anyStarter ? 1 : 0; }
     else if (leaguesHit.length > 1 || impacts.length >= 3) pri = Math.min(3, Math.max(2, pri + 1));
     // Two teams in the same game both helped by one play (QB on one side, receiver on the other).
     const same = [];
     for (let i = 0; i < impacts.length; i++) for (let j = i + 1; j < impacts.length; j++) { const a = impacts[i], b = impacts[j]; if (a.m && b.m && a.L === b.L && a.m.id === b.m.id) same.push([a, b]); }
     return { story: true, type, priority: pri, impacts, leagues: leaguesHit, PL, pids, pro: lead.pro || (lead.newsItem && lead.newsItem.pro), pid: pids.length === 1 ? pids[0] : null,
-      S2: lead.detail && lead.detail.status ? String(lead.detail.status).replace('_', ' ').toLowerCase() : 'questionable', head: lead.newsItem ? lead.newsItem.head : '', same, ts: Date.now() };
+      S2: lead.detail && lead.detail.status ? String(lead.detail.status).replace('_', ' ').toLowerCase() : 'questionable', head: lead.newsItem ? lead.newsItem.head : '', newsItem: lead.newsItem || null, same, ts: Date.now() };
+  }
+  // What it means for each team, in a few words: "Raiderz (starting, 48% → 61%)".
+  function impactNote(im, type) {
+    const p = im.players[0] || {}, d = im.wpNow != null && im.wpPrev != null ? im.wpNow - im.wpPrev : null;
+    const role = p.starter === false ? 'bench' : type === 'news' || type === 'injury' ? 'starter' : '';
+    const wp = d != null && Math.abs(d) >= 2 ? `${im.wpPrev}% → ${im.wpNow}%` : im.wpNow != null && type !== 'news' ? `${im.wpNow}% to win` : '';
+    const bits = [role, wp].filter(Boolean).join(', ');
+    return im.team.name + (bits ? ` (${bits})` : '');
   }
   function storyWords(st, L, onlyLeague) {
-    const ims = onlyLeague ? st.impacts.filter((x) => x.L === onlyLeague) : st.impacts;
+    // On air in one league's studio: talk about that league's teams, mention the other in one clause.
+    const home = onlyLeague || (st.leagues.includes(L) ? L : null);
+    const ims = home ? st.impacts.filter((x) => x.L === home) : st.impacts;
+    const others = home ? st.impacts.filter((x) => x.L !== home) : [];
     const v = voice(L);
-    const WHERE = st.leagues.length > 1 ? 'both leagues' : `the ${st.leagues[0].name}`;
-    const w = Lines.write('multi_' + st.type, v, { PL: st.PL, N: st.impacts.length, WHERE, WHO: teamList(ims.map((x) => x.team.name)), PRO: st.pro || '', S2: st.S2, HEAD: st.head.replace(/\.$/, '') });
+    if (st.type === 'news' && st.newsItem) {
+      const w = newsWords(st.newsItem, L, home);
+      if (others.length) { const o = ` Also on ${others.length} ${others.length === 1 ? 'team' : 'teams'} in the ${others[0].L.name}.`; w.body += o; w.line += o; }
+      return w;
+    }
+    const WHERE = ims.length && new Set(ims.map((x) => x.L)).size > 1 ? 'both leagues' : `the ${(ims[0] || st.impacts[0]).L.name}`;
+    const w = Lines.write('multi_' + st.type, v, { PL: st.PL, N: ims.length, WHERE, WHO: teamList(ims.map((x) => impactNote(x, st.type))), PRO: st.pro || '', S2: st.S2, HEAD: st.head.replace(/\.$/, '') });
+    if (w && others.length) { const o = v === 'pro' ? ` It also touches ${others.length} ${others.length === 1 ? 'team' : 'teams'} in the ${others[0].L.name}.` : ` (Plus ${others.length} over in the ${others[0].L.name}.)`; w.body += o; w.line += o; }
     if (w && st.same.length) {
       const [a, b] = st.same[0];
       const extra = v === 'pro' ? ` ${a.team.name} and ${b.team.name} play each other, so this one partly cancels out.` : ` Funny thing: ${a.team.name} and ${b.team.name} are playing each other. Wash!`;
@@ -1495,12 +1655,14 @@
     renderSide();
     if (lock !== 'auto' && !st.leagues.some((L) => L.id === lock)) return;
     if (st.priority >= 2) storyQ.push(st);
-    else if (w0) alertQ.push({ ev: { league: st.leagues.length > 1 ? null : st.leagues[0], kind: st.type === 'news' ? 'news' : 'player_' + st.type, pid: st.pid, pro: st.pro }, w: w0 });
+    else if (st.priority >= 1 && w0) alertQ.push({ ev: { league: st.leagues.length > 1 ? null : st.leagues[0], kind: st.type === 'news' ? 'news' : 'player_' + st.type, pid: st.pid, pro: st.pro }, w: w0 });
   }
   function impactBoard(st, L) {
-    const multi = st.leagues.length > 1;
-    // The presenting studio's teams first, then the other league's.
-    const ims = st.impacts.slice().sort((a, b) => (a.L === L ? 0 : 1) - (b.L === L ? 0 : 1) || Math.abs((b.wpNow || 0) - (b.wpPrev || 0)) - Math.abs((a.wpNow || 0) - (a.wpPrev || 0)));
+    // Only the presenting studio's teams (the same moment isn't shown twice, once per league);
+    // the other league gets a single line at the bottom.
+    const mine = st.leagues.includes(L) ? st.impacts.filter((x) => x.L === L) : st.impacts, rest = st.impacts.filter((x) => !mine.includes(x));
+    const multi = !st.leagues.includes(L) && st.leagues.length > 1;
+    const ims = mine.slice().sort((a, b) => Math.abs((b.wpNow || 0) - (b.wpPrev || 0)) - Math.abs((a.wpNow || 0) - (a.wpPrev || 0)));
     const shown = ims.slice(0, 6);
     const rows = shown.map((im) => {
       const p = im.players[0] || {};
@@ -1513,7 +1675,8 @@
         <span class="im-pl">${esc(im.players.map((x) => x.name).join(' + '))}${role ? ` · ${role}` : ''}${im.delta ? ` · <b>+${im.delta.toFixed(1)}</b>` : ''}</span>
         ${wp}</div>`;
     }).join('');
-    const more = ims.length > shown.length ? `<div class="im-more">+${ims.length - shown.length} more ${ims.length - shown.length === 1 ? 'team' : 'teams'}</div>` : '';
+    const more = (ims.length > shown.length ? `<div class="im-more">+${ims.length - shown.length} more ${ims.length - shown.length === 1 ? 'team' : 'teams'}</div>` : '')
+      + (rest.length ? `<div class="im-more">Also affects ${esc(teamList(rest.map((x) => x.team.name)))} in the ${esc(rest[0].L.name)}</div>` : '');
     return `<div class="impact">${rows}${more}</div>`;
   }
   async function playStory(st) {
@@ -1527,7 +1690,8 @@
     const el = $('breaking'), pro = voice(L) === 'pro';
     el.style.setProperty('--bt', st.impacts[0].team.color || '#e11d2e');
     const what = { score: pro ? 'SCORING PLAY' : 'TOUCHDOWN', play: pro ? 'BREAKING' : 'BIG NEWS', injury: 'INJURY UPDATE', news: pro ? 'NEWS ALERT' : 'BIG NEWS' }[st.type];
-    el.querySelector('.kick').textContent = `${what} · ${st.impacts.length} TEAMS${st.leagues.length > 1 ? ' · BOTH LEAGUES' : ''}`;
+    const nHere = st.leagues.includes(L) ? st.impacts.filter((x) => x.L === L).length : st.impacts.length;
+    el.querySelector('.kick').textContent = st.type === 'news' && st.newsItem ? `${TIER_LABEL[st.newsItem.tier || 'league'][pro ? 0 : 1]} · ${nHere} ${nHere === 1 ? 'TEAM' : 'TEAMS'}` : `${what} · ${nHere} ${nHere === 1 ? 'TEAM' : 'TEAMS'}`;
     el.querySelector('.hd').textContent = w.head;
     el.querySelector('.bd').textContent = w.body;
     const old = el.querySelector('.bk-hs'); if (old) old.remove();
@@ -1557,7 +1721,7 @@
     const el = $('breaking'), m = ev.matchup;
     const tCol = (ev.team && ev.team.color) || '#e11d2e';
     el.style.setProperty('--bt', tCol);
-    el.querySelector('.kick').textContent = /^final/.test(ev.kind) ? (voice(L) === 'pro' ? 'FINAL' : 'IT’S OVER') : /upset/.test(ev.kind) ? 'UPSET ALERT' : ev.kind === 'record_broken' ? (voice(L) === 'pro' ? 'HISTORY' : 'NEW RECORD') : ev.kind === 'advance' ? (voice(L) === 'pro' ? 'ADVANCES' : 'MOVING ON') : ev.kind === 'clinched' ? 'CLINCHED' : ev.kind === 'eliminated' ? 'ELIMINATED' : ev.kind === 'txn_trade' ? 'TRADE ALERT' : ev.kind === 'player_injury' ? 'INJURY UPDATE' : ev.kind === 'record_watch' ? 'RECORD WATCH' : /^player_/.test(ev.kind) ? (voice(L) === 'pro' ? 'SCORING PLAY' : 'BIG PLAY') : (voice(L) === 'pro' ? 'BREAKING' : 'BIG NEWS');
+    el.querySelector('.kick').textContent = /^final/.test(ev.kind) ? (voice(L) === 'pro' ? 'FINAL' : 'IT’S OVER') : ev.kind === 'comeback' ? (voice(L) === 'pro' ? 'COMEBACK' : 'COMEBACK ALERT') : /upset/.test(ev.kind) ? 'UPSET ALERT' : ev.kind === 'record_broken' ? (voice(L) === 'pro' ? 'HISTORY' : 'NEW RECORD') : ev.kind === 'advance' ? (voice(L) === 'pro' ? 'ADVANCES' : 'MOVING ON') : ev.kind === 'clinched' ? 'CLINCHED' : ev.kind === 'eliminated' ? 'ELIMINATED' : ev.kind === 'txn_trade' ? 'TRADE ALERT' : ev.kind === 'player_injury' ? 'INJURY UPDATE' : ev.kind === 'record_watch' ? 'RECORD WATCH' : /^player_/.test(ev.kind) ? (voice(L) === 'pro' ? 'SCORING PLAY' : 'BIG PLAY') : (voice(L) === 'pro' ? 'BREAKING' : 'BIG NEWS');
     el.querySelector('.hd').textContent = w.head;
     el.querySelector('.bd').textContent = w.body;
     const old = el.querySelector('.bk-hs'); if (old) old.remove();
@@ -1577,7 +1741,7 @@
     el.classList.add('out');
     await sleep(650);
     el.classList.remove('show', 'out');
-    if (m && L && /lead_change|big_swing|upset|final_close|nail_biter|record_broken/.test(ev.kind)) await playReplay(L, L.matchups.find((x) => x.id === m.id) || m);
+    if (m && L && /lead_change|big_swing|upset|comeback|final_close|nail_biter|record_broken/.test(ev.kind)) await playReplay(L, L.matchups.find((x) => x.id === m.id) || m);
     if (ev.kind === 'advance' && L) { const seg = SEGMENTS.bracket(L); if (seg) { showSegment(seg, true); segTimer && clearTimeout(segTimer); segTimer = setTimeout(nextSegment, 12000); } }
     lastBreakingAt = Date.now();
     busy = false;
@@ -1622,7 +1786,7 @@
     for (const h of tickerHeads.slice(0, 6)) out.push(`<span class="tk">${h.lg ? `<span class="lg">${esc(h.lg)}</span>` : ''}<span class="hl"${h.color ? ` style="--c:${esc(h.color)}"` : ''}>${esc(h.text)}</span></span>`);
     // NFL: games in progress, then today's finals (last 12 hours)
     const nflG = D.nfl.games.filter((x) => x.state === 'in' || (x.state === 'post' && Date.now() - x.date < 12 * 3600000)).sort((a, b) => (a.state === 'in' ? 0 : 1) - (b.state === 'in' ? 0 : 1));
-    for (const g of nflG) { const w = g.state === 'post' ? (g.home.score > g.away.score ? 'h' : g.away.score > g.home.score ? 'a' : '') : ''; out.push(`<span class="tk"><span class="lg nfl">NFL</span>${g.away.logo ? `<img class="nfl-ic" src="${esc(g.away.logo)}" alt="">` : ''}<span class="${w === 'a' ? 'nflw' : ''}">${esc(g.away.abbr)} ${g.away.score}</span> – <span class="${w === 'h' ? 'nflw' : ''}">${g.home.score} ${esc(g.home.abbr)}</span>${g.home.logo ? `<img class="nfl-ic" src="${esc(g.home.logo)}" alt="">` : ''} <span class="pct">${esc(g.state === 'post' ? 'FINAL' : g.detail)}</span></span>`); }
+    for (const g of nflG) { const w = g.state === 'post' ? (g.home.score > g.away.score ? 'h' : g.away.score > g.home.score ? 'a' : '') : ''; out.push(`<span class="tk"><span class="lg nfl">NFL</span>${g.away.logo ? `<img class="nfl-ic" src="${esc(g.away.logo)}" alt="">` : ''}<span class="${w === 'a' ? 'nflw' : ''}">${esc(g.away.abbr)} ${g.away.score}</span> – <span class="${w === 'h' ? 'nflw' : ''}">${g.home.score} ${esc(g.home.abbr)}</span>${g.home.logo ? `<img class="nfl-ic" src="${esc(g.home.logo)}" alt="">` : ''} <span class="pct">${esc(g.state === 'post' ? 'FINAL' : g.detail)}</span>${g.situation && g.situation.dd ? ` <span class="pct${g.situation.red ? ' rz' : ''}">${g.situation.poss ? '● ' + esc((g.situation.poss === 'home' ? g.home : g.away).abbr) + ' · ' : ''}${esc(g.situation.dd)}${g.situation.red ? ' · RED ZONE' : ''}</span>` : ''}</span>`); }
     return out.length ? out.join('') : '<span class="tk">Stand by for scores</span>';
   }
   function rebuildTicker() {
