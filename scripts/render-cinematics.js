@@ -75,6 +75,7 @@ const PAGE = `<!doctype html><meta charset="utf-8">
   try {
     const page = await browser.newPage({ viewport: { width: RENDER[0], height: RENDER[1] } });
     page.on('pageerror', (e) => console.warn('page error:', e.message));
+    page.on('console', (m) => { if (m.text().startsWith('[world]')) console.log(m.text()); }); // DeskWorld diagnostics
     await page.goto(`http://localhost:${server.address().port}/.cine-render.html?3d=full&3dsize=${RENDER[0]}x${RENDER[1]}`);
     await page.waitForFunction(() => window.Logo3D && window.WPChart);
     // Teams from the public read-only API, with the same dark-background team colors the desk uses.
