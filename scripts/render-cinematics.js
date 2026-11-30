@@ -189,6 +189,15 @@ const PAGE = `<!doctype html><meta charset="utf-8">
     }
     const cfgHash = spotsCfg ? require('crypto').createHash('md5').update(JSON.stringify(spotsCfg)).digest('hex').slice(0, 8) : 'studio';
     const rcStampAll = rcStamp + '|' + (world ? 'world:' + cfgHash : 'studio');
+    if (world && process.argv.includes('--gallery')) { // close-ups of every venue and landmark, for review
+      const out = KF_OUT || path.join(require('os').tmpdir(), 'gallery'); fs.mkdirSync(out, { recursive: true });
+      await page.exposeFunction('saveG', (i, name, dataUrl) => fs.writeFileSync(path.join(out, `${NIGHT ? 'night' : 'day'}-${String(i).padStart(2, '0')}-${name.replace(/[^a-z0-9]+/gi, '_')}.jpg`), Buffer.from(dataUrl.split(',')[1], 'base64')));
+      await page.evaluate(async ({ world, landmarks, night }) => {
+        const geo = await (await fetch('cinematics/world-geo.json')).json();
+        return DeskWorld.render(document.getElementById('host'), { geo, branford: world.branford, northeast: world.northeast, landmarks, night, gallery: { onFrame: (cv, i, name) => window.saveG(i, name, cv.toDataURL('image/jpeg', 0.92)) } });
+      }, { world, landmarks: spotsCfg.landmarks || {}, night: NIGHT });
+      console.log('gallery saved to', out); return; // (the finally below closes the browser and server)
+    }
     if (world && KEYFRAMES) {
       const times = KEYFRAMES.split(',').map(Number), out = KF_OUT || path.join(require('os').tmpdir(), 'keyframes');
       fs.mkdirSync(out, { recursive: true });
