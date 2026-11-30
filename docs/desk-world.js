@@ -1599,7 +1599,7 @@
     }
     // light
     if (night) {
-      scene.add(new THREE.HemisphereLight(0x5a76bc, 0x11151f, 0.42));
+      scene.add(new THREE.HemisphereLight(0x6680c4, 0x161b28, 0.6));
       const moon = new THREE.DirectionalLight(0xaec6ff, 1.05); moon.position.set(6, 9, -4); moon.castShadow = true; moon.shadow.mapSize.set(4096, 4096); Object.assign(moon.shadow.camera, { left: -8, right: 8, top: 7, bottom: -7, near: 0.5, far: 30 }); moon.shadow.bias = -0.0004; scene.add(moon);
     } else {
       scene.add(new THREE.HemisphereLight(0xbcd6ff, 0x5a6238, 1.0));
@@ -1945,7 +1945,7 @@
       const pos = []; for (let i = 0; i < 2000; i++) { const th = r() * Math.PI * 2, ph = r() * 0.45 + 0.08; pos.push(Math.cos(th) * Math.cos(ph) * 150, Math.sin(ph) * 150, Math.sin(th) * Math.cos(ph) * 150); }
       const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       scene.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 0.4, fog: false })));
-      scene.add(new THREE.HemisphereLight(0x5a76bc, 0x11151f, 0.42));
+      scene.add(new THREE.HemisphereLight(0x6680c4, 0x161b28, 0.6));
       const moon = new THREE.DirectionalLight(0xaec6ff, 1.05); moon.position.set(18, 22, -12); moon.castShadow = true; moon.shadow.mapSize.set(4096, 4096); Object.assign(moon.shadow.camera, { left: -32, right: 32, top: 28, bottom: -28, near: 1, far: 90 }); scene.add(moon);
     } else {
       scene.add(new THREE.HemisphereLight(0xbcd6ff, 0x5a6238, 1.0));
@@ -2131,9 +2131,9 @@
     // camera -- so the dissolve happens behind clouds that don't change. Then the Northeast's parts.
     const CARPET_V = V(0.05, -9.4, -6.0), carpet = (S, at, ne) => {
       const tx = [0, 1, 2, 3].map((k) => cloudTex(THREE, 950 + k * 13)), rr = rng(717), c0 = at.clone().add(V(0, -3.7, -2.4));
-      for (let i = 0; i < 130; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx[i % 4], transparent: true, depthWrite: false, color: night ? 0x6f7a96 : 0xffffff, opacity: night ? 0.5 : 0.96 })), sz = 1.5 + rr() * 2.3, a = rr() * Math.PI * 2, rd = Math.sqrt(rr()) * 6.5;
+      for (let i = 0; i < 130; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx[i % 4], transparent: true, depthWrite: false, color: night ? 0xa4b0cc : 0xffffff, opacity: night ? 0.5 : 0.96 })), sz = 1.5 + rr() * 2.3, a = rr() * Math.PI * 2, rd = Math.sqrt(rr()) * 6.5;
         const off = V(Math.cos(a) * rd, (rr() - 0.5) * 1.3, Math.sin(a) * rd * 0.75); sp.scale.set(sz, sz * 0.55, 1); sp.position.copy(c0).add(off); S.root.add(sp);
-        bank.push({ sp, sz, op: night ? 0.78 : 0.96, ne, home: sp.position.clone(), out: V(off.x, 0, off.z).normalize(), dl: rd / 6.5 * 0.7 + rr() * 0.3 }); } };
+        bank.push({ sp, sz, op: night ? 0.92 : 0.96, ne, home: sp.position.clone(), out: V(off.x, 0, off.z).normalize(), dl: rd / 6.5 * 0.7 + rr() * 0.3 }); } };
     // framing helpers: the height emblems float at, and how far a group of stadiums spreads
     const fy = (S) => { const rg = [...S.rigs.values()][0]; return rg ? rg.at.y + rg.hover + rg.size * 0.5 : 0.3; };
     const spread = (S, ids) => { const c = center(S, ids); return Math.max(0, ...ids.map((id) => { const p = at(S, id); return Math.hypot(p.x - c.x, p.z - c.z); })); };
@@ -2323,7 +2323,7 @@
         b.sp.material.opacity = (b.op || (night ? 0.5 : 0.96)) * clamp01((d - b.sz * 0.15) / (b.sz * 0.5)) * gone; b.sp.visible = gone > 0; }
       // the finale's fireworks, bursting behind the gathered emblems
       if (S === NE) { const ft = sTime - finaleShot.t0; for (const fw of finaleFw) fw.tick(ft); }
-      let ex = night ? 1.4 : 1.12;
+      let ex = night ? 1.55 : 1.12;
       // the dissolve into the Northeast: how far into it this moment is (0..1)
       const xk = sh.xfade ? clamp01((sTime - (sh.t0 + sh.d - sh.xfade)) / sh.xfade) : 0;
       // Branford's fog scales with the climb, so 30 km up it isn't all haze
