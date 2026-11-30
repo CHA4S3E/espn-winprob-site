@@ -1522,7 +1522,7 @@
           blur.uniforms.tSrc.value = bB.texture; blur.uniforms.uDir.value.set(0, 1 / qh); pass(blur, bA);
         }
         lens.uniforms.tBloom.value = bA.texture;
-        const u = lens.uniforms; u.uNear.value = cam.near; u.uFar.value = cam.far; u.uFocus.value = o.focus; u.uAperture.value = o.aperture; u.uExposure.value = o.exposure; u.uHazeK.value = o.haze; u.uCurve.value = o.curve || 0; u.uAoR.value = o.aoR || 0.05; u.uFocal.value = H / (2 * Math.tan(cam.fov * Math.PI / 360));
+        const u = lens.uniforms; u.uNear.value = cam.near; u.uFar.value = cam.far; u.uFocus.value = o.focus; u.uAperture.value = o.aperture; u.uExposure.value = o.exposure; u.uHazeK.value = o.haze; u.uCurve.value = o.curve || 0; u.uAoR.value = o.aoR || 0.05; u.uAoK.value = o.aoK != null ? o.aoK : 0.55; u.uFocal.value = H / (2 * Math.tan(cam.fov * Math.PI / 360));
         pass(lens, null);
       },
       dispose() { for (const t of [scene, accum, bA, bB]) t.dispose(); },
@@ -1571,6 +1571,17 @@
       return { center, slots, scale: 0.78, dist: (wide * 0.56) / Math.tan((camera.fov * Math.PI) / 360) / camera.aspect + 0.6 };
     })();
     const shots = [], bank = [];
+    // Branford -> Northeast: the camera climbs off Branford up into a cloud deck; inside it, Branford
+    // dissolves into the Northeast map -- the same spot, the camera now up over the whole region --
+    // and it rises out of the deck with New England spread below. A zoom-out, no cut
+    const NE_IN = { pos: null, look: null }; // where the Northeast's first shot starts (set with its shots)
+    // the hand-off is between two copies of the same cloud carpet, laid out identically under each
+    // camera -- so the dissolve happens behind clouds that don't change. Then the Northeast's parts.
+    const CARPET_V = V(0.05, -9.4, -6.0), carpet = (S, at, ne) => {
+      const tx = [0, 1, 2, 3].map((k) => cloudTex(THREE, 950 + k * 13)), rr = rng(717), c0 = at.clone().add(V(0, -3.7, -2.4));
+      for (let i = 0; i < 130; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx[i % 4], transparent: true, depthWrite: false, color: night ? 0x6f7a96 : 0xffffff, opacity: night ? 0.5 : 0.96 })), sz = 1.5 + rr() * 2.3, a = rr() * Math.PI * 2, rd = Math.sqrt(rr()) * 6.5;
+        const off = V(Math.cos(a) * rd, (rr() - 0.5) * 1.3, Math.sin(a) * rd * 0.75); sp.scale.set(sz, sz * 0.55, 1); sp.position.copy(c0).add(off); S.root.add(sp);
+        bank.push({ sp, sz, op: night ? 0.78 : 0.96, ne, home: sp.position.clone(), out: V(off.x, 0, off.z).normalize(), dl: rd / 6.5 * 0.7 + rr() * 0.3 }); } };
     // framing helpers: the height emblems float at, and how far a group of stadiums spreads
     const fy = (S) => { const rg = [...S.rigs.values()][0]; return rg ? rg.at.y + rg.hover + rg.size * 0.5 : 0.3; };
     const spread = (S, ids) => { const c = center(S, ids); return Math.max(0, ...ids.map((id) => { const p = at(S, id); return Math.hypot(p.x - c.x, p.z - c.z); })); };
@@ -1599,12 +1610,19 @@
       // 8. northwest: Bababooey lands, then pull up and away over the whole town
       shots.push({ S, d: 2.8, rise: rise(bs('northwest'), 0.5, 0), shake: [0.5 + 0.45], cam: (u) => { const e = ease(u); return { pos: V(lerp(green.x + 0.1, NW.x + 0.25, e), lerp(0.45, Y + 0.08, e), lerp(green.z + 0.1, NW.z + 0.72, e)), look: V(lerp(green.x - 0.2, NW.x, e), Y, lerp(green.z - 0.3, NW.z, e)) }; } });
       shots.push({ S, d: 3.6, cam: (u) => { const e = ease(u); return { pos: V(lerp(NW.x + 0.25, -0.1, e), lerp(Y + 0.08, 4.4, e), lerp(NW.z + 0.72, 5.6, e)), look: V(lerp(NW.x, 0.15, e), lerp(Y, 0, e), lerp(NW.z, -0.6, e)) }; } });
-      shots.push({ S, d: 0.9, flashOut: true, cam: (u) => ({ pos: V(-0.1, lerp(4.4, 6.8, u * u), lerp(5.6, 6.2, u)), look: V(0.15, 0, -0.6) }) });
+      // ...and keeps climbing, up into the clouds; inside them, it becomes the Northeast
+      { const ce = V(0.1, 9.4, 7.4), cl = ce.clone().add(CARPET_V), l1 = V(0.15, 0, -0.6);
+        shots.push({ S, d: 2.6, xfade: 0.8, cam: (u) => { const e = ease(clamp01(u / 0.8)); return { pos: V(lerp(-0.1, ce.x, e), lerp(4.4, ce.y, e), lerp(5.6, ce.z, e)), look: l1.clone().lerp(cl, e) }; } });
+        carpet(S, ce, false); }
     }
     // ---- Family League (about 31 s)
     { const S = NE, Y = fy(S), Bc = NC('branford'), SM = NC('smithfield'), BO = NC('boston'), DO = NC('dover'), SP = NC('springfield'), SC = NC('statecollege');
       const dist = (ids, k) => 1.6 + spread(S, ids) * k;
-      shots.push({ S, d: 3.6, flashIn: true, card: { league: opts.northeast.league, at: 1.7 }, cam: (u) => { const e = ease(u); return { pos: V(lerp(Bc.x + 3, Bc.x + 1.3, e), lerp(9, 4.4, e), lerp(Bc.z + 13, Bc.z + 7.3, e)), look: V(lerp(Bc.x + 1.5, Bc.x, e), 0, Bc.z) }; } });
+      { const p0 = V(Bc.x + 0.4, 9.4, Bc.z + 4.6), l0 = p0.clone().add(CARPET_V); NE_IN.pos = p0; NE_IN.look = l0; carpet(S, p0, true);
+        shots.push(NE_IN.shot = { S, d: 4.8, card: { league: opts.northeast.league, at: 2.4 }, cam: (u) => { const up = easeOut(clamp01(u / 0.55)), dn = ease(clamp01((u - 0.5) / 0.5));
+          // up out of the deck and back: all of New England below -- then settling toward Branford's stadiums
+          const hi = V(Bc.x + 2.6, 11.5, Bc.z + 15), hiL = V(Bc.x + 1.2, 0, Bc.z - 2), lo = V(Bc.x + 1.3, 4.4, Bc.z + 7.3), loL = V(Bc.x, 0, Bc.z);
+          return { pos: p0.clone().lerp(hi, up).lerp(lo, dn), look: l0.clone().lerp(hiL, up).lerp(loL, dn) }; } }); }
       { const D = dist(ns('branford'), 2.0); shots.push({ S, d: 4.6, rise: rise(ns('branford'), 0.4, 0.62), cam: (u) => { const a = lerp(-0.6, 0.55, ease(u)); return { pos: V(Bc.x + Math.sin(a) * D, Y + lerp(0.9, 0.6, u), Bc.z + Math.cos(a) * D), look: V(Bc.x, Y - 0.05, Bc.z) }; } }); }
       shots.push({ S, d: 3.8, rise: [...rise(ns('smithfield'), 0.5, 0), ...rise(ns('boston'), 2.3, 0.6)], shake: [0.5 + 0.45], cam: (u) => { const e = ramp(u); return { pos: V(lerp(SM.x - 1.1, BO.x - 0.5, e), Y + lerp(1.5, 1.15, e), lerp(SM.z + 4.3, BO.z + 3.0, e)), look: V(lerp(SM.x, BO.x, e), Y - 0.05, lerp(SM.z, BO.z, e)) }; } });
       { const D = dist(ns('dover'), 2.0); shots.push({ S, d: 3.0, rise: rise(ns('dover'), 0.5, 0.6), cam: (u) => { const e = easeOut(u); return { pos: V(DO.x + lerp(1.8, 0.4, e), Y + lerp(0.15, 0.35, e), DO.z + lerp(D * 1.6, D, e)), look: V(DO.x, Y, DO.z) }; } }); }
@@ -1653,7 +1671,7 @@
     const camRaw = (sTime) => {
       let si = 0; while (si < shots.length - 1 && sTime >= shots[si + 1].t0) si++;
       const sh = shots[si], c = sh.cam(clamp01((sTime - sh.t0) / sh.d)), prev = shots[si - 1], dt = sTime - sh.t0;
-      if (!prev || prev.S !== sh.S || sh.flashIn || dt >= GLIDE) return Object.assign(c, { S: sh.S });
+      if (!prev || prev.S !== sh.S || dt >= GLIDE) return Object.assign(c, { S: sh.S });
       const p = prev.cam(1), k = ease(clamp01(dt / Math.min(GLIDE, sh.d * 0.5)));
       return { pos: p.pos.clone().lerp(c.pos, k), look: p.look.clone().lerp(c.look, k), S: sh.S };
     };
@@ -1695,9 +1713,9 @@
       // Depth precision follows the shot: the near plane sits as far out as the closest thing
       // could be (a fraction of the camera's height and of the distance to what it looks at),
       // instead of a fixed 0.01 that spent the whole depth buffer on the first centimeter.
-      const camH0 = c.pos.y, curve0 = S === NE ? lerp(0.08, 0.3, clamp01((camH0 - 1) / 7)) : lerp(0.07, 0.26, clamp01((camH0 - 0.6) / 4));
+      const camH0 = c.pos.y; let curve0 = S === NE ? lerp(0.08, 0.3, clamp01((camH0 - 1) / 7)) : lerp(0.07, 0.26, clamp01((camH0 - 0.6) / 4));
       // the lens's barrel warp magnifies the middle by (1 + curve): widen the lens to match, so framing stays the same
-      camera.fov = 2 * Math.atan(Math.tan(18 * D2R) * (1 + curve0)) / D2R;
+      camera.fov = 2 * Math.atan(Math.tan(18 * D2R) * (1 + curve0) ) / D2R;
       camera.near = Math.max(0.02, Math.min(c.pos.y * 0.35, focus * 0.25)); camera.far = 260; camera.updateProjectionMatrix();
       // camera shake on hard landings
       for (const k of shakes) { const dt = sTime - k; if (dt > 0 && dt < 0.5) { const a = (1 - dt / 0.5) * 0.012 * (S === NE ? 8 : 1); camera.position.x += Math.sin(dt * 90) * a; camera.position.y += Math.cos(dt * 77) * a; } }
@@ -1741,14 +1759,20 @@
         if (ft > 3.6) for (const [id, slot] of formation.slots) { const g = emblems.get(id); if (g && g.parent === NE.scene) g.position.y = slot.y + Math.sin(sTime * 1.4 + slot.x) * 0.05; }
       }
       BR.tick(sTime, camera.position); NE.tick(sTime, camera.position);
-      for (const b of bank) { const d = b.sp.position.distanceTo(camera.position); b.sp.material.opacity = (night ? 0.5 : 0.96) * clamp01((d - b.sz * 0.15) / (b.sz * 0.5)); }
+      for (const b of bank) { // thins right at the lens; the Northeast's deck is measured from where its camera will be, and goes once the camera has left it
+        // the Northeast's carpet parts from the middle out, each puff drifting away as it thins
+        const pt = b.ne ? clamp01((sTime - NE_IN.shot.t0 - 0.25 - b.dl * 1.0) / 0.85) : 0; if (b.home) b.sp.position.copy(b.home).addScaledVector(b.out, pt * pt * 2.2);
+        const d = b.sp.position.distanceTo(b.ne && S !== NE ? NE_IN.pos : camera.position), gone = 1 - pt * pt * (3 - 2 * pt);
+        b.sp.material.opacity = (b.op || (night ? 0.5 : 0.96)) * clamp01((d - b.sz * 0.15) / (b.sz * 0.5)) * gone; b.sp.visible = gone > 0; }
       // the finale's fireworks, bursting behind the gathered emblems
       if (S === NE) { const ft = sTime - finaleShot.t0; for (const fw of finaleFw) fw.tick(ft); }
       let ex = night ? 1.15 : 1.12;
-      if (sh.flashOut) ex *= 1 + 5 * Math.pow(u, 3);
-      if (sh.flashIn) ex *= 1 + 5 * Math.pow(clamp01(1 - u / 0.18), 2);
+      // the dissolve into the Northeast: how far into it this moment is (0..1)
+      const xk = sh.xfade ? clamp01((sTime - (sh.t0 + sh.d - sh.xfade)) / sh.xfade) : 0;
+      // Branford's fog scales with the climb, so 30 km up it isn't all haze
+      if (S === BR && BR.scene.fog) { const k = Math.max(1, camera.position.y / 2.5); BR.scene.fog.near = (night ? 10 : 14) * k; BR.scene.fog.far = (night ? 30 : 46) * k; }
       // curved earth (a lens effect in post): a little everywhere, more when the camera is high
-      return { S, ex, focus, ap: sh.ap, curve: curve0 };
+      return { S, ex, focus, ap: sh.xfade ? 4 : sh.ap, curve: curve0, xk: xk * xk * (3 - 2 * xk), look: c.look.clone(), aoK: S === NE ? 0.55 * clamp01((sTime - NE_IN.shot.t0 - 1.0) / 1.4) : 0.55 }; // (no AO through the cloud carpet: the trees under it would speckle it)
     };
     // A finished video frame: K sub-frames across a 180-degree shutter (motion blur), each with a
     // sub-pixel jitter (antialiasing), averaged, then through the lens. K follows how fast the
@@ -1768,10 +1792,16 @@
         renderer.shadowMap.autoUpdate = n === 0; if (n === 0) renderer.shadowMap.needsUpdate = true;
         st = step(el + ((k + 0.5) / K - 0.5) * frameMs * 0.5);
         const j = JIT[k % JIT.length]; camera.setViewOffset(W, H, j[0], j[1], W, H);
-        post.sub(st.S.scene, camera, n === 0, 1 / K);
+        if (st.xk > 0) { // Branford dissolving into the Northeast: same view, both maps, cross-faded
+          const bp = camera.position.clone(), bq = camera.quaternion.clone(), bn = camera.near, bf = camera.far, bfov = camera.fov;
+          const draw = (which) => { if (which === NE) { camera.position.copy(NE_IN.pos); camera.lookAt(NE_IN.look); camera.near = 0.3; camera.far = 260; } else { camera.position.copy(bp); camera.quaternion.copy(bq); camera.fov = bfov; camera.near = bn; camera.far = bf; } camera.updateProjectionMatrix(); };
+          const order = st.xk < 0.5 ? [[NE, st.xk], [BR, 1 - st.xk]] : [[BR, 1 - st.xk], [NE, st.xk]]; // the dominant one last: its depth drives the lens
+          order.forEach(([which, wgt], m) => { draw(which); post.sub(which.scene, camera, n === 0 && m === 0, wgt / K); });
+          if (order[1][0] === NE) { st.focus = NE_IN.pos.distanceTo(NE_IN.look); st.S = NE; } // the lens (depth, haze, AO) follows the dominant map
+        } else post.sub(st.S.scene, camera, n === 0, 1 / K);
       });
       camera.clearViewOffset(); renderer.shadowMap.autoUpdate = true;
-      post.finish(camera, { focus: st.focus, aperture: st.ap != null ? st.ap : 11, exposure: st.ex, haze: st.S === NE ? 0.012 : 0.025, curve: st.curve, aoR: st.S === NE ? 0.09 : 0.025 });
+      post.finish(camera, { focus: st.focus, aperture: st.ap != null ? st.ap : 11, exposure: st.ex, haze: st.S === NE ? 0.012 : 0.025, curve: st.curve, aoR: st.S === NE ? 0.09 : 0.025, aoK: st.xk ? 0 : st.aoK });
       return K;
     };
     const kMax = Number(opts.subframes) || 6;
