@@ -772,7 +772,9 @@
     if (hCarMesh) { hCars.forEach((c, i) => hCarMesh.setColorAt(i, new THREE.Color(c.c))); root.add(hCarMesh); }
     // lighthouses on the coast (beam sweeps at night)
     const beams = [];
-    for (const [la, lo] of [[43.623, -70.208], [42.04, -70.06], [41.071, -71.857], [41.316, -72.09], [41.361, -71.481], [42.38, -70.95], [43.07, -70.71], [44.47, -68.06]]) {
+    // four well-known lights (Portland Head, Cape Cod, Point Judith, New London), each sweeping at its own
+    // pace from its own starting angle -- eight in lockstep looked like a light show
+    for (const [la, lo, spd, ph] of [[43.623, -70.208, 0.7, 0.4], [42.04, -70.06, 1.05, 2.6], [41.361, -71.481, 0.85, 4.1], [41.316, -72.09, 1.2, 5.5]]) {
       // real lighthouse spots, several of them on rocks offshore: at this scale that's a tower in open
       // water, so each one moves to the nearest shoreline point that's on land
       let c = map.P(la, lo);
@@ -782,7 +784,7 @@
       const band = new THREE.Mesh(new THREE.CylinderGeometry(0.041, 0.044, 0.07, 10), new THREE.MeshStandardMaterial({ color: 0xc0302a })); band.position.y = 0.17;
       const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), new THREE.MeshStandardMaterial({ color: 0xfff3c0, emissive: 0xfff3c0, emissiveIntensity: night ? 2.5 : 0.6 })); lamp.position.y = 0.33;
       lh.add(tw, band, lamp); lh.traverse((m) => { m.castShadow = true; }); lh.position.set(c.x, ground(c.x, c.z), c.z); root.add(lh);
-      if (night) { const bmMat = softBeam(THREE, 0xfff3c0, 1, 1.3); bmMat.opacity = 0.55; const bm = new THREE.Mesh(new THREE.ConeGeometry(0.25, 2.4, 32, 1, true), bmMat); bm.rotation.z = Math.PI / 2; bm.position.x = 1.2; const piv = new THREE.Group(); piv.add(bm); piv.position.set(c.x, 0.44, c.z); root.add(piv); beams.push(piv); }
+      if (night) { const bmMat = softBeam(THREE, 0xfff3c0, 1, 1.3); bmMat.opacity = 0.55; const bm = new THREE.Mesh(new THREE.ConeGeometry(0.25, 2.4, 32, 1, true), bmMat); bm.rotation.z = Math.PI / 2; bm.position.x = 1.2; const piv = new THREE.Group(); piv.add(bm); piv.position.set(c.x, ground(c.x, c.z) + 0.33, c.z); piv.userData = { spd, ph }; root.add(piv); beams.push(piv); }
     }
     // ships and sailboats on the Sound and the Atlantic
     const ships = [];
@@ -820,7 +822,7 @@
       for (const sh of ships) { const d = s * sh.v; sh.b.position.set(sh.x0 + Math.cos(sh.a) * d, 0.025, sh.z0 - Math.sin(sh.a) * d); sh.b.rotation.y = sh.a; }
       for (const pl of planes) { const d = s * pl.v; pl.p.position.set(pl.x0 + Math.cos(pl.a) * d, pl.h, pl.z0 - Math.sin(pl.a) * d); pl.p.rotation.y = pl.a; }
       for (const bl of balloons) { bl.b.position.y = bl.y0 + Math.sin(s * 0.5 + bl.ph) * 0.12; bl.b.position.x += 0.0015; }
-      for (const bm of beams) bm.rotation.y = s * 1.3;
+      for (const bm of beams) bm.rotation.y = bm.userData.ph + s * bm.userData.spd;
     };
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true, envMapIntensity: envI });
     if (night) for (const t of [...peaks, ...trees]) t.c = new THREE.Color(t.c).multiplyScalar(0.5).getStyle();
