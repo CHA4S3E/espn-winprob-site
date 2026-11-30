@@ -315,6 +315,29 @@
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); g.translate(-w * 0.15, 0, 0); return g;
   }
 
+  // ------------------------------------------------------------------ life
+  // Geese in V formations crossing the sky, wings flapping. `span` = wingspan in map units.
+  function geese(THREE, root, r, n, box, span, night) {
+    const wing = new THREE.BufferGeometry(), pts = [];
+    for (const sd of [-1, 1]) for (let k = 0; k < 3; k++) { const x0 = sd * k / 3 * span / 2, x1 = sd * (k + 1) / 3 * span / 2, y0 = Math.sin(k / 3 * 1.4) * span * 0.08, y1 = Math.sin((k + 1) / 3 * 1.4) * span * 0.08; pts.push(x0, y0, span * 0.08, x1, y1, span * 0.03, x0, y0, -span * 0.06, x1, y1, span * 0.03, x1, y1, -span * 0.02, x0, y0, -span * 0.06); }
+    wing.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); wing.computeVertexNormals();
+    const body = new THREE.CapsuleGeometry(span * 0.05, span * 0.22, 4, 10); body.rotateX(Math.PI / 2);
+    const mat = new THREE.MeshStandardMaterial({ color: night ? 0x2a2e36 : 0x4a4640, side: THREE.DoubleSide, roughness: 0.8 }), flocks = [];
+    for (let f = 0; f < n; f++) {
+      const fl = new THREE.Group(), birds = [], cnt = 7 + Math.floor(r() * 6);
+      for (let i = 0; i < cnt; i++) { const b = new THREE.Group(), w = new THREE.Mesh(wing, mat), bd = new THREE.Mesh(body, mat); b.add(w, bd); const row = Math.ceil(i / 2), sd = i % 2 ? 1 : -1; b.position.set(sd * row * span * 0.9, 0, row * span * 1.3); fl.add(b); birds.push({ w, ph: r() * 6 }); }
+      const a = r() * 6.283; fl.rotation.y = a; fl.position.set(lerp(box.x[0], box.x[1], r()), lerp(box.y[0], box.y[1], r()), lerp(box.z[0], box.z[1], r())); root.add(fl);
+      flocks.push({ fl, birds, x0: fl.position.x, z0: fl.position.z, a, v: span * (6 + r() * 3) });
+    }
+    return (s) => { for (const f of flocks) { const d = s * f.v; f.fl.position.x = f.x0 - Math.sin(f.a) * d; f.fl.position.z = f.z0 - Math.cos(f.a) * d; for (const b of f.birds) b.w.scale.y = 0.4 + 0.9 * Math.abs(Math.sin(s * 5 + b.ph)); } };
+  }
+  // Wisps of chimney smoke: soft puffs rising, spreading and fading, over a few houses.
+  function chimneySmoke(THREE, root, spots, size, night) {
+    const tex = cloudTex(THREE, 501), puffs = [];
+    for (const c of spots) for (let k = 0; k < 5; k++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, color: night ? 0x8890a0 : 0xf2f2f2, opacity: 0 })); root.add(sp); puffs.push({ sp, c, ph: k / 5 }); }
+    return (s) => { for (const p of puffs) { const t = (s * 0.18 + p.ph + p.c.seed) % 1; p.sp.position.set(p.c.x + t * size * 1.4, p.c.y + t * size * 3.2, p.c.z - t * size * 0.5); p.sp.scale.set(size * (0.35 + t * 1.4), size * (0.25 + t), 1); p.sp.material.opacity = (night ? 0.25 : 0.5) * Math.sin(t * Math.PI); } };
+  }
+
   // ------------------------------------------------------------------ softer shapes
   // Trees as round, lumpy clumps (not gems): a dense sphere pushed out by a few
   // big bumps, smooth-shaded, with vertex colors that darken toward the bottom
@@ -978,8 +1001,10 @@
     // a diorama base for the finale, when this whole model rises out of the Sound
     const base = new THREE.Mesh(new THREE.BoxGeometry(17, 0.4, 10), [sand, sand, new THREE.MeshStandardMaterial({ color: night ? 0x0a1f3a : 0x2a6e9c, roughness: 0.15, metalness: 0.1 }), sand, sand, sand]);
     base.position.set(0.3, -0.2, -0.6); base.visible = false; root.add(base);
+    const flyB = geese(THREE, root, rng(55), 5, { x: [-4, 4], y: [0.5, 1.1], z: [-3, 3] }, 0.012, night);
+    const smoke = chimneySmoke(THREE, root, houses.filter((h, i) => i % 23 === 0).slice(0, 14).map((h, i) => ({ x: h.x, y: h.y + h.sy * 0.7, z: h.z, seed: i * 0.137 })), 0.012, night);
     const clouds = cloudLayer(THREE, root, rng(77), 16, { x: [-6, 6], y: [2.3, 4.2], z: [-5, 7], s: [0.8, 1.8] }, night);
-    return { scene, root, map, rigs, tick: (s, cam) => { tick(s); clouds(s, cam); if (cam) for (const gl of gulls) gl.m.visible = gl.m.position.distanceTo(cam) > 0.18; }, P: map.P, size: SIZE, night, onLand, insetHide, base };
+    return { scene, root, map, rigs, tick: (s, cam) => { tick(s); clouds(s, cam); flyB(s); smoke(s); if (cam) for (const gl of gulls) gl.m.visible = gl.m.position.distanceTo(cam) > 0.18; }, P: map.P, size: SIZE, night, onLand, insetHide, base };
   }
 
   // ------------------------------------------------------------------ Northeast
@@ -1117,6 +1142,57 @@
     scatter(THREE, root, roundBox(THREE, 0.08), new THREE.MeshStandardMaterial({ roughness: 0.7, envMapIntensity: envI }), tHouses, true);
     scatter(THREE, root, gableRoof(THREE), new THREE.MeshStandardMaterial({ roughness: 0.8 }), tRoofs, true);
     if (tWin.length) scatter(THREE, root, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffb860, emissiveIntensity: 2.2 }), tWin, false);
+    // ---- landmarks beside each Family League town (like the Big Ten map's), on the land side of the spot
+    const landmarksAt = [];
+    {
+      const spotC = (key) => { const sp = (opts.northeast.spots || []).find((x) => x.key === key); if (!sp) return null; const ps = spotPts.filter((p) => sp.ids.includes(p.id)); if (!ps.length) return null; return { x: ps.reduce((a, p) => a + p.x, 0) / ps.length, z: ps.reduce((a, p) => a + p.z, 0) / ps.length, n: ps.length }; };
+      // a clear spot near the town: on land, off the stadiums, a little inland (north first)
+      const near = (c, want = 1.15) => { for (let d = want; d < 2.6; d += 0.15) for (let k = 0; k < 16; k++) { const a = -Math.PI / 2 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.39, x = c.x + Math.cos(a) * d * (1 + c.n * 0.25), z = c.z + Math.sin(a) * d; if (landRaw(x, z) > 0.5 && landRaw(x + 0.3, z) > 0.5 && landRaw(x - 0.3, z) > 0.5 && !spotPts.some((p) => Math.hypot(p.x - x, p.z - z) < STAD_R * 2.2)) return { x, z }; } return { x: c.x, z: c.z - want }; };
+      const Mt = (c, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.6, envMapIntensity: envI }, o));
+      const place = (grp, p, rad) => { grp.position.set(p.x, ground(p.x, p.z), p.z); grp.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }); root.add(grp); landmarksAt.push({ x: p.x, z: p.z, r: rad }); };
+      const brick = Mt(night ? 0x5a2a20 : 0xa4523a, { roughness: 0.85 }), whiteM = Mt(0xf4f2ec), goldM = Mt(0xe6b43c, { metalness: 0.9, roughness: 0.2 }), steel = Mt(0xd8dde4, { metalness: 0.7, roughness: 0.25 });
+      // Boston: the gold-domed State House, and a cable-stayed bridge
+      { const c = spotC('boston'); if (c) { const p = near(c), g2 = new THREE.Group();
+        const hall = new THREE.Mesh(roundBox(THREE, 0.06).scale(0.36, 0.14, 0.2), brick); hall.position.y = 0.07;
+        const cols = new THREE.Mesh(roundBox(THREE, 0.1).scale(0.2, 0.1, 0.04), whiteM); cols.position.set(0, 0.07, 0.11);
+        const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.065, 0.05, 32), whiteM); drum.position.y = 0.165;
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(0.065, 40, 20, 0, 6.283, 0, Math.PI / 2), goldM); dome.position.y = 0.19;
+        const lant = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.04, 16), whiteM); lant.position.y = 0.27;
+        g2.add(hall, cols, drum, dome, lant); place(g2, p, 0.3);
+        const bp = { x: p.x + 0.9, z: p.z + 0.25 }, br = new THREE.Group();
+        for (const sd of [-1, 1]) { const tw = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.022, 0.42, 4), steel); tw.position.set(sd * 0.25, 0.21, 0); br.add(tw);
+          for (let k = 0; k < 7; k++) { const L = 0.05 + k * 0.035, cab = new THREE.Mesh(new THREE.CylinderGeometry(0.0018, 0.0018, Math.hypot(L, 0.36 - k * 0.04), 4), whiteM); const mx = sd * 0.25 + (sd > 0 ? -1 : 1) * L / 2, my = 0.05 + (0.36 - k * 0.04) / 2 + 0.03; cab.position.set(mx, my, 0); cab.rotation.z = (sd > 0 ? 1 : -1) * Math.atan2(L, 0.36 - k * 0.04); br.add(cab); } }
+        const deck = new THREE.Mesh(roundBox(THREE, 0.2).scale(0.9, 0.012, 0.05), steel); deck.position.y = 0.05; br.add(deck); br.rotation.y = 0.5; place(br, bp, 0.45); } }
+      // Springfield: the Basketball Hall of Fame -- a silver sphere over a glass base
+      { const c = spotC('springfield'); if (c) { const p = near(c), g2 = new THREE.Group();
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.07, 48), Mt(0x9fc4dc, { metalness: 0.4, roughness: 0.1 })); base.position.y = 0.035;
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(0.13, 48, 32), steel); ball.position.y = 0.2;
+        const seam = new THREE.Mesh(new THREE.TorusGeometry(0.131, 0.004, 8, 64), Mt(0x3a3a40)); seam.position.y = 0.2; const seam2 = seam.clone(); seam2.rotation.y = Math.PI / 2; seam2.rotation.x = Math.PI / 2;
+        const spire = new THREE.Mesh(new THREE.ConeGeometry(0.01, 0.12, 12), steel); spire.position.y = 0.39; g2.add(base, ball, seam, seam2, spire); place(g2, p, 0.25); } }
+      // State College: Old Main's bell tower on its lawn
+      { const c = spotC('statecollege'); if (c) { const p = near(c), g2 = new THREE.Group(), stoneM = Mt(night ? 0x6a6458 : 0xcfc4a8, { roughness: 0.9 });
+        const hall = new THREE.Mesh(roundBox(THREE, 0.05).scale(0.42, 0.12, 0.16), stoneM); hall.position.y = 0.06;
+        const roofM = new THREE.Mesh(gableRoof(THREE), Mt(0x4a4e58)); roofM.scale.set(0.55, 0.06, 0.2); roofM.rotation.y = Math.PI / 4; roofM.position.y = 0.15;
+        const tw = new THREE.Mesh(roundBox(THREE, 0.08).scale(0.07, 0.24, 0.07), stoneM); tw.position.y = 0.2;
+        const belfry = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.06, 8), whiteM); belfry.position.y = 0.35; const cupola = new THREE.Mesh(new THREE.SphereGeometry(0.03, 24, 12, 0, 6.283, 0, Math.PI / 2), whiteM); cupola.position.y = 0.38;
+        const lawn = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.004, 48), Mt(night ? 0x2f5a26 : 0x7fbf4a)); lawn.scale.z = 0.6; lawn.position.y = 0.002; g2.add(lawn, hall, roofM, tw, belfry, cupola); place(g2, p, 0.32); } }
+      // Dover: a red-brick mill with a clock tower
+      { const c = spotC('dover'); if (c) { const p = near(c), g2 = new THREE.Group();
+        const mill = new THREE.Mesh(roundBox(THREE, 0.04).scale(0.46, 0.13, 0.12), brick); mill.position.y = 0.065;
+        const win = new THREE.Mesh(roundBox(THREE, 0.04).scale(0.462, 0.07, 0.122), Mt(night ? 0xffc46b : 0x2a3440, { emissive: night ? 0xffb050 : 0, emissiveIntensity: night ? 1.6 : 0 })); win.position.y = 0.07; win.scale.set(1, 0.5, 1);
+        const tw = new THREE.Mesh(roundBox(THREE, 0.08).scale(0.07, 0.26, 0.07), brick); tw.position.set(0.12, 0.13, 0.03);
+        const clk = new THREE.Mesh(new THREE.CircleGeometry(0.022, 32), whiteM); clk.position.set(0.12, 0.22, 0.067);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.08, 4), Mt(0x3a4a3a)); cap.position.set(0.12, 0.3, 0.03); cap.rotation.y = Math.PI / 4;
+        const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.024, 0.3, 24), brick); stack.position.set(-0.16, 0.15, -0.02);
+        g2.add(mill, win, tw, clk, cap, stack); place(g2, p, 0.3); } }
+      // Smithfield: an apple orchard in neat rows (red-dotted trees)
+      { const c = spotC('smithfield'); if (c) { const p = near(c), g2 = new THREE.Group(), leaf = Mt(night ? 0x26401e : 0x4f8a33, { roughness: 0.85 }), apple = Mt(0xd22a2a), trunkM = Mt(0x5a3e28);
+        const crown = leafClump(THREE, 7, 2), appleG = new THREE.SphereGeometry(0.008, 10, 8);
+        for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) { const t = new THREE.Group(), tr = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.007, 0.04, 8), trunkM); tr.position.y = 0.02; const cr = new THREE.Mesh(crown, leaf); cr.scale.setScalar(0.06); cr.position.y = 0.06; t.add(tr, cr);
+          for (let k = 0; k < 6; k++) { const a = k / 6 * 6.283 + i, ap = new THREE.Mesh(appleG, apple); ap.position.set(Math.cos(a) * 0.03, 0.05 + (k % 3) * 0.012, Math.sin(a) * 0.03); t.add(ap); }
+          t.position.set((i - 2) * 0.09, 0, (j - 1.5) * 0.09); g2.add(t); }
+        g2.rotation.y = 0.3; place(g2, p, 0.3); } }
+    }
     // highways with traffic: I-95 along the coast, I-90 across Massachusetts and New York, I-91 up the Connecticut River, I-80 across PA
     const HWY = [[[40.73, -74.17], [40.95, -73.86], [41.05, -73.54], [41.18, -73.19], [41.31, -72.92], [41.32, -72.08], [41.42, -71.9], [41.8, -71.41], [42.23, -71.17], [42.53, -70.95], [42.87, -70.87], [43.08, -70.76], [43.66, -70.27], [44.08, -69.97], [44.8, -68.78]],
       [[42.36, -71.06], [42.27, -71.8], [42.14, -72.55], [42.29, -73.25], [42.65, -73.75], [43.05, -76.15], [43.15, -77.61], [42.89, -78.88]],
@@ -1195,6 +1271,7 @@
       for (const t of towers) solid.add(t.x, t.z, t.s * 0.8);
       for (const c of steeples) solid.add(c.x, c.z, 0.1);
       for (const c of lighthousesAt) solid.add(c.x, c.z, 0.08);
+      for (const c of landmarksAt) solid.add(c.x, c.z, c.r);
       for (const p of spotPts) solid.add(p.x, p.z, STAD_R * 1.6);
       for (let k = trees.length - 1; k >= 0; k--) { const t = trees[k]; if (solid.hit(t.x, t.z, t.s * 0.5)) trees.splice(k, 1); } }
     scatter(THREE, root, pineGeo(THREE), mat, trees.filter((t) => t.pine), true);
@@ -1227,10 +1304,11 @@
       rigs.set(p.id, { g, st, at: { x: p.x, y: 0.112, z: p.z }, size: SIZE, hover: R * 0.75 });
     }
     const tick = (s) => { neTick(s); waterN.offset.set(s * 0.008, s * 0.005); seaTick(s); clouds.forEach((c, i) => { c.c.position.x = c.x0 + s * 0.1 * (1 + (i % 3)); }); for (const [, rg] of rigs) rg.st.wave(s); };
+    const flyN = geese(THREE, root, rng(66), 7, { x: [-16, 12], y: [1.4, 2.6], z: [-10, 8] }, 0.05, night);
     const lowClouds = cloudLayer(THREE, root, rng(91), 46, { x: [-30, 26], y: [9.8, 12.5], z: [-24, 18], s: [3, 7] }, night); // above the opening descent (a near cloud smeared into a 'stem')
     console.log(`[world] northeast: ${ships.length} ships on clear courses, ${trees.length} trees`);
     const fadeNear = (s, cam) => { if (!cam) return; for (const bl of balloons) { const d = bl.b.position.distanceTo(cam), k = clamp01((d - 1.2) / 2.2); bl.b.visible = k > 0.01; bl.b.traverse((m) => { if (m.material) { m.material.transparent = true; m.material.opacity = k; } }); } };
-    return { scene, root, map, rigs, tick: (s, cam) => { tick(s); lowClouds(s, cam); fadeNear(s, cam); }, P: map.P, size: SIZE, night };
+    return { scene, root, map, rigs, tick: (s, cam) => { tick(s); lowClouds(s, cam); fadeNear(s, cam); flyN(s); }, P: map.P, size: SIZE, night };
   }
 
   // ------------------------------------------------------------------ the camera "lens"

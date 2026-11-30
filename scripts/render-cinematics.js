@@ -207,7 +207,8 @@ const PAGE = `<!doctype html><meta charset="utf-8">
         return DeskWorld.render(host, { geo, branford: world.branford, northeast: world.northeast, landmarks, night, subframes, record: { fps, onFrame: (cv, i) => window.saveFrame(dir, i, cv.toDataURL('image/jpeg', 0.93)) } });
       }, { world, fps: WORLD_FPS, subframes: WORLD_SUB, dir, landmarks: spotsCfg.landmarks || {}, night: NIGHT });
       const file = NIGHT ? 'cinematics/rollcall-night.mp4' : 'cinematics/rollcall.mp4';
-      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(WORLD_FPS), '-i', path.join(dir, '%04d.jpg'), '-vf', `scale=${SIZE[0]}:${SIZE[1]}:flags=lanczos`, '-c:v', 'libx264', '-preset', 'slow', '-crf', '25', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', path.join(DOCS, file)]);
+      // full 1080p (rendered at 1920x1080, no downscale), tuned for the film-like motion blur
+      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(WORLD_FPS), '-i', path.join(dir, '%04d.jpg'), '-vf', `scale=${RENDER[0]}:${RENDER[1]}:flags=lanczos`, '-c:v', 'libx264', '-preset', 'slow', '-tune', 'film', '-crf', '24', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', path.join(DOCS, file)]);
       fs.rmSync(dir, { recursive: true, force: true });
       manifest[NIGHT ? 'rollcallNight' : 'rollcall'] = { file, kind: 'world', night: NIGHT, stamp: rcStampAll, bpm: 104, trackEnd: res.trackEnd, total: res.total, slots: res.slots };
       fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 1));
