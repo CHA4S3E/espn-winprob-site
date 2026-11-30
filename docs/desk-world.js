@@ -1398,6 +1398,7 @@
     const occupied = []; // (x, z, r) footprints, so neighborhoods, marshes and fields don't pile up
     const free = (x, z, rr) => !nearSpot(x, z, STAD_R * 1.7 + rr) && occupied.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + rr);
     const house = (x, z, s, ry, big) => {
+      if (sdB(x, z) < 0.03) return; // not on the beach, not in the surf
       const w = s * (0.9 + r() * 0.6), y = top(x, z), hc = HC[Math.floor(r() * HC.length)], hgt = s * (big ? 1.6 : 0.85);
       houses.push({ x, y: y + hgt / 2, z, s: w, sy: hgt, sz: s, ry, c: night ? new THREE.Color(hc).multiplyScalar(0.72).getStyle() : hc });
       if (r() < 0.55) { const ox = (r() < 0.5 ? -1 : 1) * w * 0.28; chimneys.push({ x: x + Math.cos(ry) * ox, y: y + hgt + s * 0.3, z: z - Math.sin(ry) * ox, s: s * 0.14, sy: s * 0.5, sz: s * 0.14, ry, c: night ? '#3a2420' : ['#8a4a3a', '#7a3e30', '#9a6a5a'][Math.floor(r() * 3)] }); }
@@ -1750,7 +1751,7 @@
     const city = (lat, lon, n, h, spread) => { const c = map.P(lat, lon); for (let i = 0; i < n; i++) { const x = c.x + (r() - 0.5) * spread, z = c.z + (r() - 0.5) * spread, hh = h * 0.6 * (0.3 + r() * r()); if (nearSpot(x, z, 1.0)) continue; const tw0 = 0.09 + r() * 0.06, tc = ['#c9d3dc', '#9fb0c0', '#e6e9ec', '#7f93a6', '#b8a58e', '#a8b8a8'][Math.floor(r() * 6)], gy = ground(x, z); towers.push({ x, y: gy + hh / 2, z, s: tw0, sy: hh, c: tc });
         // a skyline, not boxes: setbacks stepping up the taller towers, mechanical units and a mast on the roofs
         let topY = gy + hh, w = tw0; if (hh > 0.12) for (let k = 0; k < 1 + (hh > 0.22 ? 1 : 0); k++) { const sh = hh * (0.22 - k * 0.06); w *= 0.72; towers.push({ x, y: topY + sh / 2, z, s: w, sy: sh, c: tc }); topY += sh; }
-        roofUnits.push({ x: x + (r() - 0.5) * w * 0.3, y: topY + 0.006, z: z + (r() - 0.5) * w * 0.3, s: w * 0.35, sy: 0.012, sz: w * 0.28, c: '#8a8e94' }); if (hh > 0.25) roofUnits.push({ x, y: topY + 0.04, z, s: 0.006, sy: 0.08, c: '#c8ccd2' }); if (night) for (let k = 0; k < 3; k++) lights.push({ x: x + (r() - 0.5) * 0.4, y: 0.12, z: z + (r() - 0.5) * 0.4, s: 0.03, c: '#ffc46b' }); } };
+        roofUnits.push({ x: x + (r() - 0.5) * w * 0.3, y: topY + 0.006, z: z + (r() - 0.5) * w * 0.3, s: w * 0.35, sy: 0.012, sz: w * 0.28, c: '#8a8e94' }); if (hh > 0.25) roofUnits.push({ x, y: topY + 0.04, z, s: 0.006, sy: 0.08, c: '#c8ccd2' }); if (night) for (let k = 0; k < 3; k++) { const lx = x + (r() - 0.5) * 0.4, lz = z + (r() - 0.5) * 0.4; lights.push({ x: lx, y: ground(lx, lz) + 0.006, z: lz, s: 0.03, c: '#ffc46b' }); } } };
     city(42.357, -71.06, 60, 1.3, 0.6); city(40.75, -73.99, 110, 2.2, 0.9); city(41.76, -72.68, 18, 0.6, 0.35); city(39.95, -75.16, 50, 1.4, 0.6); city(43.66, -70.26, 12, 0.4, 0.3); city(42.1, -72.59, 10, 0.5, 0.35); city(41.82, -71.41, 12, 0.6, 0.35); city(42.65, -73.75, 8, 0.4, 0.3); city(43.07, -70.76, 6, 0.3, 0.25); city(41.31, -72.92, 10, 0.35, 0.3); city(40.79, -77.86, 6, 0.25, 0.25);
     if (night) for (let i = 0; i < 6000; i++) { const x = lerp(-30, 26, r()), z = lerp(-24, 18, r()); if (top(x, z) >= 0.112 && r() < 0.35) lights.push({ x, y: ground(x, z) + 0.004, z, s: 0.02 + r() * 0.02, c: r() < 0.8 ? '#ffb85c' : '#ffe2a6' }); }
     // towns: little clusters of houses and a white steeple across New England and New York
@@ -1759,7 +1760,7 @@
     for (const [la, lo] of TOWNS) {
       const c = map.P(la, lo); if (top(c.x, c.z) < 0.112 || nearSpot(c.x, c.z, 1.2)) continue;
       for (let i = 0; i < 26; i++) {
-        const a = r() * 6.28, d = Math.sqrt(r()) * 0.42, x = c.x + Math.cos(a) * d, z = c.z + Math.sin(a) * d; if (top(x, z) < 0.112) continue;
+        const a = r() * 6.28, d = Math.sqrt(r()) * 0.42, x = c.x + Math.cos(a) * d, z = c.z + Math.sin(a) * d; if (top(x, z) < 0.112 || sdN(x, z) < 0.12) continue; // not on the beach
         const sz = 0.035 + r() * 0.025, ry = r() * 6.28, hc = HC2[Math.floor(r() * HC2.length)];
         const gy = ground(x, z);
         tHouses.push({ x, y: gy + sz * 0.4, z, s: sz, sy: sz * 0.8, ry, c: night ? new THREE.Color(hc).multiplyScalar(0.72).getStyle() : hc });
