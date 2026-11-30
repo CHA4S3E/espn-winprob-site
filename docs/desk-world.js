@@ -391,6 +391,70 @@
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return weld(THREE, g);
   }
+  // Buildings, in the shader: every wall gets real windows (rows by floor, framed, glass catching the
+  // sky), a front door with its step, clapboard siding and corner trim, a darker foundation; at night a
+  // random few rooms are lit, warm, per window. Works out each instance's size from its matrix, so
+  // windows stay window-sized on a cottage or a town hall.
+  function facade(THREE, mat, night, size) { // size: [x, y, z] for a single (non-instanced) mesh whose geometry is already that big
+    mat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n varying vec3 vFacP; varying vec3 vFacN; varying vec3 vFacS; varying float vFacId;').replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vFacS = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vFacId = fract(dot(instanceMatrix[3].xyz, vec3(12.9898, 78.233, 37.719)) * 43.7585);
+          vFacP = position;
+        #else
+          vec3 fGeo = vec3(${size ? size.map((v) => v.toFixed(5)).join(', ') : '1.0, 1.0, 1.0'}); vFacS = fGeo * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz)); vFacId = 0.37; vFacP = position / fGeo;
+        #endif
+        vFacN = normal;`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n varying vec3 vFacP; varying vec3 vFacN; varying vec3 vFacS; varying float vFacId; float facH(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 45.164))) * 43758.5453); }')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+        float facLit = 0.0;
+        if (abs(vFacN.y) < 0.6) {
+          vec3 an = abs(vFacN); bool xFace = an.x > an.z; float W = xFace ? vFacS.z : vFacS.x, Hh = vFacS.y;
+          float floors = clamp(floor(Hh / (0.62 * min(vFacS.x, vFacS.z)) + 0.5), 1.0, 5.0), fh = 1.0 / floors;
+          float cols = max(1.0, floor(W / (Hh * fh * 0.95) + 0.5));
+          float u = (xFace ? vFacP.z : vFacP.x) + 0.5, v = vFacP.y + 0.5;
+          vec2 cell = vec2(u * cols, v / fh), f = fract(cell), id = floor(cell);
+          float fw = length(fwidth(cell)) * 0.7, aa = clamp(1.4 - fw * 2.0, 0.0, 1.0);
+          float found = 1.0 - smoothstep(0.05, 0.07, v);
+          bool front = vFacN.z > 0.6, door = front && id.y < 0.5 && abs(id.x - floor(cols * 0.5)) < 0.5;
+          vec2 lo = door ? vec2(0.33, 0.0) : vec2(0.28, 0.3), hi = door ? vec2(0.67, 0.68) : vec2(0.72, 0.76);
+          float inW = smoothstep(lo.x, lo.x + fw, f.x) * (1.0 - smoothstep(hi.x - fw, hi.x, f.x)) * smoothstep(lo.y, lo.y + fw, f.y) * (1.0 - smoothstep(hi.y - fw, hi.y, f.y));
+          float frame = smoothstep(lo.x - 0.07, lo.x - 0.07 + fw, f.x) * (1.0 - smoothstep(hi.x + 0.07 - fw, hi.x + 0.07, f.x)) * smoothstep(lo.y - 0.06, lo.y - 0.06 + fw, f.y) * (1.0 - smoothstep(hi.y + 0.05 - fw, hi.y + 0.05, f.y)) - inW;
+          float sid = 1.0 - 0.07 * smoothstep(0.75, 0.95, fract(v * floors * 7.0)) * aa;
+          float trim = smoothstep(0.455, 0.47, abs((xFace ? vFacP.z : vFacP.x)));
+          vec3 wall = diffuseColor.rgb * sid; wall = mix(wall, vec3(0.93, 0.92, 0.88), trim * 0.8); wall = mix(wall, wall * 0.55, found);
+          vec3 glass = door ? diffuseColor.rgb * 0.35 + vec3(0.06, 0.04, 0.03) : mix(vec3(0.13, 0.17, 0.22), vec3(0.42, 0.52, 0.62), smoothstep(0.3, 0.76, f.y) * 0.6);
+          vec3 c = mix(wall, vec3(0.95, 0.94, 0.9), clamp(frame, 0.0, 1.0) * aa); c = mix(c, glass, inW * aa);
+          diffuseColor.rgb = c;
+          ${night ? 'facLit = (door ? 0.0 : step(0.55, facH(vec3(id, vFacId * 91.0 + (xFace ? 3.0 : 7.0) + sign(xFace ? vFacN.x : vFacN.z))))) * inW;' : ''}
+        }`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += vec3(1.0, 0.68, 0.32) * facLit * 2.2;`);
+    };
+    mat.customProgramCacheKey = () => 'facade' + (night ? 'N' : 'D') + (size ? size.join(',') : '');
+    return mat;
+  }
+  // Roofs, in the shader: courses of shingles, each course offset, a few weathered ones
+  function shingles(THREE, mat) {
+    mat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n varying vec3 vShP; varying float vShS;').replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vShS = length(instanceMatrix[1].xyz) / max(1e-5, length(instanceMatrix[0].xyz));
+        #else
+          vShS = 0.5;
+        #endif
+        vShP = position;`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n varying vec3 vShP; varying float vShS;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+        { float rows = 9.0; vec2 c = vec2(vShP.x * rows * 1.6 / max(0.2, vShS), (vShP.y + 0.5) * rows); float off = mod(floor(c.y), 2.0) * 0.5; vec2 f = vec2(fract(c.x + off), fract(c.y));
+          float fw = length(fwidth(c)), aa = clamp(1.3 - fw * 2.0, 0.0, 1.0);
+          float course = 1.0 - 0.22 * (1.0 - smoothstep(0.0, 0.12 + fw, f.y)) * aa, joint = 1.0 - 0.12 * (1.0 - smoothstep(0.0, 0.05 + fw, min(f.x, 1.0 - f.x))) * aa;
+          float wx = fract(sin(dot(floor(vec2(c.x + off, c.y)), vec2(12.9898, 78.233))) * 43758.5453);
+          diffuseColor.rgb *= course * joint * (0.9 + 0.2 * wx * aa); }`);
+    };
+    mat.customProgramCacheKey = () => 'shingles';
+    return mat;
+  }
   // Foliage: the trees' leaves, in the shader (60k+ trees can't each carry thousands of vertices).
   // Per tree: the crown's outline breaks into lumpy lobes (seeded by where it stands, so no two match);
   // over the surface, leaf clusters bump the lighting, gaps between them go dark, outer clumps catch
@@ -1085,7 +1149,7 @@
     const nearSpot = (x, z, d) => spotPts.some((p) => Math.hypot(p.x - x, p.z - z) < d);
     const nearRoad = (x, z) => lanes.some((ln) => { for (let d = 0; d < ln.len; d += 0.08) { const p = ln.at(d); if (Math.abs(p.x - x) < 0.05 && Math.abs(p.z - z) < 0.05) return true; } return false; });
     const [lon0, lat0, lon1, lat1] = B.box, pa = map.P(lat0, lon0), pb = map.P(lat1, lon1);
-    const trees = [], houses = [], roofs = [], windows = [];
+    const trees = [], houses = [], roofs = [], windows = [], chimneys = [];
     // woods: tree cover follows a soft noise field, so there are dense stands and open clearings
     const HC = ['#f4f1ea', '#e8e2d4', '#c9d3dc', '#f0e6cf', '#b6c3c9', '#d9c7a6', '#8fa3b5', '#a8b89a', '#c98f6a', '#7b8a9a', '#e6d3b0', '#a8c4d8'];
     const RC = ['#5b4a42', '#3e4a5a', '#7a3b2e', '#4b4b4b', '#2f3e2f', '#6b5a4a'];
@@ -1094,6 +1158,7 @@
     const house = (x, z, s, ry, big) => {
       const w = s * (0.9 + r() * 0.6), y = top(x, z), hc = HC[Math.floor(r() * HC.length)], hgt = s * (big ? 1.6 : 0.85);
       houses.push({ x, y: y + hgt / 2, z, s: w, sy: hgt, sz: s, ry, c: night ? new THREE.Color(hc).multiplyScalar(0.45).getStyle() : hc });
+      if (r() < 0.55) { const ox = (r() < 0.5 ? -1 : 1) * w * 0.28; chimneys.push({ x: x + Math.cos(ry) * ox, y: y + hgt + s * 0.3, z: z - Math.sin(ry) * ox, s: s * 0.14, sy: s * 0.5, sz: s * 0.14, ry, c: night ? '#3a2420' : ['#8a4a3a', '#7a3e30', '#9a6a5a'][Math.floor(r() * 3)] }); }
       roofs.push({ x, y: y + hgt + s * 0.21, z, s: w * 0.81, sx: w * 0.81, sz: s * 0.82, sy: s * 0.42, ry, c: RC[Math.floor(r() * RC.length)] }); // roof geometry is 1.36 across: fits width w and depth s separately (a square roof was up to 1.6x too deep)
       if (night && r() < 0.8) windows.push({ x, y: y + hgt * 0.5, z, s: w * 1.04, sy: hgt * 0.3, sz: s * 1.04, ry, c: '#ffc46b' });
     };
@@ -1178,28 +1243,33 @@
       scatter(THREE, root, leafClump(THREE, 11, 3), leafMat, hi.slice(0, hh), true); scatter(THREE, root, leafClump(THREE, 23, 3), leafMat, hi.slice(hh), true);
       scatter(THREE, root, trunkG, barkMat, trunks(hi), true);
       scatter(THREE, root, leafClump(THREE, 11, 2), leafMat, lo.slice(0, lh), true); scatter(THREE, root, leafClump(THREE, 23, 2), leafMat, lo.slice(lh), true); }
-    scatter(THREE, root, roundBox(THREE, 0.08), new THREE.MeshStandardMaterial({ roughness: 0.7 }), houses, true);
-    scatter(THREE, root, gableRoof(THREE), new THREE.MeshStandardMaterial({ roughness: 0.8 }), roofs, true);
-    if (windows.length) scatter(THREE, root, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffb860, emissiveIntensity: 2.4, roughness: 1 }), windows, false);
+    scatter(THREE, root, roundBox(THREE, 0.08), facade(THREE, new THREE.MeshStandardMaterial({ roughness: 0.7 }), night), houses, true);
+    scatter(THREE, root, roundBox(THREE, 0.15), new THREE.MeshStandardMaterial({ roughness: 0.85 }), chimneys, true);
+    scatter(THREE, root, gableRoof(THREE), shingles(THREE, new THREE.MeshStandardMaterial({ roughness: 0.8 })), roofs, true);
+    // (lit windows are drawn by the facade shader now)
     // landmarks
     const white = new THREE.MeshStandardMaterial({ color: 0xf7f5ef, roughness: 0.6, emissive: night ? 0x2a2a30 : 0 });
+    const whiteFac = facade(THREE, white.clone(), night), roofSh = shingles(THREE, new THREE.MeshStandardMaterial({ color: 0x5a5a5a }));
     if (LM.green) { // the green, its three white churches and the town hall
       const c = map.P(LM.green.lat, LM.green.lon);
       const lawn = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.004, 0.16), new THREE.MeshStandardMaterial({ color: night ? 0x2f5a26 : 0x8fca5a, roughness: 0.9 })); lawn.position.set(c.x, top(c.x, c.z) + 0.002, c.z); lawn.receiveShadow = true; root.add(lawn);
       for (const [dx, dz, big] of [[-0.12, -0.1, 0], [0.13, -0.1, 0], [0.0, 0.11, 1]]) {
         const ch = new THREE.Group(), w = big ? 1.3 : 1;
-        const body = new THREE.Mesh(roundBox(THREE, 0.06), white); body.scale.set(0.035 * w, 0.03 * w, 0.06 * w); body.position.y = 0.015 * w;
-        const roof = new THREE.Mesh(gableRoof(THREE), new THREE.MeshStandardMaterial({ color: 0x5a5a5a })); roof.position.y = 0.04 * w; roof.rotation.y = Math.PI / 2; roof.scale.set(0.0485 * w, 0.02 * w, 0.0285 * w); // ridge along the nave, overhang ~10%
-        const tower = new THREE.Mesh(roundBox(THREE, 0.1), white); tower.scale.set(0.016, 0.045, 0.016); tower.position.set(0, 0.045, 0.026);
+        const body = new THREE.Mesh(roundBox(THREE, 0.06), whiteFac); body.scale.set(0.035 * w, 0.03 * w, 0.06 * w); body.position.y = 0.015 * w;
+        const roof = new THREE.Mesh(gableRoof(THREE), roofSh); roof.position.y = 0.04 * w; roof.rotation.y = Math.PI / 2; roof.scale.set(0.0485 * w, 0.02 * w, 0.0285 * w); // ridge along the nave, overhang ~10%
+        const tower = new THREE.Mesh(roundBox(THREE, 0.1), whiteFac); tower.scale.set(0.016, 0.045, 0.016); tower.position.set(0, 0.045, 0.026);
         const spire = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.045, 20), white); spire.position.set(0, 0.09, 0.026);
         ch.add(body, roof, tower, spire); ch.traverse((m) => { m.castShadow = true; }); ch.position.set(c.x + dx, top(c.x + dx, c.z + dz) + 0.004, c.z + dz); root.add(ch);
       }
     }
     if (LM.station) { // the station and a Shore Line train on the platform
       const c = map.P(LM.station.lat, LM.station.lon);
-      const st = new THREE.Mesh(roundBox(THREE, 0.08), new THREE.MeshStandardMaterial({ color: 0x8a3b2e, roughness: 0.7 })); st.scale.set(0.06, 0.02, 0.025); st.position.set(c.x, top(c.x, c.z) + 0.01, c.z); st.castShadow = true; root.add(st);
+      const st = new THREE.Mesh(roundBox(THREE, 0.08), facade(THREE, new THREE.MeshStandardMaterial({ color: 0x8a3b2e, roughness: 0.7 }), night)); st.scale.set(0.06, 0.02, 0.025); st.position.set(c.x, top(c.x, c.z) + 0.01, c.z); st.castShadow = true; root.add(st);
+      const sr = new THREE.Mesh(gableRoof(THREE), roofSh); sr.scale.set(0.048, 0.012, 0.022); sr.position.set(c.x, top(c.x, c.z) + 0.026, c.z); sr.castShadow = true; root.add(sr);
+      const can = new THREE.Mesh(roundBox(THREE, 0.2), new THREE.MeshStandardMaterial({ color: 0x3a4a3a, roughness: 0.6 })); can.scale.set(0.16, 0.0025, 0.014); can.position.set(c.x - 0.04, top(c.x, c.z) + 0.018, c.z + 0.02); can.rotation.y = -0.18; can.castShadow = true; root.add(can);
+      for (let k = 0; k < 5; k++) { const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.0012, 0.0012, 0.016, 6), white); pl.position.set(c.x - 0.11 + k * 0.035, top(c.x, c.z) + 0.009, c.z + 0.02 + Math.sin(0.18) * (k * 0.035 - 0.07)); root.add(pl); }
       const train = new THREE.Group();
-      for (let i = 0; i < 5; i++) { const car = new THREE.Mesh(roundBox(THREE, 0.2).scale(0.05, 0.014, 0.013), new THREE.MeshStandardMaterial({ color: i ? 0xb8c0c8 : 0xd23c2c, metalness: 0.4, roughness: 0.4, emissive: night ? 0x6a5a30 : 0 })); car.position.x = i * 0.054; car.castShadow = true; train.add(car); }
+      for (let i = 0; i < 5; i++) { const car = new THREE.Mesh(roundBox(THREE, 0.2).scale(0.05, 0.014, 0.013), facade(THREE, new THREE.MeshStandardMaterial({ color: i ? 0xb8c0c8 : 0xd23c2c, metalness: 0.4, roughness: 0.4 }), night, [0.05, 0.014, 0.013])); car.position.x = i * 0.054; car.castShadow = true; train.add(car); }
       train.position.set(c.x - 0.1, top(c.x - 0.1, c.z + 0.03) + 0.008, c.z + 0.03); train.rotation.y = -0.18; root.add(train);
     }
     const marinas = (LM.marinas || []).concat(LM.branfordPoint ? [] : []);
@@ -1426,7 +1496,7 @@
     city(42.357, -71.06, 60, 1.3, 0.6); city(40.75, -73.99, 110, 2.2, 0.9); city(41.76, -72.68, 18, 0.6, 0.35); city(39.95, -75.16, 50, 1.4, 0.6); city(43.66, -70.26, 12, 0.4, 0.3); city(42.1, -72.59, 10, 0.5, 0.35); city(41.82, -71.41, 12, 0.6, 0.35); city(42.65, -73.75, 8, 0.4, 0.3); city(43.07, -70.76, 6, 0.3, 0.25); city(41.31, -72.92, 10, 0.35, 0.3); city(40.79, -77.86, 6, 0.25, 0.25);
     if (night) for (let i = 0; i < 6000; i++) { const x = lerp(-30, 26, r()), z = lerp(-24, 18, r()); if (top(x, z) >= 0.112 && r() < 0.35) lights.push({ x, y: ground(x, z) + 0.004, z, s: 0.02 + r() * 0.02, c: r() < 0.8 ? '#ffb85c' : '#ffe2a6' }); }
     // towns: little clusters of houses and a white steeple across New England and New York
-    const tHouses = [], tRoofs = [], tWin = [], steeples = [], lighthousesAt = [];
+    const tHouses = [], tRoofs = [], tWin = [], tChim = [], steeples = [], lighthousesAt = [];
     const TOWNS = [[41.31, -72.92], [41.76, -72.68], [41.56, -72.65], [41.35, -72.1], [41.52, -71.31], [41.49, -71.71], [41.82, -71.41], [42.27, -71.8], [42.63, -71.32], [42.52, -70.9], [41.7, -70.3], [41.64, -70.93], [41.28, -70.1], [43.66, -70.26], [44.1, -69.1], [44.8, -68.78], [43.2, -71.54], [42.93, -72.28], [43.63, -72.32], [44.48, -73.21], [44.26, -72.58], [43.31, -73.64], [42.65, -73.75], [42.45, -73.25], [42.1, -75.91], [43.05, -76.15], [41.5, -74.01], [40.96, -73.87], [41.03, -72.3], [40.88, -72.4], [41.97, -72.6], [42.37, -72.52], [43.1, -73.8], [42.25, -74.0], [41.25, -75.88], [40.27, -76.88], [40.6, -75.47], [41.41, -75.66], [42.9, -78.88], [43.15, -77.61]];
     for (const [la, lo] of TOWNS) {
       const c = map.P(la, lo); if (top(c.x, c.z) < 0.112 || nearSpot(c.x, c.z, 1.2)) continue;
@@ -1436,14 +1506,15 @@
         const gy = ground(x, z);
         tHouses.push({ x, y: gy + sz * 0.4, z, s: sz, sy: sz * 0.8, ry, c: night ? new THREE.Color(hc).multiplyScalar(0.45).getStyle() : hc });
         tRoofs.push({ x, y: gy + sz * 1.0, z, s: sz * 0.81, sy: sz * 0.4, ry, c: ['#5b4a42', '#3e4a5a', '#7a3b2e', '#4b4b4b'][Math.floor(r() * 4)] });
-        if (night && r() < 0.8) tWin.push({ x, y: gy + sz * 0.42, z, s: sz * 1.05, sy: sz * 0.28, ry, c: '#ffc46b' });
+        if (r() < 0.55) tChim.push({ x: x + Math.cos(ry) * sz * 0.22, y: gy + sz * 1.0, z: z - Math.sin(ry) * sz * 0.22, s: sz * 0.12, sy: sz * 0.45, sz: sz * 0.12, ry, c: night ? '#3a2420' : '#8a4a3a' });
       }
       const st = new THREE.Group(), wm = new THREE.MeshStandardMaterial({ color: 0xf7f5ef, emissive: night ? 0x2a2a30 : 0 });
       const body = new THREE.Mesh(roundBox(THREE, 0.08).scale(0.07, 0.07, 0.12), wm); body.position.y = 0.035; const spire = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.14, 20), wm); spire.position.set(0, 0.14, 0.05);
       st.add(body, spire); st.position.set(c.x, ground(c.x, c.z), c.z); steeples.push(c); st.traverse((m) => { m.castShadow = true; }); root.add(st);
     }
-    scatter(THREE, root, roundBox(THREE, 0.08), new THREE.MeshStandardMaterial({ roughness: 0.7, envMapIntensity: envI }), tHouses, true);
-    scatter(THREE, root, gableRoof(THREE), new THREE.MeshStandardMaterial({ roughness: 0.8 }), tRoofs, true);
+    scatter(THREE, root, roundBox(THREE, 0.08), facade(THREE, new THREE.MeshStandardMaterial({ roughness: 0.7, envMapIntensity: envI }), night), tHouses, true);
+    scatter(THREE, root, gableRoof(THREE), shingles(THREE, new THREE.MeshStandardMaterial({ roughness: 0.8 })), tRoofs, true);
+    scatter(THREE, root, roundBox(THREE, 0.15), new THREE.MeshStandardMaterial({ roughness: 0.85 }), tChim, true);
     if (tWin.length) scatter(THREE, root, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffb860, emissiveIntensity: 2.2 }), tWin, false);
     // ---- landmarks beside each Family League town (like the Big Ten map's), on the land side of the spot
     const landmarksAt = [], lmPops = [];
@@ -1454,10 +1525,18 @@
       const Mt = (c, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.6, envMapIntensity: envI }, o));
       let lmKey = null; const place = (grp, p, rad) => { lmPops.push({ grp, key: lmKey }); grp.position.set(p.x, ground(p.x, p.z), p.z); grp.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }); root.add(grp); landmarksAt.push({ x: p.x, z: p.z, r: rad }); };
       const brick = Mt(night ? 0x5a2a20 : 0xa4523a, { roughness: 0.85 }), whiteM = Mt(0xf4f2ec), goldM = Mt(0xe6b43c, { metalness: 0.9, roughness: 0.2 }), steel = Mt(0xd8dde4, { metalness: 0.7, roughness: 0.25 });
+      const fac = (m, size) => facade(THREE, m.clone(), night, size); // a landmark's walls with real windows and doors
+      const portico = (w, h, n, mat) => { const pg = new THREE.Group(); for (let i = 0; i < n; i++) { const cl = new THREE.Mesh(new THREE.CylinderGeometry(0.0065, 0.0075, h, 16), mat); cl.position.set((i / (n - 1) - 0.5) * w, h / 2 + 0.008, 0); pg.add(cl); }
+        const ent = new THREE.Mesh(roundBox(THREE, 0.1).scale(w * 1.1, 0.012, 0.03), mat); ent.position.y = h + 0.014;
+        const ped2 = new THREE.Mesh(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-w * 0.58, 0, 0.015), new THREE.Vector3(w * 0.58, 0, 0.015), new THREE.Vector3(0, 0.045, 0.015), new THREE.Vector3(-w * 0.58, 0, -0.015), new THREE.Vector3(w * 0.58, 0, -0.015), new THREE.Vector3(0, 0.045, -0.015)]), mat);
+        ped2.geometry.setIndex([0, 1, 2, 5, 4, 3, 0, 2, 5, 0, 5, 3, 1, 4, 5, 1, 5, 2]); ped2.geometry.computeVertexNormals(); ped2.position.y = h + 0.02;
+        for (let k = 0; k < 3; k++) { const st = new THREE.Mesh(roundBox(THREE, 0.1).scale(w * 1.05, 0.004, 0.03 + k * 0.012), mat); st.position.set(0, 0.002 + (2 - k) * 0.004, 0.01 + k * 0.006); pg.add(st); }
+        pg.add(ent, ped2); return pg; };
       // Boston: the gold-domed State House, and a cable-stayed bridge
       { lmKey = 'boston'; const c = spotC('boston'); if (c) { const p = near(c), g2 = new THREE.Group();
-        const hall = new THREE.Mesh(roundBox(THREE, 0.06).scale(0.36, 0.14, 0.2), brick); hall.position.y = 0.07;
-        const cols = new THREE.Mesh(roundBox(THREE, 0.1).scale(0.2, 0.1, 0.04), whiteM); cols.position.set(0, 0.07, 0.11);
+        const hall = new THREE.Mesh(roundBox(THREE, 0.06).scale(0.36, 0.14, 0.2), fac(brick, [0.36, 0.14, 0.2])); hall.position.y = 0.07;
+        const cols = portico(0.2, 0.1, 8, whiteM); cols.position.set(0, 0, 0.12);
+        const corn = new THREE.Mesh(roundBox(THREE, 0.2).scale(0.37, 0.012, 0.21), whiteM); corn.position.y = 0.142; g2.add(corn);
         const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.065, 0.05, 32), whiteM); drum.position.y = 0.165;
         const dome = new THREE.Mesh(new THREE.SphereGeometry(0.065, 40, 20, 0, 6.283, 0, Math.PI / 2), goldM); dome.position.y = 0.19;
         const lant = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.04, 16), whiteM); lant.position.y = 0.27;
@@ -1476,16 +1555,19 @@
         const spire = new THREE.Mesh(new THREE.ConeGeometry(0.01, 0.12, 12), steel); spire.position.y = 0.39; g2.add(base, ball, seam, seam2, spire); place(g2, p, 0.25); } }
       // State College: Old Main's bell tower on its lawn
       { lmKey = 'statecollege'; const c = spotC('statecollege'); if (c) { const p = near(c), g2 = new THREE.Group(), stoneM = Mt(night ? 0x6a6458 : 0xcfc4a8, { roughness: 0.9 });
-        const hall = new THREE.Mesh(roundBox(THREE, 0.05).scale(0.42, 0.12, 0.16), stoneM); hall.position.y = 0.06;
+        const hall = new THREE.Mesh(roundBox(THREE, 0.05).scale(0.42, 0.12, 0.16), fac(stoneM, [0.42, 0.12, 0.16])); hall.position.y = 0.06;
+        { const pc = portico(0.12, 0.095, 6, whiteM); pc.position.set(0, 0, 0.09); g2.add(pc); }
+        for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2, ck = new THREE.Mesh(new THREE.CircleGeometry(0.018, 32), Mt(0xf8f4e8, { emissive: night ? 0xffe0a0 : 0, emissiveIntensity: night ? 1.2 : 0 })); ck.position.set(Math.sin(a) * 0.0362, 0.29, Math.cos(a) * 0.0362); ck.rotation.y = a; g2.add(ck);
+          const hd = new THREE.Mesh(roundBox(THREE, 0.2).scale(0.002, 0.014, 0.001), Mt(0x1a1a1a)); hd.position.set(Math.sin(a) * 0.0372, 0.294, Math.cos(a) * 0.0372); hd.rotation.y = a; hd.rotation.z = 0.6; g2.add(hd); }
         const roofM = new THREE.Mesh(gableRoof(THREE), Mt(0x4a4e58)); roofM.scale.set(0.333, 0.06, 0.129); roofM.position.y = 0.15;
-        const tw = new THREE.Mesh(roundBox(THREE, 0.08).scale(0.07, 0.24, 0.07), stoneM); tw.position.y = 0.2;
+        const tw = new THREE.Mesh(roundBox(THREE, 0.08).scale(0.07, 0.24, 0.07), fac(stoneM, [0.07, 0.24, 0.07])); tw.position.y = 0.2;
         const belfry = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.06, 8), whiteM); belfry.position.y = 0.35; const cupola = new THREE.Mesh(new THREE.SphereGeometry(0.03, 24, 12, 0, 6.283, 0, Math.PI / 2), whiteM); cupola.position.y = 0.38;
         const lawn = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.004, 48), Mt(night ? 0x2f5a26 : 0x7fbf4a)); lawn.scale.z = 0.6; lawn.position.y = 0.002; g2.add(lawn, hall, roofM, tw, belfry, cupola); place(g2, p, 0.32); } }
       // Dover: a red-brick mill with a clock tower
       { lmKey = 'dover'; const c = spotC('dover'); if (c) { const p = near(c), g2 = new THREE.Group();
-        const mill = new THREE.Mesh(roundBox(THREE, 0.04).scale(0.46, 0.13, 0.12), brick); mill.position.y = 0.065;
-        const win = new THREE.Mesh(roundBox(THREE, 0.04).scale(0.462, 0.07, 0.122), Mt(night ? 0xffc46b : 0x2a3440, { emissive: night ? 0xffb050 : 0, emissiveIntensity: night ? 1.6 : 0 })); win.position.y = 0.07; win.scale.set(1, 0.5, 1);
-        const tw = new THREE.Mesh(roundBox(THREE, 0.08).scale(0.07, 0.26, 0.07), brick); tw.position.set(0.12, 0.13, 0.03);
+        const mill = new THREE.Mesh(roundBox(THREE, 0.04).scale(0.46, 0.13, 0.12), fac(brick, [0.46, 0.13, 0.12])); mill.position.y = 0.065;
+        const win = new THREE.Group(); for (let k = 0; k < 2; k++) { const ln = new THREE.Mesh(roundBox(THREE, 0.2).scale(0.465, 0.005, 0.125), whiteM); ln.position.y = 0.045 + k * 0.045; win.add(ln); }
+        const tw = new THREE.Mesh(roundBox(THREE, 0.08).scale(0.07, 0.26, 0.07), fac(brick, [0.07, 0.26, 0.07])); tw.position.set(0.12, 0.13, 0.03);
         const clk = new THREE.Mesh(new THREE.CircleGeometry(0.022, 32), whiteM); clk.position.set(0.12, 0.22, 0.067);
         const cap = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.08, 4), Mt(0x3a4a3a)); cap.position.set(0.12, 0.3, 0.03); cap.rotation.y = Math.PI / 4;
         const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.024, 0.3, 24), brick); stack.position.set(-0.16, 0.15, -0.02);
