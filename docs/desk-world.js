@@ -23,9 +23,9 @@
   'use strict';
   const D2R = Math.PI / 180;
   // Early-to-mid fall: about two thirds of the broadleaf trees have turned.
-  const FALL = ['#d9822b', '#c4512a', '#e3a32f', '#a8243a', '#e8bf4a', '#b8462a', '#d96f2b', '#8e1f30', '#c99a2e'];
-  const STILL_GREEN = ['#3f7a34', '#4f8a3a', '#5d9840', '#6a9e46', '#3a6e30', '#57873a'];
-  const PINES = ['#4c8a46', '#57964f', '#43803f']; // (they rendered nearly black in the woods)
+  const FALL = ['#e8913a', '#d6623a', '#f0b23e', '#c4384a', '#f2cc58', '#cf5a36', '#ea8038', '#b0323e', '#dcae42']; // (brighter: the woods read too dark)
+  const STILL_GREEN = ['#5a9a46', '#69a84c', '#78b452', '#86ba5a', '#54903f', '#71a84a'];
+  const PINES = ['#5a9a50', '#66a65a', '#4f8f48']; // (they rendered nearly black in the woods)
   const FALLN = noise2(4711);
   // mostly green, with fall in patches (whole stands of red and gold together, like the reference) rather than sprinkled
   const leafColor = (r, x, z, f = 0.55) => { const pch = x == null ? 0.3 : clamp01((FALLN.fbm(x * f, z * f, 3) - 0.47) / 0.12); return r() < 0.1 + pch * 0.8 ? FALL[Math.floor(r() * FALL.length)] : STILL_GREEN[Math.floor(r() * STILL_GREEN.length)]; };
@@ -552,7 +552,7 @@
         ${pine ? `const float FF = 24.0;
         float fFade = clamp(1.6 - length(fwidth(vFolP)) * FF * 0.9, 0.0, 1.0);
         float fH = fnoise(vFolP * FF) * 0.55 + fnoise(vFolP * FF * 2.2 + 3.1) * 0.3 + fnoise(vFolP * FF * 4.7 + 7.7) * 0.15;
-        diffuseColor.rgb *= mix(1.0, 0.62 + 0.62 * smoothstep(0.2, 0.8, fH), fFade);`
+        diffuseColor.rgb *= mix(1.0, 0.8 + 0.4 * smoothstep(0.2, 0.8, fH), fFade);`
         : `// fine leaves over each clump (the clumps themselves are geometry now)
         float fFade = clamp(1.6 - length(fwidth(vFolP)) * 22.0 * 0.9, 0.0, 1.0);
         float leaf = fnoise(vFolP * 22.0) * 0.6 + fnoise(vFolP * 47.0 + 3.1) * 0.4;
@@ -619,7 +619,7 @@
   function lobeCrown(THREE, seed, seg = 1) {
     const base = weld(THREE, new THREE.IcosahedronGeometry(1, seg)), bp = base.attributes.position, bi = base.index.array, pos = [], col = [], idx = [];
     for (const [cx, cy, cz, cr] of LOBES(seed)) { const o = pos.length / 3; for (let i = 0; i < bp.count; i++) { const nx = bp.getX(i), ny = bp.getY(i), nz = bp.getZ(i), x = cx + nx * cr, y = cy + ny * cr, z = cz + nz * cr; pos.push(x, y, z);
-        const k = (0.78 + 0.32 * Math.min(1, (y + 0.4) / 0.9)) * (0.75 + 0.25 * Math.min(1, Math.hypot(x, y - 0.05, z) / 0.65)); col.push(k + Math.max(0, ny) * 0.12, k + Math.max(0, ny) * 0.1, k); }
+        const k = (0.9 + 0.25 * Math.min(1, (y + 0.4) / 0.9)) * (0.88 + 0.14 * Math.min(1, Math.hypot(x, y - 0.05, z) / 0.65)); col.push(k + Math.max(0, ny) * 0.12, k + Math.max(0, ny) * 0.1, k); }
       for (let i = 0; i < bi.length; i++) idx.push(bi[i] + o); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
   }
@@ -637,14 +637,14 @@
         const L = 0.1 + r() * 0.045, Wd = L * 0.66, d1 = a1.clone().multiplyScalar(Math.cos(tw)).addScaledVector(a2, Math.sin(tw)), d2 = new THREE.Vector3().crossVectors(n, d1).normalize().applyAxisAngle(d1, tl);
         cN.crossVectors(d1, d2).normalize(); if (cN.dot(n) < 0) cN.negate();
         const o = pos.length / 3, outer = Math.min(1, Math.hypot(v.x, v.y - 0.05, v.z) / 0.65);
-        const k2 = (0.86 + 0.3 * Math.min(1, (v.y + 0.4) / 0.9)) * (0.72 + 0.34 * outer) * (0.85 + r() * 0.3), sun = Math.max(0, n.y) * 0.22;
+        const k2 = (0.95 + 0.25 * Math.min(1, (v.y + 0.4) / 0.9)) * (0.86 + 0.2 * outer) * (0.9 + r() * 0.2), sun = Math.max(0, n.y) * 0.22;
         for (const [cu, cl] of [[-0.5, 1], [0.5, 1], [0.5, 0], [-0.5, 0]]) { const p2 = v.clone().addScaledVector(d1, cu * Wd).addScaledVector(d2, (cl - 0.5) * L); pos.push(p2.x, p2.y, p2.z); uv.push(cu + 0.5, cl);
           const bn = n.clone().multiplyScalar(0.55).addScaledVector(cN, 0.45).normalize(); nn.push(bn.x, bn.y, bn.z); col.push(Math.min(1.35, k2 + sun), Math.min(1.35, k2 + sun * 0.85), Math.min(1.35, k2 * 0.97 + sun * 0.3)); }
         idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
       } }
     const leaves = new THREE.BufferGeometry(); leaves.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); leaves.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); leaves.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); leaves.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); leaves.setIndex(idx);
     // the dark inside of each lobe (what shows between the leaves)
-    const cores = lobeCrown(THREE, seed, 1); { const cp = cores.attributes.position, cc = cores.attributes.color; for (let i = 0; i < cp.count; i++) { cp.setXYZ(i, cp.getX(i) * 0.82, cp.getY(i) * 0.82 + 0.01, cp.getZ(i) * 0.82); const k = 0.5 + 0.16 * Math.min(1, (cp.getY(i) + 0.3) / 0.75); cc.setXYZ(i, k, k, k); } cores.computeVertexNormals(); }
+    const cores = lobeCrown(THREE, seed, 1); { const cp = cores.attributes.position, cc = cores.attributes.color; for (let i = 0; i < cp.count; i++) { cp.setXYZ(i, cp.getX(i) * 0.82, cp.getY(i) * 0.82 + 0.01, cp.getZ(i) * 0.82); const k = 0.62 + 0.16 * Math.min(1, (cp.getY(i) + 0.3) / 0.75); cc.setXYZ(i, k, k, k); } cores.computeVertexNormals(); }
     // branches: from the top of the trunk up into each lobe, forking once
     const parts = []; const limb = (ax, ay, az, bx, by, bz, ra, rb) => { const A = new THREE.Vector3(ax, ay, az), B = new THREE.Vector3(bx, by, bz), d = B.clone().sub(A), c = new THREE.CylinderGeometry(rb, ra, d.length(), 6, 1, true); c.translate(0, d.length() / 2, 0); c.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); c.translate(ax, ay, az); parts.push(c); };
     for (const [cx, cy, cz, cr] of lobes) { const mx = cx * 0.45, my = -0.18 + (cy + 0.2) * 0.4, mz = cz * 0.45; limb(0, -0.5, 0, mx, my, mz, 0.04, 0.026); limb(mx, my, mz, cx * 0.85, cy - cr * 0.2, cz * 0.85, 0.024, 0.01); limb(mx, my, mz, cx * 0.6 + (r() - 0.5) * 0.15, cy + cr * 0.3, cz * 0.6 + (r() - 0.5) * 0.15, 0.018, 0.008); }
@@ -983,7 +983,7 @@
         ring(4, R * 1.24, (x, z, a, i) => { const c = add(new THREE.Mesh(new THREE.CylinderGeometry(R * 0.03, R * 0.045, R * 0.26, 20), M(0x2a2a2e, { metalness: 0.8, roughness: 0.3 })), x, R * 0.44, z); c.rotation.order = 'YZX'; c.rotation.y = -a; c.rotation.z = Math.PI / 2 - 0.25;
           const puff = add(new THREE.Mesh(new THREE.SphereGeometry(R * 0.06, 16, 12), new THREE.MeshStandardMaterial({ color: 0xeeeeee, transparent: true, opacity: 0, roughness: 1, depthWrite: false })), x * 1.25, R * 0.5, z * 1.25); puff.castShadow = false;
           ticks.push((s) => { const ph = (s * 0.35 + i * 0.25) % 1; puff.scale.setScalar(0.4 + ph * 2.2); puff.material.opacity = ph < 0.6 ? (0.6 - ph) * 1.2 : 0; puff.position.set(x * (1.22 + ph * 0.25), R * (0.5 + ph * 0.3), z * (1.22 + ph * 0.25)); }); }); break;
-      case 'castle': case 'crusade': wall = 0xbdb6a6; crenels(); corners(R * 1.14, (x, z) => { tower(x, z, R * 0.75, R * 0.11, teamM); pennant(x, z, R * 1.12); });
+      case 'castle': case 'crusade': wall = 0xbdb6a6; if (kit === 'castle') crenels(); corners(R * 1.14, (x, z) => { tower(x, z, R * 0.75, R * 0.11, teamM); pennant(x, z, R * 1.12); });
         ring(10, R * 1.08, (x, z, a, i) => { const sh = add(new THREE.Mesh(new THREE.CircleGeometry(R * 0.055, 28), M(i % 2 ? col : 0xf0e6c8, { side: THREE.DoubleSide, metalness: 0.4 })), x, R * 0.22, z); sh.lookAt(x * 3, R * 0.22, z * 3); });
         if (kit === 'castle') { // the sword in the stone
           add(new THREE.Mesh(new THREE.DodecahedronGeometry(R * 0.12, 2), stone), side, R * 0.08, 0).scale.y = 0.6;
@@ -1369,11 +1369,11 @@
       const colorAt = (x, z, h, c) => {
         c.copy(tCountry).lerp(tTown, townRaw(x, z));
         const fm = clamp01((wood(x, z) - 0.55) / 0.2) * clamp01((NB.fbm(x * 1.6, z * 1.6, 3) - 0.38) / 0.12);
-        if (fm > 0.02) { const q = NB.fbm(x * 14, z * 14, 3); c.lerp(CANOPY[Math.min(CANOPY.length - 1, Math.floor(q * q * CANOPY.length * 1.6))], fm * 0.45); }
+        if (fm > 0.02) { const q = NB.fbm(x * 14, z * 14, 3); c.lerp(CANOPY[Math.min(CANOPY.length - 1, Math.floor(q * q * CANOPY.length * 1.6))], fm * 0.12); }
         const farm = (1 - fm) * (1 - townRaw(x, z)) * clamp01((NB.fbm(x * 1.1 + 20, z * 1.1, 3) - 0.47) / 0.08);
         c.farm = farm; // fields: drawn by the terrain shader (fieldShader)
         { const bs = 1 - sstep(0.015, 0.045, sdB(x, z)); if (bs > 0) { c.lerp(BEACH, bs); c.farm = (c.farm || 0) * (1 - bs); } } // sand where the land runs down into the water
-        c.multiplyScalar((0.93 + 0.18 * NB.fbm(x * 9, z * 9, 2) + 0.08 * (NB.n(x * 140, z * 140) - 0.5)) * (night ? 0.8 : 1.0));
+        c.multiplyScalar((0.93 + 0.18 * NB.fbm(x * 9, z * 9, 2) + 0.04 * (NB.n(x * 30, z * 30) - 0.5)) * (night ? 0.8 : 1.0));
       };
       const paint = paintGround(THREE, TB, 4096, { NX, NZ: NZc, h: hgrid }, colorAt);
       const idx = [];
@@ -1728,12 +1728,12 @@
         // the woods themselves, painted on the ground under the 3D trees: a mottled fall canopy
         // (russet, gold, orange, the last greens) wherever the forest stands are
         const fm = clamp01((NZ.fbm(x * 0.9, z * 0.9, 3) - 0.4) / 0.12) * clamp01(forest(x, z)) * (1 - clamp01((h - 0.9) / 0.3));
-        if (fm > 0.02) { const q = NZ.fbm(x * 9, z * 9, 3), cc = CANOPY[Math.min(CANOPY.length - 1, Math.floor(q * q * CANOPY.length * 1.6))]; c.lerp(cc, fm * 0.7); }
+        if (fm > 0.02) { const q = NZ.fbm(x * 9, z * 9, 3), cc = CANOPY[Math.min(CANOPY.length - 1, Math.floor(q * q * CANOPY.length * 1.6))]; c.lerp(cc, fm * 0.12); }
         // farm country between the woods: low, open land in a patchwork of fields
         const farm = (1 - fm) * (1 - clamp01((h - 0.18) / 0.15)) * clamp01((NZ.fbm(x * 0.6 + 40, z * 0.6, 3) - 0.45) / 0.1);
         c.farm = farm; // fields: drawn by the terrain shader (fieldShader)
         { const bs = 1 - sstepN(0.04, 0.12, sdN(x, z)); if (bs > 0) { c.lerp(BEACH, bs); c.farm = (c.farm || 0) * (1 - bs); } } // sand where the land meets the sea
-        c.multiplyScalar(1.0 + 0.22 * NZ.fbm(x * 5, z * 5, 2) + 0.08 * (NZ.n(x * 60, z * 60) - 0.5)); if (night) c.multiplyScalar(0.72);
+        c.multiplyScalar(1.0 + 0.22 * NZ.fbm(x * 5, z * 5, 2) + 0.04 * (NZ.n(x * 10, z * 10) - 0.5)); if (night) c.multiplyScalar(0.72);
       };
       const paint = paintGround(THREE, BOX, 4096, { NX, NZ: NZc, h: hgrid }, colorAt);
       const idx = [];
@@ -1793,7 +1793,7 @@
     {
       const spotC = (key) => { const sp = (opts.northeast.spots || []).find((x) => x.key === key); if (!sp) return null; const ps = spotPts.filter((p) => sp.ids.includes(p.id)); if (!ps.length) return null; return { x: ps.reduce((a, p) => a + p.x, 0) / ps.length, z: ps.reduce((a, p) => a + p.z, 0) / ps.length, n: ps.length }; };
       // a clear spot near the town: on land, off the stadiums, a little inland (north first)
-      const near = (c, want = 1.15) => { for (let d = want; d < 2.6; d += 0.15) for (let k = 0; k < 16; k++) { const a = -Math.PI / 2 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.39, x = c.x + Math.cos(a) * d * (1 + c.n * 0.25), z = c.z + Math.sin(a) * d; if (landRaw(x, z) > 0.5 && landRaw(x + 0.3, z) > 0.5 && landRaw(x - 0.3, z) > 0.5 && !spotPts.some((p) => Math.hypot(p.x - x, p.z - z) < STAD_R * 2.2)) return { x, z }; } return { x: c.x, z: c.z - want }; };
+      const near = (c, want = 1.15) => { for (let d = want; d < 2.6; d += 0.15) for (let k = 0; k < 16; k++) { const a = -Math.PI / 2 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.39, x = c.x + Math.cos(a) * d * (1 + c.n * 0.25), z = c.z + Math.sin(a) * d; if (landRaw(x, z) > 0.5 && landRaw(x + 0.3, z) > 0.5 && landRaw(x - 0.3, z) > 0.5 && !spotPts.some((p) => Math.hypot(p.x - x, p.z - z) < STAD_R * 2.2) && !tHouses.some((h) => Math.hypot(h.x - x, h.z - z) < 0.42) && !steeples.some((h) => Math.hypot(h.x - x, h.z - z) < 0.45)) return { x, z }; } return { x: c.x, z: c.z - want }; };
       const Mt = (c, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.6, envMapIntensity: envI }, o));
       let lmKey = null; const place = (grp, p, rad) => { lmPops.push({ grp, key: lmKey }); grp.position.set(p.x, ground(p.x, p.z), p.z); grp.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }); root.add(grp); landmarksAt.push({ x: p.x, z: p.z, r: rad }); };
       const brick = Mt(night ? 0x5a2a20 : 0xa4523a, { roughness: 0.85 }), whiteM = Mt(0xf4f2ec), goldM = Mt(0xe6b43c, { metalness: 0.9, roughness: 0.2 }), steel = Mt(0xd8dde4, { metalness: 0.7, roughness: 0.25 });
@@ -1845,11 +1845,16 @@
         const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.024, 0.3, 24), brick); stack.position.set(-0.16, 0.15, -0.02);
         g2.add(mill, win, tw, clk, cap, stack); place(g2, p, 0.3); } }
       // Smithfield: an apple orchard in neat rows (red-dotted trees)
-      { lmKey = 'smithfield'; const c = spotC('smithfield'); if (c) { const p = near(c), g2 = new THREE.Group(), leaf = Mt(night ? 0x26401e : 0x4f8a33, { roughness: 0.85 }), apple = Mt(0xd22a2a), trunkM = Mt(0x5a3e28);
-        const crown = leafClump(THREE, 7, 2), appleG = new THREE.SphereGeometry(0.008, 10, 8);
-        for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) { const t = new THREE.Group(), tr = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.007, 0.04, 8), trunkM); tr.position.y = 0.02; const cr = new THREE.Mesh(crown, leaf); cr.scale.setScalar(0.06); cr.position.y = 0.06; t.add(tr, cr);
-          for (let k = 0; k < 6; k++) { const a = k / 6 * 6.283 + i, ap = new THREE.Mesh(appleG, apple); ap.position.set(Math.cos(a) * 0.03, 0.05 + (k % 3) * 0.012, Math.sin(a) * 0.03); t.add(ap); }
-          t.position.set((i - 2) * 0.09, 0, (j - 1.5) * 0.09); g2.add(t); }
+      { lmKey = 'smithfield'; const c = spotC('smithfield'); if (c) { const p = near(c), g2 = new THREE.Group(), ro = rng(91);
+        // an orchard drawn like the rest of the woods (same crowns and leaf shading), just tidier: rows of
+        // round little trees, a few small apples peeking out of each crown, windfalls in the grass
+        const leafO = foliage(THREE, Mt(night ? 0x4c6c38 : 0x6fa44a, { roughness: 0.85, vertexColors: true }), false), apple = Mt(0xc8282a, { roughness: 0.45 }), trunkM = Mt(0x6a4630, { roughness: 0.9 });
+        const crown = lobeCrown(THREE, 7, 2), appleG = new THREE.SphereGeometry(0.0042, 10, 8), trunkO = trunkGeo(THREE);
+        for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) { const t = new THREE.Group(), sc = 0.042 + ro() * 0.01;
+          const tr = new THREE.Mesh(trunkO, trunkM); tr.scale.set(sc * 0.55, 0.045, sc * 0.55); tr.position.y = 0.0225; const cr = new THREE.Mesh(crown, leafO); cr.scale.setScalar(sc); cr.position.y = 0.045 + sc * 0.45; cr.rotation.y = ro() * 6.28; t.add(tr, cr);
+          for (let k = 0; k < 9; k++) { const u = ro() * 2 - 1, th = ro() * 6.283, q = Math.sqrt(1 - u * u), ap = new THREE.Mesh(appleG, apple); ap.position.set(q * Math.cos(th) * sc * 0.52, cr.position.y + Math.max(-0.4, u) * sc * 0.42, q * Math.sin(th) * sc * 0.52); t.add(ap); }
+          for (let k = 0; k < 2; k++) { const ap = new THREE.Mesh(appleG, apple); ap.position.set((ro() - 0.5) * 0.04, 0.003, (ro() - 0.5) * 0.04); t.add(ap); }
+          t.position.set((i - 2.5) * 0.075 + (ro() - 0.5) * 0.008, 0, (j - 1.5) * 0.075 + (ro() - 0.5) * 0.008); g2.add(t); }
         g2.rotation.y = 0.3; place(g2, p, 0.3); } }
     }
     // highways with traffic: I-95 along the coast, I-90 across Massachusetts and New York, I-91 up the Connecticut River, I-80 across PA
@@ -2080,7 +2085,7 @@
           blur.uniforms.tSrc.value = bB.texture; blur.uniforms.uDir.value.set(0, 1 / qh); pass(blur, bA);
         }
         lens.uniforms.tBloom.value = bA.texture;
-        const u = lens.uniforms; u.uNear.value = cam.near; u.uFar.value = cam.far; u.uFocus.value = o.focus; u.uAperture.value = o.aperture; u.uExposure.value = o.exposure; u.uHazeK.value = o.haze; u.uCurve.value = o.curve || 0; u.uAoR.value = o.aoR || 0.05; u.uAoK.value = o.aoK != null ? o.aoK : 0.55; u.uFocal.value = H / (2 * Math.tan(cam.fov * Math.PI / 360));
+        const u = lens.uniforms; u.uNear.value = cam.near; u.uFar.value = cam.far; u.uFocus.value = o.focus; u.uAperture.value = o.aperture; u.uExposure.value = o.exposure; u.uHazeK.value = o.haze; u.uCurve.value = o.curve || 0; u.uAoR.value = o.aoR || 0.05; u.uAoK.value = (o.aoK != null ? o.aoK : 0.55) * 0.7; u.uFocal.value = H / (2 * Math.tan(cam.fov * Math.PI / 360));
         pass(lens, null);
       },
       dispose() { for (const t of [scene, accum, bA, bB]) t.dispose(); },
