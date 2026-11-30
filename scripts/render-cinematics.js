@@ -33,6 +33,8 @@ const ROOT = path.join(__dirname, '..');
 const DOCS = path.join(ROOT, 'docs');
 const OUT = path.join(DOCS, 'cinematics');
 const SIZE = [1280, 720], RENDER = [1920, 1080], FPS = Number(process.env.CINE_FPS) || 24; // rendered at 1080p and scaled down: every edge smoothed twice
+// The world roll call runs smoother (30 fps, each frame several motion-blurred sub-frames -- see desk-world.js).
+const WORLD_FPS = Number(process.env.CINE_WORLD_FPS) || 30, WORLD_SUB = Number(process.env.CINE_SUBFRAMES) || 6;
 const CLIPS = { closeup: 2600, wide: 3800, champion: 6000, roll: 1400 };
 const ALL = process.argv.includes('--all');
 const ONLY = (process.argv.find((a) => a.startsWith('--team=')) || '').slice(7);
@@ -198,13 +200,13 @@ const PAGE = `<!doctype html><meta charset="utf-8">
     } else if (world && !ONLY && !TILES && !ROLL && !CUTOUTS && (ROLLCALL || ALL || !manifest[NIGHT ? 'rollcallNight' : 'rollcall'] || manifest[NIGHT ? 'rollcallNight' : 'rollcall'].stamp !== rcStampAll)) {
       console.log(`rendering the world roll call (${NIGHT ? 'night' : 'day'})`);
       const dir = fs.mkdtempSync(path.join(tmp, 'world-')), t0 = Date.now();
-      const res = await page.evaluate(async ({ world, fps, dir, landmarks, night }) => {
+      const res = await page.evaluate(async ({ world, fps, subframes, dir, landmarks, night }) => {
         const geo = await (await fetch('cinematics/world-geo.json')).json();
         const host = document.getElementById('host');
-        return DeskWorld.render(host, { geo, branford: world.branford, northeast: world.northeast, landmarks, night, record: { fps, onFrame: (cv, i) => window.saveFrame(dir, i, cv.toDataURL('image/jpeg', 0.92)) } });
-      }, { world, fps: FPS, dir, landmarks: spotsCfg.landmarks || {}, night: NIGHT });
+        return DeskWorld.render(host, { geo, branford: world.branford, northeast: world.northeast, landmarks, night, subframes, record: { fps, onFrame: (cv, i) => window.saveFrame(dir, i, cv.toDataURL('image/jpeg', 0.93)) } });
+      }, { world, fps: WORLD_FPS, subframes: WORLD_SUB, dir, landmarks: spotsCfg.landmarks || {}, night: NIGHT });
       const file = NIGHT ? 'cinematics/rollcall-night.mp4' : 'cinematics/rollcall.mp4';
-      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(dir, '%04d.jpg'), '-vf', `scale=${SIZE[0]}:${SIZE[1]}:flags=lanczos`, '-c:v', 'libx264', '-preset', 'slow', '-crf', '21', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', path.join(DOCS, file)]);
+      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(WORLD_FPS), '-i', path.join(dir, '%04d.jpg'), '-vf', `scale=${SIZE[0]}:${SIZE[1]}:flags=lanczos`, '-c:v', 'libx264', '-preset', 'slow', '-crf', '25', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', path.join(DOCS, file)]);
       fs.rmSync(dir, { recursive: true, force: true });
       manifest[NIGHT ? 'rollcallNight' : 'rollcall'] = { file, kind: 'world', night: NIGHT, stamp: rcStampAll, bpm: 104, trackEnd: res.trackEnd, total: res.total, slots: res.slots };
       fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 1));
