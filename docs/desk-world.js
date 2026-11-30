@@ -506,7 +506,7 @@
     const v = (re) => re.test(name);
     let kit = 'classic', wall = null;
     if (v(/gunner/i)) kit = 'fortress'; else if (v(/conquer/i)) kit = 'castle'; else if (v(/crusader/i)) kit = 'crusade'; else if (v(/raider/i)) kit = 'viking'; else if (v(/crab/i)) kit = 'crab'; else if (v(/aqua/i)) kit = 'fountains';
-    else if (v(/hurricane/i)) kit = 'storm'; else if (v(/champ/i)) kit = 'trophy'; else if (v(/oscar/i)) kit = 'dog'; else if (v(/aces/i)) kit = 'stars';
+    else if (v(/hurricane/i)) kit = 'storm'; else if (v(/champ/i)) kit = 'trophy'; else if (v(/oscar/i)) kit = 'dog'; else if (v(/aces/i)) kit = 'tennis';
     else if (v(/joe buck/i)) kit = 'broadcast'; else if (v(/bababooey/i)) kit = 'radio'; else if (v(/end the season/i)) kit = 'rain'; else if (v(/finest/i)) kit = 'dome'; else if (v(/blast/i)) kit = 'fireworks';
     else if (v(/touchdown/i)) kit = 'goalposts'; else if (v(/sax/i)) kit = 'sax'; else if (v(/megatron/i)) kit = 'mech'; else if (v(/stormtrooper/i)) kit = 'scifi'; else if (v(/scary|jason/i)) kit = 'spooky';
     else if (v(/steal/i)) kit = 'heist'; else if (v(/jackass|jommy/i)) kit = 'barn';
@@ -560,15 +560,32 @@
         for (let k = 0; k < 6; k++) { const b = boneGeo(); g.add(b); ticks.push((s) => { const a = k / 6 * 6.283 + s * 0.6; b.position.set(Math.cos(a) * R * 1.1, R * (0.55 + 0.12 * Math.sin(s * 2 + k)), Math.sin(a) * R * 1.1 * OV); b.rotation.set(s + k, a, 0.4); }); }
         ring(14, R * 1.2, (x, z, a, i) => { const paw = add(new THREE.Mesh(new THREE.CircleGeometry(R * 0.018, 16), M(0x3a2a20)), x, R * 0.012, z); paw.rotation.x = -Math.PI / 2; for (let t = 0; t < 4; t++) { const toe = new THREE.Mesh(new THREE.CircleGeometry(R * 0.008, 12), paw.material); toe.position.set((t - 1.5) * R * 0.012, R * 0.02, 0.0005); paw.add(toe); } });
         sparkles(0xffe080, 50, 0.03); break; }
-      case 'stars': wall = 0x2a2f5a; corners(R * 1.22, (x, z, i) => { const sh = new THREE.Shape(); for (let k = 0; k < 10; k++) { const a = k / 10 * 6.283 + Math.PI / 2, rr = (k % 2 ? 0.45 : 1) * R * 0.14; if (k) sh.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); else sh.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); }
-          add(new THREE.Mesh(new THREE.CylinderGeometry(R * 0.009, R * 0.009, R * 0.62, 10), white), x, R * 0.31, z);
-          const st = add(new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: R * 0.03, bevelEnabled: true, bevelThickness: R * 0.014, bevelSize: R * 0.014, bevelSegments: 4 }), glowM(0xffd23a, 1.6)), x, R * 0.76, z); ticks.push((s) => { st.rotation.y = s * 1.2 + i; }); });
-        { // floating playing cards (aces)
-          const cv = document.createElement('canvas'); cv.width = 128; cv.height = 180; const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 128, 180); x.strokeStyle = '#222'; x.lineWidth = 4; x.strokeRect(4, 4, 120, 172); x.fillStyle = '#c0182a'; x.font = 'bold 44px serif'; x.fillText('A', 12, 52); x.font = 'bold 80px serif'; x.fillText('♥', 34, 122);
-          const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace;
-          for (let k = 0; k < 5; k++) { const c = new THREE.Mesh(new THREE.PlaneGeometry(R * 0.12, R * 0.17), new THREE.MeshStandardMaterial({ map: tx, side: THREE.DoubleSide, roughness: 0.5 })); g.add(c);
-            ticks.push((s) => { const a = k / 5 * 6.283 + s * 0.4; c.position.set(Math.cos(a) * R * 1.12, R * (0.5 + 0.08 * Math.sin(s * 1.7 + k)), Math.sin(a) * R * 1.12 * OV); c.rotation.set(0.2, s * 1.5 + k, 0.1); }); } }
-        sparkles(0xfff2a0, 50, 0.03); break;
+      case 'tennis': { wall = 0x2f8a4a; // the All-Star Aces: tennis
+        // a tennis ball: fuzzy yellow-green with the curving white seam
+        const ballTex = (() => { const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128; const x = cv.getContext('2d'); x.fillStyle = '#d7e84a'; x.fillRect(0, 0, 256, 128);
+          for (let k = 0; k < 900; k++) { x.fillStyle = `rgba(${200 + rnd() * 40},${220 + rnd() * 30},${60 + rnd() * 40},.5)`; x.fillRect(rnd() * 256, rnd() * 128, 2, 2); }
+          x.strokeStyle = '#ffffff'; x.lineWidth = 7; x.beginPath(); for (let k = 0; k <= 256; k += 4) { const yy = 64 + Math.sin(k / 256 * Math.PI * 2) * 34; if (k) x.lineTo(k, yy); else x.moveTo(k, yy); } x.stroke();
+          const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+        const ballM = new THREE.MeshStandardMaterial({ map: ballTex, roughness: 0.95 });
+        // the giant racket leaning beside the stadium
+        const rk = new THREE.Group();
+        const frame = new THREE.Mesh(new THREE.TorusGeometry(R * 0.2, R * 0.02, 16, 64), M(col, { metalness: 0.4, roughness: 0.3 })); frame.scale.set(0.78, 1, 1); frame.position.y = R * 0.46;
+        const sm = new THREE.MeshBasicMaterial({ color: 0xf4f4f4 });
+        for (let k = -5; k <= 5; k++) { const v1 = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.0025, R * 0.0025, Math.sqrt(Math.max(0, 1 - (k / 6.2) ** 2)) * R * 0.39, 4), sm); v1.position.set(k * R * 0.026, R * 0.46, 0); rk.add(v1);
+          const h1 = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.0025, R * 0.0025, Math.sqrt(Math.max(0, 1 - (k / 6.2) ** 2)) * R * 0.3, 4), sm); h1.rotation.z = Math.PI / 2; h1.position.set(0, R * 0.46 + k * R * 0.033, 0); rk.add(h1); }
+        const throat = new THREE.Mesh(new THREE.ConeGeometry(R * 0.06, R * 0.1, 3, 1, true), M(col, { metalness: 0.4, roughness: 0.3, side: THREE.DoubleSide })); throat.position.y = R * 0.22; throat.rotation.y = Math.PI;
+        const grip = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.022, R * 0.025, R * 0.2, 20), M(0x1e1e22, { roughness: 0.7 })); grip.position.y = R * 0.1;
+        rk.add(frame, throat, grip); rk.position.set(side, 0, R * 0.1); rk.rotation.set(0, -0.6, -0.28); rk.traverse((m) => { m.castShadow = true; }); g.add(rk);
+        // a net, and a ball bouncing back and forth over it
+        for (const sz of [-1, 1]) add(new THREE.Mesh(new THREE.CylinderGeometry(R * 0.006, R * 0.006, R * 0.1, 10), white), -side, R * 0.05, sz * R * 0.16);
+        { const net = add(new THREE.Mesh(new THREE.PlaneGeometry(R * 0.32, R * 0.07), new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, side: THREE.DoubleSide })), -side, R * 0.06, 0); net.rotation.y = Math.PI / 2; }
+        { const b = add(new THREE.Mesh(new THREE.SphereGeometry(R * 0.035, 24, 16), ballM), -side, R * 0.1, 0); ticks.push((s) => { const ph = (s * 0.7) % 2, d = ph < 1 ? ph : 2 - ph; b.position.set(-side, R * (0.04 + 0.3 * Math.sin(((s * 0.7) % 1) * Math.PI)), (d - 0.5) * R * 0.5); b.rotation.set(s * 4, s * 3, 0); }); }
+        // giant tennis balls orbiting (the magic)
+        for (let k = 0; k < 4; k++) { const b = new THREE.Mesh(new THREE.SphereGeometry(R * 0.06, 28, 18), ballM); b.castShadow = true; g.add(b);
+          ticks.push((s) => { const a = k / 4 * 6.283 + s * 0.45; b.position.set(Math.cos(a) * R * 1.15, R * (0.55 + 0.1 * Math.sin(s * 1.8 + k)), Math.sin(a) * R * 1.15 * OV); b.rotation.set(s + k, s * 1.3, 0); }); }
+        // white court lines around the plinth
+        { const ln = add(new THREE.Mesh(new THREE.RingGeometry(R * 1.14, R * 1.165, 120), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })), 0, R * 0.012, 0); ln.rotation.x = -Math.PI / 2; ln.scale.y = OV; ln.castShadow = false; }
+        break; }
       case 'broadcast': case 'radio': { const h = R * (kit === 'radio' ? 1.9 : 1.4), tx = side, tz = -R * 0.35;
         add(new THREE.Mesh(new THREE.CylinderGeometry(R * 0.01, R * 0.055, h, 4), M(0xd23c2c, { metalness: 0.5 })), tx, h / 2, tz);
         for (let k = 1; k < 7; k++) add(new THREE.Mesh(new THREE.TorusGeometry(R * 0.055 * (1 - k / 7), R * 0.004, 6, 20), M(0xf2f2f2)), tx, h * k / 7, tz).rotation.x = Math.PI / 2;
