@@ -229,6 +229,37 @@ table.st .mv-up { color: var(--good); font-weight: 800; } table.st .mv-dn { colo
 .prow b { display: block; font: 700 25px/1.1 var(--font-head); }
 .prow span { font: 600 15px var(--font-body); color: var(--muted); }
 .prow .pts { font: 800 40px var(--font-head); font-variant-numeric: tabular-nums; }
+/* player spotlight (desk.js SEGMENTS.pstar) */
+.pstar { display: grid; grid-template-columns: 380px 1fr; gap: 34px; align-items: center; height: 100%; }
+.ps-hero { position: relative; display: grid; place-items: center; }
+.ps-hero::before { content: ''; position: absolute; inset: 10px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--c) 55%, transparent), transparent 70%); }
+.ps-hs { position: relative; width: 360px; height: 262px; object-fit: cover; object-position: top; }
+.ps-pts { position: relative; margin-top: -8px; text-align: center; }
+.ps-pts b { display: block; font: 800 92px/1 var(--font-head); font-variant-numeric: tabular-nums; color: var(--fg); }
+.ps-pts small { font: 700 14px var(--font-body); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+.ps-tag { font: 700 16px var(--font-body); color: var(--muted); letter-spacing: .06em; }
+.ps-tag .live { background: var(--hot); color: #fff; padding: 2px 8px; border-radius: 4px; margin-right: 6px; } .ps-tag .fin { background: var(--line); padding: 2px 8px; border-radius: 4px; margin-right: 6px; }
+.ps-name { font: 800 64px/1.02 var(--font-head); margin: 6px 0 14px; }
+.ps-line { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
+.ps-line span { padding: 8px 14px; border-radius: 10px; background: var(--panel-2); font: 600 15px var(--font-body); color: var(--muted); }
+.ps-line b { display: block; font: 800 30px/1 var(--font-head); color: var(--fg); }
+.ps-proj { margin-bottom: 18px; } .ps-proj span { font: 600 16px var(--font-body); color: var(--muted); }
+.ps-bar { position: relative; height: 14px; border-radius: 7px; background: var(--panel-2); margin-bottom: 8px; overflow: visible; }
+.ps-bar i { display: block; height: 100%; border-radius: 7px; background: var(--c); } .ps-bar em { position: absolute; top: -5px; bottom: -5px; width: 3px; background: var(--fg); opacity: .6; }
+.ps-team { display: flex; gap: 14px; align-items: center; padding: 12px 16px; border-radius: 12px; background: var(--panel-2); border-left: 6px solid var(--c); }
+.ps-team .ic { width: 52px; height: 52px; } .ps-team b { display: block; font: 700 26px var(--font-head); } .ps-team span { font: 600 16px var(--font-body); color: var(--muted); }
+.ps-also { margin-top: 12px; font: 600 16px var(--font-body); color: var(--muted); }
+/* the swing (desk.js SEGMENTS.swing) */
+.sw-head { display: flex; justify-content: center; align-items: center; gap: 18px; font: 700 26px var(--font-head); }
+.sw-head .sw-t { display: flex; align-items: center; gap: 10px; } .sw-head .ic { width: 44px; height: 44px; } .sw-vs { color: var(--muted); font-size: 18px; }
+.sw-big { display: flex; justify-content: center; align-items: baseline; gap: 22px; margin: 10px 0 6px; }
+.sw-from { font: 800 76px var(--font-head); color: var(--muted); opacity: .7; }
+.sw-arrow { font: 800 56px var(--font-head); color: var(--up); }
+.sw-to { font: 800 112px/1 var(--font-head); color: var(--up); text-shadow: 0 0 30px color-mix(in srgb, var(--up) 40%, transparent); }
+.sw-d { font: 700 18px var(--font-body); color: var(--muted); }
+.sw-plays { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 12px; }
+.sw-plays > div { display: grid; grid-template-columns: auto 1fr auto; grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 10px 14px; border-radius: 10px; background: var(--panel-2); }
+.sw-plays .hs-sm { grid-row: span 2; } .sw-plays b { font: 700 19px var(--font-head); } .sw-plays span { grid-column: 2; font: 600 14px var(--font-body); color: var(--muted); } .sw-plays em { grid-row: 1 / span 2; grid-column: 3; font: 800 26px var(--font-head); font-style: normal; color: var(--up); }
 .callout { padding: 18px 20px; border-radius: var(--radius); background: var(--panel-2); border: 1px solid var(--line); margin-bottom: 16px; }
 .callout small { font: 700 13px var(--font-body); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
 .callout b { display: block; font: 700 30px/1.1 var(--font-head); margin-top: 6px; }
@@ -757,7 +788,7 @@ html[data-champ="on"] #tv::after { content: ''; position: absolute; inset: -30%;
 </div>
 <script src="config.js"></script>
 <script src="season-look.js?v=4"></script>
-<script src="desk-lines.js?v=9"></script>
+<script src="desk-lines.js?v=10"></script>
 <script src="desk-music.js?v=10"></script>
 <script src="desk-fx.js?v=5"></script>
 <script src="desk-data.js?v=10"></script>
@@ -768,6 +799,6 @@ html[data-champ="on"] #tv::after { content: ''; position: absolute; inset: -30%;
 <script src="desk-logo3d.js?v=23"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=39"></script>
+<script src="desk.js?v=40"></script>
 </body>
 </html>

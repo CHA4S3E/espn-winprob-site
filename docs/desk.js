@@ -84,6 +84,8 @@
     return `<span class="ic ini" style="background:${esc(t.color)};color:${/^#[0-9a-f]{6}$/i.test(t.color || '') && relLum(t.color) > 0.35 ? '#111' : '#fff'}">${esc(ini)}</span>`;
   }
   // ESPN headshots by player id (D/ST ids are negative: use the NFL team logo instead).
+  const pstarLast = new Map(); // league -> last spotlighted player (no back-to-back repeats)
+  const fmt0 = (v) => String(Math.round(Number(v) || 0));
   function headshot(id, tm, cls) {
     if (id == null && !tm) return '';
     const src = Number(id) < 0 || id == null ? (tm ? `https://a.espncdn.com/i/teamlogos/nfl/500/${String(tm).toLowerCase()}.png` : '') : `https://a.espncdn.com/i/headshots/nfl/players/full/${id}.png`;
@@ -335,6 +337,70 @@
         ? (voice(L) === 'pro' ? `Biggest mover this week: ${T(L, mv[0]).name}, playoff odds ${mv[1] > 0 ? 'up' : 'down'} ${Math.round(Math.abs(mv[1]) * 100)} points since kickoff.` : `${T(L, mv[0]).name}’s playoff chances went ${mv[1] > 0 ? 'UP' : 'down'} ${Math.round(Math.abs(mv[1]) * 100)}% this week. ${mv[1] > 0 ? 'Woo!' : 'Yikes.'}`)
         : (voice(L) === 'pro' ? `If the season ended right now, the top ${L.playoffSpots} make the dance. The dashed line is the cut.` : `Top ${L.playoffSpots} make the playoffs. Everybody below the dashed line: hustle!`);
       return { key: 'standings', title: Lines.segmentTitle('standings', voice(L)), html, dur: 18000, line };
+    },
+    // ---- Player spotlight: the one player swinging this week the most -- beating his projection
+    // by the most (live or finished), his stat line, who rosters him in both leagues, and what
+    // he means to his team's matchup.
+    pstar(L) {
+      if (!L.lineups.size) return null;
+      const cand = [];
+      for (const [tid, ps] of L.lineups) for (const p of ps) if (!p.bench && p.g !== 'pre' && p.pts >= 14) cand.push({ p, tid, score: (p.pts - (p.proj || 0)) + (p.g === 'in' ? 4 : 0) + p.pts * 0.15 });
+      if (!cand.length) return null;
+      cand.sort((a, b) => b.score - a.score);
+      const pick = cand.find((c) => c.p.id !== pstarLast.get(L.id)) || cand[0]; pstarLast.set(L.id, pick.p.id);
+      const { p, tid } = pick, team = T(L, tid), m = L.matchups.find((x) => x.home === tid || x.away === tid);
+      const opp = m ? T(L, m.home === tid ? m.away : m.home) : null, wp = m ? Math.round(m.home === tid ? m.wp : 100 - m.wp) : null;
+      const teamPts = m ? (m.home === tid ? m.hs : m.as) : 0, share = teamPts > 0 ? Math.round((p.pts / teamPts) * 100) : null;
+      const st = p.st || {}, line = [];
+      if (st.passYds) line.push([fmt0(st.passYds), 'pass yds']); if (st.passTd) line.push([st.passTd, 'pass TD']); if (st.passInt) line.push([st.passInt, 'INT']);
+      if (st.rushYds) line.push([fmt0(st.rushYds), 'rush yds']); if (st.rushTd) line.push([st.rushTd, 'rush TD']);
+      if (st.rec) line.push([st.rec, 'catches']); if (st.recYds) line.push([fmt0(st.recYds), 'rec yds']); if (st.recTd) line.push([st.recTd, 'rec TD']);
+      // the same player on other rosters (either league)
+      const also = [];
+      for (const LL of leagues) for (const [t2, ps] of LL.lineups) if (!(LL === L && t2 === tid) && ps.some((x) => x.id === p.id)) also.push(`${T(LL, t2).name}${LL !== L ? ` (${shortName(LL)})` : ''}${ps.find((x) => x.id === p.id).bench ? ' — bench' : ''}`);
+      const pctOf = p.proj ? Math.min(250, Math.round((p.pts / p.proj) * 100)) : null, pro = voice(L) === 'pro';
+      const html = `<div class="pstar" style="--c:${esc(team.color)}">
+        <div class="ps-hero">${headshot(p.id, p.tm, 'ps-hs')}<div class="ps-pts"><b data-roll="ps${esc(String(p.id))}">${fmt(p.pts)}</b><small>fantasy pts</small></div></div>
+        <div class="ps-info">
+          <div class="ps-tag">${p.g === 'in' ? '<span class="live">LIVE</span>' : '<span class="fin">FINAL</span>'} ${esc(p.pos)} · ${esc(p.tm || '')}</div>
+          <div class="ps-name">${esc(p.n)}</div>
+          ${line.length ? `<div class="ps-line">${line.slice(0, 5).map(([v, k]) => `<span><b>${esc(String(v))}</b>${esc(k)}</span>`).join('')}</div>` : ''}
+          ${p.proj ? `<div class="ps-proj"><div class="ps-bar"><i style="width:${Math.min(100, pctOf / 2.5)}%"></i><em style="left:${100 / 2.5}%"></em></div><span>${pctOf}% of the ${fmt(p.proj)}-point projection</span></div>` : ''}
+          <div class="ps-team">${icon(team)}<div><b>${esc(team.name)}</b><span>${share != null ? `${share}% of their ${fmt(teamPts)} points` : ''}${opp && wp != null ? ` · ${wp}% to beat ${esc(opp.name)}` : ''}</span></div></div>
+          ${also.length ? `<div class="ps-also">Also rostered by ${esc(teamList(also))}</div>` : ''}
+        </div></div>`;
+      const lineTxt = pro ? `${p.n} has ${fmt(p.pts)} points${p.proj ? ` against a ${fmt(p.proj)} projection` : ''}, carrying ${team.name}${share != null ? ` — ${share}% of their total` : ''}.`
+        : `${p.n} is cooking: ${fmt(p.pts)} points for ${team.name}${p.proj ? `, way past the ${fmt(p.proj)} projection` : ''}!`;
+      return { key: 'pstar', title: Lines.segmentTitle('pstar', voice(L)), html, dur: 16000, line: lineTxt, teamId: tid };
+    },
+    // ---- The swing: the matchup whose win probability moved the most in the last hour, as one
+    // big before -> after graphic, its chart, and the plays that did it.
+    swing(L) {
+      const now = Date.now(); let best = null;
+      for (const m of L.matchups) {
+        if (m.done || !m.series || m.series.length < 3) continue;
+        const end = m.series[m.series.length - 1];
+        if (now - end.t > 75 * 60 * 1000) continue; // nothing new lately
+        let from = m.series[0]; for (const pt of m.series) if (end.t - pt.t <= 60 * 60 * 1000) { from = pt; break; }
+        const d = end.wp - from.wp; if (!best || Math.abs(d) > Math.abs(best.d)) best = { m, d, from: from.wp, to: end.wp, t0: from.t };
+      }
+      if (!best || Math.abs(best.d) < 15) return null;
+      const { m } = best, h = T(L, m.home), a = T(L, m.away), upId = best.d > 0 ? m.home : m.away, up = best.d > 0 ? h : a, dn = best.d > 0 ? a : h;
+      const fromUp = Math.round(best.d > 0 ? best.from : 100 - best.from), toUp = Math.round(best.d > 0 ? best.to : 100 - best.to);
+      // what drove it: player events for either team since the swing began
+      const plays = (L.events || []).filter((e) => (e.team_id === m.home || e.team_id === m.away) && Date.parse(e.ts) >= best.t0 && !/stat_correction|injury/.test(e.kind))
+        .sort((x, y) => Math.abs(Number(y.delta) || 0) - Math.abs(Number(x.delta) || 0)).slice(0, 3);
+      const KIND = { pass_td: 'TD pass', rush_td: 'rushing TD', rec_td: 'TD catch', dst_score: 'defensive score', big_play: 'big play', interception: 'interception', fumble: 'fumble', fg_50: '50+ yd FG', big_day: 'big day', pass_milestone: 'yardage milestone', rush_milestone: 'yardage milestone', rec_milestone: 'yardage milestone' };
+      const pro = voice(L) === 'pro';
+      const html = `<div class="swing" style="--up:${esc(up.color)};--dn:${esc(dn.color)}">
+        <div class="sw-head"><span class="sw-t">${icon(up)}<b>${esc(up.name)}</b></span><span class="sw-vs">vs</span><span class="sw-t">${icon(dn)}<b>${esc(dn.name)}</b></span></div>
+        <div class="sw-big"><span class="sw-from">${fromUp}%</span><span class="sw-arrow">➜</span><span class="sw-to">${toUp}%</span><span class="sw-d">+${Math.abs(Math.round(best.d))} in the last hour</span></div>
+        <canvas class="chart" id="swingChart" style="height:200px"></canvas>
+        ${plays.length ? `<div class="sw-plays">${plays.map((e) => `<div>${headshot(e.player_id, e.pro_team, 'hs-sm')}<b>${esc(e.player_name || '')}</b><span>${esc(KIND[e.kind] || String(e.kind).replace(/_/g, ' '))} · ${esc(T(L, e.team_id).name)}</span><em>+${fmt(Math.abs(Number(e.delta) || 0))}</em></div>`).join('')}</div>` : ''}
+      </div>`;
+      const lineTxt = pro ? `The biggest swing of the hour: ${up.name} have gone from ${fromUp}% to ${toUp}% against ${dn.name}${plays[0] ? `, led by ${plays[0].player_name}` : ''}.`
+        : `Whoa, ${up.name} went from ${fromUp}% to ${toUp}% in an hour${plays[0] ? ` thanks to ${plays[0].player_name}` : ''}!`;
+      return { key: 'swing', matchup: m, rim: [h.color, a.color], title: Lines.segmentTitle('swing', voice(L)), html, dur: 16000, line: lineTxt, after() { drawChart($('swingChart'), m, h, a); } };
     },
     players(L) {
       if (!L.lineups.size) return null;
@@ -878,9 +944,9 @@
     const live = L.matchups.some((m) => !m.done);
     const PLANS = {
       pregame: ['countdown', 'nfl', 'preview', 'focus', 'picks', 'news', 'clinch', 'focus', 'projections', 'standings', 'transactions', 'focus', 'timing', 'leaders', 'records'],
-      prime: ['spotlight', 'nfl', 'scoreboard', 'need', 'spotlight', 'players', 'news', 'spotlight', 'nfl', 'scoreboard'],
-      between: ['scoreboard', 'nfl', 'need', 'focus', 'scenarios', 'projections', 'news', 'standings', 'spotlight', 'focus', 'transactions', 'records', 'leaders', 'comebacks'],
-      whip: ['spotlight', 'whip', 'nfl', 'scoreboard', 'spotlight', 'need', 'whip', 'spotlight', 'nfl', 'players', 'whip', 'news'],
+      prime: ['spotlight', 'nfl', 'scoreboard', 'swing', 'need', 'spotlight', 'pstar', 'players', 'news', 'spotlight', 'nfl', 'scoreboard'],
+      between: ['scoreboard', 'nfl', 'need', 'pstar', 'focus', 'scenarios', 'projections', 'news', 'standings', 'spotlight', 'focus', 'transactions', 'records', 'leaders', 'comebacks'],
+      whip: ['spotlight', 'whip', 'swing', 'nfl', 'scoreboard', 'spotlight', 'pstar', 'need', 'whip', 'spotlight', 'swing', 'nfl', 'players', 'whip', 'news'],
       showdown: ['scenarios', 'spotlight', 'nfl', 'scenarios', 'need', 'clinch', 'scoreboard', 'nfl', 'news'],
       awards: ['reportcards', 'recap', 'standings', 'clinch', 'drama', 'lineupiq', 'comebacks', 'leaders', 'moves', 'records', 'transactions', 'rundown', 'news'],
     };
