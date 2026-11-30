@@ -1891,17 +1891,17 @@
         for (let i = 0; i < 70; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx[i % 4], transparent: true, depthWrite: false, color: night ? 0x6f7a96 : 0xffffff, opacity: night ? 0.5 : 0.96 })), sz = 1.2 + rr() * 1.8;
           sp.scale.set(sz, sz * 0.55, 1); sp.position.set(dock.x - 3.2 + (rr() - 0.5) * 6, 3.6 + rr() * 1.8, dock.z + 6.6 + (rr() - 0.5) * 4); S.root.add(sp); bank.push({ sp, sz }); } }
       // 2. low over the water, past the islands and ferries, rising into Stony Creek as its three arrive
-      { const D = dist(bs('leetes'), 1.9); shots.push({ S, d: 4.8, rise: rise(bs('leetes'), 2.3, 0.55), cam: (u) => { const e = ramp(u); return { pos: V(lerp(dock.x - 0.6, Ld.x - 0.1, e), lerp(0.1, Y + 0.32, easeIn(u)), lerp(dock.z + 1.7, Ld.z + D, e)), look: V(lerp(lerp(dock.x, Ld.x, 0.6), Ld.x, e), lerp(0.03, Y, u), lerp(lerp(dock.z, Ld.z, 0.6), Ld.z, e)) }; } }); }
+      { const D = dist(bs('leetes'), 1.9); shots.push({ S, d: 4.8, rise: rise(bs('leetes'), 2.3, 0.55), cam: (u) => { const e = ramp(u); return { pos: V(lerp(dock.x - 0.6, Ld.x - 0.1, e), lerp(0.1, Y + 0.5, easeIn(u)), lerp(dock.z + 1.7, Ld.z + D * 1.1, e)), look: V(lerp(lerp(dock.x, Ld.x, 0.6), Ld.x, e), lerp(0.03, Y - 0.02, u), lerp(lerp(dock.z, Ld.z, 0.6), Ld.z, e)) }; } }); }
       // 3. whip pan west, then a low crane-up as Conifer's slams down
       { const D = 0.75; shots.push({ S, d: 2.8, rise: rise(bs('conifer'), 0.6, 0), shake: [0.62 + 0.45], cam: (u) => { const wp = easeOut(clamp01(u / 0.25)), cu = ease(clamp01((u - 0.2) / 0.8)); return { pos: V(lerp(Ld.x - 0.1, C.x + 0.28, wp), lerp(Y + 0.32, Y - 0.08, wp) + cu * 0.22, lerp(Ld.z + 1.2, C.z + D, wp)), look: V(lerp(Ld.x, C.x, wp), Y + cu * 0.02, lerp(Ld.z, C.z, wp)) }; } }); }
       // 4. a fly-by over the quarry and the town, eyes on Hotchkiss Grove's stadiums ahead
-      shots.push({ S, d: 2.4, cam: (u) => { const e = ease(u); return { pos: V(lerp(q.x + 0.5, Hh.x + 1.0, e), lerp(0.9, 1.0, e), lerp(q.z + 0.9, Hh.z + 1.9, e)), look: V(lerp(lerp(q.x, Hh.x, 0.7), Hh.x, e), lerp(0.06, Y, e), lerp(lerp(q.z, Hh.z, 0.7), Hh.z, e)) }; } });
+      shots.push({ S, d: 2.4, cam: (u) => { const e = ease(u); return { pos: V(lerp(q.x + 0.5, Hh.x + 0.9, e), lerp(0.95, 0.75, e), lerp(q.z + 0.9, Hh.z + 1.5, e)), look: V(Hh.x, Y, Hh.z) }; } });
       // 5. a slow orbit around Hotchkiss Grove's four
-      { const D = dist(bs('hotchkiss'), 2.1); shots.push({ S, d: 5.2, rise: rise(bs('hotchkiss'), 0.3, 0.75), cam: (u) => { const a = lerp(0.6, -0.8, ease(u)), Rr = lerp(D * 1.1, D, u); return { pos: V(Hh.x + Math.sin(a) * Rr, Y + lerp(0.34, 0.22, u), Hh.z + Math.cos(a) * Rr), look: V(Hh.x, Y - 0.02, Hh.z) }; } }); }
+      { const D = dist(bs('hotchkiss'), 1.45); shots.push({ S, d: 5.2, rise: rise(bs('hotchkiss'), 0.3, 0.75), cam: (u) => { const a = lerp(0.6, -0.8, ease(u)), Rr = lerp(D * 1.1, D, u); return { pos: V(Hh.x + Math.sin(a) * Rr, Y + lerp(0.46, 0.32, u), Hh.z + Math.cos(a) * Rr), look: V(Hh.x, Y - 0.02, Hh.z) }; } }); }
       // 6. punch-in on Milo's three
-      { const D = dist(bs('milo'), 2.0); shots.push({ S, d: 3.4, rise: rise(bs('milo'), 0.4, 0.6), cam: (u) => { const e = easeOut(u); return { pos: V(M.x + lerp(0.35, 0.05, e), Y + lerp(0.06, 0.12, e), M.z + lerp(D * 1.7, D, e)), look: V(M.x, Y, M.z) }; } }); }
-      // 7. a fly-by up the Branford River, past the station and the green -- eyes on Northwest, where Bababooey lands next
-      shots.push({ S, d: 3.4, cam: (u) => { const e = ease(u); return { pos: V(lerp(pt.x + 0.25, green.x + 0.3, e), lerp(0.32, 0.45, e), lerp(pt.z + 0.8, green.z + 0.45, e)), look: V(lerp(lerp(green.x, NW.x, 0.5), NW.x, e), lerp(0.06, Y, e), lerp(lerp(green.z, NW.z, 0.5), NW.z, e)) }; } });
+      { const D = dist(bs('milo'), 2.0); shots.push({ S, d: 3.4, rise: rise(bs('milo'), 0.4, 0.6), cam: (u) => { const e = easeOut(u); return { pos: V(M.x + lerp(0.35, 0.05, e), Y + lerp(0.34, 0.22, e), M.z + lerp(D * 1.45, D * 1.02, e)), look: V(M.x, Y - 0.02, M.z) }; } }); }
+      // 7. up and over the town -- the river, the station, the green flash by below -- eyes on Northwest, where Bababooey lands next
+      { const D = dist(bs('milo'), 2.0); shots.push({ S, d: 3.0, cam: (u) => { const e = ease(u), arc = Math.sin(u * Math.PI) * 0.35; return { pos: V(lerp(M.x + 0.05, green.x + 0.1, e), lerp(Y + 0.22, 0.45, e) + arc, lerp(M.z + D * 1.02, green.z + 0.1, e)), look: V(lerp(M.x, NW.x, ease(clamp01(u * 1.8))), Y, lerp(M.z, NW.z, ease(clamp01(u * 1.8)))) }; } }); }
       // 8. northwest: Bababooey lands, then pull up and away over the whole town
       shots.push({ S, d: 2.8, rise: rise(bs('northwest'), 0.5, 0), shake: [0.5 + 0.45], cam: (u) => { const e = ease(u); return { pos: V(lerp(green.x + 0.1, NW.x + 0.25, e), lerp(0.45, Y + 0.08, e), lerp(green.z + 0.1, NW.z + 0.72, e)), look: V(NW.x, Y, NW.z) }; } });
       shots.push({ S, d: 3.6, cam: (u) => { const e = ease(u); return { pos: V(lerp(NW.x + 0.25, -0.1, e), lerp(Y + 0.08, 4.4, e), lerp(NW.z + 0.72, 5.6, e)), look: V(lerp(NW.x, 0.15, e), lerp(Y, 0, e), lerp(NW.z, -0.6, e)) }; } });
@@ -1916,13 +1916,13 @@
       { const p0 = V(Bc.x + 0.4, 9.4, Bc.z + 4.6), l0 = p0.clone().add(CARPET_V); NE_IN.pos = p0; NE_IN.look = l0; carpet(S, p0, true);
         shots.push(NE_IN.shot = { S, d: 4.8, card: { league: opts.northeast.league, at: 2.4 }, cam: (u) => { const up = easeOut(clamp01(u / 0.55)), dn = ease(clamp01((u - 0.5) / 0.5));
           // up out of the deck and back: all of New England below -- then settling toward Branford's stadiums
-          const hi = V(Bc.x + 2.6, 11.5, Bc.z + 15), hiL = V(Bc.x + 1.2, 0, Bc.z - 2), lo = V(Bc.x + 1.3, 4.4, Bc.z + 7.3), loL = V(Bc.x, 0, Bc.z);
+          const hi = V(Bc.x + 2.6, 11.5, Bc.z + 15), hiL = V(Bc.x + 1.2, 0, Bc.z - 2), lo = V(Bc.x + 1.0, 3.0, Bc.z + 5.2), loL = V(Bc.x, Y, Bc.z);
           return { pos: p0.clone().lerp(hi, up).lerp(lo, dn), look: l0.clone().lerp(hiL, up).lerp(loL, dn) }; } }); }
       { const D = dist(ns('branford'), 2.0); shots.push({ S, d: 4.6, rise: rise(ns('branford'), 0.4, 0.62), cam: (u) => { const a = lerp(-0.6, 0.55, ease(u)); return { pos: V(Bc.x + Math.sin(a) * D, Y + lerp(0.9, 0.6, u), Bc.z + Math.cos(a) * D), look: V(Bc.x, Y - 0.05, Bc.z) }; } }); }
       shots.push({ S, d: 3.8, rise: [...rise(ns('smithfield'), 0.5, 0), ...rise(ns('boston'), 2.3, 0.6)], shake: [0.5 + 0.45], cam: (u) => { const e = ramp(u); return { pos: V(lerp(SM.x - 1.1, BO.x - 0.5, e), Y + lerp(1.5, 1.15, e), lerp(SM.z + 4.3, BO.z + 3.0, e)), look: V(lerp(SM.x, BO.x, e), Y - 0.05, lerp(SM.z, BO.z, e)) }; } });
       { const D = dist(ns('dover'), 2.0); shots.push({ S, d: 3.0, rise: rise(ns('dover'), 0.5, 0.6), cam: (u) => { const e = easeOut(u); return { pos: V(DO.x + lerp(1.8, 0.4, e), Y + lerp(0.15, 0.35, e), DO.z + lerp(D * 1.6, D, e)), look: V(DO.x, Y, DO.z) }; } }); }
       shots.push({ S, d: 2.4, rise: rise(ns('springfield'), 1.2, 0), cam: (u) => { const e = Math.pow(ease(u), 1.3); return { pos: V(lerp(DO.x + 0.5, SP.x + 1.2, e), lerp(2.6, Y + 0.6, e), lerp(DO.z + 4.2, SP.z + 2.2, e)), look: V(lerp(DO.x, SP.x, e), Y, lerp(DO.z, SP.z, e)) }; } });
-      shots.push({ S, d: 3.8, rise: rise(ns('statecollege'), 2.7, 0), shake: [2.7 + 0.45], cam: (u) => { const e = ease(u); return { pos: V(lerp(SP.x + 1.2, SC.x + 1.6, e), lerp(Y + 0.6, Y + 0.6, e) + Math.sin(u * Math.PI) * 2.4, lerp(SP.z + 2.2, SC.z + 2.2, e)), look: V(lerp(SP.x, SC.x, ease(clamp01(u * 2.2))), Y, lerp(SP.z, SC.z, ease(clamp01(u * 2.2)))) }; } }); // eyes on State College early: the arc never stares at empty woods
+      shots.push({ S, d: 3.8, rise: rise(ns('statecollege'), 2.7, 0), shake: [2.7 + 0.45], cam: (u) => { const e = ease(u); return { pos: V(lerp(SP.x + 1.2, SC.x + 1.6, e), lerp(Y + 0.6, Y + 0.6, e) + Math.sin(u * Math.PI) * 1.1, lerp(SP.z + 2.2, SC.z + 2.2, e)), look: V(lerp(SP.x, SC.x, ease(clamp01(u * 2.2))), Y, lerp(SP.z, SC.z, ease(clamp01(u * 2.2)))) }; } }); // eyes on State College early: the arc never stares at empty woods
       // finale: everyone comes together. Branford League sweeps in over Long Island Sound,
       // Family League lifts off its stadiums, and all of them meet in the sky over New England.
       const FC = formation.center, CAM = V(FC.x + 0.2, FC.y + 0.9, FC.z + formation.dist);
@@ -2101,7 +2101,8 @@
         } else post.sub(st.S.scene, camera, n === 0, 1 / K);
       });
       camera.clearViewOffset(); renderer.shadowMap.autoUpdate = true;
-      post.finish(camera, { focus: st.focus, aperture: st.ap != null ? st.ap : 11, exposure: st.ex, haze: st.S === NE ? 0.012 : 0.025, curve: st.curve, aoR: st.S === NE ? 0.09 : 0.025, aoK: st.xk ? 0 : st.aoK });
+      // (haze thins with altitude: high up, the air between us and the ground shouldn't wash the whole map out)
+      post.finish(camera, { focus: st.focus, aperture: st.ap != null ? st.ap : 11, exposure: st.ex, haze: (st.S === NE ? 0.012 : 0.025) / (1 + Math.max(0, camera.position.y - (st.S === NE ? 2 : 1)) / 3), curve: st.curve, aoR: st.S === NE ? 0.09 : 0.025, aoK: st.xk ? 0 : st.aoK });
       return K;
     };
     const kMax = Number(opts.subframes) || 6;
