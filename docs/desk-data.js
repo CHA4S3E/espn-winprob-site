@@ -375,6 +375,8 @@
     }
     // Player events from the poller.
     for (const e of L._newPlayerEvents || []) {
+      // (saved before the poller fix) a defense's kickoff points-allowed bonus logged as a score: its first jump, straight from 0
+      if (e.position === 'D/ST' && (e.kind === 'dst_score' || e.kind === 'big_play') && Math.abs(Number(e.points) - Number(e.delta)) < 0.05) continue;
       const m = L.matchups.find((x) => x.home === e.team_id || x.away === e.team_id);
       const team = T(e.team_id), opp = m ? T(m.home === e.team_id ? m.away : m.home) : null;
       const wpNow = m ? Math.round(m.home === e.team_id ? m.wp : 100 - m.wp) : null;
