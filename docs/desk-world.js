@@ -193,8 +193,11 @@
   // blurred version that fades to 0 toward the coast.
   function rasterMask(polysXY, box, px, blur) {
     const W = Math.round((box.x1 - box.x0) / px), H = Math.round((box.z1 - box.z0) / px), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    const g = cv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, W, H); if (blur) g.filter = `blur(${blur}px)`; g.fillStyle = '#fff';
-    g.beginPath(); for (const rings of polysXY) for (const ring of rings) ring.forEach(([x, n], i) => { const X = (x - box.x0) / px, Y = (-n - box.z0) / px; if (i) g.lineTo(X, Y); else g.moveTo(X, Y); }); g.fill('evenodd');
+    // the union of the polygons (each filled on its own, its holes kept -- one even-odd path made overlapping
+    // outlines cancel into fake lakes), drawn sharp, then blurred as a whole (no seams along shared borders)
+    const sh = document.createElement('canvas'); sh.width = W; sh.height = H; const sg = sh.getContext('2d'); sg.fillStyle = '#000'; sg.fillRect(0, 0, W, H); sg.fillStyle = '#fff';
+    for (const rings of polysXY) { sg.beginPath(); for (const ring of rings) ring.forEach(([x, n], i) => { const X = (x - box.x0) / px, Y = (-n - box.z0) / px; if (i) sg.lineTo(X, Y); else sg.moveTo(X, Y); }); sg.fill('evenodd'); }
+    const g = cv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, W, H); if (blur) g.filter = `blur(${blur}px)`; g.drawImage(sh, 0, 0);
     const d = g.getImageData(0, 0, W, H).data;
     return (x, z) => { const X = (x - box.x0) / px - 0.5, Y = (z - box.z0) / px - 0.5, i = Math.floor(X), j = Math.floor(Y);
       if (i < 0 || j < 0 || i >= W - 1 || j >= H - 1) return 0; const fx = X - i, fy = Y - j, v = (a, b) => d[((j + b) * W + (i + a)) * 4] / 255;
@@ -269,12 +272,41 @@
   // The water knows how close it is to land (a blurred raster of the coast): deep blue out at sea
   // fading smoothly to turquoise in the shallows, foam lines rolling in toward the beach, and a soft
   // white surf edge -- instead of three flat stepped bands. uTime animates the swells.
+  // The coastline as a signed distance field (exact Euclidean distance transform of the land raster):
+  // sd(x, z) is the distance to the shore, + on land, - at sea. Shapes the beaches (thin land like Long
+  // Island's forks keeps its full shape -- a blur would shrink it away) and the waves, whose contours
+  // then run parallel to the visible shore. nearTex(dFar): 1 at the shore fading to 0 at dFar offshore.
+  function sdfField(THREE, polysXY, box, px) {
+    const W = Math.round((box.x1 - box.x0) / px), H = Math.round((box.z1 - box.z0) / px), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const g = cv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.fillStyle = '#fff';
+    // round off stair-stepped corners in the shoreline data (corner cutting keeps thin land intact, unlike a blur);
+    // small islands keep their shape (cutting would shrink them away)
+    const cut = (ring) => { let rr = ring; for (let k = 0; k < 3; k++) { const o2 = []; for (let i = 0; i < rr.length; i++) { const a2 = rr[i], b2 = rr[(i + 1) % rr.length]; o2.push([a2[0] * 0.75 + b2[0] * 0.25, a2[1] * 0.75 + b2[1] * 0.25], [a2[0] * 0.25 + b2[0] * 0.75, a2[1] * 0.25 + b2[1] * 0.75]); } rr = o2; } return rr; };
+    const big = (ring) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const [x, y] of ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } return ring.length > 6 && Math.hypot(x1 - x0, y1 - y0) > 30 * px; };
+    // each polygon filled on its own (with its holes): overlapping outlines (states over the land) union, instead of cancelling into fake lakes
+    for (const rings of polysXY) { g.beginPath(); for (const ring0 of rings) (big(ring0) ? cut(ring0) : ring0).forEach(([x, n], i) => { const X = (x - box.x0) / px, Y = (-n - box.z0) / px; if (i) g.lineTo(X, Y); else g.moveTo(X, Y); }); g.fill('evenodd'); }
+    const img = g.getImageData(0, 0, W, H).data, N = W * H, land = new Uint8Array(N); for (let i = 0; i < N; i++) land[i] = img[i * 4] > 127 ? 1 : 0;
+    const INF = 1e20, edt = (src) => { // squared distance (in pixels) to the nearest src cell (Felzenszwalb & Huttenlocher)
+      const D = new Float64Array(N), n = Math.max(W, H), f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
+      const pass = (len) => { let k = 0; v[0] = 0; z[0] = -INF; z[1] = INF; for (let q = 1; q < len; q++) { let s2 = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]); while (s2 <= z[k]) { k--; s2 = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]); } k++; v[k] = q; z[k] = s2; z[k + 1] = INF; }
+        k = 0; for (let q = 0; q < len; q++) { while (z[k + 1] < q) k++; d[q] = (q - v[k]) * (q - v[k]) + f[v[k]]; } };
+      for (let x = 0; x < W; x++) { for (let y = 0; y < H; y++) f[y] = src(x + y * W) ? 0 : INF; pass(H); for (let y = 0; y < H; y++) D[x + y * W] = d[y]; }
+      for (let y = 0; y < H; y++) { for (let x = 0; x < W; x++) f[x] = D[x + y * W]; pass(W); for (let x = 0; x < W; x++) D[x + y * W] = d[x]; }
+      return D; };
+    const toLand = edt((i) => land[i]), toSea = edt((i) => !land[i]), sdv = new Float32Array(N);
+    for (let i = 0; i < N; i++) sdv[i] = (land[i] ? Math.sqrt(toSea[i]) - 0.5 : 0.5 - Math.sqrt(toLand[i])) * px;
+    for (let pass = 0; pass < 4; pass++) { const t2 = new Float32Array(N); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let a = 0, c = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < W && yy < H) { a += sdv[xx + yy * W]; c++; } } t2[x + y * W] = a / c; } sdv.set(t2); } // four soft passes: the pixel corners of the raster round off into a smooth shoreline
+    const sd = (x, z) => { const X = (x - box.x0) / px - 0.5, Y = (z - box.z0) / px - 0.5, i = Math.max(0, Math.min(W - 2, Math.floor(X))), j = Math.max(0, Math.min(H - 2, Math.floor(Y))), fx = clamp01(X - i), fy = clamp01(Y - j);
+      const a = sdv[i + j * W], b = sdv[i + 1 + j * W], c = sdv[i + (j + 1) * W], e = sdv[i + 1 + (j + 1) * W]; return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + e * fx) * fy; };
+    const nearTex = (dFar) => { const d8 = new Uint8Array(N); for (let i = 0; i < N; i++) d8[i] = Math.round(255 * clamp01(1 + sdv[i] / dFar)); const t = new THREE.DataTexture(d8, W, H, THREE.RedFormat, THREE.UnsignedByteType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
+    return { sd, nearTex };
+  }
   function shoreWater(THREE, mat, polysXY, box, px, o) {
     const W = Math.round((box.x1 - box.x0) / px), H = Math.round((box.z1 - box.z0) / px), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const g = cv.getContext('2d'), draw = (blur, alpha) => { g.save(); g.filter = `blur(${blur}px)`; g.globalAlpha = alpha; g.fillStyle = '#fff'; g.beginPath(); for (const rings of polysXY) for (const ring of rings) ring.forEach(([x, n], i) => { const X = (x - box.x0) / px, Y = (-n - box.z0) / px; if (i) g.lineTo(X, Y); else g.moveTo(X, Y); }); g.fill('evenodd'); g.restore(); };
     g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'lighter';
-    draw(o.near, 0.55); draw(o.far, 0.45);
-    const tex = new THREE.CanvasTexture(cv); tex.flipY = false; tex.colorSpace = THREE.NoColorSpace; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
+    let tex; if (o.field) tex = o.field.nearTex(o.dFar); // distance to the true shore: wave crests run parallel to it
+    else { draw(o.near, 0.55); draw(o.far, 0.45); tex = new THREE.CanvasTexture(cv); tex.flipY = false; tex.colorSpace = THREE.NoColorSpace; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; }
     const U = { uShore: { value: tex }, uBox: { value: new THREE.Vector4(box.x0, box.z0, box.x1, box.z1) }, uTime: { value: 0 }, uDeep: { value: new THREE.Color(o.deep).convertSRGBToLinear() }, uShallow: { value: new THREE.Color(o.shallow).convertSRGBToLinear() }, uFoamK: { value: o.foam }, uRip: { value: o.ripple } };
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U);
@@ -282,7 +314,7 @@
       sh.fragmentShader = 'varying vec3 vWPos; uniform sampler2D uShore; uniform vec4 uBox; uniform float uTime; uniform vec3 uDeep; uniform vec3 uShallow; uniform float uFoamK; uniform float uRip;\n' + sh.fragmentShader
         .replace('#include <color_fragment>', `#include <color_fragment>
           vec2 suv = (vWPos.xz - uBox.xy) / (uBox.zw - uBox.xy);
-          float near = (suv.x > 0.0 && suv.y > 0.0 && suv.x < 1.0 && suv.y < 1.0) ? clamp(texture2D(uShore, suv).r * 1.9, 0.0, 1.0) : 0.0;
+          float near = (suv.x > 0.0 && suv.y > 0.0 && suv.x < 1.0 && suv.y < 1.0) ? clamp(texture2D(uShore, suv).r * ${o.field ? '1.0' : '1.9'}, 0.0, 1.0) : 0.0;
           diffuseColor.rgb = mix(uDeep, uShallow, smoothstep(0.03, 0.85, near));
           // swells rolling in toward the beach, wobbling along the coast, foaming as they get close
           float wob = sin(vWPos.x * 2.3 * uRip + vWPos.z * 1.7 * uRip) * 0.5 + sin(vWPos.x * 5.1 * uRip - vWPos.z * 3.3 * uRip + uTime * 0.4) * 0.25;
@@ -700,7 +732,7 @@
     const parts = []; for (let k = 0; k < 8; k++) { const t = k / 7, c = new THREE.ConeGeometry(0.4 * (1 - t * 0.8), 0.24 * (1 - t * 0.3), 16, 1).toNonIndexed(); c.translate(0, -0.5 + 0.14 + t * 0.72, 0); parts.push(c); }
     const pos = [], col = [];
     for (const c of parts) { const a = c.attributes.position; let lo = 1e9, hi = -1e9; for (let i = 0; i < a.count; i++) { lo = Math.min(lo, a.getY(i)); hi = Math.max(hi, a.getY(i)); }
-      for (let i = 0; i < a.count; i++) { pos.push(a.getX(i), a.getY(i), a.getZ(i)); const t = 0.5 + 0.5 * (a.getY(i) - lo) / Math.max(1e-4, hi - lo), h = 0.8 + 0.2 * (a.getY(i) + 0.5); col.push(t * h, t * h, t * h); } }
+      for (let i = 0; i < a.count; i++) { pos.push(a.getX(i), a.getY(i), a.getZ(i)); const t = 0.7 + 0.3 * (a.getY(i) - lo) / Math.max(1e-4, hi - lo), h = 0.88 + 0.16 * (a.getY(i) + 0.5); col.push(t * h, t * h, t * h); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return weld(THREE, g);
   }
   // A smooth mountain: a many-sided cone roughened with low-frequency noise.
@@ -1282,12 +1314,12 @@
     const sand = new THREE.MeshStandardMaterial({ color: night ? 0x3c3a30 : 0xd6c79e, roughness: 0.95 });
     const envI = night ? 0.25 : 1;
     // one piece of land with a gently sloped sandy edge (a beach, not a cliff), the town as a flat tint on top
-    root.add(map.ribbon((B.land || [...B.town, ...B.neighbors]).map((p) => p[0]), 0.0575, 0.006, layer(new THREE.MeshStandardMaterial({ color: 0x2fd0c4, emissive: 0x2fd0c4, emissiveIntensity: night ? 1.6 : 0.55, roughness: 0.4, transparent: true, opacity: 0.8 }), 6))); // the reference's glowing teal coastline
-    root.add(map.extrude(B.land || [...B.town, ...B.neighbors], 0.004, [new THREE.MeshStandardMaterial({ map: grass2, roughness: 0.95, envMapIntensity: envI }), sand], 0.003, { t: 0.045, s: 0.085 }));
+    // (the beveled land plate is gone: its cliff and sand slabs were the coast's odd geometry; the terrain makes the shore)
     // white surf along every shoreline, just above the water
     const seaTick = (() => { const [wx0, wz0, wx1, wz1] = B.wide, a = map.P(wz0, wx0), b2 = map.P(wz1, wx1);
-      return shoreWater(THREE, water.material, (B.land || [...B.town, ...B.neighbors]).map((p) => p.map(map.ringXY)), { x0: a.x, x1: b2.x, z0: b2.z, z1: a.z }, 0.04, { near: 7, far: 26, deep: night ? '#0e2a4c' : '#2f6f9e', shallow: night ? '#1d4f6e' : '#5fb0bf', foam: night ? 0.25 : 0.85, ripple: 1 }); })();
-    root.add(map.extrude(B.town, 0.002, layer(new THREE.MeshStandardMaterial({ map: grass, roughness: 0.95, envMapIntensity: envI }), 1), 0.052));
+      const wbox = { x0: a.x, x1: b2.x, z0: b2.z, z1: a.z }, wpolys = (B.land || [...B.town, ...B.neighbors]).map((p) => p.map(map.ringXY));
+      return shoreWater(THREE, water.material, wpolys, wbox, 0.04, { field: sdfField(THREE, wpolys, wbox, 0.02), dFar: 1.0, near: 7, far: 26, deep: night ? '#0e2a4c' : '#2f6f9e', shallow: night ? '#1d4f6e' : '#5fb0bf', foam: night ? 0.25 : 0.85, ripple: 1 }); })();
+
     const townXY = B.town.map((p) => p.map(map.ringXY)), landXY = [...townXY, ...B.neighbors.map((p) => p.map(map.ringXY))];
     const inTown = (x, z) => map.inPolys(townXY, x, z), onLand = (x, z) => map.inPolys(landXY, x, z);
     // ---- terrain: Branford rises gently from the shore -- low knolls by the water, wooded ridges
@@ -1304,19 +1336,25 @@
     const Hb = (x, z) => { const ms = landSoftB(x, z); if (ms <= 0.001) return 0; const far = landFarB(x, z);
       return ms * ms * flatB(x, z) * (0.018 * NB.fbm(x * 2.2, z * 2.2, 4) + far * far * (0.02 + 0.16 * Math.pow(NB.ridged(x * 0.95, z * 0.95, 5), 1.5))); };
     const TYB = 0.0556; // just above the town tint
-    const top = (x, z) => (landRawB(x, z) > 0.5 ? TYB + Hb(x, z) : (inTown(x, z) ? 0.054 : 0.052));
+    // the shore is the terrain itself: it slopes smoothly down past the coastline and under the water,
+    // so its (grid-stepped) outer edge is hidden beneath the sea and land meets water as a sandy beach
+    const sstep = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+    const fieldB = sdfField(THREE, landXY, TB, 0.006), sdB = fieldB.sd;
+    const shoreB = (x, z) => lerp(WY - 0.012, TYB, sstep(-0.02, 0.07, sdB(x, z))); // a ~120 m beach, at the true coastline
+    const top = (x, z) => (sdB(x, z) > -0.05 ? shoreB(x, z) + Hb(x, z) : WY);
+    root.add(map.ribbon((B.land || [...B.town, ...B.neighbors]).map((p) => p[0]), (x, z) => top(x, z) + 0.0015, 0.006, layer(new THREE.MeshStandardMaterial({ color: 0x2fd0c4, emissive: 0x2fd0c4, emissiveIntensity: night ? 1.6 : 0.55, roughness: 0.4, transparent: true, opacity: 0.8 }), 6))); // the reference's glowing teal coastline
     const wood = (x, z) => 0.5 + 0.25 * Math.sin(x * 2.3 + Math.sin(z * 1.7)) + 0.25 * Math.sin(z * 2.9 + Math.cos(x * 1.3) * 1.5);
     {
       const W = TB.x1 - TB.x0, D = TB.z1 - TB.z0, NX = Math.round(W / 0.022), NZc = Math.round(D / 0.022), nv = (NX + 1) * (NZc + 1);
       const pos = new Float32Array(nv * 3), col = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), on = new Uint8Array(nv), hgrid = new Float32Array(nv);
       const tTown = new THREE.Color(night ? '#5a7a3c' : '#7fa647').convertSRGBToLinear(), tCountry = new THREE.Color(night ? '#5e7a40' : '#86a64e').convertSRGBToLinear();
       const CANOPY = ['#6a9a3a', '#c8862e', '#d0652c', '#e0a03a', '#e8c14a', '#b84a2a', '#7fa83f', '#d98a32'].map((h) => new THREE.Color(h).convertSRGBToLinear());
-      const fc = new THREE.Color(), HEDGE = new THREE.Color('#3f5a2a').convertSRGBToLinear();
+      const fc = new THREE.Color(), HEDGE = new THREE.Color('#3f5a2a').convertSRGBToLinear(), BEACH = new THREE.Color(night ? '#6a6450' : '#e0d5b0').convertSRGBToLinear();
       const c = new THREE.Color();
       let v = 0;
       for (let j = 0; j <= NZc; j++) for (let i = 0; i <= NX; i++, v++) {
         const x = TB.x0 + W * i / NX, z = TB.z0 + D * j / NZc, h = Hb(x, z);
-        pos[v * 3] = x; pos[v * 3 + 1] = TYB + h; pos[v * 3 + 2] = z; uv[v * 2] = i / NX; uv[v * 2 + 1] = j / NZc; on[v] = landRawB(x, z) > 0.5 ? 1 : 0;
+        pos[v * 3] = x; pos[v * 3 + 1] = shoreB(x, z) + h; pos[v * 3 + 2] = z; uv[v * 2] = i / NX; uv[v * 2 + 1] = j / NZc; on[v] = sdB(x, z) > -0.05 ? 1 : 0;
         hgrid[v] = h; col[v * 3] = col[v * 3 + 1] = col[v * 3 + 2] = 1;
       }
       const colorAt = (x, z, h, c) => {
@@ -1325,13 +1363,14 @@
         if (fm > 0.02) { const q = NB.fbm(x * 14, z * 14, 3); c.lerp(CANOPY[Math.min(CANOPY.length - 1, Math.floor(q * q * CANOPY.length * 1.6))], fm * 0.45); }
         const farm = (1 - fm) * (1 - townRaw(x, z)) * clamp01((NB.fbm(x * 1.1 + 20, z * 1.1, 3) - 0.47) / 0.08);
         c.farm = farm; // fields: drawn by the terrain shader (fieldShader)
+        { const bs = 1 - sstep(0.015, 0.045, sdB(x, z)); if (bs > 0) { c.lerp(BEACH, bs); c.farm = (c.farm || 0) * (1 - bs); } } // sand where the land runs down into the water
         c.multiplyScalar((0.93 + 0.18 * NB.fbm(x * 9, z * 9, 2) + 0.08 * (NB.n(x * 140, z * 140) - 0.5)) * (night ? 0.8 : 1.0));
       };
       const paint = paintGround(THREE, TB, 4096, { NX, NZ: NZc, h: hgrid }, colorAt);
       const idx = [];
       for (let j = 0; j < NZc; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, cc = a + NX + 1, d = cc + 1; if (on[a] && on[b] && on[cc]) idx.push(a, cc, b); if (on[b] && on[cc] && on[d]) idx.push(b, cc, d); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-      const terrMat = layer(new THREE.MeshStandardMaterial({ map: paint, roughness: 0.95, envMapIntensity: envI }), 2); fieldShader(THREE, terrMat, paint.userData.farm, 0.11, night);
+      const terrMat = new THREE.MeshStandardMaterial({ map: paint, roughness: 0.95, envMapIntensity: envI }); // (no depth offset: at grazing angles it pulled the underwater beach up through the sea) fieldShader(THREE, terrMat, paint.userData.farm, 0.11, night);
       const terr = new THREE.Mesh(g, terrMat); terr.receiveShadow = true; terr.castShadow = true; root.add(terr);
       let mx = 0; for (let k = 1; k < pos.length; k += 3) mx = Math.max(mx, pos[k] - TYB); console.log(`[world] branford terrain: ${NX}x${NZc}, ${idx.length / 3} triangles, max height ${mx.toFixed(3)} km`);
     }
@@ -1412,7 +1451,7 @@
     // woods: bigger trees in dense stands, out of the neighborhoods, marshes and fields
     for (let i = 0; i < 700000 && trees.length < 100000; i++) { // dense woods: the reference's forests are a nearly continuous canopy
       const x = lerp(pa.x, pb.x, r()), z = lerp(pb.z, pa.z, r());
-      if (!onLand(x, z) || nearSpot(x, z, STAD_R * 1.95)) continue;
+      if (!onLand(x, z) || sdB(x, z) < 0.035 || nearSpot(x, z, STAD_R * 1.95)) continue; // on the grass, back from the waterline (the islands keep their trees)
       if (r() > wood(x, z)) continue;
       { const fm = clamp01((wood(x, z) - 0.55) / 0.2) * clamp01((NB.fbm(x * 1.6, z * 1.6, 3) - 0.38) / 0.12), farm = (1 - fm) * (1 - townRaw(x, z)) * clamp01((NB.fbm(x * 1.1 + 20, z * 1.1, 3) - 0.47) / 0.08);
         if (farm > 0.4 && r() < 0.9) continue; } // open fields stay open
@@ -1425,13 +1464,25 @@
     // (out to ~34 km, where the haze takes over) gets forest too, so the map never just stops
     const farTrees = [];
     { const [wx0, wz0, wx1, wz1] = B.wide, a = map.P(wz0, wx0), b2 = map.P(wz1, wx1), WB = { x0: Math.max(a.x, -34), x1: Math.min(b2.x, 34), z0: Math.max(b2.z, -34), z1: Math.min(a.z, 34) };
-      const landW = rasterMask(landXY, WB, 0.05, 0), FN = noise2(17);
+      const landW = rasterMask(landXY, WB, 0.05, 0), FN = noise2(17), sdW = sdfField(THREE, landXY, WB, 0.03).sd;
+      // the ground beyond the town map (the detailed terrain covers the middle, a hair higher): the same
+      // distance-field beach all round, grass inland, so the far woods stand on land and nothing is a cliff
+      const farY = (x, z) => lerp(WY - 0.012, TYB - 0.003, sstep(-0.03, 0.12, sdW(x, z)));
+      { const st = 0.08, GX = Math.round((WB.x1 - WB.x0) / st), GZ = Math.round((WB.z1 - WB.z0) / st), P = [], C = [], I = [], idxOf = new Int32Array((GX + 1) * (GZ + 1)).fill(-1);
+        const grassC = new THREE.Color(night ? '#5e7a40' : '#86a64e').convertSRGBToLinear().multiplyScalar(night ? 0.8 : 1), sandC = new THREE.Color(night ? '#6a6450' : '#e0d5b0').convertSRGBToLinear(), cc = new THREE.Color();
+        for (let j = 0; j <= GZ; j++) for (let i = 0; i <= GX; i++) { const x = WB.x0 + i * st, z = WB.z0 + j * st, d = sdW(x, z); if (d < -0.12) continue;
+          idxOf[i + j * (GX + 1)] = P.length / 3; P.push(x, farY(x, z), z); cc.copy(grassC).lerp(sandC, 1 - sstep(0.04, 0.12, d)).multiplyScalar(0.94 + 0.12 * FN.fbm(x * 0.8, z * 0.8, 2)); C.push(cc.r, cc.g, cc.b); }
+        const inT = (x, z) => x > TB.x0 + 0.1 && x < TB.x1 - 0.1 && z > TB.z0 + 0.1 && z < TB.z1 - 0.1;
+        for (let j = 0; j < GZ; j++) for (let i = 0; i < GX; i++) { const a2 = idxOf[i + j * (GX + 1)], b3 = idxOf[i + 1 + j * (GX + 1)], c3 = idxOf[i + (j + 1) * (GX + 1)], d3 = idxOf[i + 1 + (j + 1) * (GX + 1)];
+          if (inT(WB.x0 + (i + 0.5) * st, WB.z0 + (j + 0.5) * st)) continue; if (a2 >= 0 && b3 >= 0 && c3 >= 0) I.push(a2, c3, b3); if (b3 >= 0 && c3 >= 0 && d3 >= 0) I.push(b3, c3, d3); }
+        const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); fg.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); fg.setIndex(I); fg.computeVertexNormals();
+        const fm = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, envMapIntensity: envI })); fm.receiveShadow = true; root.add(fm); }
       for (let i = 0; i < 900000 && farTrees.length < 90000; i++) {
         const x = lerp(WB.x0, WB.x1, r()), z = lerp(WB.z0, WB.z1, r());
         if (x > TB.x0 - 0.2 && x < TB.x1 + 0.2 && z > TB.z0 - 0.2 && z < TB.z1 + 0.2) continue; // the town area has its own trees
-        if (landW(x, z) < 0.5 || r() > 0.25 + 0.75 * clamp01((FN.fbm(x * 0.5, z * 0.5, 3) - 0.35) / 0.25)) continue;
+        if (landW(x, z) < 0.5 || sdW(x, z) < 0.15 || r() > 0.25 + 0.75 * clamp01((FN.fbm(x * 0.5, z * 0.5, 3) - 0.35) / 0.25)) continue; // on the grass, back from the beach
         const pine = r() < 0.3, sc = 0.03 + r() * 0.03;
-        farTrees.push({ x, y: 0.052 + (pine ? sc * 0.95 : sc * 0.6), z, s: sc, sy: pine ? sc * 2.1 : sc * 0.95, ry: r() * 6.28, c: pine ? PINES[Math.floor(r() * 3)] : leafColor(r, x, z), pine });
+        farTrees.push({ x, y: farY(x, z) + (pine ? sc * 0.95 : sc * 0.6), z, s: sc, sy: pine ? sc * 2.1 : sc * 0.95, ry: r() * 6.28, c: pine ? PINES[Math.floor(r() * 3)] : leafColor(r, x, z), pine });
       } }
     const leafMat = foliage(THREE, new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true, envMapIntensity: envI }), false), pineMat = foliage(THREE, new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true, envMapIntensity: envI }), true);
     if (night) for (const t of [...trees, ...farTrees]) t.c = new THREE.Color(t.c).multiplyScalar(0.8).getStyle();
@@ -1592,13 +1643,13 @@
     // The beach slope is a narrow bevel (~1.7 km). It was 7.5 km: the bevel first shrinks the shape
     // by that much, so thin land (Long Island, Cape Cod, the CT peninsulas) collapsed into broken
     // slabs floating on the water, with the state plates left hanging over the sea. Same top height.
-    root.add(map.extrude(N.coast || N.land, 0.05, [new THREE.MeshStandardMaterial({ map: far, roughness: 0.95, envMapIntensity: envI }), sand], 0.03, { t: 0.03, s: 0.07 }));
-    const seaTick = shoreWater(THREE, water.material, (N.coast || N.land).map((p) => p.map(map.ringXY)), { x0: -34, x1: 30, z0: -28, z1: 22 }, 0.016, { near: 5, far: 22, deep: night ? '#0c2646' : '#2d6c9a', shallow: night ? '#1a4a68' : '#5cadbc', foam: night ? 0.2 : 0.75, ripple: 0.25 });
+    // (no beveled land plate: its cliff, sand rim and the terrain's stepped edge on top were the coast's odd geometry)
+    const seaTick = shoreWater(THREE, water.material, (N.coast || N.land).map((p) => p.map(map.ringXY)), { x0: -34, x1: 30, z0: -28, z1: 22 }, 0.016, { field: sdfField(THREE, (N.coast || N.land).map((p) => p.map(map.ringXY)), { x0: -34, x1: 30, z0: -28, z1: 22 }, 0.025), dFar: 0.42, near: 5, far: 22, deep: night ? '#0c2646' : '#2d6c9a', shallow: night ? '#1a4a68' : '#5cadbc', foam: night ? 0.2 : 0.75, ripple: 0.25 });
     const tones = { CT: '#7fa24b', RI: '#8eab56', MA: '#78a04a', VT: '#6c9244', NH: '#76984a', ME: '#648c45', NY: '#84a552', PA: '#7a9e4d', NJ: '#88aa55' };
     const stXY = [], borderLines = [];
     for (const [k, polys] of Object.entries(N.states)) {
       const t = noiseTex(THREE, night ? new THREE.Color(tones[k] || '#8fae55').multiplyScalar(0.4).getStyle() : tones[k] || '#8fae55', 0.09, 256, k.charCodeAt(0) * 7 + k.charCodeAt(1)); t.repeat.set(0.3, 0.3);
-      root.add(map.extrude(polys, 0.004, layer(new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, envMapIntensity: envI }), 2), 0.108));
+      // (state colors come from the terrain's paint now -- the old flat state plates hung over the new beaches)
       borderLines.push(polys.map((p) => p[0])); if (false) root.add(map.ribbon(polys.map((p) => p[0]), 0.114, 0.05, layer(new THREE.MeshBasicMaterial({ color: night ? 0x9fd8ff : 0xffffff, transparent: true, opacity: night ? 0.55 : 0.8 }), 4)));
       stXY.push(...polys.map((p) => p.map(map.ringXY)));
     }
@@ -1612,16 +1663,20 @@
     // of them -- exaggerated like a tabletop model. Flat at the coast and under each stadium.
     // One mesh, vertex-colored by state, height and slope; everything else sits on it.
     const BOX = { x0: -32, x1: 28, z0: -26, z1: 20 };
-    const landRaw = rasterMask([...stXY.map((p) => [p]), ...landXY.map((p) => [p])].map((x) => x[0]), BOX, 0.05, 0);
-    const landSoft = rasterMask([...stXY.map((p) => [p]), ...landXY.map((p) => [p])].map((x) => x[0]), BOX, 0.05, 14);
+    const landRaw = rasterMask([...stXY, ...landXY, ...(N.coast || []).map((p) => p.map(map.ringXY))], BOX, 0.05, 0);
+    const landSoft = rasterMask([...stXY, ...landXY, ...(N.coast || []).map((p) => p.map(map.ringXY))], BOX, 0.05, 14);
     const NZ = noise2(3);
     const RANGES = [[44.2, -71.4, 0.9, 0.6, 1], [44.0, -72.85, 0.35, 1.3, 0.75], [44.1, -74.2, 1.0, 0.8, 0.85], [42.15, -74.3, 0.5, 0.35, 0.6], [41.2, -76.8, 1.8, 0.7, 0.55], [40.8, -78.3, 1.4, 0.6, 0.6], [45.2, -69.6, 1.3, 0.9, 0.6], [42.5, -73.2, 0.35, 0.7, 0.45]]
       .map(([la, lo, sx, sy, k]) => { const c = map.P(la, lo); return { x: c.x, z: c.z, rx: sx * map.kx / 2, rz: sy * map.kz / 2, k }; });
     const Hraw = (x, z) => {
       let m = 0; for (const R of RANGES) { const e = Math.exp(-(((x - R.x) / R.rx) ** 2 + ((z - R.z) / R.rz) ** 2) * 1.4); if (e > 0.01) m += e * R.k; }
       const roll = 0.2 * Math.pow(NZ.fbm(x * 0.55, z * 0.55, 5), 1.4);
-      const rg = NZ.ridged(x * 1.1, z * 1.1, 6);
-      return roll + Math.min(1.3, m) * (0.12 + 1.7 * Math.pow(rg, 1.6));
+      // the reference's eastern mountains: broad, rounded, forested ridges with folds down their sides --
+      // not spikes (ridged noise to a power made alien pinnacles). Ridge lines follow a noise contour,
+      // rounded over the crest; finer folds and gullies on top
+      const n1 = NZ.fbm(x * 0.62 + 5, z * 0.62, 5), rr = 1 - Math.abs(2 * n1 - 1), ridge = rr * rr * (3 - 2 * rr);
+      const folds = NZ.fbm(x * 2.4 + 11, z * 2.4, 4), gully = 1 - Math.abs(2 * NZ.n(x * 3.1, z * 3.1) - 1);
+      return roll + Math.min(1.2, m) * (0.08 + 0.42 * Math.pow(ridge, 1.3) + 0.09 * folds + 0.04 * gully);
     };
     const flat = (x, z) => { let f = 1; for (const p of spotPts) { const d = Math.hypot(p.x - x, p.z - z); f = Math.min(f, clamp01((d - 0.5) / 0.9)); } return f * f * (3 - 2 * f); };
     const Hgt = (x, z) => { const ms = landSoft(x, z); return ms <= 0.001 ? 0 : Hraw(x, z) * ms * ms * flat(x, z); };
@@ -1629,7 +1684,11 @@
     const TY = 0.114; // the terrain's base: just above the state plates
     { let mx = 0, sum = 0, n = 0, on = 0; for (let x = -30; x < 26; x += 0.5) for (let z = -24; z < 18; z += 0.5) { const h = Hgt(x, z); if (landRaw(x, z) > 0.5) { on++; sum += h; mx = Math.max(mx, h); } n++; }
       console.log(`[world] terrain: land ${on}/${n} samples, mean height ${(sum / Math.max(1, on)).toFixed(3)}, max ${mx.toFixed(3)}, soft@Albany ${landSoft(map.P(42.65, -73.75).x, map.P(42.65, -73.75).z).toFixed(2)}`); }
-    const ground = (x, z) => (landRaw(x, z) > 0.5 ? TY + Hgt(x, z) : top(x, z));
+    // the shore is the terrain itself, sloping smoothly under the sea (see Branford's shoreB)
+    const sstepN = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+    const coastXY = (N.coast || []).map((p) => p.map(map.ringXY)), fieldN = sdfField(THREE, [...stXY, ...landXY, ...coastXY], BOX, 0.02), sdN = fieldN.sd; // (the coast outline covers a few bits the state and land outlines miss)
+    const shoreN = (x, z) => lerp(-0.03, TY, sstepN(-0.04, 0.16, sdN(x, z))); // ~4 km of beach at the true coastline
+    const ground = (x, z) => (sdN(x, z) > -0.06 ? shoreN(x, z) + Hgt(x, z) : 0);
     {
       const NX = 860, NZc = 660, hgrid = new Float32Array((NX + 1) * (NZc + 1)), W = BOX.x1 - BOX.x0, D = BOX.z1 - BOX.z0, pos = new Float32Array((NX + 1) * (NZc + 1) * 3), col = new Float32Array((NX + 1) * (NZc + 1) * 3), uv = new Float32Array((NX + 1) * (NZc + 1) * 2), on = new Uint8Array((NX + 1) * (NZc + 1));
       // state colors (and the land beyond the states), from a raster of the state shapes
@@ -1640,18 +1699,18 @@
       const tone = (x, z) => { const i = Math.max(0, Math.min(1199, Math.floor((x - BOX.x0) / 0.05))), j = Math.max(0, Math.min(919, Math.floor((z - BOX.z0) / 0.05))), o = (j * 1200 + i) * 4; return [td[o] / 255, td[o + 1] / 255, td[o + 2] / 255]; };
       const CANOPY = ['#6a9a3a', '#c8862e', '#d0652c', '#e0a03a', '#e8c14a', '#b84a2a', '#7fa83f', '#d98a32'].map((h) => new THREE.Color(h).convertSRGBToLinear());
       const fc = new THREE.Color(), HEDGE = new THREE.Color('#3f5a2a').convertSRGBToLinear();
-      const russet = new THREE.Color('#a8682e'), gold = new THREE.Color('#c9a043'), rock = new THREE.Color('#8b8a7a'), deep = new THREE.Color('#4f6e3a'), c = new THREE.Color(), t = new THREE.Color();
+      const BEACH = new THREE.Color(night ? '#6a6450' : '#e0d5b0').convertSRGBToLinear(), russet = new THREE.Color('#a8682e'), gold = new THREE.Color('#c9a043'), rock = new THREE.Color('#8b8a7a'), deep = new THREE.Color('#4f6e3a'), c = new THREE.Color(), t = new THREE.Color();
       let v = 0;
       for (let j = 0; j <= NZc; j++) for (let i = 0; i <= NX; i++, v++) {
         const x = BOX.x0 + W * i / NX, z = BOX.z0 + D * j / NZc, h = Hgt(x, z);
-        pos[v * 3] = x; pos[v * 3 + 1] = TY + h; pos[v * 3 + 2] = z; uv[v * 2] = i / NX; uv[v * 2 + 1] = j / NZc; on[v] = landRaw(x, z) > 0.5 ? 1 : 0;
+        pos[v * 3] = x; pos[v * 3 + 1] = shoreN(x, z) + h; pos[v * 3 + 2] = z; uv[v * 2] = i / NX; uv[v * 2 + 1] = j / NZc; on[v] = sdN(x, z) > -0.06 ? 1 : 0;
         hgrid[v] = h; col[v * 3] = col[v * 3 + 1] = col[v * 3 + 2] = 1;
       }
       const colorAt = (x, z, h, c) => {
         const [r0, g0, b0] = tone(x, z); c.setRGB(r0, g0, b0).convertSRGBToLinear();
         // fall on the hillsides: russet and gold woods mid-slope, darker evergreen low, rock up top
-        const hk = clamp01(h / 1.1), patch = NZ.fbm(x * 1.7, z * 1.7, 3);
-        c.lerp(patch > 0.55 ? russet : patch > 0.45 ? gold : deep, clamp01(hk * 1.8) * 0.55).lerp(rock, clamp01((hk - 0.62) * 2.4));
+        const hk = clamp01(h / 0.55), patch = NZ.fbm(x * 1.7, z * 1.7, 3);
+        c.lerp(deep, clamp01(hk * 1.6) * 0.45).lerp(patch > 0.62 ? russet : deep, clamp01(hk * 1.2) * 0.12).lerp(rock, clamp01((hk - 0.85) * 4) * 0.35); // green and wooded up the ridges; only the very tops go a little bare
         // the woods themselves, painted on the ground under the 3D trees: a mottled fall canopy
         // (russet, gold, orange, the last greens) wherever the forest stands are
         const fm = clamp01((NZ.fbm(x * 0.9, z * 0.9, 3) - 0.4) / 0.12) * clamp01(forest(x, z)) * (1 - clamp01((h - 0.9) / 0.3));
@@ -1659,13 +1718,14 @@
         // farm country between the woods: low, open land in a patchwork of fields
         const farm = (1 - fm) * (1 - clamp01((h - 0.18) / 0.15)) * clamp01((NZ.fbm(x * 0.6 + 40, z * 0.6, 3) - 0.45) / 0.1);
         c.farm = farm; // fields: drawn by the terrain shader (fieldShader)
+        { const bs = 1 - sstepN(0.04, 0.12, sdN(x, z)); if (bs > 0) { c.lerp(BEACH, bs); c.farm = (c.farm || 0) * (1 - bs); } } // sand where the land meets the sea
         c.multiplyScalar(1.0 + 0.22 * NZ.fbm(x * 5, z * 5, 2) + 0.08 * (NZ.n(x * 60, z * 60) - 0.5)); if (night) c.multiplyScalar(0.72);
       };
       const paint = paintGround(THREE, BOX, 4096, { NX, NZ: NZc, h: hgrid }, colorAt);
       const idx = [];
       for (let j = 0; j < NZc; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, cc = a + NX + 1, d = cc + 1; if (on[a] && on[b] && on[cc]) idx.push(a, cc, b); if (on[b] && on[cc] && on[d]) idx.push(b, cc, d); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-      const terrMat = layer(new THREE.MeshStandardMaterial({ map: paint, roughness: 0.95, envMapIntensity: envI }), 3); fieldShader(THREE, terrMat, paint.userData.farm, 0.2, night);
+      const terrMat = new THREE.MeshStandardMaterial({ map: paint, roughness: 0.95, envMapIntensity: envI }); // (no depth offset: at grazing angles it pulled the underwater beach up through the sea) fieldShader(THREE, terrMat, paint.userData.farm, 0.2, night);
       const terr = new THREE.Mesh(g, terrMat); terr.receiveShadow = true; terr.castShadow = true; root.add(terr);
     }
     // state borders, draped over the hills
@@ -1679,9 +1739,9 @@
       const s = 0.25 + r() * 0.45; peaks.push({ x: p.x, y: t0 + s * 0.45, z: p.z, s, sy: s * (0.7 + r() * 0.6), ry: r() * 6, c: r() < 0.22 ? '#8b8f7a' : r() < 0.6 ? ['#b07a3a', '#a85a2e', '#c08a3c', '#9c6a32'][Math.floor(r() * 4)] : ['#4f7a45', '#5a8650', '#466e3e'][Math.floor(r() * 3)] });
     }
     for (let i = 0; i < 1200000 && trees.length < 150000; i++) {
-      const x = lerp(-30, 26, r()), z = lerp(-24, 18, r()); if (landRaw(x, z) < 0.5 || nearSpot(x, z, 0.75)) continue;
+      const x = lerp(-30, 26, r()), z = lerp(-24, 18, r()); if (landRaw(x, z) < 0.5 || sdN(x, z) < 0.14 || nearSpot(x, z, 0.75)) continue; // on the grass, back from the beach
       const h = Hgt(x, z), dens = forest(x, z) * (0.55 + clamp01(h / 0.4)) * (NZ.fbm(x * 0.9, z * 0.9, 3) > 0.42 ? 1 : 0.25); // woods in stands, thickest on the hills
-      if (r() > dens || h > 1.05) continue; // bare rock above the treeline
+      if (r() > dens || h > 0.6) continue; // the very tops stay a little bare
       { const fm = clamp01((NZ.fbm(x * 0.9, z * 0.9, 3) - 0.4) / 0.12) * clamp01(forest(x, z)), farm = (1 - fm) * (1 - clamp01((h - 0.18) / 0.15)) * clamp01((NZ.fbm(x * 0.6 + 40, z * 0.6, 3) - 0.45) / 0.1);
         if (farm > 0.4 && r() < 0.9) continue; } // farm country stays open
       const s = 0.06 + r() * 0.06, pine = r() < 0.3 + clamp01(h / 0.8) * 0.4, y0 = TY + h;
@@ -1789,7 +1849,7 @@
     { // the reference's signature: thin glowing teal lines tracing the state borders and the coast
       const tealM = (o) => layer(new THREE.MeshStandardMaterial({ color: 0x2fd0c4, emissive: 0x2fd0c4, emissiveIntensity: night ? 1.6 : 0.55, roughness: 0.4, transparent: true, opacity: o }), 6);
       root.add(map.ribbon(borderLines.flat(), (x, z) => ground(x, z) + 0.006, 0.022, tealM(0.75)));
-      root.add(map.ribbon((N.coast || N.land).map((p) => p[0]), (x, z) => Math.max(0.114, ground(x, z)) + 0.004, 0.03, tealM(0.85))); }
+      root.add(map.ribbon((N.coast || N.land).map((p) => p[0]), (x, z) => ground(x, z) + 0.004, 0.03, tealM(0.85))); }
     const hPaths = HWY.map((l) => map.path(l.map(([la, lo]) => [lo, la]))), hCars = [];
     for (const pth of hPaths) for (let i = 0; i < Math.floor(pth.len * 3); i++) hCars.push({ pth, d0: r() * pth.len, dir: r() < 0.5 ? 1 : -1, v: 0.5 + r() * 0.3, c: night ? '#ffd27a' : ['#e8e8e8', '#202020', '#9a2a2a', '#2a4a8a', '#8a8a8a', '#d0c0a0'][Math.floor(r() * 6)] });
     const hCarMesh = hCars.length ? new THREE.InstancedMesh(roundBox(THREE, 0.18).scale(0.034, 0.014, 0.016), new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.3, emissive: night ? 0xffe2a0 : 0, emissiveIntensity: night ? 1.2 : 0 }), hCars.length) : null;
@@ -1889,7 +1949,7 @@
     for (const p of spotPts) {
       const g = emblems.get(p.id); if (!g) continue;
       const st = stadium(THREE, g.userData.team, R, night); st.g.position.set(p.x, 0.112, p.z); root.add(st.g);
-      rigs.set(p.id, { g, st, at: { x: p.x, y: 0.112, z: p.z }, size: SIZE, hover: R * 0.75 });
+      rigs.set(p.id, { g, st, at: { x: p.x, y: ground(p.x, p.z) - 0.002, z: p.z }, size: SIZE, hover: R * 0.75 });
     }
     const tick = (s) => { neTick(s); waterN.offset.set(s * 0.008, s * 0.005); seaTick(s); clouds.forEach((c, i) => { c.c.position.x = c.x0 + s * 0.1 * (1 + (i % 3)); }); for (const [, rg] of rigs) rg.st.wave(s); };
     const flyN = geese(THREE, root, rng(66), 7, { x: [-16, 12], y: [1.4, 2.6], z: [-10, 8] }, 0.05, night);
