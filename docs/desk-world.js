@@ -25,7 +25,7 @@
   // Early-to-mid fall: about two thirds of the broadleaf trees have turned.
   const FALL = ['#e8913a', '#d6623a', '#f0b23e', '#c4384a', '#f2cc58', '#cf5a36', '#ea8038', '#b0323e', '#dcae42']; // (brighter: the woods read too dark)
   const STILL_GREEN = ['#5a9a46', '#69a84c', '#78b452', '#86ba5a', '#54903f', '#71a84a'];
-  const PINES = ['#44803e', '#4e8c47', '#3c7638']; // (they rendered nearly black in the woods)
+  const PINES = ['#346832', '#3d7438', '#2e602d']; // (they rendered nearly black in the woods)
   const FALLN = noise2(4711);
   // mostly green, with fall in patches (whole stands of red and gold together, like the reference) rather than sprinkled
   const leafColor = (r, x, z, f = 0.55) => { const pch = x == null ? 0.3 : clamp01((FALLN.fbm(x * f, z * f, 3) - 0.47) / 0.12); return r() < 0.1 + pch * 0.8 ? FALL[Math.floor(r() * FALL.length)] : STILL_GREEN[Math.floor(r() * STILL_GREEN.length)]; };
@@ -702,7 +702,7 @@
   function noFlip(THREE, mat) { const prev = mat.onBeforeCompile; mat.onBeforeCompile = (sh, rr) => { if (prev) prev(sh, rr); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;')); }; const k0 = mat.customProgramCacheKey && mat.customProgramCacheKey.bind(mat); mat.customProgramCacheKey = () => (k0 ? k0() : '') + '|noflip'; return mat; }
   // the detailed trees read darker than the simple ones they hand off to (gaps onto the dark core, leaf cards
   // at angles): measured in the tree studio and evened out with these gains, so the switch can't be seen
-  const LEAF_GAIN = 0.8, FROND_GAIN = 1.1;
+  const LEAF_GAIN = 0.8, FROND_GAIN = 0.9;
   const LOD_SEED = { value: 0 };
   function lodFade(mat, d0, d1, near) {
     const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey && mat.customProgramCacheKey.bind(mat);
@@ -739,9 +739,9 @@
     const ticks = [], broad = trees.filter((t) => !t.pine), pines = trees.filter((t) => t.pine);
     [broad.filter((t, i) => i % 2 === 0), broad.filter((t, i) => i % 2)].forEach((lst, k) => { const sd = k ? 23 : 11, lt = lobeTree(THREE, sd, nLeaves);
       ticks.push(lodForest(THREE, root, lst, { far: [{ geo: lobeCrown(THREE, sd, 1), mat: foliage(THREE, M(), false) }],
-        near: [{ geo: lt.leaves, mat: noFlip(THREE, M({ map: leafTex2(THREE), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.65, color: new THREE.Color(LEAF_GAIN, LEAF_GAIN, LEAF_GAIN) })) }, { geo: lt.cores, mat: M({ roughness: 0.9, color: new THREE.Color(LEAF_GAIN, LEAF_GAIN, LEAF_GAIN) }) }, { geo: lt.branches, mat: bark(), plain: true }] }, cell, d0, d1)); });
+        near: [{ geo: lt.leaves, mat: noFlip(THREE, M({ map: leafTex2(THREE), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.35, color: new THREE.Color(LEAF_GAIN, LEAF_GAIN, LEAF_GAIN) })) }, { geo: lt.cores, mat: M({ roughness: 0.9, color: new THREE.Color(LEAF_GAIN, LEAF_GAIN, LEAF_GAIN) }) }, { geo: lt.branches, mat: bark(), plain: true }] }, cell, d0, d1)); });
     { const fp = frondPine(THREE, 5); ticks.push(lodForest(THREE, root, pines, { far: [{ geo: pineGeo(THREE), mat: foliage(THREE, M(), true) }],
-        near: [{ geo: fp.fronds, mat: noFlip(THREE, M({ map: frondTex(THREE), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.75, color: new THREE.Color(FROND_GAIN, FROND_GAIN, FROND_GAIN) })) }, { geo: fp.core, mat: M({ roughness: 0.9, color: new THREE.Color(FROND_GAIN, FROND_GAIN, FROND_GAIN) }) }] }, cell, d0, d1)); }
+        near: [{ geo: fp.fronds, mat: noFlip(THREE, M({ map: frondTex(THREE), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.35, color: new THREE.Color(FROND_GAIN, FROND_GAIN, FROND_GAIN) })) }, { geo: fp.core, mat: M({ roughness: 0.9, color: new THREE.Color(FROND_GAIN, FROND_GAIN, FROND_GAIN) }) }] }, cell, d0, d1)); }
     // trunks on every broadleaf (slim, flaring at the ground)
     scatter(THREE, root, trunkGeo(THREE), bark(), broad.map((t) => ({ x: t.x, y: t.y - t.sy * (g + 0.3) / 2, z: t.z, s: t.s * 0.7, sy: t.sy * (g - 0.3), sz: t.s * 0.7, c: '#ffffff' })), true);
     return (cam) => { for (const f of ticks) f(cam); };
