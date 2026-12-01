@@ -135,9 +135,20 @@
   const layer = (m, n) => { m.polygonOffset = true; m.polygonOffsetFactor = -n; m.polygonOffsetUnits = -n * 4; return m; };
   function scatter(THREE, parent, geo, mat, list, castShadow) {
     if (!list.length) return null;
+    // big lists (the forests: 100k+ instances) are split into a grid of blocks, each its own instanced mesh
+    // with a tight bounding sphere, so whatever is behind the camera or off-screen (and outside the
+    // shadow camera) is skipped instead of drawing every tree in the world every sub-frame
+    if (list.length > 3000) {
+      let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const it of list) { x0 = Math.min(x0, it.x); x1 = Math.max(x1, it.x); z0 = Math.min(z0, it.z); z1 = Math.max(z1, it.z); }
+      const N = Math.min(24, Math.max(2, Math.round(Math.sqrt(list.length / 800)))), cw = (x1 - x0) / N + 1e-6, ch = (z1 - z0) / N + 1e-6, cells = new Map();
+      for (const it of list) { const k = Math.min(N - 1, Math.floor((it.x - x0) / cw)) * N + Math.min(N - 1, Math.floor((it.z - z0) / ch)); (cells.get(k) || cells.set(k, []).get(k)).push(it); }
+      const grp = new THREE.Group(); parent.add(grp);
+      for (const part of cells.values()) { const m = scatter(THREE, grp, geo, mat, part.length > 3000 ? part : part, castShadow); }
+      return grp;
+    }
     const m = new THREE.InstancedMesh(geo, mat, list.length), q = new THREE.Object3D(), c = new THREE.Color();
     list.forEach((it, i) => { q.position.set(it.x, it.y, it.z); q.rotation.set(it.rx || 0, it.ry || 0, 0); q.scale.set(it.sx || it.s, it.sy || it.s, it.sz || it.s); q.updateMatrix(); m.setMatrixAt(i, q.matrix); c.set(it.c); m.setColorAt(i, c); });
-    m.castShadow = !!castShadow; m.receiveShadow = true; parent.add(m); return m;
+    m.castShadow = !!castShadow; m.receiveShadow = true; m.computeBoundingSphere(); parent.add(m); return m;
   }
 
 
