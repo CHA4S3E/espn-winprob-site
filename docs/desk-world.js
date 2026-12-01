@@ -47,6 +47,8 @@
   const easeIn = (u) => u * u * u;
   const backOut = (u) => { const c = 1.7; return 1 + (c + 1) * Math.pow(u - 1, 3) + c * Math.pow(u - 1, 2); };
   // speed ramp: quick -> slow through the middle -> quick (0..1 -> 0..1)
+  // cubic Hermite: from a (velocity va) to b (velocity vb) over u in [0, 1]; velocities are per unit u
+  const herm = (a, va, b, vb, u) => { const u2 = u * u, u3 = u2 * u; return a.clone().multiplyScalar(2 * u3 - 3 * u2 + 1).addScaledVector(va, u3 - 2 * u2 + u).addScaledVector(b, -2 * u3 + 3 * u2).addScaledVector(vb, u3 - u2); };
   const ramp = (u) => { const s = 0.62; return u + (s / (2 * Math.PI)) * -Math.sin(2 * Math.PI * u) * 0.9; };
   function pointIn(rings, x, y) {
     let inside = false;
@@ -2087,7 +2089,7 @@
     const lens = mk(`#include <common>
       uniform sampler2D tColor; uniform sampler2D tDepth; uniform sampler2D tBloom;
       uniform float uNear; uniform float uFar; uniform float uFocus; uniform float uAperture; uniform float uMaxCoc; uniform vec2 uPx;
-      uniform vec3 uHaze; uniform float uHazeK; uniform float uBloom; uniform float uExposure; uniform float uNight; uniform float uVig; uniform float uCurve; uniform float uAspect; uniform float uAoR; uniform float uAoK; uniform float uFocal; uniform float uSat; uniform vec2 uTaps[48]; uniform float uTapS[48]; uniform vec2 uAoTaps[16];
+      uniform float uWhite; uniform vec3 uWhiteC; uniform vec3 uHaze; uniform float uHazeK; uniform float uBloom; uniform float uExposure; uniform float uNight; uniform float uVig; uniform float uCurve; uniform float uAspect; uniform float uAoR; uniform float uAoK; uniform float uFocal; uniform float uSat; uniform vec2 uTaps[48]; uniform float uTapS[48]; uniform vec2 uAoTaps[16];
       varying vec2 vUv;
       float lin(float d) { float z = d * 2.0 - 1.0; return (2.0 * uNear * uFar) / (uFar + uNear - z * (uFar - uNear)); }
       float coc(float d) { return clamp(uAperture * abs(1.0 - uFocus / max(d, 1e-4)), 0.0, uMaxCoc); }
@@ -2138,12 +2140,14 @@
         col = mix(col, vec3(l) * vec3(0.86, 1.0, 0.9), gr * 0.22); col *= 1.0 - gr * 0.07;
         col = mix(col, col * col * (3.0 - 2.0 * col), 0.15);
         col *= mix(vec3(1.02, 1.0, 0.97), vec3(0.95, 0.98, 1.06), uNight);
+        // inside a cloud: everything goes to soft grey (a touch brighter up top), for the climb out of Branford
+        col = mix(col, uWhiteC * (0.95 + 0.07 * vUv.y), uWhite);
         vec2 v = vUv - 0.5; col *= 1.0 - uVig * dot(v, v) * 1.6;
         gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
       }`, {
       tColor: { value: accum.texture }, tDepth: { value: scene.depthTexture }, tBloom: { value: bB.texture },
       uNear: { value: 0.01 }, uFar: { value: 500 }, uFocus: { value: 1 }, uAperture: { value: 6 }, uMaxCoc: { value: 14 }, uPx: { value: new THREE.Vector2(1 / W, 1 / H) },
-      uHaze: { value: new THREE.Color(night ? 0x1a2748 : 0xd8e6f0) }, uHazeK: { value: 0.02 }, uBloom: { value: night ? 0.9 : 0.35 }, uExposure: { value: 1 }, uNight: { value: night ? 1 : 0 }, uVig: { value: 0.35 }, uCurve: { value: 0 }, uAspect: { value: W / H }, uAoR: { value: 0.05 }, uAoK: { value: 0.55 }, uSat: { value: 1.2 },
+      uWhite: { value: 0 }, uWhiteC: { value: night ? new THREE.Vector3(0.17, 0.2, 0.29) : new THREE.Vector3(0.88, 0.9, 0.93) }, uHaze: { value: new THREE.Color(night ? 0x1a2748 : 0xd8e6f0) }, uHazeK: { value: 0.02 }, uBloom: { value: night ? 0.9 : 0.35 }, uExposure: { value: 1 }, uNight: { value: night ? 1 : 0 }, uVig: { value: 0.35 }, uCurve: { value: 0 }, uAspect: { value: W / H }, uAoR: { value: 0.05 }, uAoK: { value: 0.55 }, uSat: { value: 1.2 },
       // golden-angle disc taps: x = radius fraction (sqrt(i/48)), y = cos; uTapS = sin. AO: 16 taps with their radii baked in
       uTaps: { value: Array.from({ length: 48 }, (_, i) => new THREE.Vector2(Math.sqrt(i / 48), Math.cos(i * 2.39996323))) }, uTapS: { value: Array.from({ length: 48 }, (_, i) => Math.sin(i * 2.39996323)) },
       uAoTaps: { value: Array.from({ length: 16 }, (_, i) => { const rr = 0.25 + 0.75 * ((i * 0.618 + 0.11) % 1), th = i * 2.39996; return new THREE.Vector2(Math.cos(th) * rr, Math.sin(th) * rr); }) }, uFocal: { value: H / (2 * Math.tan(18 * Math.PI / 180)) },
@@ -2172,7 +2176,7 @@
           blur.uniforms.tSrc.value = bB.texture; blur.uniforms.uDir.value.set(0, 1 / qh); pass(blur, bA);
         }
         lens.uniforms.tBloom.value = bA.texture;
-        const u = lens.uniforms; u.uNear.value = cam.near; u.uFar.value = cam.far; u.uFocus.value = o.focus; u.uAperture.value = o.aperture; u.uExposure.value = o.exposure; u.uHazeK.value = o.haze; u.uCurve.value = o.curve || 0; u.uAoR.value = o.aoR || 0.05; u.uSat.value = o.sat || 1.2; u.uAoK.value = (o.aoK != null ? o.aoK : 0.55) * 0.45; u.uFocal.value = H / (2 * Math.tan(cam.fov * Math.PI / 360));
+        const u = lens.uniforms; u.uWhite.value = o.white || 0; u.uNear.value = cam.near; u.uFar.value = cam.far; u.uFocus.value = o.focus; u.uAperture.value = o.aperture; u.uExposure.value = o.exposure; u.uHazeK.value = o.haze; u.uCurve.value = o.curve || 0; u.uAoR.value = o.aoR || 0.05; u.uSat.value = o.sat || 1.2; u.uAoK.value = (o.aoK != null ? o.aoK : 0.55) * 0.45; u.uFocal.value = H / (2 * Math.tan(cam.fov * Math.PI / 360));
         pass(lens, null);
       },
       dispose() { for (const t of [scene, accum, bA, bB, meterRT]) t.dispose(); },
@@ -2221,14 +2225,14 @@
       return { center, slots, scale: 0.78, dist: (wide * 0.56) / Math.tan((camera.fov * Math.PI) / 360) / camera.aspect + 0.6 };
     })();
     const shots = [], bank = [];
-    // Branford -> Northeast: the camera climbs off Branford up into a cloud deck; inside it, Branford
-    // dissolves into the Northeast map -- the same spot, the camera now up over the whole region --
-    // and it rises out of the deck with New England spread below. A zoom-out, no cut
+    // Branford -> Northeast: the camera keeps climbing off Branford up into a cloud layer; the clouds
+    // close in until the picture is all grey (WHITE), the maps swap inside it, and it clears onto a much
+    // bigger view of the Northeast, still drifting upward as that map's own deck parts below it
     const NE_IN = { pos: null, look: null }; // where the Northeast's first shot starts (set with its shots)
     // the hand-off is between two copies of the same cloud carpet, laid out identically under each
     // camera -- so the dissolve happens behind clouds that don't change. Then the Northeast's parts.
-    const CARPET_V = V(0.05, -9.4, -6.0), carpet = (S, at, ne) => {
-      const tx = [0, 1, 2, 3].map((k) => cloudTex(THREE, 950 + k * 13)), rr = rng(717), c0 = at.clone().add(V(0, -3.7, -2.4));
+    const CARPET_V = V(0.05, -9.4, -6.0), carpet = (S, at, ne, dv = V(0, -3.7, -2.4)) => {
+      const tx = [0, 1, 2, 3].map((k) => cloudTex(THREE, 950 + k * 13)), rr = rng(717), c0 = at.clone().add(dv);
       for (let i = 0; i < 130; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx[i % 4], transparent: true, depthWrite: false, fog: false, color: night ? 0xa4b0cc : 0xffffff, opacity: night ? 0.5 : 0.96 })), sz = 1.5 + rr() * 2.3, a = rr() * Math.PI * 2, rd = Math.sqrt(rr()) * 6.5;
         const off = V(Math.cos(a) * rd, (rr() - 0.5) * 1.3, Math.sin(a) * rd * 0.75); sp.scale.set(sz, sz * 0.55, 1); sp.position.copy(c0).add(off); S.root.add(sp);
         bank.push({ sp, sz, op: night ? 0.92 : 0.96, ne, home: sp.position.clone(), out: V(off.x, 0, off.z).normalize(), dl: rd / 6.5 * 0.7 + rr() * 0.3 }); } };
@@ -2262,17 +2266,21 @@
       shots.push({ S, d: 3.6, cam: (u) => { const e = ease(u); return { pos: V(lerp(NW.x + 0.25, -0.1, e), lerp(Y + 0.45, 4.4, e), lerp(NW.z + 0.8, 5.6, e)), look: V(lerp(NW.x, 0.15, e), lerp(Y - 0.03, 0, e), lerp(NW.z, -0.6, e)) }; } });
       // ...and keeps climbing, up into the clouds; inside them, it becomes the Northeast
       { const ce = V(0.1, 9.4, 7.4), cl = ce.clone().add(CARPET_V), l1 = V(0.15, 0, -0.6);
-        shots.push({ S, d: 2.6, xfade: 0.8, cam: (u) => { const e = ease(clamp01(u / 0.8)); return { pos: V(lerp(-0.1, ce.x, e), lerp(4.4, ce.y, e), lerp(5.6, ce.z, e)), look: l1.clone().lerp(cl, e) }; } });
-        carpet(S, ce, false); }
+        // up into the layer, never stopping: it is still climbing when the picture has gone all grey
+        const A = V(-0.1, 4.4, 5.6), E = V(0.1, 8.6, 7.4), lE = V(0.2, 5.6, 1.2), D = 2.6;
+        shots.push({ S, d: D, cam: (u) => ({ pos: herm(A, E.clone().sub(A).multiplyScalar(0.5), E, V(0, 1.6, 0.5).multiplyScalar(D), u), look: herm(l1, V(0, 0, 0), lE, V(0, 2.0, 0.4).multiplyScalar(D), u) }) });
+        carpet(S, E, false, V(0, 0.4, -2.2)); } // (the layer it climbs into: at its own height, just ahead)
     }
     // ---- Family League (about 31 s)
     { const S = NE, Y = fy(S), Bc = NC('branford'), SM = NC('smithfield'), BO = NC('boston'), DO = NC('dover'), SP = NC('springfield'), SC = NC('statecollege');
       const dist = (ids, k) => 1.6 + spread(S, ids) * k;
-      { const p0 = V(Bc.x + 0.4, 9.4, Bc.z + 4.6), l0 = p0.clone().add(CARPET_V); NE_IN.pos = p0; NE_IN.look = l0; carpet(S, p0, true);
-        shots.push(NE_IN.shot = { S, d: 4.8, card: { league: opts.northeast.league, at: 2.4 }, cam: (u) => { const up = easeOut(clamp01(u / 0.55)), dn = ease(clamp01((u - 0.5) / 0.5));
-          // up out of the deck and back: all of New England below -- then settling toward Branford's stadiums
-          const hi = V(Bc.x + 2.6, 11.5, Bc.z + 15), hiL = V(Bc.x + 1.2, 0, Bc.z - 2), lo = V(Bc.x + 1.0, 3.0, Bc.z + 5.2), loL = V(Bc.x, Y, Bc.z);
-          return { pos: p0.clone().lerp(hi, up).lerp(lo, dn), look: l0.clone().lerp(hiL, up).lerp(loL, dn) }; } }); }
+      { const p0 = V(Bc.x + 2.4, 10.6, Bc.z + 13.5), l0 = V(Bc.x + 1.2, 0, Bc.z - 2); NE_IN.pos = p0; NE_IN.look = l0; carpet(S, p0, true);
+        // clears onto the big view: high over the whole region, still rising and backing off a little,
+        // then sweeping down toward Branford's stadiums
+        const up0 = V(0, 0.22, 0.3);
+        shots.push(NE_IN.shot = { S, d: 4.8, card: { league: opts.northeast.league, at: 2.4 }, cam: (u) => { const t = u * 4.8, dn = ease(clamp01((u - 0.45) / 0.55));
+          const lo = V(Bc.x + 1.0, 3.0, Bc.z + 5.2), loL = V(Bc.x, Y, Bc.z);
+          return { pos: p0.clone().addScaledVector(up0, t).lerp(lo, dn), look: l0.clone().addScaledVector(up0, t * 0.3).lerp(loL, dn) }; } }); }
       { const D = dist(ns('branford'), 2.0); shots.push({ S, d: 4.6, rise: rise(ns('branford'), 0.4, 0.62), cam: (u) => { const a = lerp(-0.6, 0.55, ease(u)); return { pos: V(Bc.x + Math.sin(a) * D, Y + lerp(0.9, 0.6, u), Bc.z + Math.cos(a) * D), look: V(Bc.x, Y - 0.05, Bc.z) }; } }); }
       shots.push({ S, d: 3.8, rise: [...rise(ns('smithfield'), 0.5, 0), ...rise(ns('boston'), 2.3, 0.6)], shake: [0.5 + 0.45], cam: (u) => { const e = ramp(u); return { pos: V(lerp(SM.x - 1.1, BO.x - 0.5, e), Y + lerp(1.5, 1.15, e), lerp(SM.z + 4.3, BO.z + 3.0, e)), look: V(lerp(SM.x, BO.x, e), Y - 0.05, lerp(SM.z, BO.z, e)) }; } });
       { const D = dist(ns('dover'), 2.0); shots.push({ S, d: 3.0, rise: rise(ns('dover'), 0.5, 0.6), cam: (u) => { const e = easeOut(u); return { pos: V(DO.x + lerp(1.8, 0.5, e), Y + lerp(1.6, 1.2, e), DO.z + lerp(D * 1.6, D * 1.1, e)), look: V(DO.x, Y - 0.1, DO.z) }; } }); }
@@ -2318,12 +2326,25 @@
     // ~0.9 s, eased, so a far jump becomes a fast swoop the motion blur smears) instead of
     // cutting. Only the flash between the two maps is a real cut.
     const GLIDE = 0.9;
-    const camRaw = (sTime) => {
+    let camRaw = (sTime) => {
       let si = 0; while (si < shots.length - 1 && sTime >= shots[si + 1].t0) si++;
       const sh = shots[si], c = sh.cam(clamp01((sTime - sh.t0) / sh.d)), prev = shots[si - 1], dt = sTime - sh.t0;
       if (!prev || prev.S !== sh.S || dt >= GLIDE) return Object.assign(c, { S: sh.S });
       const p = prev.cam(1), k = ease(clamp01(dt / Math.min(GLIDE, sh.d * 0.5)));
       return { pos: p.pos.clone().lerp(c.pos, k), look: p.look.clone().lerp(c.look, k), S: sh.S };
+    };
+    // ...and smoothed in time (a Gaussian over about +-0.9 s): every shot eases in and out, so the raw
+    // path slows to a near-stop at each hand-off; averaged, it keeps flowing through them instead, with
+    // the same framing. Not across the cut between the maps, and not around the climb into the Northeast,
+    // which is continuous by design and has to stay exactly registered with its cloud deck.
+    const SMK = [-6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6].map((k) => [k * 0.15, Math.exp(-Math.pow(k * 0.15, 2) / (2 * 0.42 * 0.42))]);
+    const camRaw0 = camRaw;
+    camRaw = (sTime) => {
+      const c0 = camRaw0(sTime), tH = NE_IN.shot ? NE_IN.shot.t0 : -99, blend = clamp01((Math.abs(sTime - tH) - 1.0) / 0.8);
+      if (blend <= 0) return c0;
+      const P = V(0, 0, 0), L = V(0, 0, 0); let w = 0;
+      for (const [dt, wk] of SMK) { const tt = sTime + dt; if (tt < 0 || tt > total) continue; const c = camRaw0(tt); if (c.S !== c0.S) continue; P.addScaledVector(c.pos, wk); L.addScaledVector(c.look, wk); w += wk; }
+      return { pos: c0.pos.clone().lerp(P.multiplyScalar(1 / w), blend), look: c0.look.clone().lerp(L.multiplyScalar(1 / w), blend), S: c0.S };
     };
     // never into the treetops (or a hillside): the camera keeps a minimum height over the ground,
     // easing up over it rather than snapping
@@ -2429,7 +2450,10 @@
       // Branford's fog scales with the climb, so 30 km up it isn't all haze
       if (S === BR && BR.scene.fog) { const k = Math.max(1, camera.position.y / 2.5); BR.scene.fog.near = (night ? 10 : 14) * k; BR.scene.fog.far = (night ? 30 : 46) * k; }
       // curved earth (a lens effect in post): a little everywhere, more when the camera is high
-      return { S, ex, focus, ap: sh.xfade ? 4 : sh.ap, curve: curve0, xk: xk * xk * (3 - 2 * xk), look: c.look.clone(), aoK: S === NE ? 0.55 * clamp01((sTime - NE_IN.shot.t0 - 1.0) / 1.4) : 0.55 }; // (no AO through the cloud carpet: the trees under it would speckle it)
+      // the climb's whiteout: builds over the last second in the clouds, all grey across the swap, then clears
+      const tH = NE_IN.shot.t0, wUp = clamp01((sTime - (tH - 1.1)) / 0.95), wDn = clamp01((sTime - (tH + 0.2)) / 1.3);
+      const white = Math.min(wUp * wUp * (3 - 2 * wUp), 1 - wDn * wDn * (3 - 2 * wDn));
+      return { S, white, ex, focus, ap: sh.xfade ? 4 : sh.ap, curve: curve0, xk: xk * xk * (3 - 2 * xk), look: c.look.clone(), aoK: S === NE ? 0.55 * clamp01((sTime - NE_IN.shot.t0 - 1.0) / 1.4) : 0.55 }; // (no AO through the cloud carpet: the trees under it would speckle it)
     };
     // A finished video frame: K sub-frames across a 180-degree shutter (motion blur), each with a
     // sub-pixel jitter (antialiasing), averaged, then through the lens. K follows how fast the
@@ -2471,7 +2495,7 @@
       });
       camera.clearViewOffset(); renderer.shadowMap.autoUpdate = true;
       // (haze thins with altitude: high up, the air between us and the ground shouldn't wash the whole map out)
-      post.finish(camera, { focus: st.focus, aperture: st.ap != null ? st.ap * 0.7 : 7.5, exposure: st.ex, haze: (st.S === NE ? 0.012 : 0.012) / (1 + Math.max(0, camera.position.y - (st.S === NE ? 2 : 1)) / 3), curve: st.curve, aoR: st.S === NE ? 0.09 : 0.025, sat: 1.2, meter: { target: night ? METER_NIGHT : METER_DAY, strength: night && METER_NIGHT === 1 ? 0 : METER_K }, aoK: st.xk ? 0 : st.aoK }); if (opts.keyframes) console.log('[world] lum', (el / 1000).toFixed(1), post.lastLum && post.lastLum.toFixed(4));
+      post.finish(camera, { white: st.white || 0, focus: st.focus, aperture: st.ap != null ? st.ap * 0.7 : 7.5, exposure: st.ex, haze: (st.S === NE ? 0.012 : 0.012) / (1 + Math.max(0, camera.position.y - (st.S === NE ? 2 : 1)) / 3), curve: st.curve, aoR: st.S === NE ? 0.09 : 0.025, sat: 1.2, meter: { target: night ? METER_NIGHT : METER_DAY, strength: night && METER_NIGHT === 1 ? 0 : METER_K }, aoK: st.xk ? 0 : st.aoK }); if (opts.keyframes) console.log('[world] lum', (el / 1000).toFixed(1), post.lastLum && post.lastLum.toFixed(4));
       return K;
     };
     const kMax = Number(opts.subframes) || 6;
