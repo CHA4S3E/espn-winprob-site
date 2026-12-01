@@ -255,7 +255,8 @@
   // painted texture's farm mask says where fields go; the pattern itself is computed here.
   function fieldShader(THREE, mat, farmTex, cell, night) {
     const cols = FIELDS.map((h) => { const c = new THREE.Color(h).convertSRGBToLinear(); if (night) c.multiplyScalar(0.7); return c; });
-    const U = { uFarm: { value: farmTex }, uCell: { value: cell }, uFields: { value: cols }, uHedge: { value: new THREE.Color('#e8eedc').convertSRGBToLinear().multiplyScalar(night ? 0.4 : 1) } };
+    // (field edges as dark hedgerows / tree lines: the pale lines read as a map grid)
+    const U = { uFarm: { value: farmTex }, uCell: { value: cell }, uFields: { value: cols }, uHedge: { value: new THREE.Color('#3f5a2a').convertSRGBToLinear().multiplyScalar(night ? 0.5 : 1) } };
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U);
       sh.vertexShader = 'varying vec3 vWPos;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
