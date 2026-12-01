@@ -2253,7 +2253,7 @@
       // (o.from: start from where the last shot ended -- then it runs straight from there to the end of its line)
       const P1 = line(1), P0 = o.from || line(0);
       return { S, d, rise: rs, cam: (u) => { const e = lerp(u, ease(u), 0.15), x = (e - 0.5) * L;
-        return { pos: P0.clone().lerp(P1, e), look: V(c.x + dir.x * x * 0.35, o.ly, c.z + dir.z * x * 0.35) }; } };
+        return { pos: P0.clone().lerp(P1, e).add(V(0, Math.sin(Math.PI * e) * (o.arc || 0), 0)), look: V(c.x + dir.x * x * 0.35, o.ly, c.z + dir.z * x * 0.35) }; } };
     };
     const spread = (S, ids) => { const c = center(S, ids); return Math.max(0, ...ids.map((id) => { const p = at(S, id); return Math.hypot(p.x - c.x, p.z - c.z); })); };
     // ---- Branford League (about 31 s)
@@ -2275,7 +2275,7 @@
       // 5. a slow pass along Hotchkiss Grove's four, each landing as the camera comes up on it
       { const D = dist(bs('hotchkiss'), 1.45) * 1.2; shots.push(HK = pass(S, bs('hotchkiss'), 5.2, { yaw: Math.PI, side: -1, D, len: 0.55, h0: Y + 0.72, h1: Y + 0.6, ly: Y - 0.04, t0: 0.3, step: 0.6, in: 0.85, from: V(Hh.x + 0.9, 0.75, Hh.z + 1.5) })); }
       // 6. on past Milo's three, still traveling, coming down a little as they land
-      { const D = dist(bs('milo'), 2.0) * 1.3; shots.push(MI = pass(S, bs('milo'), 3.4, { yaw: Math.atan2(M.z - Hh.z, M.x - Hh.x), side: M.x < Hh.x ? -1 : 1, D, len: 0.4, h0: Y + 0.7, h1: Y + 0.52, ly: Y - 0.04, t0: 0.4, step: 0.55, in: 0.85, from: HK.cam(1).pos })); }
+      { const D = dist(bs('milo'), 2.0) * 1.3; shots.push(MI = pass(S, bs('milo'), 3.4, { yaw: Math.atan2(M.z - Hh.z, M.x - Hh.x), side: M.x < Hh.x ? -1 : 1, D, len: 0.4, h0: Y + 0.7, h1: Y + 0.52, ly: Y - 0.04, t0: 1.2, step: 0.5, in: 0.85, arc: 0.18, from: HK.cam(1).pos })); } // (lifts a little to clear Hotchkiss's emblems on the way)
       // 7. up and over the town -- the river, the station, the green flash by below -- eyes on Northwest, where Bababooey lands next
       { const D = dist(bs('milo'), 2.0); shots.push({ S, d: 3.0, cam: (u) => { const e = flow(u), arc = Math.sin(u * Math.PI) * 0.35, M0 = MI.cam(1).pos; return { pos: V(lerp(M0.x, green.x + 0.1, e), lerp(M0.y, 0.6, e) + arc, lerp(M0.z, green.z + 0.1, e)), look: V(lerp(M.x, NW.x, ease(clamp01(u * 1.8))), Y, lerp(M.z, NW.z, ease(clamp01(u * 1.8)))) }; } }); }
       // 8. northwest: Bababooey lands, then pull up and away over the whole town
