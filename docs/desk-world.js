@@ -714,7 +714,7 @@
   // the detailed trees read darker than the simple ones they hand off to (gaps onto the dark core, leaf cards
   // at angles): measured in the tree studio and evened out with these gains, so the switch can't be seen
   const LEAF_GAIN = 0.8, FROND_GAIN = 0.9;
-  let METER_DAY = 0.06, METER_NIGHT = 1, METER_K = 0.45; // day target = the film's median shot (measured) // auto-exposure targets (geometric-mean luminance) and strength; see makePost.finish
+  let METER_DAY = 0.06, METER_NIGHT = 0.0071, METER_K = 0.45; // day target = the film's median shot (measured) // auto-exposure targets (geometric-mean luminance) and strength; see makePost.finish
   const LOD_SEED = { value: 0 };
   function lodFade(mat, d0, d1, near) {
     const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey && mat.customProgramCacheKey.bind(mat);
