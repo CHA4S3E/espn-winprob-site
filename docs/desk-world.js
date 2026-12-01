@@ -148,7 +148,7 @@
     }
     const m = new THREE.InstancedMesh(geo, mat, list.length), q = new THREE.Object3D(), c = new THREE.Color();
     list.forEach((it, i) => { q.position.set(it.x, it.y, it.z); q.rotation.set(it.rx || 0, it.ry || 0, 0); q.scale.set(it.sx || it.s, it.sy || it.s, it.sz || it.s); q.updateMatrix(); m.setMatrixAt(i, q.matrix); c.set(it.c); m.setColorAt(i, c); });
-    m.castShadow = !!castShadow; m.receiveShadow = true; m.computeBoundingSphere(); parent.add(m); return m;
+    m.castShadow = !!castShadow; m.receiveShadow = true; m.computeBoundingSphere(); m.userData.sMax = list.reduce((a, it) => Math.max(a, it.s || 0, it.sx || 0, it.sy || 0, it.sz || 0), 0); parent.add(m); return m;
   }
 
 
@@ -747,12 +747,24 @@
   // flicker at the hand-off). parts: { near: [{ geo, mat }], far: [{ geo, mat }] } (mats get lodFade).
   // (detailed meshes don't receive shadows: each sits inside its simple stand-in, which casts them, and they darkened its own leaves)
   function lodForest(THREE, root, list, parts, cell, d0, d1) {
-    for (const f of parts.far) { lodFade(f.mat, d0, d1, false); const m = scatter(THREE, root, f.geo, f.mat, list, true); }
+    // a third tier for the far stand-ins: a block of woods so far off that its biggest crown is under
+    // ~2.5 px in radius (1080p, the film's ~36-degree lens) swaps to a low-poly crown -- same shape and
+    // colors at a size where the facets can't show, a quarter of the triangles (these are most of the frame's cost)
+    // (threshold: a lobe is ~0.4 s across; an icosahedron's flat faces sit at most 0.15 of its radius inside the
+    // sphere, so beyond 128 s a facet is under ~0.8 px -- per block, by that block's biggest tree)
+    const far = [];
+    for (const f of parts.far) { lodFade(f.mat, d0, d1, false); const m = scatter(THREE, root, f.geo, f.mat, list, true);
+      if (f.lo && m) (m.isInstancedMesh ? [m] : m.children).forEach((c) => {
+        far.push({ m: c, hi: f.geo, lo: f.lo, c: c.boundingSphere.center, r: c.boundingSphere.radius, dLo: 128 * c.userData.sMax });
+        // and they cast their shadows low-poly (see shadowPass): a lobe is ~3 shadow texels across and
+        // soft-filtered, so its facets never show in a shadow
+        c.userData.shadowLo = f.lo; }); }
     for (const nPart of parts.near) lodFade(nPart.mat, d0, d1, true);
     const chunks = new Map(); for (const t of list) { const k = Math.floor(t.x / cell) + ':' + Math.floor(t.z / cell); (chunks.get(k) || chunks.set(k, []).get(k)).push(t); }
     const live = []; for (const [, ts] of chunks) { let cx = 0, cz = 0; for (const t of ts) { cx += t.x; cz += t.z; } cx /= ts.length; cz /= ts.length; let rad = 0; for (const t of ts) rad = Math.max(rad, Math.hypot(t.x - cx, t.z - cz) + t.s);
       const meshes = parts.near.map((nPart) => { const m = scatter(THREE, root, nPart.geo, nPart.mat, nPart.plain ? ts.map((t) => Object.assign({}, t, { c: '#ffffff' })) : ts, false); m.visible = false; m.receiveShadow = false; return m; }); live.push({ cx, cy: ts[0].y, cz, rad, meshes }); }
-    return (cam) => { if (!cam) return; for (const c of live) { const on = Math.hypot(cam.x - c.cx, cam.y - c.cy, cam.z - c.cz) - c.rad < d1; for (const m of c.meshes) m.visible = on; } };
+    return (cam) => { if (!cam) return; for (const f of far) f.m.geometry = cam.distanceTo(f.c) - f.r > f.dLo ? f.lo : f.hi;
+      for (const c of live) { const on = Math.hypot(cam.x - c.cx, cam.y - c.cy, cam.z - c.cz) - c.rad < d1; for (const m of c.meshes) m.visible = on; } };
   }
   // The film's woods: detailed trees near the camera, simple ones beyond, dissolving into each other
   // across [d0, d1] (see lodFade). Returns a tick(cam) that switches the detailed chunks on and off.
@@ -761,18 +773,18 @@
     const bark = () => new THREE.MeshStandardMaterial({ color: night ? 0x2e2016 : 0x6a4630, roughness: 0.9, envMapIntensity: envI });
     const ticks = [], broad = trees.filter((t) => !t.pine), pines = trees.filter((t) => t.pine);
     [broad.filter((t, i) => i % 2 === 0), broad.filter((t, i) => i % 2)].forEach((lst, k) => { const sd = k ? 23 : 11, lt = lobeTree(THREE, sd, nLeaves);
-      ticks.push(lodForest(THREE, root, lst, { far: [{ geo: lobeCrown(THREE, sd, 1), mat: foliage(THREE, M(), false) }],
+      ticks.push(lodForest(THREE, root, lst, { far: [{ geo: lobeCrown(THREE, sd, 1), lo: lobeCrown(THREE, sd, 0), mat: foliage(THREE, M(), false) }],
         near: [{ geo: lt.leaves, mat: noFlip(THREE, M({ map: leafTex2(THREE), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.35, color: new THREE.Color(LEAF_GAIN, LEAF_GAIN, LEAF_GAIN) })) }, { geo: lt.cores, mat: M({ roughness: 0.9, color: new THREE.Color(LEAF_GAIN, LEAF_GAIN, LEAF_GAIN) }) }, { geo: lt.branches, mat: bark(), plain: true }] }, cell, d0, d1)); });
-    { const fp = frondPine(THREE, 5); ticks.push(lodForest(THREE, root, pines, { far: [{ geo: pineGeo(THREE), mat: foliage(THREE, M(), true) }],
+    { const fp = frondPine(THREE, 5); ticks.push(lodForest(THREE, root, pines, { far: [{ geo: pineGeo(THREE), lo: pineGeo(THREE, 8), mat: foliage(THREE, M(), true) }],
         near: [{ geo: fp.fronds, mat: noFlip(THREE, M({ map: frondTex(THREE), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.35, color: new THREE.Color(FROND_GAIN, FROND_GAIN, FROND_GAIN) })) }, { geo: fp.core, mat: M({ roughness: 0.9, color: new THREE.Color(FROND_GAIN, FROND_GAIN, FROND_GAIN) }) }] }, cell, d0, d1)); }
     // trunks on every broadleaf (slim, flaring at the ground)
     scatter(THREE, root, trunkGeo(THREE), bark(), broad.map((t) => ({ x: t.x, y: t.y - t.sy * (g + 0.3) / 2, z: t.z, s: t.s * 0.7, sy: t.sy * (g - 0.3), sz: t.s * 0.7, c: '#ffffff' })), true);
     return (cam) => { for (const f of ticks) f(cam); };
   }
   // A pine: three stacked cones, smooth, darker underneath each tier.
-  function pineGeo(THREE) {
+  function pineGeo(THREE, sides = 16) {
     // a conifer like the reference's: tall and narrow, eight drooping tiers, each darker underneath
-    const parts = []; for (let k = 0; k < 8; k++) { const t = k / 7, c = new THREE.ConeGeometry(0.4 * (1 - t * 0.8), 0.24 * (1 - t * 0.3), 16, 1).toNonIndexed(); c.translate(0, -0.5 + 0.14 + t * 0.72, 0); parts.push(c); }
+    const parts = []; for (let k = 0; k < 8; k++) { const t = k / 7, c = new THREE.ConeGeometry(0.4 * (1 - t * 0.8), 0.24 * (1 - t * 0.3), sides, 1).toNonIndexed(); c.translate(0, -0.5 + 0.14 + t * 0.72, 0); parts.push(c); }
     const pos = [], col = [];
     for (const c of parts) { const a = c.attributes.position; let lo = 1e9, hi = -1e9; for (let i = 0; i < a.count; i++) { lo = Math.min(lo, a.getY(i)); hi = Math.max(hi, a.getY(i)); }
       for (let i = 0; i < a.count; i++) { pos.push(a.getX(i), a.getY(i), a.getZ(i)); const t = 0.7 + 0.3 * (a.getY(i) - lo) / Math.max(1e-4, hi - lo), h = 0.88 + 0.16 * (a.getY(i) + 0.5); col.push(t * h, t * h, t * h); } }
@@ -1644,11 +1656,11 @@
     // light
     if (night) {
       scene.add(new THREE.HemisphereLight(0x6680c4, 0x161b28, 0.6));
-      const moon = new THREE.DirectionalLight(0xaec6ff, 1.05); moon.position.set(6, 9, -4); moon.castShadow = true; moon.shadow.mapSize.set(4096, 4096); Object.assign(moon.shadow.camera, { left: -8, right: 8, top: 7, bottom: -7, near: 0.5, far: 30 }); moon.shadow.bias = -0.0004; scene.add(moon);
+      const moon = new THREE.DirectionalLight(0xaec6ff, 1.05); moon.position.set(6, 9, -4); moon.castShadow = true; moon.shadow.mapSize.set(4096, 4096);  Object.assign(moon.shadow.camera, { left: -8, right: 8, top: 7, bottom: -7, near: 0.5, far: 30 }); moon.shadow.bias = -0.0004; scene.add(moon);
     } else {
       scene.add(new THREE.HemisphereLight(0xbcd6ff, 0x5a6238, 1.0));
       const sun = new THREE.DirectionalLight(0xfff0da, 2.5); sun.position.set(-7, 8.5, 5); sun.target.position.set(0, 0, -1);
-      sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 7, bottom: -7, near: 0.5, far: 30 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.008;
+      sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096);  Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 7, bottom: -7, near: 0.5, far: 30 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.008;
       scene.add(sun, sun.target);
     }
     // stadiums + emblems
@@ -1995,11 +2007,11 @@
       const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       scene.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 0.4, fog: false })));
       scene.add(new THREE.HemisphereLight(0x6680c4, 0x161b28, 0.6));
-      const moon = new THREE.DirectionalLight(0xaec6ff, 1.05); moon.position.set(18, 22, -12); moon.castShadow = true; moon.shadow.mapSize.set(4096, 4096); Object.assign(moon.shadow.camera, { left: -32, right: 32, top: 28, bottom: -28, near: 1, far: 90 }); scene.add(moon);
+      const moon = new THREE.DirectionalLight(0xaec6ff, 1.05); moon.position.set(18, 22, -12); moon.castShadow = true; moon.shadow.mapSize.set(4096, 4096);  Object.assign(moon.shadow.camera, { left: -32, right: 32, top: 28, bottom: -28, near: 1, far: 90 }); scene.add(moon);
     } else {
       scene.add(new THREE.HemisphereLight(0xbcd6ff, 0x5a6238, 1.0));
       const sun = new THREE.DirectionalLight(0xfff0da, 2.5); sun.position.set(-20, 24, 14); sun.target.position.set(0, 0, 0);
-      sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 28, bottom: -28, near: 1, far: 90 }); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.03;
+      sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096);  Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 28, bottom: -28, near: 1, far: 90 }); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.03;
       scene.add(sun, sun.target);
     }
     const rigs = new Map(), SIZE = 0.44, R = STAD_R;
@@ -2057,7 +2069,7 @@
     const lens = mk(`#include <common>
       uniform sampler2D tColor; uniform sampler2D tDepth; uniform sampler2D tBloom;
       uniform float uNear; uniform float uFar; uniform float uFocus; uniform float uAperture; uniform float uMaxCoc; uniform vec2 uPx;
-      uniform vec3 uHaze; uniform float uHazeK; uniform float uBloom; uniform float uExposure; uniform float uNight; uniform float uVig; uniform float uCurve; uniform float uAspect; uniform float uAoR; uniform float uAoK; uniform float uFocal; uniform float uSat;
+      uniform vec3 uHaze; uniform float uHazeK; uniform float uBloom; uniform float uExposure; uniform float uNight; uniform float uVig; uniform float uCurve; uniform float uAspect; uniform float uAoR; uniform float uAoK; uniform float uFocal; uniform float uSat; uniform vec2 uTaps[48]; uniform float uTapS[48]; uniform vec2 uAoTaps[16];
       varying vec2 vUv;
       float lin(float d) { float z = d * 2.0 - 1.0; return (2.0 * uNear * uFar) / (uFar + uNear - z * (uFar - uNear)); }
       float coc(float d) { return clamp(uAperture * abs(1.0 - uFocus / max(d, 1e-4)), 0.0, uMaxCoc); }
@@ -2070,9 +2082,12 @@
         float raw = texture2D(tDepth, uv).r, d0 = lin(raw), c0 = coc(d0);
         vec3 acc = texture2D(tColor, uv).rgb; float wsum = 1.0;
         if (c0 > 0.6) {
+          // tap count follows the blur size (a 2 px blur doesn't need 48 samples); offsets precomputed
+          int nT = int(clamp(c0 * c0 * 1.2 + 8.0, 8.0, 48.0));
           for (int i = 1; i < 48; i++) {
-            float r = sqrt(float(i) / 48.0) * c0, th = float(i) * 2.39996323;
-            vec2 o = vec2(cos(th), sin(th)) * r * uPx;
+            if (i >= nT) break;
+            vec2 tp = uTaps[i]; float r = tp.x * sqrt(48.0 / float(nT)) * c0; if (r > c0) break;
+            vec2 o = vec2(tp.y, uTapS[i]) * r * uPx;
             float ds = lin(texture2D(tDepth, uv + o).r), cs = coc(ds);
             // a sample counts if it's blurry enough to reach here, or behind the center pixel
             float w = smoothstep(r - 1.0, r + 0.5, ds > d0 ? c0 : cs);
@@ -2084,10 +2099,10 @@
         // stadiums and in every crease -- what makes a model look like it's really sitting there
         if (raw < 0.99999 && uAoK > 0.0) {
           float rpx = clamp(uAoR * uFocal / d0, 2.0, 60.0), occ = 0.0;
-          float rot = fract(sin(dot(vUv, vec2(12.9898, 78.233))) * 43758.5453) * 6.2831;
+          float rot = fract(sin(dot(vUv, vec2(12.9898, 78.233))) * 43758.5453) * 6.2831, cr = cos(rot), sr = sin(rot);
           for (int i = 0; i < 16; i++) {
-            float fi = float(i), rr = rpx * (0.25 + 0.75 * fract(fi * 0.618 + 0.11)), th = fi * 2.39996 + rot;
-            float ds = lin(texture2D(tDepth, uv + vec2(cos(th), sin(th)) * rr * uPx).r), diff = d0 - ds;
+            vec2 a = uAoTaps[i], dir = vec2(a.x * cr - a.y * sr, a.x * sr + a.y * cr); // precomputed taps, one rotation per pixel
+            float ds = lin(texture2D(tDepth, uv + dir * rpx * uPx).r), diff = d0 - ds;
             occ += smoothstep(0.0, uAoR * 0.35, diff) * (1.0 - smoothstep(uAoR * 1.5, uAoR * 4.0, diff));
           }
           col *= 1.0 - uAoK * occ / 16.0;
@@ -2110,7 +2125,10 @@
       }`, {
       tColor: { value: accum.texture }, tDepth: { value: scene.depthTexture }, tBloom: { value: bB.texture },
       uNear: { value: 0.01 }, uFar: { value: 500 }, uFocus: { value: 1 }, uAperture: { value: 6 }, uMaxCoc: { value: 14 }, uPx: { value: new THREE.Vector2(1 / W, 1 / H) },
-      uHaze: { value: new THREE.Color(night ? 0x1a2748 : 0xd8e6f0) }, uHazeK: { value: 0.02 }, uBloom: { value: night ? 0.9 : 0.35 }, uExposure: { value: 1 }, uNight: { value: night ? 1 : 0 }, uVig: { value: 0.35 }, uCurve: { value: 0 }, uAspect: { value: W / H }, uAoR: { value: 0.05 }, uAoK: { value: 0.55 }, uSat: { value: 1.2 }, uFocal: { value: H / (2 * Math.tan(18 * Math.PI / 180)) },
+      uHaze: { value: new THREE.Color(night ? 0x1a2748 : 0xd8e6f0) }, uHazeK: { value: 0.02 }, uBloom: { value: night ? 0.9 : 0.35 }, uExposure: { value: 1 }, uNight: { value: night ? 1 : 0 }, uVig: { value: 0.35 }, uCurve: { value: 0 }, uAspect: { value: W / H }, uAoR: { value: 0.05 }, uAoK: { value: 0.55 }, uSat: { value: 1.2 },
+      // golden-angle disc taps: x = radius fraction (sqrt(i/48)), y = cos; uTapS = sin. AO: 16 taps with their radii baked in
+      uTaps: { value: Array.from({ length: 48 }, (_, i) => new THREE.Vector2(Math.sqrt(i / 48), Math.cos(i * 2.39996323))) }, uTapS: { value: Array.from({ length: 48 }, (_, i) => Math.sin(i * 2.39996323)) },
+      uAoTaps: { value: Array.from({ length: 16 }, (_, i) => { const rr = 0.25 + 0.75 * ((i * 0.618 + 0.11) % 1), th = i * 2.39996; return new THREE.Vector2(Math.cos(th) * rr, Math.sin(th) * rr); }) }, uFocal: { value: H / (2 * Math.tan(18 * Math.PI / 180)) },
     });
     const pass = (mat, target) => { quad.material = mat; renderer.setRenderTarget(target); renderer.render(quadScene, quadCam); };
     return {
@@ -2398,6 +2416,18 @@
     // picture is moving, so slow drifts stay cheap and whip pans get a proper smear.
     const post = makePost(THREE, renderer, W, H, night);
     const camAt = camFor;
+    // The shadow maps, once per frame, drawn here rather than inside the first render so the forests can
+    // cast with their low-poly crowns (userData.shadowLo) -- the shadow pass was half the frame's cost
+    const casters = new Map(), lightsOf = new Map(), shadowRT = new THREE.WebGLRenderTarget(1, 1), voidCam = new THREE.PerspectiveCamera(1, 1, 1, 2); voidCam.position.set(0, -1e6, 0); voidCam.lookAt(0, -2e6, 0); voidCam.updateMatrixWorld();
+    const shadowPass = (scn) => {
+      if (!casters.has(scn)) { const cs = [], ls = []; scn.traverse((o) => { if (o.userData.shadowLo) cs.push(o); if (o.isLight && o.castShadow) ls.push(o); }); casters.set(scn, cs); lightsOf.set(scn, ls); }
+      const cs = casters.get(scn), ls = lightsOf.get(scn).filter((l) => l.visible), keep = cs.map((o) => o.geometry);
+      cs.forEach((o) => { o.geometry = o.userData.shadowLo; });
+      // (a render into a 1x1 target through a camera aimed at nothing: its main pass culls everything, while the
+      // shadow pass culls by each light's own frustum and so draws exactly what a normal render would)
+      const prevRT = renderer.getRenderTarget(); renderer.shadowMap.needsUpdate = true; renderer.setRenderTarget(shadowRT); renderer.render(scn, voidCam); renderer.setRenderTarget(prevRT); renderer.shadowMap.needsUpdate = false;
+      cs.forEach((o, i) => { o.geometry = keep[i]; });
+    };
     const JIT = [[0.25, -0.375], [-0.375, 0.125], [0.125, 0.375], [-0.125, -0.125], [0.375, 0.25], [-0.25, -0.375], [0, 0.0625], [0.4375, -0.1875]];
     const frame = (el, frameMs, kMax) => {
       const a = camAt(el / 1000), b = camAt((el + frameMs) / 1000);
@@ -2408,16 +2438,16 @@
       let st = null;
       order.forEach((k, n) => {
         // shadows once per frame: sub-frames are milliseconds apart and the shadow pass is the costly one
-        renderer.shadowMap.autoUpdate = n === 0; if (n === 0) renderer.shadowMap.needsUpdate = true;
+        renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = false;
         st = step(el + ((k + 0.5) / K - 0.5) * frameMs * 0.5);
         const j = JIT[k % JIT.length]; camera.setViewOffset(W, H, j[0], j[1], W, H);
         if (st.xk > 0) { // Branford dissolving into the Northeast: same view, both maps, cross-faded
           const bp = camera.position.clone(), bq = camera.quaternion.clone(), bn = camera.near, bf = camera.far, bfov = camera.fov;
           const draw = (which) => { if (which === NE) { camera.position.copy(NE_IN.pos); camera.lookAt(NE_IN.look); camera.near = 0.3; camera.far = 260; } else { camera.position.copy(bp); camera.quaternion.copy(bq); camera.fov = bfov; camera.near = bn; camera.far = bf; } camera.updateProjectionMatrix(); };
           const order = st.xk < 0.5 ? [[NE, st.xk], [BR, 1 - st.xk]] : [[BR, 1 - st.xk], [NE, st.xk]]; // the dominant one last: its depth drives the lens
-          order.forEach(([which, wgt], m) => { draw(which); post.sub(which.scene, camera, n === 0 && m === 0, wgt / K); });
+          order.forEach(([which, wgt], m) => { draw(which); if (n === 0) shadowPass(which.scene); post.sub(which.scene, camera, n === 0 && m === 0, wgt / K); });
           if (order[1][0] === NE) { st.focus = NE_IN.pos.distanceTo(NE_IN.look); st.S = NE; } // the lens (depth, haze, AO) follows the dominant map
-        } else post.sub(st.S.scene, camera, n === 0, 1 / K);
+        } else { if (n === 0) shadowPass(st.S.scene); post.sub(st.S.scene, camera, n === 0, 1 / K); }
       });
       camera.clearViewOffset(); renderer.shadowMap.autoUpdate = true;
       // (haze thins with altitude: high up, the air between us and the ground shouldn't wash the whole map out)
@@ -2434,9 +2464,11 @@
       for (let i = 0; i < list.length; i++) { galleryView = list[i].v; curScene = null; frame(list[i].t, 1000 / 30, 4); await opts.gallery.onFrame(cv, i, list[i].name); }
       galleryView = null;
     } else if (opts.keyframes) { for (let i = 0; i < opts.keyframes.times.length; i++) { curScene = null; frame(opts.keyframes.times[i] * 1000, 1000 / 30, kMax); await opts.keyframes.onFrame(cv, i); } }
-    else if (opts.record) { const n = Math.round(total * opts.record.fps), fm = 1000 / opts.record.fps; for (let i = 0; i < n; i++) { frame(i * fm, fm, kMax); await opts.record.onFrame(cv, i); } }
+    else if (opts.record) { // (record.shard = [i, n]: only the i-th of n equal slices of the film, so several renderers can share it; each frame depends only on its time)
+      const n = Math.round(total * opts.record.fps), fm = 1000 / opts.record.fps, sh = opts.record.shard || [0, 1], per = Math.ceil(n / sh[1]), i0 = sh[0] * per, i1 = Math.min(n, i0 + per);
+      curScene = null; for (let i = i0; i < i1; i++) { frame(i * fm, fm, kMax); await opts.record.onFrame(cv, i); } }
     else await new Promise((res) => { const t0 = performance.now(); const f = (now) => { const el = now - t0; frame(el, 1000 / 30, 2); if (el < total * 1000) requestAnimationFrame(f); else res(); }; requestAnimationFrame(f); });
-    post.dispose(); renderer.setRenderTarget(null);
+    post.dispose(); shadowRT.dispose(); renderer.setRenderTarget(null);
     cv.remove();
     for (const [, g] of emblems) { if (g.parent) g.parent.remove(g); g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); g.scale.setScalar(1); }
     renderer.shadowMap.enabled = prevShadow; renderer.toneMappingExposure = prevExp;
@@ -2453,7 +2485,7 @@
     { const c2 = document.createElement('canvas'); c2.width = 512; c2.height = 256; const x = c2.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#3d86d8'); gr.addColorStop(0.35, '#7fb6ea'); gr.addColorStop(0.49, '#e4eef5'); gr.addColorStop(0.52, '#8aa070'); gr.addColorStop(1, '#4a5a38'); x.fillStyle = gr; x.fillRect(0, 0, 512, 256);
       const et = new THREE.CanvasTexture(c2); et.mapping = THREE.EquirectangularReflectionMapping; et.colorSpace = THREE.SRGBColorSpace; const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromEquirectangular(et).texture; pm.dispose(); } // the film's sky light
     scene.add(new THREE.HemisphereLight(0xbcd6ff, 0x5a6238, 1.0));
-    const sun = new THREE.DirectionalLight(0xfff0da, 2.6); sun.position.set(-7, 8.5, 5); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 6, bottom: -6, near: 0.5, far: 40 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; scene.add(sun, sun.target);
+    const sun = new THREE.DirectionalLight(0xfff0da, 2.6); sun.position.set(-7, 8.5, 5); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096);  Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 6, bottom: -6, near: 0.5, far: 40 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; scene.add(sun, sun.target);
     const ground = new THREE.Mesh(new THREE.CircleGeometry(30, 96), new THREE.MeshStandardMaterial({ map: noiseTex(THREE, '#7fa647', 0.12, 512, 11), roughness: 0.95 })); ground.material.map.repeat.set(8, 8); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
     // front row: the detailed trees; back row: the simple ones the far woods use (they should read as the same trees)
     const COLS = ['#3f7a34', '#5d9840', '#6a9e46', '#e8bf4a', '#e3a32f', '#d9822b', '#c4512a', '#a8243a'], det = [], sim = [], pinesD = [], pinesS = [];

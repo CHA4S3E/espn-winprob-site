@@ -67,7 +67,7 @@ const PAGE = `<!doctype html><meta charset="utf-8">
   fs.mkdirSync(OUT, { recursive: true });
   const manifestPath = path.join(OUT, 'manifest.json');
   const manifest = fs.existsSync(manifestPath) ? JSON.parse(fs.readFileSync(manifestPath, 'utf8')) : { teams: {} };
-  const pagePath = path.join(DOCS, '.cine-render.html');
+  const pagePath = path.join(DOCS, `.cine-render-${process.pid}.html`); // (per process: several renders can run side by side)
   fs.writeFileSync(pagePath, PAGE);
   const server = await serve(DOCS);
   const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'cine-'));
@@ -76,7 +76,7 @@ const PAGE = `<!doctype html><meta charset="utf-8">
     const page = await browser.newPage({ viewport: { width: RENDER[0], height: RENDER[1] } });
     page.on('pageerror', (e) => console.warn('page error:', e.message));
     page.on('console', (m) => { if (m.text().startsWith('[world]')) console.log(m.text()); }); // DeskWorld diagnostics
-    await page.goto(`http://localhost:${server.address().port}/.cine-render.html?3d=full&3dsize=${RENDER[0]}x${RENDER[1]}`);
+    await page.goto(`http://localhost:${server.address().port}/${path.basename(pagePath)}?3d=full&3dsize=${RENDER[0]}x${RENDER[1]}`);
     await page.waitForFunction(() => window.Logo3D && window.WPChart);
     // Teams from the public read-only API, with the same dark-background team colors the desk uses.
     const teams = await page.evaluate(async () => {
@@ -216,11 +216,15 @@ const PAGE = `<!doctype html><meta charset="utf-8">
     } else if (world && process.argv.includes('--preview')) { // the whole film in motion, quick, for review (not published)
       const out = KF_OUT || path.join(require('os').tmpdir(), 'preview'); fs.mkdirSync(out, { recursive: true });
       const fps = Number(process.env.CINE_PREVIEW_FPS) || 30, sub = Number(process.env.CINE_SUBFRAMES) || 2, t0 = Date.now();
+      // CINE_SHARD=i/n: render only the i-th of n equal slices (frames keep their film-wide numbers) and skip the
+      // encode; run n of these side by side (the software GPU uses one core each), then encode the folder
+      const [shI, shN] = (process.env.CINE_SHARD || '0/1').split('/').map(Number);
       await page.exposeFunction('savePv', (i, dataUrl) => fs.writeFileSync(path.join(out, String(i).padStart(4, '0') + '.jpg'), Buffer.from(dataUrl.split(',')[1], 'base64')));
-      const res = await page.evaluate(async ({ world, fps, sub, landmarks, night }) => {
+      const res = await page.evaluate(async ({ world, fps, sub, landmarks, night, shI, shN }) => {
         const geo = await (await fetch('cinematics/world-geo.json')).json();
-        return DeskWorld.render(document.getElementById('host'), { geo, branford: world.branford, northeast: world.northeast, landmarks, night, subframes: sub, record: { fps, onFrame: (cv, i) => window.savePv(i, cv.toDataURL('image/jpeg', 0.88)) } });
-      }, { world, fps, sub, landmarks: spotsCfg.landmarks || {}, night: NIGHT });
+        return DeskWorld.render(document.getElementById('host'), { geo, branford: world.branford, northeast: world.northeast, landmarks, night, subframes: sub, record: { fps, shard: [shI, shN], onFrame: (cv, i) => window.savePv(i, cv.toDataURL('image/jpeg', 0.92)) } });
+      }, { world, fps, sub, landmarks: spotsCfg.landmarks || {}, night: NIGHT, shI, shN });
+      if (shN > 1) { console.log(`preview shard ${shI}/${shN} done | ${((Date.now() - t0) / 60000).toFixed(0)} min`); return; }
       const file = path.join(out, (NIGHT ? 'preview-night' : 'preview-day') + '.mp4');
       execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', path.join(out, '%04d.jpg'), '-vf', 'scale=1920:1080:flags=lanczos', '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', file]);
       console.log(`preview: ${file} | ${((Date.now() - t0) / 60000).toFixed(0)} min | total ${res.total.toFixed(1)}s`);
