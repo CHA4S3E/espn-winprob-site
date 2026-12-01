@@ -1523,8 +1523,8 @@
     const leafMat = foliage(THREE, new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true, envMapIntensity: envI }), false), pineMat = foliage(THREE, new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true, envMapIntensity: envI }), true);
     // Branford's woods toned like the Northeast's (seen from higher up, through more air, its fall colors
     // read deeper and softer): the same rich color, just deeper, the bright yellows and reds most of all
-    { const hsl = {}; for (const t of [...trees, ...farTrees]) { if (t.pine) continue; const c = new THREE.Color(t.c); c.getHSL(hsl); const warm = hsl.h < 0.2 || hsl.h > 0.9 ? 1 : 0;
-      c.setHSL(hsl.h, Math.min(1, hsl.s * 1.05), hsl.l * (warm ? 0.82 : 0.9)); t.c = c.getStyle(); } }
+    { const hsl = {}; for (const t of [...trees, ...farTrees]) { const c = new THREE.Color(t.c); c.getHSL(hsl); const warm = !t.pine && (hsl.h < 0.2 || hsl.h > 0.9);
+      c.setHSL(hsl.h, Math.min(1, hsl.s * 1.05), hsl.l * (t.pine ? 0.62 : warm ? 0.82 : 0.8)); t.c = c.getStyle(); } } // pines too: they read much lighter here than in the Northeast
     if (night) for (const t of [...trees, ...farTrees]) t.c = new THREE.Color(t.c).multiplyScalar(0.8).getStyle();
     scatter(THREE, root, lobeCrown(THREE, 31, 1), leafMat, farTrees.filter((t) => !t.pine), false); // far away: the simple crowns, no shadow casting
     scatter(THREE, root, pineGeo(THREE), pineMat, farTrees.filter((t) => t.pine), false);
