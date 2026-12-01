@@ -1600,7 +1600,8 @@
     const mk = L && ev.matchup && !/^player_|^news|^txn/.test(ev.kind) ? L.id + '|' + ev.matchup.id : L && /^player_/.test(ev.kind) && ev.pid != null ? L.id + '|p|' + ev.pid : null;
     const item = { head: w.head, body: w.body, line: w.line, ts: ev.ts || Date.now(), priority: ev.priority, fresh: !ev.old, color: tc, mk };
     const targets = L ? [L] : leagues;
-    for (const t of targets) { let arr = rundown.get(t.id) || []; if (mk) arr = arr.filter((x) => x.mk !== mk); arr.unshift(item); rundown.set(t.id, arr.slice(0, 30)); }
+    item.td = TD_KINDS.has(ev.kind);
+    for (const t of targets) { let arr = rundown.get(t.id) || []; if (mk && !item.td && arr.some((x) => x.mk === mk && x.td && tsOf(item) - tsOf(x) < 10 * 60000)) continue; if (mk) arr = arr.filter((x) => x.mk !== mk); arr.unshift(item); rundown.set(t.id, arr.slice(0, 30)); }
     if (!ev.old) { tickerHeads.unshift({ lg: L ? shortName(L).toUpperCase() : '', text: w.head, color: L && ev.team && ev.team.id != null ? teamColorIn(L, ev.team.id, true) : ev.team && ev.team.color ? WPChart.teamColor(ev.team.color, true) : null }); tickerHeads.length = Math.min(tickerHeads.length, 12); }
     if (ev.old) { renderSide(); return; }
     if (lock !== 'auto' && L && L.id !== lock) return;
@@ -1629,10 +1630,11 @@
     gatherTimer = setTimeout(flushStories, Date.now() - gatherFirst > GATHER_MAX_MS ? 0 : GATHER_MS);
   }
   const TD_KINDS = new Set(['player_pass_td', 'player_rush_td', 'player_rec_td']);
+  const tsOf = (x) => (typeof x.ts === 'number' ? x.ts : Date.parse(x.ts) || Date.now());
   function storyKey(ev) {
     if (ev.kind === 'news' && ev.newsItem) return 'news:' + ev.newsItem.id;
     if (ev.kind === 'player_injury' && ev.pid != null) return 'inj:' + ev.pid;
-    if (TD_KINDS.has(ev.kind)) return 'td:' + (ev.pro || ev.pid); // the passer and his receiver are one play
+    if (TD_KINDS.has(ev.kind)) return 'td:' + (ev.pro || ev.pid) + ':' + Math.floor(tsOf(ev) / 120000); // one play: the passer and his receiver (keyed by team AND moment -- by team alone, a second TD from the same NFL team within 20 min was treated as a repeat)
     if (/^player_/.test(ev.kind) && ev.pid != null) return 'p:' + ev.pid + ':' + ev.kind;
     return null;
   }
@@ -1680,7 +1682,9 @@
     const groups = new Map(), singles = [];
     const now = Date.now();
     for (const [k, t] of aired) if (now - t > AIRED_MS) aired.delete(k);
+    const tdPids = new Set(batch.filter((e) => TD_KINDS.has(e.kind) && e.pid != null).map((e) => e.pid));
     for (const ev of batch) {
+      if (!TD_KINDS.has(ev.kind) && /^player_/.test(ev.kind) && tdPids.has(ev.pid) && ev.kind !== 'player_injury') continue; // folded into the touchdown
       const k = storyKey(ev);
       if (k && aired.has(k)) { publishEvent(Object.assign({}, ev, { old: true })); continue; }
       if (k) { if (!groups.has(k)) groups.set(k, []); groups.get(k).push(ev); } else singles.push(ev);
