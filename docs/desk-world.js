@@ -25,7 +25,7 @@
   // Early-to-mid fall: about two thirds of the broadleaf trees have turned.
   const FALL = ['#e8913a', '#d6623a', '#f0b23e', '#c4384a', '#f2cc58', '#cf5a36', '#ea8038', '#b0323e', '#dcae42']; // (brighter: the woods read too dark)
   const STILL_GREEN = ['#5a9a46', '#69a84c', '#78b452', '#86ba5a', '#54903f', '#71a84a'];
-  const PINES = ['#5a9a50', '#66a65a', '#4f8f48']; // (they rendered nearly black in the woods)
+  const PINES = ['#44803e', '#4e8c47', '#3c7638']; // (they rendered nearly black in the woods)
   const FALLN = noise2(4711);
   // mostly green, with fall in patches (whole stands of red and gold together, like the reference) rather than sprinkled
   const leafColor = (r, x, z, f = 0.55) => { const pch = x == null ? 0.3 : clamp01((FALLN.fbm(x * f, z * f, 3) - 0.47) / 0.12); return r() < 0.1 + pch * 0.8 ? FALL[Math.floor(r() * FALL.length)] : STILL_GREEN[Math.floor(r() * STILL_GREEN.length)]; };
