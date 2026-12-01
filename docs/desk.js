@@ -214,14 +214,18 @@
     const homeLow = s.length ? Math.min(...s.map((p) => p.wp)) : m.wp, awayLow = s.length ? Math.min(...s.map((p) => 100 - p.wp)) : 100 - m.wp;
     const us = D.upsetState && D.upsetState(m);
     const upset = (us && us.watch) || (m.wp > 55 && homeLow <= 30) || (m.wp < 45 && awayLow <= 30) ? 15 : 0; // the site's Upset Watch, or a comeback
-    const fresh = now - m.updated < 6 * 60000 ? 8 : 0, shown = lastShown.get(m.id);
+    const fresh = now - m.updated < 6 * 60000 ? 8 : 0;
     // just shown: step aside for a couple of minutes; then the longer a game waits, the more it's owed a turn
-    const since = shown ? (now - shown) / 60000 : 30, rest = since < 2.5 ? -40 * (1 - since / 2.5) : Math.min(30, (since - 2.5) * 2.5);
+    const rest = owed(m);
     // playoff stakes: either team's odds still in play (not a lock, not dead)
     const L = leagues.find((x) => x.matchups.includes(m)), odds = L && L.odds;
     const stake = (id) => { const o = odds && odds.get(id); return o && o.status !== 'clinched' && o.status !== 'eliminated' ? (0.5 - Math.abs(o.now - 0.5)) * 30 : 0; };
     return (50 - Math.abs(m.wp - 50)) * 0.8 + Math.min(40, swing * 1.5) + Math.min(20, scored * 0.4) + upset + fresh + rest + stake(m.home) + stake(m.away);
   }
+  // minutes since this game was last on screen in any segment (30+ if never): segments use it so one
+  // close game doesn't take every turn while another heats up unseen
+  const waited = (m) => { const t = lastShown.get(m.id); return t ? (Date.now() - t) / 60000 : 30; };
+  const owed = (m) => (waited(m) < 3 ? -40 : Math.min(45, (waited(m) - 3) * 2.2));
   function drama(m) { return (50 - Math.abs(m.wp - 50)) + (m.done ? -40 : 0) + Math.min(30, (m.series.length > 2 ? Math.abs(m.series[m.series.length - 1].wp - m.series[Math.max(0, m.series.length - 6)].wp) : 0)); }
 
   // What kind of game this is right now, so a comeback doesn't get covered like a blowout:
@@ -396,10 +400,10 @@
         const end = m.series[m.series.length - 1];
         if (now - end.t > 75 * 60 * 1000) continue; // nothing new lately
         let from = m.series[0]; for (const pt of m.series) if (end.t - pt.t <= 60 * 60 * 1000) { from = pt; break; }
-        const d = end.wp - from.wp; if (!best || Math.abs(d) > Math.abs(best.d)) best = { m, d, from: from.wp, to: end.wp, t0: from.t };
+        const d = end.wp - from.wp; if (!pinM && Math.abs(d) < 15) continue; const sc = Math.abs(d) + (pinM ? 0 : owed(m) * 0.6); if (!best || sc > best.sc) best = { m, d, from: from.wp, to: end.wp, t0: from.t, sc };
       }
       if (!best || (!pinM && Math.abs(best.d) < 15)) return null;
-      const { m } = best, h = T(L, m.home), a = T(L, m.away), upId = best.d > 0 ? m.home : m.away, up = best.d > 0 ? h : a, dn = best.d > 0 ? a : h;
+      const { m } = best; lastShown.set(m.id, Date.now()); const h = T(L, m.home), a = T(L, m.away), upId = best.d > 0 ? m.home : m.away, up = best.d > 0 ? h : a, dn = best.d > 0 ? a : h;
       const fromUp = Math.round(best.d > 0 ? best.from : 100 - best.from), toUp = Math.round(best.d > 0 ? best.to : 100 - best.to);
       // what drove it: player events for either team since the swing began
       const plays = (L.events || []).filter((e) => (e.team_id === m.home || e.team_id === m.away) && Date.parse(e.ts) >= best.t0 && !/stat_correction|injury/.test(e.kind))
@@ -812,8 +816,8 @@
       return { key: 'leaders', title: Lines.segmentTitle('leaders', voice(L)), html, dur: 17000, line };
     },
     need(L) {
-      const live = L.matchups.filter((m) => !m.done && m.wp > 4 && m.wp < 96).sort((a, b) => Math.abs(a.wp - 50) - Math.abs(b.wp - 50)).slice(0, 2);
-      if (!live.length) return null;
+      const live = L.matchups.filter((m) => !m.done && m.wp > 4 && m.wp < 96).sort((a, b) => ((50 - Math.abs(b.wp - 50)) + owed(b) * 0.5) - ((50 - Math.abs(a.wp - 50)) + owed(a) * 0.5)).slice(0, 2);
+      if (!live.length) return null; for (const m of live) lastShown.set(m.id, Date.now());
       const block = (m) => {
         const trailHome = m.wp < 50, tr = trailHome ? m.home : m.away, ld = trailHome ? m.away : m.home;
         const tT = T(L, tr), lT = T(L, ld);
@@ -829,7 +833,11 @@
       };
       const bs = live.map(block);
       const b = bs[0];
-      const line = voice(L) === 'pro'
+      const pro0 = voice(L) === 'pro', done0 = b.have < 0.5, gap0 = Math.max(0, b.ldS - b.trS);
+      const line = done0
+        ? (pro0 ? `${b.tT.name} have nobody left to play, ${fmt(gap0)} points behind. Their only hope is ${b.lT.name}'s remaining players coming up short.`
+                : `${b.tT.name} are out of players and down ${fmt(gap0)}. Now they just have to root against ${b.lT.name}!`)
+        : pro0
         ? `${b.tT.name} need ${fmt(b.need)} more points to catch ${b.lT.name}. The projections say ${fmt(b.have)} \u2014 ${b.have >= b.need ? 'it\u2019s doable' : 'they\u2019ll need someone to outplay their projection'}.`
         : `${b.tT.name} need ${fmt(b.need)} points. They\u2019re projected for ${fmt(b.have)}. ${b.have >= b.need ? 'Ooh, it could happen!' : 'Somebody\u2019s gotta show up big!'}`;
       return { key: 'need', title: Lines.segmentTitle('need', voice(L)), html: `<div class="need-grid">${bs.map((x) => x.html).join('')}</div>`, dur: 17000, line };
@@ -1723,6 +1731,18 @@
     const bits = [role, wp].filter(Boolean).join(', ');
     return im.team.name + (bits ? ` (${bits})` : '');
   }
+  function singleStory(st, im, v) {
+    const pro = v === 'pro', who = impactNote(im, st.type), t = im.team.name, PL = st.PL;
+    const pick = (a) => a[Math.floor(Math.random() * a.length)];
+    const H = { score: pro ? [`${PL.toUpperCase()} SCORES FOR ${t.toUpperCase()}`, `TOUCHDOWN ${PL.toUpperCase()}`] : [`${PL.toUpperCase()} TD!`, `SIX FOR ${t.toUpperCase()}`],
+      play: pro ? [`${PL.toUpperCase()} BIG PLAY`, `${PL.toUpperCase()} DELIVERS`] : [`${PL.toUpperCase()} WENT OFF`, `BIG PLAY, ${PL.toUpperCase()}`],
+      injury: pro ? [`${PL.toUpperCase()} ${st.S2.toUpperCase()}`] : [`UH OH: ${PL.toUpperCase()}`] };
+    const B = { score: pro ? [`${PL} finds the end zone for ${who}.`, `A ${st.pro || ''} touchdown from ${PL}, and ${who} cash in.`.replace('A  touchdown', 'A touchdown')] : [`${PL} scored! Good news for ${who}.`, `${PL} just found the end zone for ${who}!`],
+      play: pro ? [`A big play from ${PL} moves ${who}.`, `${PL} breaks one, and ${who} benefit.`] : [`${PL} just made a big play for ${who}!`, `${PL} came through for ${who}.`],
+      injury: pro ? [`${PL} is ${st.S2}, a concern for ${who}.`] : [`${PL} is ${st.S2}. Not great for ${who}.`] };
+    const k = H[st.type] ? st.type : 'play', b = pick(B[k]);
+    return { head: pick(H[k]), body: b, line: b };
+  }
   function storyWords(st, L, onlyLeague) {
     // On air in one league's studio: talk about that league's teams, mention the other in one clause.
     const home = onlyLeague || (st.leagues.includes(L) ? L : null);
@@ -1735,8 +1755,9 @@
       return w;
     }
     const WHERE = ims.length && new Set(ims.map((x) => x.L)).size > 1 ? 'both leagues' : `the ${(ims[0] || st.impacts[0]).L.name}`;
-    const w = Lines.write('multi_' + st.type, v, { PL: st.PL, N: ims.length, WHERE, WHO: teamList(ims.map((x) => impactNote(x, st.type))), PRO: st.pro || '', S2: st.S2, HEAD: st.head.replace(/\.$/, '') });
-    if (w && others.length) { const o = v === 'pro' ? ` It also touches ${others.length} ${others.length === 1 ? 'team' : 'teams'} in the ${others[0].L.name}.` : ` (Plus ${others.length} over in the ${others[0].L.name}.)`; w.body += o; w.line += o; }
+    // one team here: a plain single-team story ("1 teams" read badly); several: the multi-team lines
+    const w = ims.length === 1 ? singleStory(st, ims[0], v) : Lines.write('multi_' + st.type, v, { PL: st.PL, N: ims.length, WHERE, WHO: teamList(ims.map((x) => impactNote(x, st.type))), PRO: st.pro || '', S2: st.S2, HEAD: st.head.replace(/\.$/, '') });
+    if (w && others.length) { const names = teamList(others.map((x) => impactNote(x, st.type))), o = v === 'pro' ? ` In the ${others[0].L.name}, it also matters for ${names}.` : ` Over in the ${others[0].L.name}, ${names} feel${others.length === 1 ? 's' : ''} it too.`; w.body += o; w.line += o; }
     if (w && st.same.length) {
       const [a, b] = st.same[0];
       const extra = v === 'pro' ? ` ${a.team.name} and ${b.team.name} play each other, so this one partly cancels out.` : ` Funny thing: ${a.team.name} and ${b.team.name} are playing each other. Wash!`;
@@ -1748,12 +1769,14 @@
     // Rundown: every affected league gets the story, told from its own teams' side.
     for (const L of st.leagues) {
       const w = storyWords(st, L, L); if (!w) continue;
-      const arr = rundown.get(L.id) || [];
-      arr.unshift({ head: w.head, body: w.body, line: w.line, ts: st.ts, priority: st.priority, fresh: true, color: st.impacts.find((x) => x.L === L).team.color });
+      const arr = rundown.get(L.id) || [], key = (st.pids || []).slice().sort().join(',');
+      // the same player again within 15 minutes (a big play, then the touchdown): update that entry, don't stack three
+      const dup = key ? arr.findIndex((x) => x.key === key && st.ts - x.ts < 15 * 60000) : -1; if (dup >= 0) arr.splice(dup, 1);
+      arr.unshift({ key, head: w.head, body: w.body, line: w.line, ts: st.ts, priority: st.priority, fresh: true, color: st.impacts.find((x) => x.L === L).team.color });
       rundown.set(L.id, arr.slice(0, 30));
     }
     const w0 = storyWords(st, st.leagues.includes(cur) ? cur : st.leagues[0]);
-    if (w0) { tickerHeads.unshift({ lg: st.leagues.length > 1 ? 'BOTH' : shortName(st.leagues[0]).toUpperCase(), text: w0.head, color: teamColorIn(st.impacts[0].L, st.impacts[0].teamId, true) }); tickerHeads.length = Math.min(tickerHeads.length, 12); }
+    if (w0) { const k0 = (st.pids || []).slice().sort().join(','); if (k0) { const i0 = tickerHeads.findIndex((x) => x.key === k0); if (i0 >= 0) tickerHeads.splice(i0, 1); } tickerHeads.unshift({ key: k0, lg: st.leagues.length > 1 ? 'BOTH' : shortName(st.leagues[0]).toUpperCase(), text: w0.head, color: teamColorIn(st.impacts[0].L, st.impacts[0].teamId, true) }); tickerHeads.length = Math.min(tickerHeads.length, 12); }
     renderSide();
     if (lock !== 'auto' && !st.leagues.some((L) => L.id === lock)) return;
     if (st.priority >= 2) storyQ.push(st);
