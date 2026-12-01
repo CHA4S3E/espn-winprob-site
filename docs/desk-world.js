@@ -261,9 +261,20 @@
             float sx = k > 0.5 ? f.x : f.y, fade = 1.0 - clamp(fwidth(sx) * 18.0, 0.0, 1.0); // plow lines fade out before they'd shimmer
             fc *= 1.0 + 0.07 * sin(sx * 40.0) * fade;
             float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)), aa = fwidth(edge) * 1.2;
-            float hedge = (1.0 - smoothstep(0.012, 0.012 + aa + 0.003, edge)) * 0.42;
+            float hedge = (1.0 - smoothstep(0.012, 0.012 + aa + 0.003, edge)) * 0.25;
             diffuseColor.rgb = mix(diffuseColor.rgb, mix(fc, uHedge, hedge * 0.9), farm * 0.88);
-          } }`);
+          }
+          // grass texture, per pixel in world space: broad mottling (lusher and drier patches), clumps of
+          // tufts, and a fine grain -- each layer fading out before it gets small enough to shimmer
+          { vec2 xz = vWPos.xz / uCell;
+            float m1 = fvn(xz * 0.9) * 0.6 + fvn(xz * 2.3 + 7.1) * 0.4;
+            float g2 = fvn(xz * 9.0 + 3.3), fd2 = 1.0 - clamp(length(fwidth(xz * 9.0)) * 1.2, 0.0, 1.0);
+            float g3 = fvn(xz * 31.0 + 9.7), fd3 = 1.0 - clamp(length(fwidth(xz * 31.0)) * 1.2, 0.0, 1.0);
+            float grassy = (1.0 - farm * 0.6) * smoothstep(0.02, 0.12, diffuseColor.g - max(diffuseColor.r, diffuseColor.b) * 0.8); // green ground only (not sand, roads, fields)
+            vec3 lush = diffuseColor.rgb * vec3(0.78, 0.95, 0.76), dry = diffuseColor.rgb * vec3(1.18, 1.08, 0.8);
+            vec3 c = mix(lush, dry, smoothstep(0.35, 0.7, m1));
+            c *= 1.0 + (g2 - 0.5) * 0.3 * fd2 + (g3 - 0.5) * 0.2 * fd3;
+            diffuseColor.rgb = mix(diffuseColor.rgb, c, grassy); } }`);
     };
     mat.customProgramCacheKey = () => 'fields' + cols.length;
   }
@@ -1390,7 +1401,7 @@
       const idx = [];
       for (let j = 0; j < NZc; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, cc = a + NX + 1, d = cc + 1; if (on[a] && on[b] && on[cc]) idx.push(a, cc, b); if (on[b] && on[cc] && on[d]) idx.push(b, cc, d); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-      const terrMat = new THREE.MeshStandardMaterial({ map: paint, roughness: 0.95, envMapIntensity: envI }); // (no depth offset: at grazing angles it pulled the underwater beach up through the sea) fieldShader(THREE, terrMat, paint.userData.farm, 0.11, night);
+      const terrMat = new THREE.MeshStandardMaterial({ map: paint, roughness: 0.95, envMapIntensity: envI }); fieldShader(THREE, terrMat, paint.userData.farm, 0.11, night);
       const terr = new THREE.Mesh(g, terrMat); terr.receiveShadow = true; terr.castShadow = true; root.add(terr);
       let mx = 0; for (let k = 1; k < pos.length; k += 3) mx = Math.max(mx, pos[k] - TYB); console.log(`[world] branford terrain: ${NX}x${NZc}, ${idx.length / 3} triangles, max height ${mx.toFixed(3)} km`);
     }
@@ -1750,7 +1761,7 @@
       const idx = [];
       for (let j = 0; j < NZc; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, cc = a + NX + 1, d = cc + 1; if (on[a] && on[b] && on[cc]) idx.push(a, cc, b); if (on[b] && on[cc] && on[d]) idx.push(b, cc, d); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-      const terrMat = new THREE.MeshStandardMaterial({ map: paint, roughness: 0.95, envMapIntensity: envI }); // (no depth offset: at grazing angles it pulled the underwater beach up through the sea) fieldShader(THREE, terrMat, paint.userData.farm, 0.2, night);
+      const terrMat = new THREE.MeshStandardMaterial({ map: paint, roughness: 0.95, envMapIntensity: envI }); fieldShader(THREE, terrMat, paint.userData.farm, 0.2, night);
       const terr = new THREE.Mesh(g, terrMat); terr.receiveShadow = true; terr.castShadow = true; root.add(terr);
     }
     // state borders, draped over the hills
