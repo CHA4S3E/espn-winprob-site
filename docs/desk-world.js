@@ -1521,6 +1521,10 @@
         farTrees.push({ x, y: farY(x, z) + (pine ? sc * 0.95 : sc * 0.6), z, s: sc, sy: pine ? sc * 2.1 : sc * 0.95, ry: r() * 6.28, c: pine ? PINES[Math.floor(r() * 3)] : leafColor(r, x, z), pine });
       } }
     const leafMat = foliage(THREE, new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true, envMapIntensity: envI }), false), pineMat = foliage(THREE, new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true, envMapIntensity: envI }), true);
+    // Branford's woods toned like the Northeast's (seen from higher up, through more air, its fall colors
+    // read deeper and softer): the same rich color, just deeper, the bright yellows and reds most of all
+    { const hsl = {}; for (const t of [...trees, ...farTrees]) { if (t.pine) continue; const c = new THREE.Color(t.c); c.getHSL(hsl); const warm = hsl.h < 0.2 || hsl.h > 0.9 ? 1 : 0;
+      c.setHSL(hsl.h, Math.min(1, hsl.s * 1.05), hsl.l * (warm ? 0.82 : 0.9)); t.c = c.getStyle(); } }
     if (night) for (const t of [...trees, ...farTrees]) t.c = new THREE.Color(t.c).multiplyScalar(0.8).getStyle();
     scatter(THREE, root, lobeCrown(THREE, 31, 1), leafMat, farTrees.filter((t) => !t.pine), false); // far away: the simple crowns, no shadow casting
     scatter(THREE, root, pineGeo(THREE), pineMat, farTrees.filter((t) => t.pine), false);
@@ -2392,7 +2396,7 @@
       });
       camera.clearViewOffset(); renderer.shadowMap.autoUpdate = true;
       // (haze thins with altitude: high up, the air between us and the ground shouldn't wash the whole map out)
-      post.finish(camera, { focus: st.focus, aperture: st.ap != null ? st.ap * 0.7 : 7.5, exposure: st.ex, haze: (st.S === NE ? 0.012 : 0.012) / (1 + Math.max(0, camera.position.y - (st.S === NE ? 2 : 1)) / 3), curve: st.curve, aoR: st.S === NE ? 0.09 : 0.025, sat: st.S === BR && !night ? 1.02 : 1.2, aoK: st.xk ? 0 : st.aoK });
+      post.finish(camera, { focus: st.focus, aperture: st.ap != null ? st.ap * 0.7 : 7.5, exposure: st.ex, haze: (st.S === NE ? 0.012 : 0.012) / (1 + Math.max(0, camera.position.y - (st.S === NE ? 2 : 1)) / 3), curve: st.curve, aoR: st.S === NE ? 0.09 : 0.025, sat: 1.2, aoK: st.xk ? 0 : st.aoK });
       return K;
     };
     const kMax = Number(opts.subframes) || 6;
