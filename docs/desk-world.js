@@ -2231,11 +2231,11 @@
     const NE_IN = { pos: null, look: null }; // where the Northeast's first shot starts (set with its shots)
     // the hand-off is between two copies of the same cloud carpet, laid out identically under each
     // camera -- so the dissolve happens behind clouds that don't change. Then the Northeast's parts.
-    const CARPET_V = V(0.05, -9.4, -6.0), carpet = (S, at, ne, dv = V(0, -3.7, -2.4)) => {
+    const CARPET_V = V(0.05, -9.4, -6.0), carpet = (S, at, ne, dv = V(0, -3.7, -2.4), n = 130, rad = 6.5) => {
       const tx = [0, 1, 2, 3].map((k) => cloudTex(THREE, 950 + k * 13)), rr = rng(717), c0 = at.clone().add(dv);
-      for (let i = 0; i < 130; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx[i % 4], transparent: true, depthWrite: false, fog: false, color: night ? 0xa4b0cc : 0xffffff, opacity: night ? 0.5 : 0.96 })), sz = 1.5 + rr() * 2.3, a = rr() * Math.PI * 2, rd = Math.sqrt(rr()) * 6.5;
+      for (let i = 0; i < n; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx[i % 4], transparent: true, depthWrite: false, fog: false, color: night ? 0xa4b0cc : 0xffffff, opacity: night ? 0.5 : 0.96 })), sz = 1.5 + rr() * 2.3, a = rr() * Math.PI * 2, rd = Math.sqrt(rr()) * rad;
         const off = V(Math.cos(a) * rd, (rr() - 0.5) * 1.3, Math.sin(a) * rd * 0.75); sp.scale.set(sz, sz * 0.55, 1); sp.position.copy(c0).add(off); S.root.add(sp);
-        bank.push({ sp, sz, op: night ? 0.92 : 0.96, ne, home: sp.position.clone(), out: V(off.x, 0, off.z).normalize(), dl: rd / 6.5 * 0.7 + rr() * 0.3 }); } };
+        bank.push({ sp, sz, op: night ? 0.92 : 0.96, ne, home: sp.position.clone(), out: V(off.x, 0, off.z).normalize(), dl: rd / rad * 0.7 + rr() * 0.3 }); } };
     // framing helpers: the height emblems float at, and how far a group of stadiums spreads
     const fy = (S) => { const rg = [...S.rigs.values()][0]; return rg ? rg.at.y + rg.hover + rg.size * 0.5 : 0.3; };
     const spread = (S, ids) => { const c = center(S, ids); return Math.max(0, ...ids.map((id) => { const p = at(S, id); return Math.hypot(p.x - c.x, p.z - c.z); })); };
@@ -2269,7 +2269,9 @@
         // up into the layer, never stopping: it is still climbing when the picture has gone all grey
         const A = V(-0.1, 4.4, 5.6), E = V(0.1, 8.6, 7.4), lE = V(0.2, 5.6, 1.2), D = 2.6;
         shots.push({ S, d: D, cam: (u) => ({ pos: herm(A, E.clone().sub(A).multiplyScalar(0.5), E, V(0, 1.6, 0.5).multiplyScalar(D), u), look: herm(l1, V(0, 0, 0), lE, V(0, 2.0, 0.4).multiplyScalar(D), u) }) });
-        carpet(S, E, false, V(0, 0.4, -2.2)); } // (the layer it climbs into: at its own height, just ahead)
+        // the layer it climbs up through: lying just under where it ends up, wide and thick, so as it rises
+        // more and more of it comes between the lens and the town below until it is all cloud
+        carpet(S, E, false, V(0, -1.3, -4.5), 280, 12); }
     }
     // ---- Family League (about 31 s)
     { const S = NE, Y = fy(S), Bc = NC('branford'), SM = NC('smithfield'), BO = NC('boston'), DO = NC('dover'), SP = NC('springfield'), SC = NC('statecollege');
@@ -2451,7 +2453,7 @@
       if (S === BR && BR.scene.fog) { const k = Math.max(1, camera.position.y / 2.5); BR.scene.fog.near = (night ? 10 : 14) * k; BR.scene.fog.far = (night ? 30 : 46) * k; }
       // curved earth (a lens effect in post): a little everywhere, more when the camera is high
       // the climb's whiteout: builds over the last second in the clouds, all grey across the swap, then clears
-      const tH = NE_IN.shot.t0, wUp = clamp01((sTime - (tH - 1.1)) / 0.95), wDn = clamp01((sTime - (tH + 0.2)) / 1.3);
+      const tH = NE_IN.shot.t0, wUp = clamp01((sTime - (tH - 0.7)) / 0.6), wDn = clamp01((sTime - (tH + 0.2)) / 1.3);
       const white = Math.min(wUp * wUp * (3 - 2 * wUp), 1 - wDn * wDn * (3 - 2 * wDn));
       return { S, white, ex, focus, ap: sh.xfade ? 4 : sh.ap, curve: curve0, xk: xk * xk * (3 - 2 * xk), look: c.look.clone(), aoK: S === NE ? 0.55 * clamp01((sTime - NE_IN.shot.t0 - 1.0) / 1.4) : 0.55 }; // (no AO through the cloud carpet: the trees under it would speckle it)
     };
