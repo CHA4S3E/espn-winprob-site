@@ -1198,7 +1198,8 @@
     const put = (m, x, y, z, parent) => { m.position.set(R * x, R * y, R * z); m.castShadow = true; parent.add(m); return m; };
     const fig = (c, parent, x, z, hat) => { const f = new THREE.Group(); put(cap(0.018, 0.045, M(c)), 0, 0.045, 0, f); put(sph(0.016, M(0xf0c8a0), 14), 0, 0.1, 0, f); if (hat) put(cyl(0.014, 0.016, 0.03, M(hat), 12), 0, 0.125, 0, f); f.position.set(R * x, 0, R * z); parent.add(f); return f; };
     // a balloon release in team colors: rising from behind, swaying, drifting off and starting again
-    { const q = at('bl'), bm = [M(col, { roughness: 0.25 }), M(0xffffff, { roughness: 0.25 })];
+    // (off: a release from every stadium read as odd clutter in the flyovers)
+    if (false) { const q = at('bl'), bm = [M(col, { roughness: 0.25 }), M(0xffffff, { roughness: 0.25 })];
       for (let k = 0; k < 14; k++) { const b = sph(0.04, bm[k % 2], 18); b.scale.y = 1.18; b.castShadow = false; q.add(b); const ph = rnd(), dx = (rnd() - 0.5) * 0.3, dz = (rnd() - 0.5) * 0.3;
         ticks.push((s) => { const u = (s * 0.16 + ph) % 1; b.position.set(R * (dx + Math.sin(s * 1.3 + k) * 0.05 - u * 0.25), R * (0.08 + u * 2.4), R * (dz + Math.cos(s + k) * 0.04)); b.scale.setScalar(u < 0.06 ? u / 0.06 : u > 0.85 ? (1 - u) / 0.15 : 1); b.scale.y *= 1.18; }); } }
     // a marching band in team colors out front: two ranks stepping across and back, a drum major's baton spinning
@@ -1330,7 +1331,9 @@
         ticks.push((s) => { const a = -s * 0.5 + 2; tr.position.set(Math.cos(a) * R * 1.55, Math.abs(Math.sin(s * 9)) * R * 0.004, Math.sin(a) * R * 1.55 * OV); tr.rotation.y = -a + Math.PI; });
         const q2 = at('bl'), mud = put(new THREE.Mesh(new THREE.CircleGeometry(R * 0.11, 28), M(0x5a3a22, { roughness: 0.2 })), 0, 0.004, 0, q2); mud.rotation.x = -Math.PI / 2; const pig = new THREE.Group(), pk = M(0xf2a6b0); put(sph(0.04, pk, 18), 0, 0.03, 0, pig).scale.set(1.4, 0.9, 1); put(sph(0.022, pk, 14), 0.05, 0.04, 0, pig); put(cyl(0.01, 0.01, 0.01, pk, 10), 0.072, 0.04, 0, pig).rotation.z = Math.PI / 2; q2.add(pig); ticks.push((s) => { pig.rotation.x = Math.sin(s * 1.6) * 0.35; pig.position.y = -R * 0.008 * Math.abs(Math.sin(s * 1.6)); }); },
     };
-    (extras[kit] || (() => { // no theme: a hot-air balloon in team colors drifting over
+    // (no theme: nothing extra -- the team-colored hot-air balloon circling each stadium read as odd)
+    (extras[kit] || (() => {}))();
+    if (false) (extras[kit] || (() => {
       const hb = new THREE.Group(); put(sph(0.15, M(col, { roughness: 0.4 }), 28), 0, 0.2, 0, hb).scale.y = 1.15; put(bx(0.05, 0.04, 0.05, wood), 0, 0, 0, hb); g.add(hb); ticks.push((s) => { const a = s * 0.25; hb.position.set(Math.cos(a) * R * 1.4, R * (1.5 + 0.1 * Math.sin(s)), Math.sin(a) * R * 1.4 * OV); }); }))();
     return { g, kit, wall, tick: (s) => { for (const t of ticks) t(s); } };
   }
@@ -1365,7 +1368,9 @@
     const map = makeMap(THREE, { lat: 41.278, lon: -72.795, k: 1 }); // 1 unit = 1 km
     // water
     const waterN = waterNormal(THREE, 3); waterN.repeat.set(36, 36);
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshStandardMaterial({ color: night ? 0x0a1f3a : 0x2f6a94, roughness: night ? 0.08 : 0.07, metalness: night ? 0.15 : 0.0, normalMap: waterN, normalScale: new THREE.Vector2(0.6, 0.6), envMapIntensity: night ? 0.3 : 0.55 })); // low: the reflection environment's light panels streaked across glassy water
+    // (tiled, not two giant triangles: clipping those gave the sea a wobbly depth, so it lost to the
+    // terrain sunk 12 m under it -- the waterline jumped up and down the beach from frame to frame)
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(600, 600, 600, 600), new THREE.MeshStandardMaterial({ color: night ? 0x0a1f3a : 0x2f6a94, roughness: night ? 0.08 : 0.07, metalness: night ? 0.15 : 0.0, normalMap: waterN, normalScale: new THREE.Vector2(0.6, 0.6), envMapIntensity: night ? 0.3 : 0.55 })); // low: the reflection environment's light panels streaked across glassy water
     const WY = 0.04; // water level: the land rises only ~12 m above it, through a gentle sandy slope
     water.rotation.x = -Math.PI / 2; water.position.y = WY; water.receiveShadow = true; root.add(water);
     const insetHide = [water];
@@ -1707,7 +1712,8 @@
     scene.fog = night ? new THREE.Fog(0x1c2a4e, 24, 75) : new THREE.Fog(0xcfe0f0, 28, 95);
     const map = makeMap(THREE, { lat: 42.3, lon: -73.6, k: 25 }); // 1 unit = 25 km
     const waterN = waterNormal(THREE, 5); waterN.repeat.set(48, 48);
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), new THREE.MeshStandardMaterial({ color: night ? 0x08192f : 0x2672a8, roughness: night ? 0.1 : 0.08, metalness: night ? 0.15 : 0.0, normalMap: waterN, normalScale: new THREE.Vector2(0.5, 0.5), envMapIntensity: night ? 0.3 : 0.35 }));
+    // (tiled for exact depth: see the Branford sea)
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600, 800, 800), new THREE.MeshStandardMaterial({ color: night ? 0x08192f : 0x2672a8, roughness: night ? 0.1 : 0.08, metalness: night ? 0.15 : 0.0, normalMap: waterN, normalScale: new THREE.Vector2(0.5, 0.5), envMapIntensity: night ? 0.3 : 0.35 }));
     water.rotation.x = -Math.PI / 2; water.receiveShadow = true; root.add(water);
     const sand = new THREE.MeshStandardMaterial({ color: night ? 0x5d5644 : 0xcdb586, roughness: 0.9 });
     const far = noiseTex(THREE, night ? '#25311f' : '#7f8a58', 0.1, 512, 21); far.repeat.set(0.25, 0.25);
@@ -1978,13 +1984,13 @@
       const env = new THREE.Mesh(new THREE.SphereGeometry(0.16, 24, 18), new THREE.MeshStandardMaterial({ color: col, roughness: 0.6, transparent: true })); env.scale.y = 1.15;
       const basket = new THREE.Mesh(roundBox(THREE, 0.15).scale(0.05, 0.04, 0.05), new THREE.MeshStandardMaterial({ color: 0x6a4a2a })); basket.position.y = -0.24;
       b.add(env, basket); b.traverse((m) => { m.castShadow = true; });
-      const p = map.P(lerp(41.3, 43.6, r()), lerp(-74.5, -70.8, r())); b.position.set(p.x, 1.6 + r() * 1.6, p.z); root.add(b); balloons.push({ b, y0: b.position.y, ph: r() * 6 });
+      const p = map.P(lerp(41.3, 43.6, r()), lerp(-74.5, -70.8, r())); b.position.set(p.x, 1.6 + r() * 1.6, p.z); root.add(b); balloons.push({ b, x0: b.position.x, y0: b.position.y, ph: r() * 6 });
     }
     neTick = (s) => {
       if (hCarMesh) { const q = new THREE.Object3D(); hCars.forEach((c, i) => { const p = c.pth.at(c.d0 + c.dir * c.v * s); const cx = p.x + Math.cos(p.a) * 0.03 * c.dir, cz = p.z - Math.sin(p.a) * 0.03 * c.dir; q.position.set(cx, ground(cx, cz) + 0.02, cz); q.rotation.set(0, p.a + Math.PI / 2, 0); q.updateMatrix(); hCarMesh.setMatrixAt(i, q.matrix); }); hCarMesh.instanceMatrix.needsUpdate = true; }
       for (const sh of ships) { const d = s * sh.v; sh.b.position.set(sh.x0 + Math.cos(sh.a) * d, 0.025, sh.z0 - Math.sin(sh.a) * d); sh.b.rotation.y = sh.a; }
       for (const pl of planes) { const d = s * pl.v; pl.p.position.set(pl.x0 + Math.cos(pl.a) * d, pl.h, pl.z0 - Math.sin(pl.a) * d); pl.p.rotation.y = pl.a; }
-      for (const bl of balloons) { bl.b.position.y = bl.y0 + Math.sin(s * 0.5 + bl.ph) * 0.12; bl.b.position.x += 0.0015; }
+      for (const bl of balloons) { bl.b.position.y = bl.y0 + Math.sin(s * 0.5 + bl.ph) * 0.12; bl.b.position.x = bl.x0 + s * 0.045; }
       for (const bm of beams) bm.rotation.y = bm.userData.ph + s * bm.userData.spd;
     };
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true, envMapIntensity: envI });
