@@ -714,7 +714,7 @@
   // the detailed trees read darker than the simple ones they hand off to (gaps onto the dark core, leaf cards
   // at angles): measured in the tree studio and evened out with these gains, so the switch can't be seen
   const LEAF_GAIN = 0.8, FROND_GAIN = 0.9;
-  let METER_DAY = 1, METER_NIGHT = 1, METER_K = 0; // auto-exposure targets (geometric-mean luminance) and strength; see makePost.finish
+  let METER_DAY = 0.06, METER_NIGHT = 1, METER_K = 0.45; // day target = the film's median shot (measured) // auto-exposure targets (geometric-mean luminance) and strength; see makePost.finish
   const LOD_SEED = { value: 0 };
   function lodFade(mat, d0, d1, near) {
     const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey && mat.customProgramCacheKey.bind(mat);
@@ -2410,7 +2410,7 @@
       });
       camera.clearViewOffset(); renderer.shadowMap.autoUpdate = true;
       // (haze thins with altitude: high up, the air between us and the ground shouldn't wash the whole map out)
-      post.finish(camera, { focus: st.focus, aperture: st.ap != null ? st.ap * 0.7 : 7.5, exposure: st.ex, haze: (st.S === NE ? 0.012 : 0.012) / (1 + Math.max(0, camera.position.y - (st.S === NE ? 2 : 1)) / 3), curve: st.curve, aoR: st.S === NE ? 0.09 : 0.025, sat: 1.2, meter: { target: night ? METER_NIGHT : METER_DAY, strength: METER_K }, aoK: st.xk ? 0 : st.aoK }); if (opts.keyframes) console.log('[world] lum', (el / 1000).toFixed(1), post.lastLum && post.lastLum.toFixed(4));
+      post.finish(camera, { focus: st.focus, aperture: st.ap != null ? st.ap * 0.7 : 7.5, exposure: st.ex, haze: (st.S === NE ? 0.012 : 0.012) / (1 + Math.max(0, camera.position.y - (st.S === NE ? 2 : 1)) / 3), curve: st.curve, aoR: st.S === NE ? 0.09 : 0.025, sat: 1.2, meter: { target: night ? METER_NIGHT : METER_DAY, strength: night && METER_NIGHT === 1 ? 0 : METER_K }, aoK: st.xk ? 0 : st.aoK }); if (opts.keyframes) console.log('[world] lum', (el / 1000).toFixed(1), post.lastLum && post.lastLum.toFixed(4));
       return K;
     };
     const kMax = Number(opts.subframes) || 6;
