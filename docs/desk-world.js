@@ -67,12 +67,12 @@
     }
     const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
   }
-  function waterNormal(THREE, seed) {
+  function waterNormal(THREE, seed, k0 = 1, kN = 3, nW = 9) { // kN: how fine the ripples get (cycles per tile)
     const n = 256, cv = document.createElement('canvas'); cv.width = cv.height = n; const x = cv.getContext('2d'), img = x.createImageData(n, n), r = rng(seed);
-    const waves = Array.from({ length: 9 }, () => ({ kx: Math.round((r() * 3 + 1)) * (r() < 0.5 ? -1 : 1), ky: Math.round(r() * 3 + 1), ph: r() * 6.28, a: 0.2 + r() * 0.4 }));
+    const waves = Array.from({ length: nW }, () => ({ kx: Math.round((r() * kN + k0)) * (r() < 0.5 ? -1 : 1), ky: Math.round(r() * kN + k0), ph: r() * 6.28, a: 0.2 + r() * 0.4 }));
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       let dx = 0, dy = 0; for (const w of waves) { const p = (w.kx * i + w.ky * j) / n * 6.283 + w.ph; const c = Math.cos(p) * w.a; dx += c * w.kx; dy += c * w.ky; }
-      const k = (j * n + i) * 4; img.data[k] = 128 + dx * 10; img.data[k + 1] = 128 + dy * 10; img.data[k + 2] = 255; img.data[k + 3] = 255;
+      const k = (j * n + i) * 4, g2 = 10 * 3 / (kN + k0 - 1); img.data[k] = 128 + dx * g2; img.data[k + 1] = 128 + dy * g2; img.data[k + 2] = 255; img.data[k + 3] = 255;
     }
     x.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
   }
@@ -335,31 +335,39 @@
     for (let pass = 0; pass < 4; pass++) { const t2 = new Float32Array(N); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let a = 0, c = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < W && yy < H) { a += sdv[xx + yy * W]; c++; } } t2[x + y * W] = a / c; } sdv.set(t2); } // four soft passes: the pixel corners of the raster round off into a smooth shoreline
     const sd = (x, z) => { const X = (x - box.x0) / px - 0.5, Y = (z - box.z0) / px - 0.5, i = Math.max(0, Math.min(W - 2, Math.floor(X))), j = Math.max(0, Math.min(H - 2, Math.floor(Y))), fx = clamp01(X - i), fy = clamp01(Y - j);
       const a = sdv[i + j * W], b = sdv[i + 1 + j * W], c = sdv[i + (j + 1) * W], e = sdv[i + 1 + (j + 1) * W]; return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + e * fx) * fy; };
-    const nearTex = (dFar) => { const d8 = new Uint8Array(N); for (let i = 0; i < N; i++) d8[i] = Math.round(255 * clamp01(1 + sdv[i] / dFar)); const t = new THREE.DataTexture(d8, W, H, THREE.RedFormat, THREE.UnsignedByteType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
+    // (downsampled to fit the GPU's texture size limit: Branford's wide sea box at full resolution is ~9600
+    // pixels across, over the limit, so the texture never uploaded and the whole sea read as deep water --
+    // no shallows, no surf)
+    const nearTex = (dFar, maxPx = 6000, shift = 0) => { const k = Math.max(1, Math.ceil(Math.max(W, H) / maxPx)), W2 = Math.ceil(W / k), H2 = Math.ceil(H / k), d8 = new Uint8Array(W2 * H2);
+      for (let y = 0; y < H2; y++) for (let x = 0; x < W2; x++) d8[x + y * W2] = Math.round(255 * clamp01(1 + (sd(box.x0 + (x + 0.5) * (box.x1 - box.x0) / W2, box.z0 + (y + 0.5) * (box.z1 - box.z0) / H2) - shift) / dFar));
+      const t = new THREE.DataTexture(d8, W2, H2, THREE.RedFormat, THREE.UnsignedByteType); t.unpackAlignment = 1; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
     return { sd, nearTex };
   }
   function shoreWater(THREE, mat, polysXY, box, px, o) {
     const W = Math.round((box.x1 - box.x0) / px), H = Math.round((box.z1 - box.z0) / px), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const g = cv.getContext('2d'), draw = (blur, alpha) => { g.save(); g.filter = `blur(${blur}px)`; g.globalAlpha = alpha; g.fillStyle = '#fff'; g.beginPath(); for (const rings of polysXY) for (const ring of rings) ring.forEach(([x, n], i) => { const X = (x - box.x0) / px, Y = (-n - box.z0) / px; if (i) g.lineTo(X, Y); else g.moveTo(X, Y); }); g.fill('evenodd'); g.restore(); };
     g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'lighter';
-    let tex; if (o.field) tex = o.field.nearTex(o.dFar); // distance to the true shore: wave crests run parallel to it
+    let tex; if (o.field) tex = o.field.nearTex(o.dFar, 6000, o.shift || 0); // distance to the true shore: wave crests run parallel to it
     else { draw(o.near, 0.55); draw(o.far, 0.45); tex = new THREE.CanvasTexture(cv); tex.flipY = false; tex.colorSpace = THREE.NoColorSpace; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; }
-    const U = { uShore: { value: tex }, uBox: { value: new THREE.Vector4(box.x0, box.z0, box.x1, box.z1) }, uTime: { value: 0 }, uDeep: { value: new THREE.Color(o.deep).convertSRGBToLinear() }, uShallow: { value: new THREE.Color(o.shallow).convertSRGBToLinear() }, uFoamK: { value: o.foam }, uRip: { value: o.ripple } };
+    const U = { uShore: { value: tex }, uBox: { value: new THREE.Vector4(box.x0, box.z0, box.x1, box.z1) }, uTime: { value: 0 }, uDeep: { value: new THREE.Color(o.deep).convertSRGBToLinear() }, uShallow: { value: new THREE.Color(o.shallow).convertSRGBToLinear() }, uFoamK: { value: o.foam }, uRip: { value: o.ripple }, uSurfIn: { value: o.surfIn || 0.95 } };
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U);
       sh.vertexShader = 'varying vec3 vWPos;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      sh.fragmentShader = 'varying vec3 vWPos; uniform sampler2D uShore; uniform vec4 uBox; uniform float uTime; uniform vec3 uDeep; uniform vec3 uShallow; uniform float uFoamK; uniform float uRip;\n' + sh.fragmentShader
+      sh.fragmentShader = 'varying vec3 vWPos; uniform sampler2D uShore; uniform vec4 uBox; uniform float uTime; uniform vec3 uDeep; uniform vec3 uShallow; uniform float uFoamK; uniform float uRip; uniform float uSurfIn;\n' + sh.fragmentShader
         .replace('#include <color_fragment>', `#include <color_fragment>
           vec2 suv = (vWPos.xz - uBox.xy) / (uBox.zw - uBox.xy);
           float near = (suv.x > 0.0 && suv.y > 0.0 && suv.x < 1.0 && suv.y < 1.0) ? clamp(texture2D(uShore, suv).r * ${o.field ? '1.0' : '1.9'}, 0.0, 1.0) : 0.0;
           diffuseColor.rgb = mix(uDeep, uShallow, smoothstep(0.03, 0.85, near));
+          // broad, slowly drifting patches of slightly lighter and darker water (wind slicks), so open sea isn't one flat color
+          float slick = sin(vWPos.x * 3.1 * uRip + vWPos.z * 1.9 * uRip + uTime * 0.07) * sin(vWPos.z * 4.3 * uRip - vWPos.x * 1.2 * uRip - uTime * 0.05) + 0.5 * sin(vWPos.x * 9.7 * uRip - vWPos.z * 7.9 * uRip);
+          diffuseColor.rgb *= 1.0 + 0.06 * slick;
           // swells rolling in toward the beach, wobbling along the coast, foaming as they get close
           float wob = sin(vWPos.x * 2.3 * uRip + vWPos.z * 1.7 * uRip) * 0.5 + sin(vWPos.x * 5.1 * uRip - vWPos.z * 3.3 * uRip + uTime * 0.4) * 0.25;
           float swell = sin(near * 30.0 - uTime * 1.4 + wob * 1.6);
           // only in a band along the open coast: narrow rivers, harbors and lakes are "near shore"
           // all the way across, and foaming them looked like white/grey water
           float band = smoothstep(0.55, 0.8, near) * (1.0 - smoothstep(0.93, 0.99, near));
-          float foam = band * smoothstep(0.78, 1.0, swell) * 0.32 + smoothstep(0.84, 0.92, near) * (1.0 - smoothstep(0.95, 1.0, near)) * (0.45 + 0.2 * sin(uTime * 2.0 + wob * 3.0));
+          float foam = band * smoothstep(0.78, 1.0, swell) * 0.32 + smoothstep(0.84, 0.92, near) * (1.0 - smoothstep(uSurfIn, 1.0, near)) * (0.45 + 0.2 * sin(uTime * 2.0 + wob * 3.0));
           foam *= uFoamK;
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), clamp(foam, 0.0, 1.0));`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.85, clamp(foam, 0.0, 1.0));');
@@ -1372,7 +1380,8 @@
     scene.fog = night ? new THREE.Fog(0x1d2c52, 10, 30) : new THREE.Fog(0xcfe0f0, 14, 46);
     const map = makeMap(THREE, { lat: 41.278, lon: -72.795, k: 1 }); // 1 unit = 1 km
     // water
-    const waterN = waterNormal(THREE, 3); waterN.repeat.set(36, 36);
+    // fine wind ripples ~60-250 m across (one tile per km; the old 17 km tiles left the sea glassy, like plastic)
+    const waterN = waterNormal(THREE, 3, 3, 15, 14); waterN.repeat.set(600, 600); waterN.anisotropy = 8;
     // (tiled, not two giant triangles: clipping those gave the sea a wobbly depth, so it lost to the
     // terrain sunk 12 m under it -- the waterline jumped up and down the beach from frame to frame)
     const water = new THREE.Mesh(new THREE.PlaneGeometry(600, 600, 600, 600), new THREE.MeshStandardMaterial({ color: night ? 0x0a1f3a : 0x2f6a94, roughness: night ? 0.08 : 0.07, metalness: night ? 0.15 : 0.0, normalMap: waterN, normalScale: new THREE.Vector2(0.6, 0.6), envMapIntensity: night ? 0.3 : 0.55 })); // low: the reflection environment's light panels streaked across glassy water
@@ -1392,7 +1401,7 @@
     // white surf along every shoreline, just above the water
     const seaTick = (() => { const [wx0, wz0, wx1, wz1] = B.wide, a = map.P(wz0, wx0), b2 = map.P(wz1, wx1);
       const wbox = { x0: a.x, x1: b2.x, z0: b2.z, z1: a.z }, wpolys = (B.land || [...B.town, ...B.neighbors]).map((p) => p.map(map.ringXY));
-      return shoreWater(THREE, water.material, wpolys, wbox, 0.04, { field: sdfField(THREE, wpolys, wbox, 0.02), dFar: 1.0, near: 7, far: 26, deep: night ? '#0e2a4c' : '#2f6f9e', shallow: night ? '#1d4f6e' : '#5fb0bf', foam: night ? 0.25 : 0.85, ripple: 1 }); })();
+      return shoreWater(THREE, water.material, wpolys, wbox, 0.04, { field: sdfField(THREE, wpolys, wbox, 0.02), dFar: 0.35, shift: 0.02, surfIn: 0.985, near: 7, far: 26, deep: night ? '#0e2a4c' : '#2f6f9e', shallow: night ? '#1d4f6e' : '#5fb0bf', foam: night ? 0.2 : 0.6, ripple: 1 }); })();
 
     const townXY = B.town.map((p) => p.map(map.ringXY)), landXY = [...townXY, ...B.neighbors.map((p) => p.map(map.ringXY))];
     const inTown = (x, z) => map.inPolys(townXY, x, z), onLand = (x, z) => map.inPolys(landXY, x, z);
