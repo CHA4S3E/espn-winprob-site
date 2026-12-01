@@ -51,6 +51,10 @@ neighbors = unary_union([g for n, g in towns if n != 'Branford']).difference(wat
 WIDE = box(-73.9, 40.6, -71.6, 41.95)
 cb_states = shp(CB + 'cb_2023_us_state_500k.zip', 'cb_2023_us_state_500k')
 outer = unary_union([g for d, g in cb_states if d['STUSPS'] in ('CT', 'NY', 'RI', 'MA')]).intersection(WIDE).difference(BR.buffer(-0.00001)).buffer(0)
+# lakes that straddle the box's edge (Lake Gaillard, just north) carry on past it, so they show whole
+NORTH = box(-72.90, 41.225, -72.66, 41.40)
+lakes = unary_union([g for _, g in shp(TIGER + 'AREAWATER/tl_2023_09170_areawater.zip', 'tl_2023_09170_areawater') if g.intersects(BR) and g.intersects(NORTH.difference(BR)) and g.area > 2e-6])
+outer = outer.difference(lakes).buffer(0)
 neighbors = unary_union([neighbors, outer]).buffer(0)
 land = unary_union([town, neighbors])
 # Main roads (TIGER/Line): I-95 and US-1 / Route 146 along the shore
