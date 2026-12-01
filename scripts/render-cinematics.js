@@ -208,10 +208,10 @@ const PAGE = `<!doctype html><meta charset="utf-8">
       const times = KEYFRAMES.split(',').map(Number), out = KF_OUT || path.join(require('os').tmpdir(), 'keyframes');
       fs.mkdirSync(out, { recursive: true });
       await page.exposeFunction('saveKey', (i, dataUrl) => fs.writeFileSync(path.join(out, `${NIGHT ? 'night' : 'day'}-${String(times[i]).padStart(5, '0')}.jpg`), Buffer.from(dataUrl.split(',')[1], 'base64')));
-      const res = await page.evaluate(async ({ world, landmarks, night, times }) => {
+      const res = await page.evaluate(async ({ world, landmarks, night, times, pathLog }) => {
         const geo = await (await fetch('cinematics/world-geo.json')).json();
-        return DeskWorld.render(document.getElementById('host'), { geo, branford: world.branford, northeast: world.northeast, landmarks, night, keyframes: { times, onFrame: (cv, i) => window.saveKey(i, cv.toDataURL('image/jpeg', 0.92)) } });
-      }, { world, landmarks: spotsCfg.landmarks || {}, night: NIGHT, times });
+        return DeskWorld.render(document.getElementById('host'), { geo, branford: world.branford, northeast: world.northeast, landmarks, night, keyframes: { times, pathLog, onFrame: (cv, i) => window.saveKey(i, cv.toDataURL('image/jpeg', 0.92)) } });
+      }, { world, landmarks: spotsCfg.landmarks || {}, night: NIGHT, times, pathLog: !!process.env.CINE_PATHLOG });
       console.log('keyframes saved to', out, '| total', res.total.toFixed(1) + 's', '| shots', JSON.stringify(res.shots.map((s) => +s.t0.toFixed(1))));
     } else if (world && process.argv.includes('--preview')) { // the whole film in motion, quick, for review (not published)
       const out = KF_OUT || path.join(require('os').tmpdir(), 'preview'); fs.mkdirSync(out, { recursive: true });
