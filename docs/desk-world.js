@@ -714,6 +714,7 @@
   // the detailed trees read darker than the simple ones they hand off to (gaps onto the dark core, leaf cards
   // at angles): measured in the tree studio and evened out with these gains, so the switch can't be seen
   const LEAF_GAIN = 0.8, FROND_GAIN = 0.9;
+  let METER_DAY = 1, METER_NIGHT = 1, METER_K = 0; // auto-exposure targets (geometric-mean luminance) and strength; see makePost.finish
   const LOD_SEED = { value: 0 };
   function lodFade(mat, d0, d1, near) {
     const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey && mat.customProgramCacheKey.bind(mat);
@@ -2020,6 +2021,7 @@
     };
     const scene = rt(W, H, true), accum = rt(W, H, false), q = Math.max(2, Math.round(W / 4)), qh = Math.max(2, Math.round(H / 4));
     const bA = rt(q, qh, false), bB = rt(q, qh, false);
+    const meterRT = new THREE.WebGLRenderTarget(32, 18, { type: THREE.UnsignedByteType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false }), meterBuf = new Uint8Array(32 * 18 * 4);
     const quadScene = new THREE.Scene(), quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); quad.frustumCulled = false; quadScene.add(quad);
     const VS = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -2027,6 +2029,10 @@
     // accumulate one sub-frame (additively, 1/K of it)
     const add = mk('uniform sampler2D tSrc; uniform float uW; varying vec2 vUv; void main() { vec3 c = texture2D(tSrc, vUv).rgb; if (!(c.r >= 0.0 && c.g >= 0.0 && c.b >= 0.0 && c.r < 6e4 && c.g < 6e4 && c.b < 6e4)) c = vec3(0.0); gl_FragColor = vec4(c * uW, 1.0); }', // (a stray NaN pixel spread into black blocks)
       { tSrc: { value: null }, uW: { value: 1 } }, { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true });
+    // the exposure meter: each output texel averages a 6x6 grid of the frame's luminance (log2, packed into 0..1)
+    const meter = mk(`uniform sampler2D tSrc; varying vec2 vUv;
+      void main() { float s = 0.0; for (int j = 0; j < 6; j++) for (int i = 0; i < 6; i++) { vec2 o = (vec2(float(i), float(j)) + 0.5) / 6.0 - 0.5; vec3 c = texture2D(tSrc, vUv + o * vec2(1.0 / 32.0, 1.0 / 18.0)).rgb;
+        s += log2(max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-4)); } gl_FragColor = vec4(clamp((s / 36.0 + 12.0) / 16.0, 0.0, 1.0), 0.0, 0.0, 1.0); }`, { tSrc: { value: null } });
     // bloom: bright parts, then a separable blur at quarter size
     const bright = mk('uniform sampler2D tSrc; uniform float uTh; varying vec2 vUv; void main() { vec3 c = texture2D(tSrc, vUv).rgb; float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); gl_FragColor = vec4(c * smoothstep(uTh, uTh * 1.8, l), 1.0); }',
       { tSrc: { value: null }, uTh: { value: night ? 0.9 : 1.6 } });
@@ -2105,6 +2111,14 @@
       },
       // the finished frame to the canvas
       finish(cam, o) {
+        // auto-exposure: the frame's average brightness (geometric mean of luminance, from a 32x18 meter of
+        // the linear image) nudges the exposure part-way toward a common level -- like a camera operator
+        // riding the iris, so a forest shot and an open-field shot don't jump in brightness
+        let k = 1;
+        if (o.meter) { meter.uniforms.tSrc.value = accum.texture; pass(meter, meterRT); renderer.readRenderTargetPixels(meterRT, 0, 0, 32, 18, meterBuf);
+          let sum = 0; for (let i = 0; i < 32 * 18; i++) sum += (meterBuf[i * 4] / 255) * 16 - 12; const lum = Math.pow(2, sum / (32 * 18)); this.lastLum = lum;
+          k = Math.max(0.72, Math.min(1.45, Math.pow(o.meter.target / Math.max(1e-4, lum), o.meter.strength))); }
+        o = Object.assign({}, o, { exposure: o.exposure * k });
         bright.uniforms.tSrc.value = accum.texture; pass(bright, bA);
         for (let i = 0; i < 2; i++) {
           blur.uniforms.tSrc.value = bA.texture; blur.uniforms.uDir.value.set(1 / q, 0); pass(blur, bB);
@@ -2114,7 +2128,7 @@
         const u = lens.uniforms; u.uNear.value = cam.near; u.uFar.value = cam.far; u.uFocus.value = o.focus; u.uAperture.value = o.aperture; u.uExposure.value = o.exposure; u.uHazeK.value = o.haze; u.uCurve.value = o.curve || 0; u.uAoR.value = o.aoR || 0.05; u.uSat.value = o.sat || 1.2; u.uAoK.value = (o.aoK != null ? o.aoK : 0.55) * 0.45; u.uFocal.value = H / (2 * Math.tan(cam.fov * Math.PI / 360));
         pass(lens, null);
       },
-      dispose() { for (const t of [scene, accum, bA, bB]) t.dispose(); },
+      dispose() { for (const t of [scene, accum, bA, bB, meterRT]) t.dispose(); },
     };
   }
 
@@ -2360,7 +2374,7 @@
         b.sp.material.opacity = (b.op || (night ? 0.5 : 0.96)) * clamp01((d - b.sz * 0.15) / (b.sz * 0.5)) * gone; b.sp.visible = gone > 0; }
       // the finale's fireworks, bursting behind the gathered emblems
       if (S === NE) { const ft = sTime - finaleShot.t0; for (const fw of finaleFw) fw.tick(ft); }
-      let ex = (night ? 1.55 : 1.12) * (S === BR && !night ? 0.8 : 1); // Branford a touch deeper, to match the Northeast's richer color
+      let ex = (night ? 1.55 : 1.12)
       // the dissolve into the Northeast: how far into it this moment is (0..1)
       const xk = sh.xfade ? clamp01((sTime - (sh.t0 + sh.d - sh.xfade)) / sh.xfade) : 0;
       // Branford's fog scales with the climb, so 30 km up it isn't all haze
@@ -2396,7 +2410,7 @@
       });
       camera.clearViewOffset(); renderer.shadowMap.autoUpdate = true;
       // (haze thins with altitude: high up, the air between us and the ground shouldn't wash the whole map out)
-      post.finish(camera, { focus: st.focus, aperture: st.ap != null ? st.ap * 0.7 : 7.5, exposure: st.ex, haze: (st.S === NE ? 0.012 : 0.012) / (1 + Math.max(0, camera.position.y - (st.S === NE ? 2 : 1)) / 3), curve: st.curve, aoR: st.S === NE ? 0.09 : 0.025, sat: 1.2, aoK: st.xk ? 0 : st.aoK });
+      post.finish(camera, { focus: st.focus, aperture: st.ap != null ? st.ap * 0.7 : 7.5, exposure: st.ex, haze: (st.S === NE ? 0.012 : 0.012) / (1 + Math.max(0, camera.position.y - (st.S === NE ? 2 : 1)) / 3), curve: st.curve, aoR: st.S === NE ? 0.09 : 0.025, sat: 1.2, meter: { target: night ? METER_NIGHT : METER_DAY, strength: METER_K }, aoK: st.xk ? 0 : st.aoK }); if (opts.keyframes) console.log('[world] lum', (el / 1000).toFixed(1), post.lastLum && post.lastLum.toFixed(4));
       return K;
     };
     const kMax = Number(opts.subframes) || 6;
