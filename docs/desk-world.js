@@ -1028,7 +1028,7 @@
         } else { ring(8, R * 1.24, (x, z, a, i) => { const m = softBeam(THREE, 0xdff6ff, 0, 1.3); m.opacity = 0.95; const j = add(new THREE.Mesh(new THREE.ConeGeometry(R * 0.035, R * 0.55, 18, 1, true), m), x, R * 0.3, z); j.rotation.x = Math.PI; j.castShadow = false; ticks.push((s) => { j.scale.y = 0.7 + 0.3 * Math.sin(s * 3 + i); }); }); }
         sparkles(kit === 'crab' ? 0xcff4ff : 0x9fe8ff, 60, 0.03); break; }
       case 'storm': { wall = 0x9aa3b4; const vort = new THREE.Group(); vort.position.y = R * 2.6; g.add(vort);
-        for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283, rr = R * (0.8 + 0.2 * (i % 2)); const c = puffCloud(THREE, R * 0.55, i % 3 ? 0xc9d0dc : 0x9aa4b6, night, i * 7 + 3); c.position.set(Math.cos(a) * rr, (i % 3) * R * 0.08, Math.sin(a) * rr); vort.add(c); }
+        for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283, rr = R * (0.8 + 0.2 * (i % 2)); const c = puffCloud(THREE, R * 0.55, i % 3 ? 0xdde2ea : 0xbcc4d2, night, i * 7 + 3); c.position.set(Math.cos(a) * rr, (i % 3) * R * 0.08, Math.sin(a) * rr); vort.add(c); }
         const bolt = add(new THREE.Mesh(new THREE.CylinderGeometry(R * 0.012, R * 0.004, R * 1.0, 6), glowM(0xcfe6ff, 4)), R * 1.0, R * 2.05, 0); bolt.castShadow = false;
         ticks.push((s) => { vort.rotation.y = s * 1.6; bolt.visible = Math.sin(s * 7.3) > 0.93 || Math.sin(s * 3.1 + 1) > 0.97; bolt.rotation.z = Math.sin(s * 13) * 0.3; }); break; }
       case 'trophy': { wall = 0xf2e2b0; add(new THREE.Mesh(new THREE.CylinderGeometry(R * 0.11, R * 0.13, R * 0.14, 32), M(0x2a2a2e)), side, R * 0.07, 0);
@@ -1088,7 +1088,7 @@
           const bp = new THREE.Group(); const env = new THREE.Mesh(new THREE.CapsuleGeometry(R * 0.12, R * 0.4, 12, 32), M(0xf2f2f2, { roughness: 0.4 })); env.rotation.z = Math.PI / 2; const fin = new THREE.Mesh(roundBox(THREE, 0.2).scale(R * 0.1, R * 0.14, R * 0.02), teamM); fin.position.x = -R * 0.3; const band = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.123, R * 0.123, R * 0.12, 40, 1, true), teamM); band.rotation.z = Math.PI / 2;
           bp.add(env, fin, band); bp.traverse((m) => { m.castShadow = true; }); g.add(bp); ticks.push((s) => { const a = s * 0.35; bp.position.set(Math.cos(a) * R * 1.1, R * 3.0, Math.sin(a) * R * 1.1); bp.rotation.y = -a - Math.PI / 2; }); }
         break; }
-      case 'rain': { wall = 0x8f96a3; const cl = new THREE.Group(); cl.position.y = R * 2.7; g.add(cl); for (let i = 0; i < 4; i++) { const c = puffCloud(THREE, R * 0.9, 0x8a909c, night, 40 + i); c.position.set((i - 1.5) * R * 0.45, (i % 2) * R * 0.08, (i % 2 ? 1 : -1) * R * 0.15); cl.add(c); }
+      case 'rain': { wall = 0x8f96a3; const cl = new THREE.Group(); cl.position.y = R * 2.7; g.add(cl); for (let i = 0; i < 4; i++) { const c = puffCloud(THREE, R * 0.9, 0xc8ced8, night, 40 + i); c.position.set((i - 1.5) * R * 0.45, (i % 2) * R * 0.08, (i % 2 ? 1 : -1) * R * 0.15); cl.add(c); }
         const N = 200, pos = new Float32Array(N * 6), seeds = []; for (let i = 0; i < N; i++) { const a = rnd() * 6.283, rr = R * (0.9 + rnd() * 0.4); seeds.push([Math.cos(a) * rr, rnd(), Math.sin(a) * rr * OV]); }
         const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xbfd6ff, transparent: true, opacity: 0.6 })));
         ticks.push((s) => { for (let i = 0; i < N; i++) { const [x, p0, z] = seeds[i], y = R * 2.55 * (1 - ((p0 + s * 1.3) % 1)); pos.set([x, y, z, x, y - R * 0.09, z], i * 6); } geo.attributes.position.needsUpdate = true; cl.position.x = Math.sin(s * 0.3) * R * 0.08; });
@@ -2168,7 +2168,7 @@
     // camera -- so the dissolve happens behind clouds that don't change. Then the Northeast's parts.
     const CARPET_V = V(0.05, -9.4, -6.0), carpet = (S, at, ne) => {
       const tx = [0, 1, 2, 3].map((k) => cloudTex(THREE, 950 + k * 13)), rr = rng(717), c0 = at.clone().add(V(0, -3.7, -2.4));
-      for (let i = 0; i < 130; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx[i % 4], transparent: true, depthWrite: false, color: night ? 0xa4b0cc : 0xffffff, opacity: night ? 0.5 : 0.96 })), sz = 1.5 + rr() * 2.3, a = rr() * Math.PI * 2, rd = Math.sqrt(rr()) * 6.5;
+      for (let i = 0; i < 130; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx[i % 4], transparent: true, depthWrite: false, fog: false, color: night ? 0xa4b0cc : 0xffffff, opacity: night ? 0.5 : 0.96 })), sz = 1.5 + rr() * 2.3, a = rr() * Math.PI * 2, rd = Math.sqrt(rr()) * 6.5;
         const off = V(Math.cos(a) * rd, (rr() - 0.5) * 1.3, Math.sin(a) * rd * 0.75); sp.scale.set(sz, sz * 0.55, 1); sp.position.copy(c0).add(off); S.root.add(sp);
         bank.push({ sp, sz, op: night ? 0.92 : 0.96, ne, home: sp.position.clone(), out: V(off.x, 0, off.z).normalize(), dl: rd / 6.5 * 0.7 + rr() * 0.3 }); } };
     // framing helpers: the height emblems float at, and how far a group of stadiums spreads
@@ -2182,7 +2182,7 @@
       shots.push({ S, d: 5.4, card: { league: opts.branford.league, at: 2.6 }, cam: (u) => { const e = ease(u), dv = easeOut(clamp01(u * 1.35)); return { pos: V(lerp(dock.x - 3.4, dock.x - 1.1, e), lerp(8.5, 1.7, dv), lerp(dock.z + 7.2, dock.z + 3.7, e)), look: V(lerp(dock.x - 1.6, lerp(dock.x, Ld.x, 0.6), e), lerp(2.0, 0, dv), lerp(dock.z + 2.5, lerp(dock.z, Ld.z, 0.6), e)) }; } }); // (past the islands -- aimed at Stony Creek's stadiums, not the dock)
       { // the cloud bank the opening dives through: thick, soft, sunlit on top; it only thins right at the lens
         const tx = [0, 1, 2, 3].map((k) => cloudTex(THREE, 900 + k * 17)), rr = rng(313);
-        for (let i = 0; i < 70; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx[i % 4], transparent: true, depthWrite: false, color: night ? 0x6f7a96 : 0xffffff, opacity: night ? 0.5 : 0.96 })), sz = 1.2 + rr() * 1.8;
+        for (let i = 0; i < 70; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx[i % 4], transparent: true, depthWrite: false, fog: false, color: night ? 0x8a96b4 : 0xffffff, opacity: night ? 0.5 : 0.96 })), sz = 1.2 + rr() * 1.8;
           sp.scale.set(sz, sz * 0.55, 1); sp.position.set(dock.x - 3.2 + (rr() - 0.5) * 6, 3.6 + rr() * 1.8, dock.z + 6.6 + (rr() - 0.5) * 4); S.root.add(sp); bank.push({ sp, sz }); } }
       // 2. a high glide in over the islands and ferries to Stony Creek as its three arrive
       { const D = dist(bs('leetes'), 1.9); shots.push({ S, d: 4.8, rise: rise(bs('leetes'), 2.3, 0.55), cam: (u) => { const e = ramp(u); return { pos: V(lerp(dock.x - 0.6, Ld.x - 0.1, e), lerp(0.9, Y + 0.62, ease(u)), lerp(dock.z + 1.9, Ld.z + D * 1.25, e)), look: V(lerp(lerp(dock.x, Ld.x, 0.6), Ld.x, e), lerp(0.02, Y - 0.04, u), lerp(lerp(dock.z, Ld.z, 0.6), Ld.z, e)) }; } }); }
