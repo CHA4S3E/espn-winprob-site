@@ -213,6 +213,17 @@ const PAGE = `<!doctype html><meta charset="utf-8">
         return DeskWorld.render(document.getElementById('host'), { geo, branford: world.branford, northeast: world.northeast, landmarks, night, keyframes: { times, onFrame: (cv, i) => window.saveKey(i, cv.toDataURL('image/jpeg', 0.92)) } });
       }, { world, landmarks: spotsCfg.landmarks || {}, night: NIGHT, times });
       console.log('keyframes saved to', out, '| total', res.total.toFixed(1) + 's', '| shots', JSON.stringify(res.shots.map((s) => +s.t0.toFixed(1))));
+    } else if (world && process.argv.includes('--preview')) { // the whole film in motion, quick, for review (not published)
+      const out = KF_OUT || path.join(require('os').tmpdir(), 'preview'); fs.mkdirSync(out, { recursive: true });
+      const fps = Number(process.env.CINE_PREVIEW_FPS) || 15, sub = Number(process.env.CINE_SUBFRAMES) || 2, t0 = Date.now();
+      await page.exposeFunction('savePv', (i, dataUrl) => fs.writeFileSync(path.join(out, String(i).padStart(4, '0') + '.jpg'), Buffer.from(dataUrl.split(',')[1], 'base64')));
+      const res = await page.evaluate(async ({ world, fps, sub, landmarks, night }) => {
+        const geo = await (await fetch('cinematics/world-geo.json')).json();
+        return DeskWorld.render(document.getElementById('host'), { geo, branford: world.branford, northeast: world.northeast, landmarks, night, subframes: sub, record: { fps, onFrame: (cv, i) => window.savePv(i, cv.toDataURL('image/jpeg', 0.88)) } });
+      }, { world, fps, sub, landmarks: spotsCfg.landmarks || {}, night: NIGHT });
+      const file = path.join(out, (NIGHT ? 'preview-night' : 'preview-day') + '.mp4');
+      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', path.join(out, '%04d.jpg'), '-vf', 'scale=1280:720:flags=lanczos', '-c:v', 'libx264', '-preset', 'medium', '-crf', '23', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', file]);
+      console.log(`preview: ${file} | ${((Date.now() - t0) / 60000).toFixed(0)} min | total ${res.total.toFixed(1)}s`);
     } else if (world && !ONLY && !TILES && !ROLL && !CUTOUTS && (ROLLCALL || ALL || !manifest[NIGHT ? 'rollcallNight' : 'rollcall'] || manifest[NIGHT ? 'rollcallNight' : 'rollcall'].stamp !== rcStampAll)) {
       console.log(`rendering the world roll call (${NIGHT ? 'night' : 'day'})`);
       const dir = fs.mkdtempSync(path.join(tmp, 'world-')), t0 = Date.now();
