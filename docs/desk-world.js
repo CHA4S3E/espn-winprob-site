@@ -552,15 +552,15 @@
         ${pine ? `const float FF = 24.0;
         float fFade = clamp(1.6 - length(fwidth(vFolP)) * FF * 0.9, 0.0, 1.0);
         float fH = fnoise(vFolP * FF) * 0.55 + fnoise(vFolP * FF * 2.2 + 3.1) * 0.3 + fnoise(vFolP * FF * 4.7 + 7.7) * 0.15;
-        diffuseColor.rgb *= mix(1.0, 0.8 + 0.4 * smoothstep(0.2, 0.8, fH), fFade);`
+        diffuseColor.rgb *= mix(1.0, 0.92 + 0.16 * smoothstep(0.2, 0.8, fH), fFade);`
         : `// fine leaves over each clump (the clumps themselves are geometry now)
         float fFade = clamp(1.6 - length(fwidth(vFolP)) * 22.0 * 0.9, 0.0, 1.0);
         float leaf = fnoise(vFolP * 22.0) * 0.6 + fnoise(vFolP * 47.0 + 3.1) * 0.4;
         float fH = leaf * fFade;
-        diffuseColor.rgb *= mix(1.0, 0.82 + 0.36 * leaf, fFade);`}`)
+        diffuseColor.rgb *= mix(1.0, 0.95 + 0.1 * leaf, fFade);`}`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { vec3 sX = dFdx(-vViewPosition), sY = dFdy(-vViewPosition); vec3 R1 = cross(sY, normal), R2 = cross(normal, sX); float det = dot(sX, R1);
-          vec3 gH = sign(det) * (dFdx(fH) * R1 + dFdy(fH) * R2); vec3 nb = abs(det) * normal - gH * ${pine ? '1.4 * fFade' : '0.9'}; normal = dot(nb, nb) > 1e-12 ? normalize(nb) : normal; }`)
+          vec3 gH = sign(det) * (dFdx(fH) * R1 + dFdy(fH) * R2); vec3 nb = abs(det) * normal - gH * ${pine ? '0.5 * fFade' : '0.3'}; normal = dot(nb, nb) > 1e-12 ? normalize(nb) : normal; }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance += diffuseColor.rgb * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0) * 0.14 * (0.4 + 0.6 * fH);`);
     };
@@ -637,14 +637,14 @@
         const L = 0.1 + r() * 0.045, Wd = L * 0.66, d1 = a1.clone().multiplyScalar(Math.cos(tw)).addScaledVector(a2, Math.sin(tw)), d2 = new THREE.Vector3().crossVectors(n, d1).normalize().applyAxisAngle(d1, tl);
         cN.crossVectors(d1, d2).normalize(); if (cN.dot(n) < 0) cN.negate();
         const o = pos.length / 3, outer = Math.min(1, Math.hypot(v.x, v.y - 0.05, v.z) / 0.65);
-        const k2 = (0.9 + 0.25 * Math.min(1, (v.y + 0.4) / 0.9)) * (0.88 + 0.14 * outer) * (0.95 + r() * 0.1), sun = Math.max(0, n.y) * 0.12; // the simple crowns' shading, so near and far match
+        const k2 = (0.9 + 0.25 * Math.min(1, (v.y + 0.4) / 0.9)) * (0.88 + 0.14 * outer) * (0.97 + r() * 0.06), sun = Math.max(0, n.y) * 0.12; // the simple crowns' shading, so near and far match
         for (const [cu, cl] of [[-0.5, 1], [0.5, 1], [0.5, 0], [-0.5, 0]]) { const p2 = v.clone().addScaledVector(d1, cu * Wd).addScaledVector(d2, (cl - 0.5) * L); pos.push(p2.x, p2.y, p2.z); uv.push(cu + 0.5, cl);
-          const bn = new THREE.Vector3(v.x - cx, v.y - cy, v.z - cz).normalize(); nn.push(bn.x, bn.y, bn.z); col.push(k2 + sun, k2 + sun * 0.83, k2); } // (the lobe's normal: card-angled normals put one side of every tree in deep shade)
+          const bn = new THREE.Vector3(v.x - cx, v.y - cy, v.z - cz).normalize().multiplyScalar(0.5).add(new THREE.Vector3(0, 0.5, 0)).normalize(); nn.push(bn.x, bn.y, bn.z); col.push(k2 + sun, k2 + sun * 0.83, k2); } // (the lobe's normal: card-angled normals put one side of every tree in deep shade)
         idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
       } }
     const leaves = new THREE.BufferGeometry(); leaves.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); leaves.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); leaves.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); leaves.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); leaves.setIndex(idx);
     // the dark inside of each lobe (what shows between the leaves)
-    const cores = lobeCrown(THREE, seed, 1); { const cp = cores.attributes.position, cc = cores.attributes.color; for (let i = 0; i < cp.count; i++) { cp.setXYZ(i, cp.getX(i) * 0.82, cp.getY(i) * 0.82 + 0.01, cp.getZ(i) * 0.82); const k = 0.62 + 0.16 * Math.min(1, (cp.getY(i) + 0.3) / 0.75); cc.setXYZ(i, k, k, k); } cores.computeVertexNormals(); }
+    const cores = lobeCrown(THREE, seed, 1); { const cp = cores.attributes.position, cc = cores.attributes.color; for (let i = 0; i < cp.count; i++) { cp.setXYZ(i, cp.getX(i) * 0.82, cp.getY(i) * 0.82 + 0.01, cp.getZ(i) * 0.82); const k = 0.92 + 0.12 * Math.min(1, (cp.getY(i) + 0.3) / 0.75); cc.setXYZ(i, k, k, k); } cores.computeVertexNormals(); }
     // branches: from the top of the trunk up into each lobe, forking once
     const parts = []; const limb = (ax, ay, az, bx, by, bz, ra, rb) => { const A = new THREE.Vector3(ax, ay, az), B = new THREE.Vector3(bx, by, bz), d = B.clone().sub(A), c = new THREE.CylinderGeometry(rb, ra, d.length(), 6, 1, true); c.translate(0, d.length() / 2, 0); c.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); c.translate(ax, ay, az); parts.push(c); };
     for (const [cx, cy, cz, cr] of lobes) { const mx = cx * 0.45, my = -0.18 + (cy + 0.2) * 0.4, mz = cz * 0.45; limb(0, -0.5, 0, mx, my, mz, 0.04, 0.026); limb(mx, my, mz, cx * 0.85, cy - cr * 0.2, cz * 0.85, 0.024, 0.01); limb(mx, my, mz, cx * 0.6 + (r() - 0.5) * 0.15, cy + cr * 0.3, cz * 0.6 + (r() - 0.5) * 0.15, 0.018, 0.008); }
@@ -653,13 +653,21 @@
     return { leaves, cores, branches };
   }
   // a small rounded leaf, bright (the old one started too dark)
+  // A cut-out card texture without dark fringes: a canvas keeps no color where it's transparent (it's black
+  // there), so filtering at every leaf's edge blended in black -- a dark outline round each leaf, the
+  // "speckles" all over the crowns. Rebuild it as raw data, with the transparent texels carrying the
+  // leaf's own color.
+  function cardTexture(THREE, cv, fill) {
+    const W = cv.width, H = cv.height, d = cv.getContext('2d').getImageData(0, 0, W, H).data, out = new Uint8Array(W * H * 4);
+    for (let i = 0; i < W * H; i++) { const a = d[i * 4 + 3]; if (a > 250) { out[i * 4] = d[i * 4]; out[i * 4 + 1] = d[i * 4 + 1]; out[i * 4 + 2] = d[i * 4 + 2]; } else { out[i * 4] = fill[0]; out[i * 4 + 1] = fill[1]; out[i * 4 + 2] = fill[2]; } out[i * 4 + 3] = a; }
+    const t = new THREE.DataTexture(out, W, H, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.anisotropy = 8; t.flipY = false; t.needsUpdate = true; return t;
+  }
   let LEAF2 = null;
   function leafTex2(THREE) {
     if (LEAF2) return LEAF2; const cv = document.createElement('canvas'); cv.width = 96; cv.height = 128; const x = cv.getContext('2d');
-    const gr = x.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, '#e6e6e6'); x.fillStyle = gr;
+    const gr = x.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, '#f2f2f2'); x.fillStyle = gr;
     x.beginPath(); x.moveTo(48, 126); x.bezierCurveTo(2, 96, 4, 30, 48, 2); x.bezierCurveTo(92, 30, 94, 96, 48, 126); x.fill();
-    x.strokeStyle = 'rgba(150,150,150,0.5)'; x.lineWidth = 2.5; x.beginPath(); x.moveTo(48, 122); x.lineTo(48, 14); x.stroke();
-    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.flipY = false; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; LEAF2 = t; return t;
+        LEAF2 = cardTexture(THREE, cv, [245, 245, 245]); return LEAF2;
   }
   // a needle frond: a reddish branch down the middle, needles angled off it, tapering to the tip
   let FROND = null;
@@ -670,7 +678,7 @@
     for (let k = 0; k < 140; k++) { const v = k / 140, y = 4 + v * 244, w = half(v), g = 170 + Math.round((Math.sin(k * 7.3) * 0.5 + 0.5) * 70); x.strokeStyle = `rgb(${Math.round(g * 0.75)},${g},${Math.round(g * 0.66)})`; x.lineWidth = 2;
       for (const sd of [-1, 1]) { x.beginPath(); x.moveTo(64, y); x.lineTo(64 + sd * w * 0.95, y + 10 + w * 0.2); x.stroke(); } }
     x.strokeStyle = '#c07a55'; x.lineWidth = 4; x.beginPath(); x.moveTo(64, 2); x.lineTo(64, 250); x.stroke();
-    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.flipY = false; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; FROND = t; return t;
+    FROND = cardTexture(THREE, cv, [200, 226, 190]); return FROND;
   }
   // detailed pine: whorls of drooping fronds (each bent down toward its tip) around a dark core, unit height
   function frondPine(THREE, seed) {
@@ -682,7 +690,7 @@
           for (const sd of [-1, 1]) { pos.push(cx + side.x * sd * ww * 0.5, cy + 0.01 * (1 - u), cz + side.z * sd * ww * 0.5); uv.push(sd < 0 ? 0 : 1, u); const nv = new THREE.Vector3(dir.x * 0.75, 0.66, dir.z * 0.75).normalize(); nn.push(nv.x, nv.y, nv.z); const k2 = Math.min(1.7, shade * (0.88 + 0.22 * u)); col.push(k2, k2, k2); } }
         for (let j = 0; j < SEG; j++) { const b = o + j * 2; idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); } } }
     const fronds = new THREE.BufferGeometry(); fronds.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); fronds.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); fronds.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); fronds.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); fronds.setIndex(idx);
-    const core = new THREE.ConeGeometry(0.13, 0.95, 10, 1); core.translate(0, 0.02, 0); { const cp = core.attributes.position, cc = []; for (let i = 0; i < cp.count; i++) cc.push(0.75, 0.75, 0.75); core.setAttribute('color', new THREE.Float32BufferAttribute(cc, 3)); }
+    const core = new THREE.ConeGeometry(0.13, 0.95, 10, 1); core.translate(0, 0.02, 0); { const cp = core.attributes.position, cc = []; for (let i = 0; i < cp.count; i++) cc.push(0.95, 0.95, 0.95); core.setAttribute('color', new THREE.Float32BufferAttribute(cc, 3)); }
     return { fronds, core };
   }
   // Level of detail without a visible switch: across a band of distance the detailed and the simple
@@ -691,10 +699,10 @@
   // Two-sided leaf/frond cards carry normals of the whole crown (out and up): the renderer flips them on
   // a card's back face, so every card turned away from the camera lit as if facing the ground -- black
   // pines, dark patches in the broadleafs. Keep the crown's normal on both faces.
-  function noFlip(mat) { const prev = mat.onBeforeCompile; mat.onBeforeCompile = (sh, rr) => { if (prev) prev(sh, rr); sh.fragmentShader = sh.fragmentShader.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;'); }; const k0 = mat.customProgramCacheKey && mat.customProgramCacheKey.bind(mat); mat.customProgramCacheKey = () => (k0 ? k0() : '') + '|noflip'; return mat; }
+  function noFlip(THREE, mat) { const prev = mat.onBeforeCompile; mat.onBeforeCompile = (sh, rr) => { if (prev) prev(sh, rr); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;')); }; const k0 = mat.customProgramCacheKey && mat.customProgramCacheKey.bind(mat); mat.customProgramCacheKey = () => (k0 ? k0() : '') + '|noflip'; return mat; }
   // the detailed trees read darker than the simple ones they hand off to (gaps onto the dark core, leaf cards
   // at angles): measured in the tree studio and evened out with these gains, so the switch can't be seen
-  const LEAF_GAIN = 1.2, FROND_GAIN = 2.3;
+  const LEAF_GAIN = 0.8, FROND_GAIN = 1.1;
   const LOD_SEED = { value: 0 };
   function lodFade(mat, d0, d1, near) {
     const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey && mat.customProgramCacheKey.bind(mat);
@@ -731,9 +739,9 @@
     const ticks = [], broad = trees.filter((t) => !t.pine), pines = trees.filter((t) => t.pine);
     [broad.filter((t, i) => i % 2 === 0), broad.filter((t, i) => i % 2)].forEach((lst, k) => { const sd = k ? 23 : 11, lt = lobeTree(THREE, sd, nLeaves);
       ticks.push(lodForest(THREE, root, lst, { far: [{ geo: lobeCrown(THREE, sd, 1), mat: foliage(THREE, M(), false) }],
-        near: [{ geo: lt.leaves, mat: noFlip(M({ map: leafTex2(THREE), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.65, color: new THREE.Color(LEAF_GAIN, LEAF_GAIN, LEAF_GAIN) })) }, { geo: lt.cores, mat: M({ roughness: 0.9, color: new THREE.Color(LEAF_GAIN, LEAF_GAIN, LEAF_GAIN) }) }, { geo: lt.branches, mat: bark(), plain: true }] }, cell, d0, d1)); });
+        near: [{ geo: lt.leaves, mat: noFlip(THREE, M({ map: leafTex2(THREE), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.65, color: new THREE.Color(LEAF_GAIN, LEAF_GAIN, LEAF_GAIN) })) }, { geo: lt.cores, mat: M({ roughness: 0.9, color: new THREE.Color(LEAF_GAIN, LEAF_GAIN, LEAF_GAIN) }) }, { geo: lt.branches, mat: bark(), plain: true }] }, cell, d0, d1)); });
     { const fp = frondPine(THREE, 5); ticks.push(lodForest(THREE, root, pines, { far: [{ geo: pineGeo(THREE), mat: foliage(THREE, M(), true) }],
-        near: [{ geo: fp.fronds, mat: noFlip(M({ map: frondTex(THREE), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.75, color: new THREE.Color(FROND_GAIN, FROND_GAIN, FROND_GAIN) })) }, { geo: fp.core, mat: M({ roughness: 0.9, color: new THREE.Color(FROND_GAIN, FROND_GAIN, FROND_GAIN) }) }] }, cell, d0, d1)); }
+        near: [{ geo: fp.fronds, mat: noFlip(THREE, M({ map: frondTex(THREE), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.75, color: new THREE.Color(FROND_GAIN, FROND_GAIN, FROND_GAIN) })) }, { geo: fp.core, mat: M({ roughness: 0.9, color: new THREE.Color(FROND_GAIN, FROND_GAIN, FROND_GAIN) }) }] }, cell, d0, d1)); }
     // trunks on every broadleaf (slim, flaring at the ground)
     scatter(THREE, root, trunkGeo(THREE), bark(), broad.map((t) => ({ x: t.x, y: t.y - t.sy * (g + 0.3) / 2, z: t.z, s: t.s * 0.7, sy: t.sy * (g - 0.3), sz: t.s * 0.7, c: '#ffffff' })), true);
     return (cam) => { for (const f of ticks) f(cam); };
@@ -2088,7 +2096,7 @@
           blur.uniforms.tSrc.value = bB.texture; blur.uniforms.uDir.value.set(0, 1 / qh); pass(blur, bA);
         }
         lens.uniforms.tBloom.value = bA.texture;
-        const u = lens.uniforms; u.uNear.value = cam.near; u.uFar.value = cam.far; u.uFocus.value = o.focus; u.uAperture.value = o.aperture; u.uExposure.value = o.exposure; u.uHazeK.value = o.haze; u.uCurve.value = o.curve || 0; u.uAoR.value = o.aoR || 0.05; u.uAoK.value = (o.aoK != null ? o.aoK : 0.55) * 0.7; u.uFocal.value = H / (2 * Math.tan(cam.fov * Math.PI / 360));
+        const u = lens.uniforms; u.uNear.value = cam.near; u.uFar.value = cam.far; u.uFocus.value = o.focus; u.uAperture.value = o.aperture; u.uExposure.value = o.exposure; u.uHazeK.value = o.haze; u.uCurve.value = o.curve || 0; u.uAoR.value = o.aoR || 0.05; u.uAoK.value = (o.aoK != null ? o.aoK : 0.55) * 0.45; u.uFocal.value = H / (2 * Math.tan(cam.fov * Math.PI / 360));
         pass(lens, null);
       },
       dispose() { for (const t of [scene, accum, bA, bB]) t.dispose(); },
@@ -2414,11 +2422,11 @@
     const lt = lobeTree(THREE, 11, 1000), fp = frondPine(THREE, 5);
     // size check: one of the old trees (same scale) at the right end of the front row
     scatter(THREE, scene, leafClump(THREE, 11, 3), foliage(THREE, new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true }), false), [{ x: 7.2, y: 0.9, z: 1.2, s: 1, sy: 1, ry: 0, c: '#5d9840' }], true);
-    scatter(THREE, scene, lt.leaves, noFlip(new THREE.MeshStandardMaterial({ map: leafTex2(THREE), alphaTest: 0.5, vertexColors: true, side: THREE.DoubleSide, roughness: 0.65, color: new THREE.Color(LEAF_GAIN, LEAF_GAIN, LEAF_GAIN) })), det, true).receiveShadow = false;
+    scatter(THREE, scene, lt.leaves, noFlip(THREE, new THREE.MeshStandardMaterial({ map: leafTex2(THREE), alphaTest: 0.5, vertexColors: true, side: THREE.DoubleSide, roughness: 0.65, color: new THREE.Color(LEAF_GAIN, LEAF_GAIN, LEAF_GAIN) })), det, true).receiveShadow = false;
     scatter(THREE, scene, lt.cores, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, color: new THREE.Color(LEAF_GAIN, LEAF_GAIN, LEAF_GAIN) }), det, true);
     scatter(THREE, scene, lt.branches, new THREE.MeshStandardMaterial({ color: 0x6a4630, roughness: 0.9 }), det.map((t) => Object.assign({}, t, { c: '#ffffff' })), true);
     scatter(THREE, scene, lobeCrown(THREE, 11, 2), foliage(THREE, new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true }), false), sim, true);
-    scatter(THREE, scene, fp.fronds, noFlip(new THREE.MeshStandardMaterial({ map: frondTex(THREE), alphaTest: 0.45, vertexColors: true, side: THREE.DoubleSide, roughness: 0.75, color: new THREE.Color(FROND_GAIN, FROND_GAIN, FROND_GAIN) })), pinesD, true).receiveShadow = false;
+    scatter(THREE, scene, fp.fronds, noFlip(THREE, new THREE.MeshStandardMaterial({ map: frondTex(THREE), alphaTest: 0.45, vertexColors: true, side: THREE.DoubleSide, roughness: 0.75, color: new THREE.Color(FROND_GAIN, FROND_GAIN, FROND_GAIN) })), pinesD, true).receiveShadow = false;
     scatter(THREE, scene, fp.core, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, color: new THREE.Color(FROND_GAIN, FROND_GAIN, FROND_GAIN) }), pinesD, true);
     scatter(THREE, scene, pineGeo(THREE), foliage(THREE, new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true }), true), pinesS, true);
     const tr = (t, k) => ({ x: t.x, y: t.y - t.sy * 0.5 - (k ? 0.1 : 0), z: t.z, s: t.s * 0.7, sy: t.sy * (k ? 0.45 : 0.62), sz: t.s * 0.7, c: '#ffffff' });
