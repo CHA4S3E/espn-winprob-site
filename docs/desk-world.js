@@ -2465,9 +2465,10 @@
       for (let i = 0; i < list.length; i++) { galleryView = list[i].v; curScene = null; frame(list[i].t, 1000 / 30, 4); await opts.gallery.onFrame(cv, i, list[i].name); }
       galleryView = null;
     } else if (opts.keyframes) { for (let i = 0; i < opts.keyframes.times.length; i++) { curScene = null; frame(opts.keyframes.times[i] * 1000, 1000 / 30, kMax); await opts.keyframes.onFrame(cv, i); } }
-    else if (opts.record) { // (record.shard = [i, n]: only the i-th of n equal slices of the film, so several renderers can share it; each frame depends only on its time)
-      const n = Math.round(total * opts.record.fps), fm = 1000 / opts.record.fps, sh = opts.record.shard || [0, 1], per = Math.ceil(n / sh[1]), i0 = sh[0] * per, i1 = Math.min(n, i0 + per);
-      curScene = null; for (let i = i0; i < i1; i++) { frame(i * fm, fm, kMax); await opts.record.onFrame(cv, i); } }
+    else if (opts.record) { // (record.shard = [i, n]: only frames i, i+n, i+2n..., so several renderers can share it; each frame depends only on its time)
+      const n = Math.round(total * opts.record.fps), fm = 1000 / opts.record.fps, sh = opts.record.shard || [0, 1], skip = new Set(opts.record.skip || []);
+      // (every n-th frame, so each renderer gets an even share of the heavy and light shots; frames already on disk are skipped)
+      for (let i = sh[0]; i < n; i += sh[1]) { if (skip.has(i)) continue; curScene = null; frame(i * fm, fm, kMax); await opts.record.onFrame(cv, i); } }
     else await new Promise((res) => { const t0 = performance.now(); const f = (now) => { const el = now - t0; frame(el, 1000 / 30, 2); if (el < total * 1000) requestAnimationFrame(f); else res(); }; requestAnimationFrame(f); });
     post.dispose(); shadowRT.dispose(); renderer.setRenderTarget(null);
     cv.remove();

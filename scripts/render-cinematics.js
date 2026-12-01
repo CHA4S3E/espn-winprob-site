@@ -220,10 +220,10 @@ const PAGE = `<!doctype html><meta charset="utf-8">
       // encode; run n of these side by side (the software GPU uses one core each), then encode the folder
       const [shI, shN] = (process.env.CINE_SHARD || '0/1').split('/').map(Number);
       await page.exposeFunction('savePv', (i, dataUrl) => fs.writeFileSync(path.join(out, String(i).padStart(4, '0') + '.jpg'), Buffer.from(dataUrl.split(',')[1], 'base64')));
-      const res = await page.evaluate(async ({ world, fps, sub, landmarks, night, shI, shN }) => {
+      const res = await page.evaluate(async ({ world, fps, sub, landmarks, night, shI, shN, skip }) => {
         const geo = await (await fetch('cinematics/world-geo.json')).json();
-        return DeskWorld.render(document.getElementById('host'), { geo, branford: world.branford, northeast: world.northeast, landmarks, night, subframes: sub, record: { fps, shard: [shI, shN], onFrame: (cv, i) => window.savePv(i, cv.toDataURL('image/jpeg', 0.92)) } });
-      }, { world, fps, sub, landmarks: spotsCfg.landmarks || {}, night: NIGHT, shI, shN });
+        return DeskWorld.render(document.getElementById('host'), { geo, branford: world.branford, northeast: world.northeast, landmarks, night, subframes: sub, record: { fps, shard: [shI, shN], skip, onFrame: (cv, i) => window.savePv(i, cv.toDataURL('image/jpeg', 0.92)) } });
+      }, { world, fps, sub, landmarks: spotsCfg.landmarks || {}, night: NIGHT, shI, shN, skip: fs.readdirSync(out).filter((f) => /^\d{4}\.jpg$/.test(f) && fs.statSync(path.join(out, f)).size > 10000).map((f) => Number(f.slice(0, 4))) });
       if (shN > 1) { console.log(`preview shard ${shI}/${shN} done | ${((Date.now() - t0) / 60000).toFixed(0)} min`); return; }
       const file = path.join(out, (NIGHT ? 'preview-night' : 'preview-day') + '.mp4');
       execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', path.join(out, '%04d.jpg'), '-vf', 'scale=1920:1080:flags=lanczos', '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', file]);
