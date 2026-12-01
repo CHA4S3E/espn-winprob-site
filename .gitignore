@@ -1,3 +1,4 @@
 node_modules/
 .env
 docs/.cine-render.html
+docs/.cine-render*.html
