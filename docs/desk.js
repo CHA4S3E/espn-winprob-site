@@ -1717,6 +1717,10 @@
     let pri = Math.max(...group.map((e) => e.priority || 0));
     if (type === 'news') { const tier = (lead.newsItem && lead.newsItem.tier) || 'league'; pri = tier === 'breaking' ? (anyStarter ? 2 : 1) : tier === 'team' && anyStarter ? 1 : 0; }
     else if (leaguesHit.length > 1 || impacts.length >= 3) pri = Math.min(3, Math.max(2, pri + 1));
+    // a touchdown for a starting player always gets a cut-in: in the other league's studio that means
+    // cutting over there (playStory hands off); in both leagues it stays here, with the other league's
+    // win-% change in one line
+    if (type === 'score' && anyStarter) pri = Math.max(pri, 2);
     // Two teams in the same game both helped by one play (QB on one side, receiver on the other).
     const same = [];
     for (let i = 0; i < impacts.length; i++) for (let j = i + 1; j < impacts.length; j++) { const a = impacts[i], b = impacts[j]; if (a.m && b.m && a.L === b.L && a.m.id === b.m.id) same.push([a, b]); }
