@@ -1471,17 +1471,18 @@
     const RC = ['#5b4a42', '#3e4a5a', '#7a3b2e', '#4b4b4b', '#2f3e2f', '#6b5a4a'];
     const occupied = []; // (x, z, r) footprints, so neighborhoods, marshes and fields don't pile up
     const free = (x, z, rr) => !nearSpot(x, z, STAD_R * 1.7 + rr) && occupied.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + rr);
-    const house = (x, z, s, ry, big) => {
+    // (ghost: draw the same random numbers but place nothing -- keeps the rest of the town's layout fixed)
+    const house = (x, z, s, ry, big, ghost) => {
       if (sdB(x, z) < 0.03) return; // not on the beach, not in the surf
       for (const [k, rr] of [['green', 0.19], ['station', 0.1], ['quarry', 0.2], ['stonyCreekDock', 0.07]]) if (LM[k]) { const c = map.P(LM[k].lat, LM[k].lon); if (Math.hypot(c.x - x, c.z - z) < rr) return; } // not inside a landmark (one sat in the quarry pool)
       const w = s * (0.9 + r() * 0.6), y = top(x, z), hc = HC[Math.floor(r() * HC.length)], hgt = s * (big ? 1.6 : 0.85);
-      houses.push({ x, y: y + hgt / 2, z, s: w, sy: hgt, sz: s, ry, c: night ? new THREE.Color(hc).multiplyScalar(0.72).getStyle() : hc });
-      if (r() < 0.55) { const ox = (r() < 0.5 ? -1 : 1) * w * 0.28; chimneys.push({ x: x + Math.cos(ry) * ox, y: y + hgt + s * 0.3, z: z - Math.sin(ry) * ox, s: s * 0.14, sy: s * 0.5, sz: s * 0.14, ry, c: night ? '#3a2420' : ['#8a4a3a', '#7a3e30', '#9a6a5a'][Math.floor(r() * 3)] }); }
-      roofs.push({ x, y: y + hgt + s * 0.21, z, s: w * 0.81, sx: w * 0.81, sz: s * 0.82, sy: s * 0.42, ry, c: RC[Math.floor(r() * RC.length)] }); // roof geometry is 1.36 across: fits width w and depth s separately (a square roof was up to 1.6x too deep)
-      if (night && r() < 0.8) windows.push({ x, y: y + hgt * 0.5, z, s: w * 1.04, sy: hgt * 0.3, sz: s * 1.04, ry, c: '#ffc46b' });
+      if (!ghost) houses.push({ x, y: y + hgt / 2, z, s: w, sy: hgt, sz: s, ry, c: night ? new THREE.Color(hc).multiplyScalar(0.72).getStyle() : hc });
+      if (r() < 0.55) { const ox = (r() < 0.5 ? -1 : 1) * w * 0.28, ch = ({ x: x + Math.cos(ry) * ox, y: y + hgt + s * 0.3, z: z - Math.sin(ry) * ox, s: s * 0.14, sy: s * 0.5, sz: s * 0.14, ry, c: night ? '#3a2420' : ['#8a4a3a', '#7a3e30', '#9a6a5a'][Math.floor(r() * 3)] }); if (!ghost) chimneys.push(ch); }
+      const rf = ({ x, y: y + hgt + s * 0.21, z, s: w * 0.81, sx: w * 0.81, sz: s * 0.82, sy: s * 0.42, ry, c: RC[Math.floor(r() * RC.length)] }); if (!ghost) roofs.push(rf); // roof geometry is 1.36 across: fits width w and depth s separately (a square roof was up to 1.6x too deep)
+      if (night && r() < 0.8 && !ghost) windows.push({ x, y: y + hgt * 0.5, z, s: w * 1.04, sy: hgt * 0.3, sz: s * 1.04, ry, c: '#ffc46b' });
     };
     // neighborhoods: little grids of streets with houses on both sides, most of them near the shore and the center
-    const streets = [];
+    const streets = [], piers = [];
     const greenP = LM.green ? map.P(LM.green.lat, LM.green.lon) : { x: 0, z: 0 };
     for (let n = 0, tries = 0; n < 70 && tries < 6000; tries++) {
       const x = lerp(pa.x, pb.x, r()), z = lerp(pb.z, pa.z, r());
@@ -1490,16 +1491,30 @@
       const nearCenter = Math.hypot(x - greenP.x, z - greenP.z) < 1.6;
       if (!(nearShore || nearCenter || r() < (inTown(x, z) ? 0.25 : 0.06))) continue;
       const R0 = 0.16 + r() * 0.14; if (!free(x, z, R0)) continue;
-      occupied.push({ x, z, r: R0 }); n++;
+      occupied.push({ x, z, r: R0 }); n++; let pier = false;
       const ang = r() * Math.PI, ca = Math.cos(ang), sa = Math.sin(ang), rows = 2 + Math.floor(r() * 2), len = R0 * 1.8;
       for (let k = 0; k < rows; k++) {
         const off = (k - (rows - 1) / 2) * 0.09, sx = x - sa * off, sz = z + ca * off;
         if (sdB(sx, sz) < 0.05) continue; // (streets are flat strips: not on the beach slope)
-        streets.push({ x: sx, y: top(sx, sz) + 0.0012, z: sz, s: 1, sx: len, sy: 0.0015, sz: 0.012, ry: -ang, c: night ? '#2a2520' : '#9a948a' });
+        // trimmed to the stretch that stays on solid ground: a street near the coast used to run on
+        // straight across the beach and out into the water like a pier
+        const ok = (d) => sdB(sx + ca * d, sz + sa * d) > 0.05; let a0 = 0, a1 = 0;
+        while (a0 > -len / 2 && ok(a0 - 0.01)) a0 -= 0.01; while (a1 < len / 2 && ok(a1 + 0.01)) a1 += 0.01;
+        // (no early exits below: the house loop must draw the same random numbers as before, so the rest of the
+        // town keeps its layout -- trimming only decides what gets placed)
+        const keep = a1 - a0 >= 0.12, mid = (a0 + a1) / 2;
+        // ...and where it runs down to the sea, a wooden pier carries on: planks over the sand and out
+        // over the water on posts (one per neighborhood, from the street that reaches the water)
+        for (const sg of [1, -1]) { if (!keep || pier || sdB(sx + ca * sg * len / 2, sz + sa * sg * len / 2) > -0.01) continue; pier = true;
+          for (let d = sg > 0 ? a1 : -a0; d < Math.abs(sg > 0 ? a1 : a0) + 0.6; d += 0.01) { const px = sx + ca * sg * d, pz = sz + sa * sg * d, sd0 = sdB(px, pz);
+            if (sd0 < -0.075) break; const gy = Math.max(top(px, pz), top(px + ca * sg * 0.007, pz + sa * sg * 0.007), top(px - ca * sg * 0.007, pz - sa * sg * 0.007)), dy = Math.max(gy, WY) + 0.006; // (over the slope: clears the sand along each plank's whole length)
+            piers.push({ x: px, y: dy, z: pz, s: 1, sx: 0.0135, sy: 0.0016, sz: 0.009, ry: -ang, c: night ? '#3a2e22' : '#8a6a48' });
+            if (gy < WY + 0.002 && Math.round(d * 100) % 2 === 0) for (const sd of [-1, 1]) piers.push({ x: px - sa * sd * 0.004, y: (dy + WY - 0.004) / 2, z: pz + ca * sd * 0.004, s: 1, sx: 0.0016, sy: dy - WY + 0.004, sz: 0.0016, ry: -ang, c: night ? '#2a2018' : '#5a4530' }); } }
+        if (keep) streets.push({ x: sx + ca * mid, y: top(sx + ca * mid, sz + sa * mid) + 0.0012, z: sz + sa * mid, s: 1, sx: a1 - a0, sy: 0.0015, sz: 0.012, ry: -ang, c: night ? '#2a2520' : '#9a948a' });
         for (let d = -len / 2 + 0.02; d < len / 2; d += 0.034 + r() * 0.012) for (const sd of [-1, 1]) {
           if (r() < 0.12) continue;
           const hx = sx + ca * d - sa * sd * 0.03, hz = sz + sa * d + ca * sd * 0.03;
-          if (onLand(hx, hz) && !nearSpot(hx, hz, STAD_R * 1.4)) house(hx, hz, 0.014 + r() * 0.006, -ang + (sd < 0 ? Math.PI : 0));
+          if (onLand(hx, hz) && !nearSpot(hx, hz, STAD_R * 1.4)) house(hx, hz, 0.014 + r() * 0.006, -ang + (sd < 0 ? Math.PI : 0), false, !(keep && d >= a0 && d <= a1 && sdB(hx, hz) > 0.045));
         }
       }
     }
@@ -1517,6 +1532,7 @@
       else if (!inTown(x, z) || r() < 0.35) { const fc = night ? '#2c2a18' : ['#d9c26a', '#c7a94a', '#9caf55', '#b89a5a', '#cfb25c'][Math.floor(r() * 5)]; patches.push({ x, y: top(x, z) + 0.001, z, s: rr * 1.4, sy: 0.002, sz: rr * 0.9, ry: r() * 3.14, c: fc, field: true }); occupied.push({ x, z, r: rr }); n++; }
     }
     scatter(THREE, root, new THREE.BoxGeometry(1, 1, 1), layer(new THREE.MeshStandardMaterial({ roughness: 1 }), 3), streets, false);
+    scatter(THREE, root, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.9 }), piers, true); // (the piers: decks and posts)
     scatter(THREE, root, new THREE.CylinderGeometry(1, 1, 1, 40), layer(new THREE.MeshStandardMaterial({ roughness: 1 }), 2), patches.filter((p) => !p.field), false);
     scatter(THREE, root, new THREE.BoxGeometry(1, 1, 1), layer(new THREE.MeshStandardMaterial({ roughness: 1 }), 2), patches.filter((p) => p.field), false);
     // everything solid, so no tree grows through it: houses, streets, I-95 and Route 1, landmarks
@@ -2532,7 +2548,7 @@
       // above the ground, which is how fast the picture slides -- so any spot where it nearly stops shows up)
       if (opts.keyframes.pathLog) for (let tt = 0.05; tt < total - 0.05; tt += 0.1) { const a2 = camFor(tt - 0.05), b2 = camFor(tt + 0.05); if (a2.S !== b2.S) continue; const S2 = a2.S, h = Math.max(0.05, a2.pos.y - (S2.groundAt ? S2.groundAt(a2.pos.x, a2.pos.z) : 0));
         const yaw = (q2) => Math.atan2(q2.look.x - q2.pos.x, q2.look.z - q2.pos.z); let dy = yaw(b2) - yaw(a2); dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-        console.log('[world] path', tt.toFixed(2), (a2.pos.distanceTo(b2.pos) / 0.1 / h).toFixed(3), (Math.abs(dy) / 0.1).toFixed(3)); }
+        console.log('[world] path', tt.toFixed(2), (a2.pos.distanceTo(b2.pos) / 0.1 / h).toFixed(3), (Math.abs(dy) / 0.1).toFixed(3), S2 === NE ? 'NE' : 'BR', a2.pos.x.toFixed(2), a2.pos.y.toFixed(2), a2.pos.z.toFixed(2), a2.look.x.toFixed(2), a2.look.z.toFixed(2)); }
       for (let i = 0; i < opts.keyframes.times.length; i++) { curScene = null; frame(opts.keyframes.times[i] * 1000, 1000 / 30, kMax); await opts.keyframes.onFrame(cv, i); } }
     else if (opts.record) { // (record.shard = [i, n]: only frames i, i+n, i+2n..., so several renderers can share it; each frame depends only on its time)
       const n = Math.round(total * opts.record.fps), fm = 1000 / opts.record.fps, sh = opts.record.shard || [0, 1], skip = new Set(opts.record.skip || []);
