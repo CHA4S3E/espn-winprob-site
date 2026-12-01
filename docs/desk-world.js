@@ -34,6 +34,14 @@
   function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
   const lerp = (a, b, t) => a + (b - a) * t;
   const clamp01 = (t) => Math.max(0, Math.min(1, t));
+  // The camera's near plane grows with altitude, and it used to be what cleared the clouds out of a
+  // descent -- as a hard cut, so a big puff could vanish in one frame. Now each puff dissolves over a band
+  // around where that cut was (fade), and visible puffs report their depth (see) so the near plane is
+  // pulled in under them and never clips one.
+  const camNear = { root: null, base: 0.02, min: Infinity, fx: 0, fy: 0, fz: -1,
+    depth(p, cam) { return (p.x - cam.x) * this.fx + (p.y - cam.y) * this.fy + (p.z - cam.z) * this.fz; },
+    fade(p, cam) { const t = clamp01((this.depth(p, cam) - this.base * 0.9) / Math.max(this.base * 0.3, 1e-3)); return t * t * (3 - 2 * t); },
+    see(p, cam) { const z = this.depth(p, cam); if (z > 0 && z < this.min) this.min = z; } };
   const ease = (u) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
   const easeOut = (u) => 1 - Math.pow(1 - u, 3);
   const easeIn = (u) => u * u * u;
@@ -838,7 +846,7 @@
     const base = night ? 0.22 : 0.92;
     return (s, cam) => { for (const c of list) {
       c.sp.position.x = c.x0 + s * c.v * (box.s[1] / 2);
-      if (cam) { const d = c.sp.position.distanceTo(cam), sz = c.sp.scale.x; c.sp.material.opacity = base * Math.max(0, Math.min(1, (d - sz * 0.6) / (sz * 1.2))); }
+      if (cam) { const d = c.sp.position.distanceTo(cam), sz = c.sp.scale.x; c.sp.material.opacity = base * Math.max(0, Math.min(1, (d - sz * 0.6) / (sz * 1.2))) * (root === camNear.root ? camNear.fade(c.sp.position, cam) : 1); if (root === camNear.root && c.sp.material.opacity > 0.004) camNear.see(c.sp.position, cam); }
     } };
   }
 
@@ -2354,7 +2362,7 @@
       const camH0 = c.pos.y; let curve0 = S === NE ? lerp(0.08, 0.3, clamp01((camH0 - 1) / 7)) : lerp(0.07, 0.26, clamp01((camH0 - 0.6) / 4));
       // the lens's barrel warp magnifies the middle by (1 + curve): widen the lens to match, so framing stays the same
       camera.fov = 2 * Math.atan(Math.tan(18 * D2R) * (1 + curve0) ) / D2R;
-      camera.near = Math.max(0.02, Math.min(c.pos.y * 0.35, focus * 0.25)); camera.far = 260; camera.updateProjectionMatrix();
+      camera.near = Math.max(0.02, Math.min(c.pos.y * 0.35, focus * 0.25)); { const f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion); camNear.fx = f.x; camNear.fy = f.y; camNear.fz = f.z; camNear.min = Infinity; camNear.base = camera.near; camNear.root = S.root; } camera.far = 260; camera.updateProjectionMatrix();
       // camera shake on hard landings
       for (const k of shakes) { const dt = sTime - k; if (dt > 0 && dt < 0.5) { const a = (1 - dt / 0.5) * 0.012 * (S === NE ? 8 : 1); camera.position.x += Math.sin(dt * 90) * a; camera.position.y += Math.cos(dt * 77) * a; } }
       for (const [id, rg] of S.rigs) {
@@ -2401,7 +2409,9 @@
         // the Northeast's carpet parts from the middle out, each puff drifting away as it thins
         const pt = b.ne ? clamp01((sTime - NE_IN.shot.t0 - 0.25 - b.dl * 1.0) / 0.85) : 0; if (b.home) b.sp.position.copy(b.home).addScaledVector(b.out, pt * pt * 2.2);
         const d = b.sp.position.distanceTo(b.ne && S !== NE ? NE_IN.pos : camera.position), gone = 1 - pt * pt * (3 - 2 * pt);
-        b.sp.material.opacity = (b.op || (night ? 0.5 : 0.96)) * clamp01((d - b.sz * 0.15) / (b.sz * 0.5)) * gone; b.sp.visible = gone > 0; }
+        b.sp.material.opacity = (b.op || (night ? 0.5 : 0.96)) * clamp01((d - b.sz * 0.15) / (b.sz * 0.5)) * gone * (b.ne ? 1 : camNear.fade(b.sp.position, camera.position)); b.sp.visible = gone > 0;
+        if (b.sp.material.opacity > 0.004 && !(b.ne && S !== NE)) camNear.see(b.sp.position, camera.position); }
+      if (camNear.min < camera.near * 1.25) { camera.near = Math.max(0.02, camNear.min * 0.8); camera.updateProjectionMatrix(); }
       // the finale's fireworks, bursting behind the gathered emblems
       if (S === NE) { const ft = sTime - finaleShot.t0; for (const fw of finaleFw) fw.tick(ft); }
       let ex = (night ? 1.55 : 1.12)
