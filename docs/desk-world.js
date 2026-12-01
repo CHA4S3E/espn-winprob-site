@@ -2238,6 +2238,21 @@
         bank.push({ sp, sz, op: night ? 0.92 : 0.96, ne, home: sp.position.clone(), out: V(off.x, 0, off.z).normalize(), dl: rd / rad * 0.7 + rr() * 0.3 }); } };
     // framing helpers: the height emblems float at, and how far a group of stadiums spreads
     const fy = (S) => { const rg = [...S.rigs.values()][0]; return rg ? rg.at.y + rg.hover + rg.size * 0.5 : 0.3; };
+    // never a dead stop: eased moves keep most of their speed at the ends (the smoothing carries them across)
+    const flow = (u) => lerp(u, ease(u), 0.35);
+    // A fly-by pass: the camera trucks along a straight line beside a group of stadiums at a steady speed,
+    // its aim leading a little the way it travels, so they slide by with real parallax; each one arrives
+    // just as the camera comes up on it (in order along the path). o: { yaw (travel heading), D (how far
+    // to the side), len (extra run beyond the group), h0/h1 (heights), t0/step (earliest arrival, spacing) }
+    const pass = (S, ids, d, o) => {
+      const c = center(S, ids), dir = V(Math.cos(o.yaw), 0, Math.sin(o.yaw)), n = V(-dir.z, 0, dir.x).multiplyScalar(o.side || 1);
+      const proj = ids.map((id) => { const p = at(S, id); return { id, k: (p.x - c.x) * dir.x + (p.z - c.z) * dir.z }; }).sort((a, b) => a.k - b.k);
+      const half = Math.max(0.2, ...proj.map((q) => Math.abs(q.k))) + (o.len || 0.6), L = half * 2;
+      let tl = -1; const rs = proj.map((q, i) => { const tt = Math.max(o.t0 != null ? o.t0 : 0.3, tl + (o.step || 0.55), ((q.k + half) / L) * d - 0.9); tl = tt; return { id: q.id, t: Math.min(tt, d - 0.9), style: STYLES[styleN++ % STYLES.length] }; });
+      return { S, d, rise: rs, cam: (u) => { const e = lerp(u, ease(u), 0.15), x = (e - 0.5) * L;
+        return { pos: V(c.x + dir.x * x + n.x * o.D * lerp(1, o.in || 0.9, u), lerp(o.h0, o.h1, u), c.z + dir.z * x + n.z * o.D * lerp(1, o.in || 0.9, u)),
+          look: V(c.x + dir.x * x * 0.35, o.ly, c.z + dir.z * x * 0.35) }; } };
+    };
     const spread = (S, ids) => { const c = center(S, ids); return Math.max(0, ...ids.map((id) => { const p = at(S, id); return Math.hypot(p.x - c.x, p.z - c.z); })); };
     // ---- Branford League (about 31 s)
     { const S = BR, Y = fy(S), Ld = BC('leetes'), C = BC('conifer'), Hh = BC('hotchkiss'), M = BC('milo'), NW = BC('northwest'), dock = lp(S, 'stonyCreekDock'), green = lp(S, 'green'), q = lp(S, 'quarry'), pt = lp(S, 'branfordPoint');
@@ -2252,18 +2267,18 @@
       // 2. a high glide in over the islands and ferries to Stony Creek as its three arrive
       { const D = dist(bs('leetes'), 1.9); shots.push({ S, d: 4.8, rise: rise(bs('leetes'), 2.3, 0.55), cam: (u) => { const e = ramp(u); return { pos: V(lerp(dock.x - 0.6, Ld.x - 0.1, e), lerp(0.9, Y + 0.62, ease(u)), lerp(dock.z + 1.9, Ld.z + D * 1.25, e)), look: V(lerp(lerp(dock.x, Ld.x, 0.6), Ld.x, e), lerp(0.02, Y - 0.04, u), lerp(lerp(dock.z, Ld.z, 0.6), Ld.z, e)) }; } }); }
       // 3. whip pan west, settling high over Conifer as its stadium slams down
-      { const D = 0.75; shots.push({ S, d: 2.8, rise: rise(bs('conifer'), 0.6, 0), shake: [0.62 + 0.45], cam: (u) => { const wp = easeOut(clamp01(u / 0.25)), cu = ease(clamp01((u - 0.2) / 0.8)); return { pos: V(lerp(Ld.x - 0.1, C.x + 0.3, wp), lerp(Y + 0.62, Y + 0.4, wp) + cu * 0.14, lerp(Ld.z + 1.2, C.z + D * 1.2, wp)), look: V(lerp(Ld.x, C.x, wp), Y - 0.03, lerp(Ld.z, C.z, wp)) }; } }); }
+      { const D = 0.75; shots.push({ S, d: 2.8, rise: rise(bs('conifer'), 0.6, 0), shake: [0.62 + 0.45], cam: (u) => { const wp = easeOut(clamp01(u / 0.25)), cu = clamp01((u - 0.2) / 0.8), wd = V(C.x - Ld.x, 0, C.z - Ld.z).normalize().multiplyScalar(0.45 * cu); return { pos: V(lerp(Ld.x - 0.1, C.x + 0.3, wp) + wd.x, lerp(Y + 0.62, Y + 0.4, wp) + cu * 0.14, lerp(Ld.z + 1.2, C.z + D * 1.2, wp) + wd.z), look: V(lerp(Ld.x, C.x, wp) + wd.x * 0.5, Y - 0.03, lerp(Ld.z, C.z, wp) + wd.z * 0.5) }; } }); } // (after the whip it keeps drifting on the way it was going)
       // 4. a fly-by over the quarry and the town, eyes on Hotchkiss Grove's stadiums ahead
-      shots.push({ S, d: 2.4, cam: (u) => { const e = ease(u); return { pos: V(lerp(q.x + 0.5, Hh.x + 0.9, e), lerp(0.95, 0.75, e), lerp(q.z + 0.9, Hh.z + 1.5, e)), look: V(Hh.x, Y, Hh.z) }; } });
-      // 5. a slow, high drift past Hotchkiss Grove's four
-      { const D = dist(bs('hotchkiss'), 1.45); shots.push({ S, d: 5.2, rise: rise(bs('hotchkiss'), 0.3, 0.75), cam: (u) => { const a = lerp(0.45, -0.35, ease(u)), Rr = D * 1.25; return { pos: V(Hh.x + Math.sin(a) * Rr, Y + lerp(0.7, 0.6, u), Hh.z + Math.cos(a) * Rr), look: V(Hh.x, Y - 0.04, Hh.z) }; } }); }
-      // 6. easing in over Milo's three
-      { const D = dist(bs('milo'), 2.0); shots.push({ S, d: 3.4, rise: rise(bs('milo'), 0.4, 0.6), cam: (u) => { const e = easeOut(u); return { pos: V(M.x + lerp(0.35, 0.08, e), Y + lerp(0.7, 0.52, e), M.z + lerp(D * 1.5, D * 1.15, e)), look: V(M.x, Y - 0.04, M.z) }; } }); }
+      shots.push({ S, d: 2.4, cam: (u) => { const e = flow(u); return { pos: V(lerp(q.x + 0.5, Hh.x + 0.9, e), lerp(0.95, 0.75, e), lerp(q.z + 0.9, Hh.z + 1.5, e)), look: V(Hh.x, Y, Hh.z) }; } });
+      // 5. a slow pass along Hotchkiss Grove's four, each landing as the camera comes up on it
+      { const D = dist(bs('hotchkiss'), 1.45) * 1.2; shots.push(pass(S, bs('hotchkiss'), 5.2, { yaw: Math.PI, side: -1, D, len: 0.55, h0: Y + 0.72, h1: Y + 0.6, ly: Y - 0.04, t0: 0.3, step: 0.6, in: 0.85 })); }
+      // 6. on past Milo's three, still traveling, coming down a little as they land
+      { const D = dist(bs('milo'), 2.0) * 1.3; shots.push(pass(S, bs('milo'), 3.4, { yaw: Math.atan2(M.z - Hh.z, M.x - Hh.x), side: M.x < Hh.x ? -1 : 1, D, len: 0.4, h0: Y + 0.7, h1: Y + 0.52, ly: Y - 0.04, t0: 0.4, step: 0.55, in: 0.85 })); }
       // 7. up and over the town -- the river, the station, the green flash by below -- eyes on Northwest, where Bababooey lands next
-      { const D = dist(bs('milo'), 2.0); shots.push({ S, d: 3.0, cam: (u) => { const e = ease(u), arc = Math.sin(u * Math.PI) * 0.35; return { pos: V(lerp(M.x + 0.05, green.x + 0.1, e), lerp(Y + 0.52, 0.6, e) + arc, lerp(M.z + D * 1.15, green.z + 0.1, e)), look: V(lerp(M.x, NW.x, ease(clamp01(u * 1.8))), Y, lerp(M.z, NW.z, ease(clamp01(u * 1.8)))) }; } }); }
+      { const D = dist(bs('milo'), 2.0); shots.push({ S, d: 3.0, cam: (u) => { const e = flow(u), arc = Math.sin(u * Math.PI) * 0.35; return { pos: V(lerp(M.x + 0.05, green.x + 0.1, e), lerp(Y + 0.52, 0.6, e) + arc, lerp(M.z + D * 1.15, green.z + 0.1, e)), look: V(lerp(M.x, NW.x, ease(clamp01(u * 1.8))), Y, lerp(M.z, NW.z, ease(clamp01(u * 1.8)))) }; } }); }
       // 8. northwest: Bababooey lands, then pull up and away over the whole town
-      shots.push({ S, d: 2.8, rise: rise(bs('northwest'), 0.5, 0), shake: [0.5 + 0.45], cam: (u) => { const e = ease(u); return { pos: V(lerp(green.x + 0.1, NW.x + 0.25, e), lerp(0.6, Y + 0.45, e), lerp(green.z + 0.1, NW.z + 0.8, e)), look: V(NW.x, Y - 0.03, NW.z) }; } });
-      shots.push({ S, d: 3.6, cam: (u) => { const e = ease(u); return { pos: V(lerp(NW.x + 0.25, -0.1, e), lerp(Y + 0.45, 4.4, e), lerp(NW.z + 0.8, 5.6, e)), look: V(lerp(NW.x, 0.15, e), lerp(Y - 0.03, 0, e), lerp(NW.z, -0.6, e)) }; } });
+      shots.push({ S, d: 2.8, rise: rise(bs('northwest'), 0.5, 0), shake: [0.5 + 0.45], cam: (u) => { const e = flow(u); return { pos: V(lerp(green.x + 0.1, NW.x + 0.25, e), lerp(0.6, Y + 0.45, e), lerp(green.z + 0.1, NW.z + 0.8, e)), look: V(NW.x, Y - 0.03, NW.z) }; } });
+      shots.push({ S, d: 3.6, cam: (u) => { const e = flow(u); return { pos: V(lerp(NW.x + 0.25, -0.1, e), lerp(Y + 0.45, 4.4, e), lerp(NW.z + 0.8, 5.6, e)), look: V(lerp(NW.x, 0.15, e), lerp(Y - 0.03, 0, e), lerp(NW.z, -0.6, e)) }; } });
       // ...and keeps climbing, up into the clouds; inside them, it becomes the Northeast
       { const ce = V(0.1, 9.4, 7.4), cl = ce.clone().add(CARPET_V), l1 = V(0.15, 0, -0.6);
         // up into the layer, never stopping: it is still climbing when the picture has gone all grey
@@ -2283,15 +2298,15 @@
         shots.push(NE_IN.shot = { S, d: 4.8, card: { league: opts.northeast.league, at: 2.4 }, cam: (u) => { const t = u * 4.8, dn = ease(clamp01((u - 0.45) / 0.55));
           const lo = V(Bc.x + 1.0, 3.0, Bc.z + 5.2), loL = V(Bc.x, Y, Bc.z);
           return { pos: p0.clone().addScaledVector(up0, t).lerp(lo, dn), look: l0.clone().addScaledVector(up0, t * 0.3).lerp(loL, dn) }; } }); }
-      { const D = dist(ns('branford'), 2.0); shots.push({ S, d: 4.6, rise: rise(ns('branford'), 0.4, 0.62), cam: (u) => { const a = lerp(-0.6, 0.55, ease(u)); return { pos: V(Bc.x + Math.sin(a) * D, Y + lerp(0.9, 0.6, u), Bc.z + Math.cos(a) * D), look: V(Bc.x, Y - 0.05, Bc.z) }; } }); }
+      { const D = dist(ns('branford'), 2.0); shots.push({ S, d: 4.6, rise: rise(ns('branford'), 0.4, 0.62), cam: (u) => { const a = lerp(-0.6, 0.55, flow(u)); return { pos: V(Bc.x + Math.sin(a) * D, Y + lerp(0.9, 0.6, u), Bc.z + Math.cos(a) * D), look: V(Bc.x, Y - 0.05, Bc.z) }; } }); }
       shots.push({ S, d: 3.8, rise: [...rise(ns('smithfield'), 0.5, 0), ...rise(ns('boston'), 2.3, 0.6)], shake: [0.5 + 0.45], cam: (u) => { const e = ramp(u); return { pos: V(lerp(SM.x - 1.1, BO.x - 0.5, e), Y + lerp(1.5, 1.15, e), lerp(SM.z + 4.3, BO.z + 3.0, e)), look: V(lerp(SM.x, BO.x, e), Y - 0.05, lerp(SM.z, BO.z, e)) }; } });
-      { const D = dist(ns('dover'), 2.0); shots.push({ S, d: 3.0, rise: rise(ns('dover'), 0.5, 0.6), cam: (u) => { const e = easeOut(u); return { pos: V(DO.x + lerp(1.8, 0.5, e), Y + lerp(1.6, 1.2, e), DO.z + lerp(D * 1.6, D * 1.1, e)), look: V(DO.x, Y - 0.1, DO.z) }; } }); }
-      shots.push({ S, d: 2.4, rise: rise(ns('springfield'), 1.2, 0), cam: (u) => { const e = Math.pow(ease(u), 1.3); return { pos: V(lerp(DO.x + 0.5, SP.x + 1.2, e), lerp(2.6, Y + 0.6, e), lerp(DO.z + 4.2, SP.z + 2.2, e)), look: V(lerp(DO.x, SP.x, e), Y, lerp(DO.z, SP.z, e)) }; } });
-      shots.push({ S, d: 3.8, rise: rise(ns('statecollege'), 2.7, 0), shake: [2.7 + 0.45], cam: (u) => { const e = ease(u); return { pos: V(lerp(SP.x + 1.2, SC.x + 1.6, e), lerp(Y + 0.6, Y + 0.6, e) + Math.sin(u * Math.PI) * 1.1, lerp(SP.z + 2.2, SC.z + 2.2, e)), look: V(lerp(SP.x, SC.x, ease(clamp01(u * 2.2))), Y, lerp(SP.z, SC.z, ease(clamp01(u * 2.2)))) }; } }); // eyes on State College early: the arc never stares at empty woods
+      { const D = dist(ns('dover'), 2.0) * 1.35; shots.push(pass(S, ns('dover'), 3.0, { yaw: Math.atan2(DO.z - BO.z, DO.x - BO.x), side: 1, D, len: 1.2, h0: Y + 1.6, h1: Y + 1.25, ly: Y - 0.1, t0: 0.4, step: 0.55, in: 0.8 })); } // (on past Dover's, the way it came from Boston)
+      shots.push({ S, d: 2.4, rise: rise(ns('springfield'), 1.2, 0), cam: (u) => { const e = Math.pow(flow(u), 1.2); return { pos: V(lerp(DO.x + 0.5, SP.x + 1.2, e), lerp(2.6, Y + 0.6, e), lerp(DO.z + 4.2, SP.z + 2.2, e)), look: V(lerp(DO.x, SP.x, e), Y, lerp(DO.z, SP.z, e)) }; } });
+      shots.push({ S, d: 3.8, rise: rise(ns('statecollege'), 2.7, 0), shake: [2.7 + 0.45], cam: (u) => { const e = flow(u); return { pos: V(lerp(SP.x + 1.2, SC.x + 1.6, e), lerp(Y + 0.6, Y + 0.6, e) + Math.sin(u * Math.PI) * 1.1, lerp(SP.z + 2.2, SC.z + 2.2, e)), look: V(lerp(SP.x, SC.x, ease(clamp01(u * 2.2))), Y, lerp(SP.z, SC.z, ease(clamp01(u * 2.2)))) }; } }); // eyes on State College early: the arc never stares at empty woods
       // finale: everyone comes together. Branford League sweeps in over Long Island Sound,
       // Family League lifts off its stadiums, and all of them meet in the sky over New England.
       const FC = formation.center, CAM = V(FC.x + 0.2, FC.y + 0.9, FC.z + formation.dist);
-      shots.push({ S, d: 7.2, finale: true, cam: (u) => { const e = ease(u); return { pos: V(lerp(SC.x + 1.6, CAM.x, e), lerp(Y + 0.6, CAM.y, e) + Math.sin(u * Math.PI) * 2.5, lerp(SC.z + 2.2, CAM.z, e)), look: V(lerp(SC.x, FC.x, e), lerp(Y, FC.y - 0.45, e), lerp(SC.z, FC.z, e)) }; } });
+      shots.push({ S, d: 7.2, finale: true, cam: (u) => { const e = lerp(u, ease(u), 0.6); return { pos: V(lerp(SC.x + 1.6, CAM.x, e), lerp(Y + 0.6, CAM.y, e) + Math.sin(u * Math.PI) * 2.5, lerp(SC.z + 2.2, CAM.z, e)), look: V(lerp(SC.x, FC.x, e), lerp(Y, FC.y - 0.45, e), lerp(SC.z, FC.z, e)) }; } });
       shots.push({ S, d: 4.4, hold: true, cam: (u) => ({ pos: V(CAM.x - u * 0.5, CAM.y - u * 0.1, CAM.z - u * 0.9), look: V(FC.x, FC.y - 0.45, FC.z) }) });
     }
     let t = 0; for (const s of shots) { s.t0 = t; t += s.d; }
