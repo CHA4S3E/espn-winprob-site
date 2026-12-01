@@ -637,9 +637,9 @@
         const L = 0.1 + r() * 0.045, Wd = L * 0.66, d1 = a1.clone().multiplyScalar(Math.cos(tw)).addScaledVector(a2, Math.sin(tw)), d2 = new THREE.Vector3().crossVectors(n, d1).normalize().applyAxisAngle(d1, tl);
         cN.crossVectors(d1, d2).normalize(); if (cN.dot(n) < 0) cN.negate();
         const o = pos.length / 3, outer = Math.min(1, Math.hypot(v.x, v.y - 0.05, v.z) / 0.65);
-        const k2 = (0.95 + 0.25 * Math.min(1, (v.y + 0.4) / 0.9)) * (0.86 + 0.2 * outer) * (0.9 + r() * 0.2), sun = Math.max(0, n.y) * 0.22;
+        const k2 = (0.9 + 0.25 * Math.min(1, (v.y + 0.4) / 0.9)) * (0.88 + 0.14 * outer) * (0.95 + r() * 0.1), sun = Math.max(0, n.y) * 0.12; // the simple crowns' shading, so near and far match
         for (const [cu, cl] of [[-0.5, 1], [0.5, 1], [0.5, 0], [-0.5, 0]]) { const p2 = v.clone().addScaledVector(d1, cu * Wd).addScaledVector(d2, (cl - 0.5) * L); pos.push(p2.x, p2.y, p2.z); uv.push(cu + 0.5, cl);
-          const bn = n.clone().multiplyScalar(0.55).addScaledVector(cN, 0.45).normalize(); nn.push(bn.x, bn.y, bn.z); col.push(Math.min(1.35, k2 + sun), Math.min(1.35, k2 + sun * 0.85), Math.min(1.35, k2 * 0.97 + sun * 0.3)); }
+          const bn = new THREE.Vector3(v.x - cx, v.y - cy, v.z - cz).normalize(); nn.push(bn.x, bn.y, bn.z); col.push(k2 + sun, k2 + sun * 0.83, k2); } // (the lobe's normal: card-angled normals put one side of every tree in deep shade)
         idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
       } }
     const leaves = new THREE.BufferGeometry(); leaves.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); leaves.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); leaves.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); leaves.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); leaves.setIndex(idx);
@@ -679,7 +679,7 @@
       for (let k = 0; k < cnt; k++) { const a = (k + (w % 2) * 0.5) / cnt * 6.283 + (r() - 0.5) * 0.3, dir = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), side = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)), wd = L * 0.95, droop = 0.14 + r() * 0.12;
         const shade = (1.25 + 0.3 * t) * (0.9 + r() * 0.2), o = pos.length / 3, SEG = 4;
         for (let j = 0; j <= SEG; j++) { const u = j / SEG, cx = dir.x * L * u, cy = y + 0.02 - droop * L * u * u * 1.6, cz = dir.z * L * u, ww = wd * (1 - u * 0.65);
-          for (const sd of [-1, 1]) { pos.push(cx + side.x * sd * ww * 0.5, cy + 0.01 * (1 - u), cz + side.z * sd * ww * 0.5); uv.push(sd < 0 ? 0 : 1, u); const nv = new THREE.Vector3(dir.x * 0.3, 1, dir.z * 0.3).normalize(); nn.push(nv.x, nv.y, nv.z); const k2 = Math.min(1.7, shade * (0.88 + 0.22 * u)); col.push(k2, k2, k2); } }
+          for (const sd of [-1, 1]) { pos.push(cx + side.x * sd * ww * 0.5, cy + 0.01 * (1 - u), cz + side.z * sd * ww * 0.5); uv.push(sd < 0 ? 0 : 1, u); const nv = new THREE.Vector3(dir.x * 0.75, 0.66, dir.z * 0.75).normalize(); nn.push(nv.x, nv.y, nv.z); const k2 = Math.min(1.7, shade * (0.88 + 0.22 * u)); col.push(k2, k2, k2); } }
         for (let j = 0; j < SEG; j++) { const b = o + j * 2; idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); } } }
     const fronds = new THREE.BufferGeometry(); fronds.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); fronds.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); fronds.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); fronds.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); fronds.setIndex(idx);
     const core = new THREE.ConeGeometry(0.13, 0.95, 10, 1); core.translate(0, 0.02, 0); { const cp = core.attributes.position, cc = []; for (let i = 0; i < cp.count; i++) cc.push(0.75, 0.75, 0.75); core.setAttribute('color', new THREE.Float32BufferAttribute(cc, 3)); }
@@ -694,7 +694,7 @@
   function noFlip(mat) { const prev = mat.onBeforeCompile; mat.onBeforeCompile = (sh, rr) => { if (prev) prev(sh, rr); sh.fragmentShader = sh.fragmentShader.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;'); }; const k0 = mat.customProgramCacheKey && mat.customProgramCacheKey.bind(mat); mat.customProgramCacheKey = () => (k0 ? k0() : '') + '|noflip'; return mat; }
   // the detailed trees read darker than the simple ones they hand off to (gaps onto the dark core, leaf cards
   // at angles): measured in the tree studio and evened out with these gains, so the switch can't be seen
-  const LEAF_GAIN = 0.85, FROND_GAIN = 2.8;
+  const LEAF_GAIN = 1.2, FROND_GAIN = 2.3;
   const LOD_SEED = { value: 0 };
   function lodFade(mat, d0, d1, near) {
     const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey && mat.customProgramCacheKey.bind(mat);
