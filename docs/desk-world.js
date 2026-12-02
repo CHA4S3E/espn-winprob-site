@@ -1781,7 +1781,7 @@
       rigs.set(p.id, { g, st, at: { x: p.x, y: top(p.x, p.z), z: p.z }, size: SIZE, hover: R * 0.75, water: !onLand(p.x, p.z + 0.3) });
     }
     // New Haven's searchlights, just west of town (night only)
-    const brSl = night ? (() => { const c = map.P(41.306, -72.926); return citySearchlights(THREE, root, [{ x: c.x, y: top(c.x, c.z) + 0.02, z: c.z }], 2.6, 0.14); })() : () => {};
+    const brSl = night ? (() => { const c = map.P(41.306, -72.926); return citySearchlights(THREE, root, [{ x: c.x, y: top(c.x, c.z) + 0.02, z: c.z }], 2.6, 0.24); })() : () => {};
     const tick = (s) => {
       brSl(s); waterN.offset.set(s * 0.012, s * 0.007); seaTick(s);
       if (carMesh) { const q = new THREE.Object3D(); cars.forEach((c, i) => { const p = c.ln.at(c.d0 + c.dir * c.v * s * 0.5); { const cx = p.x + Math.cos(p.a) * 0.012 * c.dir, cz = p.z - Math.sin(p.a) * 0.012 * c.dir; q.position.set(cx, top(cx, cz) + 0.0068, cz); } q.rotation.set(0, p.a + Math.PI / 2, 0); q.updateMatrix(); carMesh.setMatrixAt(i, q.matrix); }); carMesh.instanceMatrix.needsUpdate = true; }
@@ -1972,7 +1972,7 @@
         let topY = gy + hh, w = tw0; if (hh > 0.12) for (let k = 0; k < 1 + (hh > 0.22 ? 1 : 0); k++) { const sh = hh * (0.22 - k * 0.06); w *= 0.72; towers.push({ x, y: topY + sh / 2, z, s: w, sy: sh, c: tc }); topY += sh; }
         roofUnits.push({ x: x + (r() - 0.5) * w * 0.3, y: topY + 0.006, z: z + (r() - 0.5) * w * 0.3, s: w * 0.35, sy: 0.012, sz: w * 0.28, c: '#8a8e94' }); if (hh > 0.25) roofUnits.push({ x, y: topY + 0.04, z, s: 0.006, sy: 0.08, c: '#c8ccd2' }); if (night) for (let k = 0; k < 3; k++) { const lx = x + (r() - 0.5) * 0.4, lz = z + (r() - 0.5) * 0.4; lights.push({ x: lx, y: ground(lx, lz) + 0.006, z: lz, s: 0.03, c: '#ffc46b' }); } } };
     let slTick = () => {};
-    if (night) slTick = citySearchlights(THREE, root, [[42.357, -71.06], [40.75, -73.99], [41.76, -72.68], [39.95, -75.16], [41.82, -71.41]].map(([la, lo]) => { const c = map.P(la, lo); return { x: c.x, y: ground(c.x, c.z) + 0.05, z: c.z }; }), 6, 0.26); // Boston, New York, Hartford, Philadelphia, Providence
+    if (night) slTick = citySearchlights(THREE, root, [[42.357, -71.06], [40.75, -73.99], [41.76, -72.68], [39.95, -75.16], [41.82, -71.41]].map(([la, lo]) => { const c = map.P(la, lo); return { x: c.x, y: ground(c.x, c.z) + 0.05, z: c.z }; }), 6, 0.45); // Boston, New York, Hartford, Philadelphia, Providence
     city(42.357, -71.06, 60, 1.3, 0.6); city(40.75, -73.99, 110, 2.2, 0.9); city(41.76, -72.68, 18, 0.6, 0.35); city(39.95, -75.16, 50, 1.4, 0.6); city(43.66, -70.26, 12, 0.4, 0.3); city(42.1, -72.59, 10, 0.5, 0.35); city(41.82, -71.41, 12, 0.6, 0.35); city(42.65, -73.75, 8, 0.4, 0.3); city(43.07, -70.76, 6, 0.3, 0.25); city(41.31, -72.92, 10, 0.35, 0.3); city(40.79, -77.86, 6, 0.25, 0.25);
     if (night) for (let i = 0; i < 6000; i++) { const x = lerp(-30, 26, r()), z = lerp(-24, 18, r()); if (top(x, z) >= 0.112 && r() < 0.35) lights.push({ x, y: ground(x, z) + 0.004, z, s: 0.02 + r() * 0.02, c: r() < 0.8 ? '#ffb85c' : '#ffe2a6' }); }
     // towns: little clusters of houses and a white steeple across New England and New York
