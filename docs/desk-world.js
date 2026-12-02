@@ -2443,13 +2443,13 @@
     let curScene = null;
     const place = (S, rg, sTime, style, since) => {
       const g = rg.g, base = rg.at.y + rg.hover + rg.size * 0.5, bob = Math.sin(sTime * 1.6 + rg.at.x * 3) * rg.size * 0.03;
-      const k = clamp01(since / 0.8), yawTo = Math.atan2(camera.position.x - rg.at.x, camera.position.z - rg.at.z), pitch = Math.atan2(camera.position.y - base, Math.hypot(camera.position.x - rg.at.x, camera.position.z - rg.at.z)); // (always facing the camera, from any side)
+      const k = clamp01(since / 0.8), yawTo = Math.atan2(camera.position.x - rg.at.x, camera.position.z - rg.at.z); // (always facing the camera, from any side)
       let y = base, sc = 1, spin = 0;
       if (style === 'rise') { y = base + lerp(-rg.size * 2.2, 0, backOut(k)); sc = lerp(0.5, 1, easeOut(k)); spin = (1 - easeOut(k)) * 2.2; }
       else if (style === 'drop') { const kd = clamp01(since / 0.45); y = base + rg.size * 14 * (1 - kd * kd) - (since > 0.45 && since < 0.7 ? Math.sin((since - 0.45) / 0.25 * Math.PI) * rg.size * 0.25 : 0); spin = (1 - kd) * 0.6; }
       else if (style === 'beam') { sc = easeOut(clamp01((since - 0.25) / 0.6)); spin = (1 - sc) * 3; }
       else if (style === 'spin') { y = base + lerp(-rg.size * 1.2, 0, easeOut(k)); spin = (1 - easeOut(clamp01(since / 1.1))) * Math.PI * 6; sc = lerp(0.3, 1, easeOut(k)); }
-      g.position.set(rg.at.x, y + bob, rg.at.z); g.scale.setScalar(rg.size * Math.max(0.001, sc)); g.rotation.set(-Math.max(0, pitch) * 0.5, yawTo + spin, 0, 'YXZ'); // (and leaning back toward it when it's above, so the face reads)
+      g.position.set(rg.at.x, y + bob, rg.at.z); g.scale.setScalar(rg.size * Math.max(0.001, sc)); g.rotation.set(0, yawTo + spin, 0); // (upright: a lean-back toward a high camera read as a tilt)
       // burst ring on landing, light beam for the beam entrance
       const land = style === 'drop' ? since - 0.45 : since - 0.15, bk = clamp01(land / 0.7);
       rg.ring.material.opacity = land > 0 ? Math.pow(1 - bk, 2) * 0.5 : 0; rg.ring.scale.setScalar(rg.size * lerp(0.5, 2.2, easeOut(bk)));
