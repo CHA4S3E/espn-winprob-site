@@ -887,6 +887,17 @@
     return m;
   }
 
+  // Searchlights over a city at night: a small fan of plain white beams that only sway a little side to
+  // side, slowly, each at its own pace (never in sync). pts: [{ x, y, z }]; L: beam length; rad: its width up high. Returns tick(s).
+  function citySearchlights(THREE, root, pts, L, rad) {
+    const beams = [];
+    pts.forEach((p, ci) => { [-0.3, 0.02, 0.32].forEach((tilt, k) => { const m = softBeam(THREE, 0xf4f0e6, 1, 0.85); m.opacity = 0.2;
+      const cg = new THREE.ConeGeometry(rad, L, 24, 1, true); cg.rotateX(Math.PI); cg.translate(0, L / 2, 0); const b = new THREE.Mesh(cg, m), piv = new THREE.Group();
+      piv.position.set(p.x + (k - 1) * rad * 0.5, p.y, p.z); piv.add(b); root.add(piv); const h = (v) => { const q = Math.sin(v * 91.7 + 13.3) * 43758.5; return q - Math.floor(q); }, j = ci * 3 + k;
+      beams.push({ piv, tilt, lean: -0.12 + 0.08 * k, ph: h(j) * 6.283, sp: 0.3 + 0.3 * h(j + 50), amp: 0.07 + 0.05 * h(j + 90) }); }); }); // (each its own pace and reach: never in step)
+    return (s) => { for (const b of beams) { b.piv.rotation.z = b.tilt + Math.sin(s * b.sp + b.ph) * b.amp; b.piv.rotation.x = b.lean; } };
+  }
+
   // ------------------------------------------------------------------ team stadium
   // A small bowl in the team's colors with a striped field, light towers and
   // two flags; the emblem floats above it.
@@ -987,8 +998,7 @@
     let light = null;
     if (night) { light = new THREE.PointLight(0xffd9a0, 0, R * 6, 2); light.position.set(0, R * 2.2, 0); light.userData.full = 1.6 * (R * 2.2) * (R * 2.2); g.add(light); } // (scaled to the bowl -- a fixed intensity this close blew the field out to white -- and hung high, so a warm pool spills onto the ground and trees around)
     // PRIMETIME (night only): hazy shafts down from the light banks, camera flashes popping in the stands
-    // (a burst as the team lands, then a sparkle), and -- at about half the venues -- searchlights in the
-    // team's color sweeping the sky
+    // (a burst as the team lands, then a sparkle)
     const nticks = []; let flashSince = -1;
     if (night) {
       for (const tw of towers) { const L = R * 1.05, m = softBeam(THREE, 0xffefc8, 1, 1.3); m.opacity = 0.26;
@@ -1000,11 +1010,7 @@
         nticks.push((sT) => { const rate = flashSince < 0 ? 0 : 0.05 + 0.6 * Math.exp(-flashSince / 1.0), fr = Math.floor(sT * 14);
           for (let i = 0; i < N; i++) { const k = i * 7.13 + fr * 1.37; if (hh(k) < rate) { const a = hh(k + 1) * 6.283, rr = R * (0.7 + 0.13 * hh(k + 2)); fp[i * 3] = Math.cos(a) * rr; fp[i * 3 + 1] = R * (0.14 + 0.22 * hh(k + 3)); fp[i * 3 + 2] = Math.sin(a) * rr * OV; } else fp[i * 3 + 1] = -1e3; }
           fg.attributes.position.needsUpdate = true; }); }
-      { let hN = 0; for (const ch of String(team.name || '')) hN = (hN * 31 + ch.charCodeAt(0)) >>> 0;
-        if (hN % 2 === 0) for (const [sx, ph] of [[-1, 0], [1, 2.1]]) { const c = col.clone().lerp(new THREE.Color(0xffffff), sx < 0 ? 0.35 : 0.75), Lb = R * 14, m = softBeam(THREE, c, 1, 0.9); m.opacity = 0.2;
-          const cg = new THREE.ConeGeometry(R * 0.5, Lb, 24, 1, true); cg.rotateX(Math.PI); cg.translate(0, Lb / 2, 0); const b = new THREE.Mesh(cg, m), piv = new THREE.Group(); piv.position.set(sx * R * 1.15, R * 0.1, -R * 0.7 * OV); piv.add(b); g.add(piv);
-          const lampS = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.05, R * 0.06, R * 0.08, 12), new THREE.MeshStandardMaterial({ color: 0x30343a, emissive: c, emissiveIntensity: 1.5 })); piv.add(lampS);
-          nticks.push((sT) => { piv.rotation.z = sx * 0.25 + Math.sin(sT * 0.33 + ph) * 0.3; piv.rotation.x = -0.15 + Math.sin(sT * 0.27 + ph * 1.7) * 0.2; }); } } }
+    }
     const wave = (s) => {
       for (const f of flags) {
         const p = f.cloth.geometry.attributes.position, b = f.base;
@@ -1774,8 +1780,10 @@
       const st = stadium(THREE, g.userData.team, R, night); st.g.position.set(p.x, top(p.x, p.z), p.z); root.add(st.g);
       rigs.set(p.id, { g, st, at: { x: p.x, y: top(p.x, p.z), z: p.z }, size: SIZE, hover: R * 0.75, water: !onLand(p.x, p.z + 0.3) });
     }
+    // New Haven's searchlights, just west of town (night only)
+    const brSl = night ? (() => { const c = map.P(41.306, -72.926); return citySearchlights(THREE, root, [{ x: c.x, y: top(c.x, c.z) + 0.02, z: c.z }], 2.6, 0.14); })() : () => {};
     const tick = (s) => {
-      waterN.offset.set(s * 0.012, s * 0.007); seaTick(s);
+      brSl(s); waterN.offset.set(s * 0.012, s * 0.007); seaTick(s);
       if (carMesh) { const q = new THREE.Object3D(); cars.forEach((c, i) => { const p = c.ln.at(c.d0 + c.dir * c.v * s * 0.5); { const cx = p.x + Math.cos(p.a) * 0.012 * c.dir, cz = p.z - Math.sin(p.a) * 0.012 * c.dir; q.position.set(cx, top(cx, cz) + 0.0068, cz); } q.rotation.set(0, p.a + Math.PI / 2, 0); q.updateMatrix(); carMesh.setMatrixAt(i, q.matrix); }); carMesh.instanceMatrix.needsUpdate = true; }
       for (const bt of boats) {
         if (bt.kind === 'ferry') { const a = bt.ph + s * bt.v; bt.b.position.set(bt.cx + Math.cos(a) * bt.rx, WY + 0.01, bt.cz + Math.sin(a) * bt.rz); bt.b.rotation.y = -a - Math.PI; }
@@ -1963,6 +1971,8 @@
         // a skyline, not boxes: setbacks stepping up the taller towers, mechanical units and a mast on the roofs
         let topY = gy + hh, w = tw0; if (hh > 0.12) for (let k = 0; k < 1 + (hh > 0.22 ? 1 : 0); k++) { const sh = hh * (0.22 - k * 0.06); w *= 0.72; towers.push({ x, y: topY + sh / 2, z, s: w, sy: sh, c: tc }); topY += sh; }
         roofUnits.push({ x: x + (r() - 0.5) * w * 0.3, y: topY + 0.006, z: z + (r() - 0.5) * w * 0.3, s: w * 0.35, sy: 0.012, sz: w * 0.28, c: '#8a8e94' }); if (hh > 0.25) roofUnits.push({ x, y: topY + 0.04, z, s: 0.006, sy: 0.08, c: '#c8ccd2' }); if (night) for (let k = 0; k < 3; k++) { const lx = x + (r() - 0.5) * 0.4, lz = z + (r() - 0.5) * 0.4; lights.push({ x: lx, y: ground(lx, lz) + 0.006, z: lz, s: 0.03, c: '#ffc46b' }); } } };
+    let slTick = () => {};
+    if (night) slTick = citySearchlights(THREE, root, [[42.357, -71.06], [40.75, -73.99], [41.76, -72.68], [39.95, -75.16], [41.82, -71.41]].map(([la, lo]) => { const c = map.P(la, lo); return { x: c.x, y: ground(c.x, c.z) + 0.05, z: c.z }; }), 6, 0.35); // Boston, New York, Hartford, Philadelphia, Providence
     city(42.357, -71.06, 60, 1.3, 0.6); city(40.75, -73.99, 110, 2.2, 0.9); city(41.76, -72.68, 18, 0.6, 0.35); city(39.95, -75.16, 50, 1.4, 0.6); city(43.66, -70.26, 12, 0.4, 0.3); city(42.1, -72.59, 10, 0.5, 0.35); city(41.82, -71.41, 12, 0.6, 0.35); city(42.65, -73.75, 8, 0.4, 0.3); city(43.07, -70.76, 6, 0.3, 0.25); city(41.31, -72.92, 10, 0.35, 0.3); city(40.79, -77.86, 6, 0.25, 0.25);
     if (night) for (let i = 0; i < 6000; i++) { const x = lerp(-30, 26, r()), z = lerp(-24, 18, r()); if (top(x, z) >= 0.112 && r() < 0.35) lights.push({ x, y: ground(x, z) + 0.004, z, s: 0.02 + r() * 0.02, c: r() < 0.8 ? '#ffb85c' : '#ffe2a6' }); }
     // towns: little clusters of houses and a white steeple across New England and New York
@@ -2120,6 +2130,7 @@
       const p = map.P(lerp(41.3, 43.6, r()), lerp(-74.5, -70.8, r())); b.position.set(p.x, 1.6 + r() * 1.6, p.z); root.add(b); balloons.push({ b, x0: b.position.x, y0: b.position.y, ph: r() * 6 });
     }
     neTick = (s) => {
+      slTick(s);
       if (hCarMesh) { const q = new THREE.Object3D(); hCars.forEach((c, i) => { const p = c.pth.at(c.d0 + c.dir * c.v * s); const cx = p.x + Math.cos(p.a) * 0.03 * c.dir, cz = p.z - Math.sin(p.a) * 0.03 * c.dir; q.position.set(cx, ground(cx, cz) + 0.02, cz); q.rotation.set(0, p.a + Math.PI / 2, 0); q.updateMatrix(); hCarMesh.setMatrixAt(i, q.matrix); }); hCarMesh.instanceMatrix.needsUpdate = true; }
       for (const sh of ships) { const d = s * sh.v; sh.b.position.set(sh.x0 + Math.cos(sh.a) * d, 0.025, sh.z0 - Math.sin(sh.a) * d); sh.b.rotation.y = sh.a; }
       for (const pl of planes) { const d = s * pl.v; pl.p.position.set(pl.x0 + Math.cos(pl.a) * d, pl.h, pl.z0 - Math.sin(pl.a) * d); pl.p.rotation.y = pl.a; }
