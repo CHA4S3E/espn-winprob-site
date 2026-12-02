@@ -2550,7 +2550,7 @@
       for (let k = 0; k < (night ? 9 : 0); k++) { // night only: by day, behind the depth of field, they read as blurred pastel smudges
         const cc = new THREE.Color().setHSL(rr(), 0.95, 0.62), cx = FC.x + (rr() - 0.5) * 9, cy = FC.y + 0.6 + rr() * 2.2, cz = FC.z - 2.5 - rr() * 2.5, rad = 0.8 + rr() * 0.7, start = 3.2 + k * 0.42 + rr() * 0.3, per = 2.4 + rr() * 0.8;
         const fw = makeFirework(THREE, NE.scene, { x: cx, y: cy, z: cz, y0: cy - 2.2, rad, N: 220, size: 0.1, color: cc, period: per, phase: 0, seed: 900 + k, light: k % 2 === 0 ? 1.6 : 0, ground: 0.12 }); // (a light on every other one: plenty of color on the land)
-        finaleFw.push({ tick: (ft) => fw(ft - start) });
+        finaleFw.push({ tick: (ft) => fw(ft - start), start, per });
       } }
     // beam meshes reused per arrival
     const beamMat = () => softBeam(THREE, 0xffffff, 0, 1.4); // a column of light up from the stadium, fading as it rises
@@ -2755,6 +2755,7 @@
         const yaw = (q2) => Math.atan2(q2.look.x - q2.pos.x, q2.look.z - q2.pos.z); let dy = yaw(b2) - yaw(a2); dy = Math.atan2(Math.sin(dy), Math.cos(dy));
         console.log('[world] path', tt.toFixed(2), (a2.pos.distanceTo(b2.pos) / 0.1 / h).toFixed(3), (Math.abs(dy) / 0.1).toFixed(3), S2 === NE ? 'NE' : 'BR', a2.pos.x.toFixed(2), a2.pos.y.toFixed(2), a2.pos.z.toFixed(2), a2.look.x.toFixed(2), a2.look.z.toFixed(2)); }
       // (for the soundtrack: the moment each emblem hits its mark, by its entrance style)
+      if (opts.keyframes.pathLog) { for (const fw of finaleFw) console.log('[world] fwpop', (finaleShot.t0 + fw.start + 0.22 * fw.per).toFixed(3), fw.per.toFixed(3)); } // (the finale's bursts: first pop, then every per s)
       if (opts.keyframes.pathLog) { const HIT = { drop: 0.45, rise: 0.35, beam: 0.3, spin: 0.5 }; for (const [id, r2] of rises) { const tm = emblems.get(id).userData.team; console.log('[world] land', JSON.stringify(tm.name), (r2.t + (HIT[r2.style] || 0.4)).toFixed(3), r2.style); } }
       // (review aid: does the ground stay level under each stadium and its props? the terrain's height
       // around each one, out past its props, against the height the stadium stands at)
