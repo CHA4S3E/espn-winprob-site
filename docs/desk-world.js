@@ -1877,41 +1877,42 @@
       const terrMat = new THREE.MeshStandardMaterial({ map: paint, roughness: 0.95, envMapIntensity: envI }); fieldShader(THREE, terrMat, paint.userData.farm, 0.2, night);
       const terr = new THREE.Mesh(g, terrMat); terr.receiveShadow = true; terr.castShadow = true; root.add(terr);
       // land past the edge of the modeled map, out to the horizon wherever there really is land (Quebec,
-      // Ontario, the Midwest...), so the far distance isn't open sea: a flat stand-in painted like our own
-      // forest from above -- fall crowns in clumps over grass, lit the same -- tucked just under the main
-      // terrain along the seam. The real Atlantic stays water.
-      { const ctex = document.createElement('canvas'); ctex.width = ctex.height = 1024; const cg = ctex.getContext('2d'), rr = rng(911), TP = 1024;
-        cg.fillStyle = night ? '#2a3a22' : '#86b43e'; cg.fillRect(0, 0, TP, TP);
-        for (let k = 0; k < 160; k++) { cg.fillStyle = ['#7fae3a', '#93bf48', '#8cb846', '#9bc252'][k % 4]; cg.globalAlpha = 0.35; const x = rr() * TP, y = rr() * TP, w = 60 + rr() * 140, h = 40 + rr() * 90;
-          for (const dx of [-TP, 0, TP]) for (const dy of [-TP, 0, TP]) cg.fillRect(x + dx, y + dy, w, h); } cg.globalAlpha = 1;
-        const crownC = ['#6a9a3a', '#c8862e', '#d0652c', '#e0a03a', '#e8c14a', '#b84a2a', '#7fa83f', '#d98a32', '#2f5a2a', '#3a6a30', '#2c5228'];
-        const crown = (x, y, r, c) => { for (const dx of [-TP, 0, TP]) for (const dy of [-TP, 0, TP]) { const X = x + dx, Y = y + dy; if (X < -r * 2 || Y < -r * 2 || X > TP + r * 2 || Y > TP + r * 2) continue;
-          cg.fillStyle = 'rgba(20,40,10,0.45)'; cg.beginPath(); cg.arc(X + r * 0.35, Y + r * 0.35, r, 0, 6.283); cg.fill();
-          cg.fillStyle = c; cg.beginPath(); cg.arc(X, Y, r, 0, 6.283); cg.fill();
-          cg.fillStyle = 'rgba(255,255,220,0.22)'; cg.beginPath(); cg.arc(X - r * 0.3, Y - r * 0.3, r * 0.5, 0, 6.283); cg.fill(); } };
-        for (let k = 0; k < 26; k++) { const cx = rr() * TP, cy = rr() * TP, R0 = 60 + rr() * 110, n = Math.round(R0 * 1.6), conif = rr() < 0.35;
-          for (let i = 0; i < n; i++) { const a2 = rr() * 6.283, d = Math.sqrt(rr()) * R0; crown(cx + Math.cos(a2) * d * 1.3, cy + Math.sin(a2) * d, 6 + rr() * 5, crownC[conif && rr() < 0.7 ? 8 + Math.floor(rr() * 3) : Math.floor(rr() * 8)]); } }
-        for (let i = 0; i < 700; i++) crown(rr() * TP, rr() * TP, 5 + rr() * 4, crownC[Math.floor(rr() * crownC.length)]);
-        const ftex = new THREE.CanvasTexture(ctex); ftex.wrapS = ftex.wrapT = THREE.RepeatWrapping; ftex.colorSpace = THREE.SRGBColorSpace; ftex.anisotropy = 8;
-        const farMat = new THREE.MeshStandardMaterial({ map: ftex, vertexColors: true, roughness: 1, envMapIntensity: envI }); // (far off, the pattern melts into its own average color -- no shimmering streaks at a grazing angle)
-        { const dd = cg.getImageData(0, 0, TP, TP).data; let r0 = 0, g0 = 0, b0 = 0; for (let q = 0; q < dd.length; q += 4) { const L = (v) => Math.pow(v / 255, 2.2); r0 += L(dd[q]); g0 += L(dd[q + 1]); b0 += L(dd[q + 2]); } const nq = dd.length / 4, avg = new THREE.Color(r0 / nq * 0.62, g0 / nq * 0.55, b0 / nq * 0.6); // (the mean, in linear light, toned to how the forest reads from afar -- crowns and their shade, not lit grass)
-          farMat.onBeforeCompile = (sh) => { sh.uniforms.uAvg = { value: avg }; sh.fragmentShader = 'uniform vec3 uAvg;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, uAvg, smoothstep(18.0, 60.0, length(vViewPosition)));'); }; }
-        const lonAt = (x) => x / map.kx + (-73.6), latAt = (z) => 42.3 - z / map.kz; // (inverse of the map's projection)
+      // Ontario, the Midwest...), so the far distance isn't open sea: plain grass with simple low-poly woods
+      // on it (the main forest's own far-off crowns and pines, its colors and material), thinning and
+      // growing with distance so it still reads as forest from afar. The real Atlantic stays water.
+      { const lonAt = (x) => x / map.kx + (-73.6), latAt = (z) => 42.3 - z / map.kz; // (inverse of the map's projection)
         const a = map.P(56, -95), b = map.P(30, -55), EB = { x0: a.x, x1: b.x, z0: a.z, z1: b.z };
         const farLand = rasterMask([...stXY, ...landXY, ...coastXY], EB, 0.25, 2);
         const isLand = (x, z) => { if (x > EB.x0 + 1 && x < EB.x1 - 1 && z > EB.z0 + 1 && z < EB.z1 - 1) return farLand(x, z); const lo = lonAt(x), la = latAt(z); return (lo > -80 && la < 40) || lo > -60 ? 0 : 1; };
         const inBox = (x, z) => x > BOX.x0 + 0.5 && x < BOX.x1 - 0.5 && z > BOX.z0 + 0.5 && z < BOX.z1 - 0.5;
-        const TILE = 3, cc = new THREE.Color();
-        const build = (X0, X1, Z0, Z1, ST, skip) => { const nx = Math.ceil((X1 - X0) / ST), nz = Math.ceil((Z1 - Z0) / ST), vid = new Int32Array((nx + 1) * (nz + 1)).fill(-1), fp = [], fc = [], fu = [], fi = [];
+        const g0 = new THREE.Color(night ? '#2a3a22' : '#7ea53a').convertSRGBToLinear(), cc = new THREE.Color();
+        const farMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, envMapIntensity: envI });
+        const build = (X0, X1, Z0, Z1, ST, skip) => { const nx = Math.ceil((X1 - X0) / ST), nz = Math.ceil((Z1 - Z0) / ST), vid = new Int32Array((nx + 1) * (nz + 1)).fill(-1), fp = [], fc = [], fi = [];
           const vtx = (i, j) => { const k = j * (nx + 1) + i; if (vid[k] >= 0) return vid[k]; const x = X0 + i * ST, z = Z0 + j * ST, m = clamp01((isLand(x, z) - 0.35) / 0.3);
-            fp.push(x, TY - 0.006 - (1 - m) * 0.08, z); fu.push(x / TILE, -z / TILE); const t = NZ.fbm(x * 0.2 + 7, z * 0.2, 3); cc.setRGB(0.9 + 0.2 * t, 0.92 + 0.12 * t, 0.9); fc.push(cc.r, cc.g, cc.b);
+            fp.push(x, TY - 0.006 - (1 - m) * 0.08, z); const t = NZ.fbm(x * 0.3 + 7, z * 0.3, 3); cc.copy(g0).multiplyScalar(0.85 + 0.3 * t); fc.push(cc.r, cc.g, cc.b);
             return (vid[k] = fp.length / 3 - 1); };
           for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = X0 + (i + 0.5) * ST, z = Z0 + (j + 0.5) * ST; if (skip(x, z) || isLand(x, z) < 0.25) continue;
             const v00 = vtx(i, j), v10 = vtx(i + 1, j), v01 = vtx(i, j + 1), v11 = vtx(i + 1, j + 1); fi.push(v00, v01, v10, v10, v01, v11); }
-          const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3)); fg.setAttribute('color', new THREE.Float32BufferAttribute(fc, 3)); fg.setAttribute('uv', new THREE.Float32BufferAttribute(fu, 2)); fg.setIndex(fi); fg.computeVertexNormals();
-          const m = new THREE.Mesh(fg, farMat); root.add(m); return fi.length / 3; };
+          const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3)); fg.setAttribute('color', new THREE.Float32BufferAttribute(fc, 3)); fg.setIndex(fi); fg.computeVertexNormals();
+          const m = new THREE.Mesh(fg, farMat); m.receiveShadow = true; root.add(m); return fi.length / 3; };
         const t1 = build(EB.x0, EB.x1, EB.z0, EB.z1, 0.6, inBox), t2 = build(-300, 300, -300, 300, 4, (x, z) => x > EB.x0 && x < EB.x1 && z > EB.z0 && z < EB.z1);
-        console.log(`[world] far land: ${t1 + t2} triangles beyond the map`); }
+        // the woods: as thick as the real forest at the seam, then sparser and bigger trees with distance (k)
+        const fr = rng(4242), farTrees = [], DMAX = 80;
+        for (let cz = BOX.z0 - DMAX; cz < BOX.z1 + DMAX; cz += 1) for (let cx = BOX.x0 - DMAX; cx < BOX.x1 + DMAX; cx += 1) {
+          const d = Math.max(BOX.x0 - (cx + 0.5), cx + 0.5 - BOX.x1, BOX.z0 - (cz + 0.5), cz + 0.5 - BOX.z1); if (d < -0.5) continue;
+          const k = 1 + Math.max(0, d) / 6, n = 80 / (k * k), cnt = Math.floor(n + fr());
+          for (let q = 0; q < cnt; q++) { const x = cx + fr(), z = cz + fr(); if (inBox(x, z) || isLand(x, z) < 0.6) continue;
+            if (fr() > forest(x, z) * (NZ.fbm(x * 0.9, z * 0.9, 3) > 0.42 ? 1 : 0.3)) continue; // in stands, like the real woods
+            const s = (0.06 + fr() * 0.06) * Math.min(k, 3), pine = fr() < 0.4 / k, y0 = TY - 0.006; // (no giants on the skyline; far off they're round crowns, not spikes)
+            farTrees.push({ x, y: y0 + (pine ? s * 0.9 : s * 0.6), z, s, sy: pine ? s * 1.8 : s, ry: fr() * 6.28, pine, c: pine ? PINES[Math.floor(fr() * 3)] : leafColor(fr, x, z, 1.1) }); } }
+        const FM = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.85, vertexColors: true, envMapIntensity: envI }, o));
+        // (the barest shapes -- one 20-face ball for a crown, a 5-sided cone stack for a pine -- they're only ever specks)
+        const shade = (g, lo, hi) => { const a = g.attributes.position, c = []; for (let i = 0; i < a.count; i++) { const t = lo + (hi - lo) * clamp01((a.getY(i) + 0.5)); c.push(t, t, t); } g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); return g; };
+        const ball = shade(new THREE.IcosahedronGeometry(0.55, 0).translate(0, 0.05, 0), 0.85, 1.1);
+        const cone = shade(((gs) => { const P = [], N = []; for (const g of gs) { P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array); } const m = new THREE.BufferGeometry(); m.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); m.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); return m; })([new THREE.ConeGeometry(0.4, 0.55, 5, 1).translate(0, -0.15, 0), new THREE.ConeGeometry(0.28, 0.45, 5, 1).translate(0, 0.2, 0)].map((g) => g.toNonIndexed())), 0.75, 1.05);
+        scatter(THREE, root, ball, foliage(THREE, FM(), false), farTrees.filter((t) => !t.pine), false);
+        scatter(THREE, root, cone, foliage(THREE, FM(), true), farTrees.filter((t) => t.pine), false);
+        console.log(`[world] far land: ${t1 + t2} triangles, ${farTrees.length} low-poly trees beyond the map`); }
     }
     // state borders, draped over the hills
     root.add(map.ribbon(borderLines.flat(), (x, z) => ground(x, z) + 0.006, 0.05, layer(new THREE.MeshBasicMaterial({ color: night ? 0x9fd8ff : 0xffffff, transparent: true, opacity: night ? 0.55 : 0.8 }), 6)));
@@ -2609,7 +2610,7 @@
       // Branford's fog scales with the climb, so 30 km up it isn't all haze
       // the Northeast's haze thickens as the camera climbs, so the far edges of the map (where the sea runs
       // out) are always lost in it, never seen as an edge
-      if (S === NE && NE.scene.fog) { const k = clamp01((camera.position.y - 2) / 8); NE.scene.fog.near = lerp(night ? 40 : 50, night ? 30 : 36, k); NE.scene.fog.far = lerp(night ? 170 : 220, night ? 130 : 170, k); } // (land runs on to the horizon now, so the haze can sit far back)
+      if (S === NE && NE.scene.fog) { const k = clamp01((camera.position.y - 2) / 8); const kh = Math.max(1, camera.position.y / 3); NE.scene.fog.near = (night ? 14 : 18) * kh; NE.scene.fog.far = (night ? 60 : 75) * kh; } // (like Branford's: haze building steadily with distance, scaled with the climb -- land runs on to the horizon now)
       if (S === BR && BR.scene.fog) { const k = Math.max(1, camera.position.y / 2.5); BR.scene.fog.near = (night ? 10 : 14) * k; BR.scene.fog.far = (night ? 30 : 46) * k; }
       // curved earth (a lens effect in post): a little everywhere, more when the camera is high
       // the climb's whiteout: builds over the last second in the clouds, all grey across the swap, then clears
