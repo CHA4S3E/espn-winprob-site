@@ -1578,7 +1578,9 @@
     root.add(map.ribbon(B.town.map((p) => p[0]).filter((ring) => ring.length > 60), (x, z) => top(x, z) + 0.0012, 0.016, layer(new THREE.MeshBasicMaterial({ color: night ? 0x7fd8ff : 0xfff2c0, transparent: true, opacity: 0.6 }), 4)));
     // roads: I-95 and Route 1, with traffic
     const asph = layer(new THREE.MeshStandardMaterial({ color: night ? 0x4a4c52 : 0x4b4f57, roughness: 0.8, emissive: night ? 0x3a2a12 : 0, emissiveIntensity: 1, side: THREE.DoubleSide }), 4); // (double-sided: the ribbon faces down, and single-sided it was never seen) // (at night a lit asphalt gray, so the road reads under its traffic)
-    const i95 = (B.roads && B.roads.i95) || [], us1 = (B.roads && B.roads.us1) || [];
+    // corners rounded off (Chaikin): the survey's straight pieces met at hard angles, and the cars turned on a dime there
+    const chaikin = (l, n) => { let p = l; for (let k = 0; k < n; k++) { const q = [p[0]]; for (let i = 0; i < p.length - 1; i++) { const [ax, ay] = p[i], [bx, by] = p[i + 1]; q.push([ax * 0.75 + bx * 0.25, ay * 0.75 + by * 0.25], [ax * 0.25 + bx * 0.75, ay * 0.25 + by * 0.75]); } q.push(p[p.length - 1]); p = q; } return p; };
+    const i95 = ((B.roads && B.roads.i95) || []).map((l) => chaikin(l, 3)), us1 = ((B.roads && B.roads.us1) || []).map((l) => chaikin(l, 3));
     root.add(map.ribbon(i95, (x, z) => top(x, z) + 0.004, 0.08, asph)); root.add(map.ribbon(us1, (x, z) => top(x, z) + 0.0035, 0.04, asph)); // (a touch wider than life, so they read from the air)
     const lanes = i95.map((l) => map.path(l)), lanes1 = us1.filter((l) => l.length > 4).map((l) => map.path(l));
     const carGeo = roundBox(THREE, 0.22).scale(0.022, 0.011, 0.011), cars = [];
@@ -1939,7 +1941,7 @@
         let pts = []; const ll = HWY[li].map(([la, lo]) => map.P(la, lo));
         for (let k = 0; k < ll.length - 1; k++) { const A = ll[k], B = ll[k + 1], n = Math.max(1, Math.ceil(Math.hypot(B.x - A.x, B.z - A.z) / 0.05)); for (let j = 0; j < n; j++) pts.push({ x: A.x + (B.x - A.x) * j / n, z: A.z + (B.z - A.z) * j / n }); }
         pts.push(ll[ll.length - 1]);
-        const INL = 0.2; // (how far inland of the beach a highway stays: ~5 km, clear of the sand)
+        const INL = 0.27; // (how far inland of the beach a highway stays: ~7 km, clear of the whole shore slope -- nearer, it dipped toward the sand)
         const push = () => { for (const p of pts) {
           for (const c of cityRings) { const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz); if (d >= c.r) continue;
             // out to the ring's edge -- on whichever side is land (a coastal city's outward side is the sea)
@@ -1947,8 +1949,18 @@
             if (best) { p.x = best.x; p.z = best.z; } }
           // never down onto the beach or into the water: step up the shore's slope until well inland
           for (let t = 0; t < 30 && sdN(p.x, p.z) < INL; t++) { const e = 0.02, gx = sdN(p.x + e, p.z) - sdN(p.x - e, p.z), gz = sdN(p.x, p.z + e) - sdN(p.x, p.z - e), gl = Math.hypot(gx, gz) || 1; p.x += gx / gl * 0.04; p.z += gz / gl * 0.04; } } };
-        push(); for (let it = 0; it < 12; it++) { const q = pts.map((p) => ({ x: p.x, z: p.z })); for (let k = 1; k < pts.length - 1; k++) { pts[k].x = (q[k - 1].x + 2 * q[k].x + q[k + 1].x) / 4; pts[k].z = (q[k - 1].z + 2 * q[k].z + q[k + 1].z) / 4; } push(); }
-        HWY[li] = pts.map((p) => toLL(p.x, p.z)); } }
+        push(); for (let it = 0; it < 90; it++) { const q = pts.map((p) => ({ x: p.x, z: p.z })); for (let k = 1; k < pts.length - 1; k++) { pts[k].x = (q[k - 1].x + 2 * q[k].x + q[k + 1].x) / 4; pts[k].z = (q[k - 1].z + 2 * q[k].z + q[k + 1].z) / 4; } push(); }
+        HWY[li] = pts.map((p) => toLL(p.x, p.z)); }
+      // junctions: a highway that set off from another (I-91 from I-95 at New Haven, I-90 at Boston, the Turnpike and
+      // I-80 near New York) was rerouted on its own, so its end no longer met the other road -- a stub jutting off.
+      // Each such end is pinned onto the other highway's new line, and the last stretch eased into it.
+      const XY = HWY.map((l) => l.map(([la, lo]) => map.P(la, lo)));
+      for (let li = 0; li < HWY.length; li++) for (const end of [0, 1]) {
+        const pts = XY[li], e = end ? pts.length - 1 : 0, P = pts[e]; let best = null, bd = 0.9;
+        for (let lj = 0; lj < XY.length; lj++) if (lj !== li) for (const q of XY[lj]) { const d = Math.hypot(q.x - P.x, q.z - P.z); if (d < bd) { bd = d; best = q; } }
+        if (!best) continue; const dx = best.x - P.x, dz = best.z - P.z, N = Math.min(pts.length - 1, 24);
+        for (let k = 0; k <= N; k++) { const i = end ? e - k : e + k, w = Math.pow(1 - k / N, 2) * (3 - 2 * (1 - k / N)) ; pts[i].x += dx * (k === 0 ? 1 : w); pts[i].z += dz * (k === 0 ? 1 : w); } }
+      for (let li = 0; li < HWY.length; li++) HWY[li] = XY[li].map((p) => toLL(p.x, p.z)); }
     // the road bed: each highway gets an easy grade -- its ground height smoothed along it -- and the land is cut
     // and filled to that level along the way, so the road runs flat instead of bucking over every rise. Where a
     // ridge stands well above the grade, the highway goes through it in a tunnel instead.
@@ -2168,15 +2180,15 @@
       for (const l of HWY) { const bed = l.bed; let cur = [];
         for (let k = 0; k < bed.length; k++) { const p = bed[k];
           if (!p.tun) { cur.push(l[k]); continue; }
-          if (cur.length > 1) runs.push(cur); cur = [];
+          if (cur.length > 1) { cur.hi = HWY.indexOf(l); runs.push(cur); } cur = [];
           // a mouth where the road meets the hill (either end of a tunnel)
           const edge = (k > 0 && !bed[k - 1].tun) ? k - 1 : (k < bed.length - 1 && !bed[k + 1].tun) ? k + 1 : -1;
           if (edge >= 0) { const e = bed[edge], a = Math.atan2(p.x - e.x, p.z - e.z), g = new THREE.Group(), y = ground(e.x, e.z);
             const arch = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 20, 1, false, -Math.PI / 2, Math.PI), portalM); arch.rotation.x = Math.PI / 2; arch.scale.set(1, 1, 1); g.add(arch);
             const hole = new THREE.Mesh(new THREE.CircleGeometry(0.038, 20, 0, Math.PI), holeM); hole.position.z = 0.026; g.add(hole);
             g.position.set(e.x, y, e.z); g.rotation.y = a; root.add(g); } }
-        if (cur.length > 1) runs.push(cur); }
-      root.add(map.ribbon(runs.map((l) => l.map(([la, lo]) => [lo, la])), (x, z) => ground(x, z) + 0.005, 0.07, hwMat)); }
+        if (cur.length > 1) { cur.hi = HWY.indexOf(l); runs.push(cur); } }
+      runs.forEach((l, k) => root.add(map.ribbon([l.map(([la, lo]) => [lo, la])], (x, z) => ground(x, z) + 0.005 + l.hi * 0.0012, 0.07, hwMat))); }
     { // the reference's signature: thin glowing teal lines tracing the state borders and the coast
       const tealM = (o) => layer(new THREE.MeshStandardMaterial({ color: 0x2fd0c4, emissive: 0x2fd0c4, emissiveIntensity: night ? 1.6 : 0.55, roughness: 0.4, transparent: true, opacity: o }), 6);
       root.add(map.ribbon(borderLines.flat(), (x, z) => ground(x, z) + 0.006, 0.022, tealM(0.75)));
@@ -2204,7 +2216,7 @@
     // ships and sailboats on the Sound and the Atlantic
     const ships = [];
     for (let i = 0; i < 34; i++) {
-      const big = r() < 0.3, wet = (x, z) => landRaw(x, z) < 0.1;
+      const big = r() < 0.3, wet = (x, z) => landRaw(x, z) < 0.1 && sdN(x, z) < -0.32; // (well offshore: a course along the beach dragged its wake up the sand and over the road)
       const course = waterCourse(r, wet, () => { let x, z, k = 0; do { x = lerp(-14, 22, r()); z = lerp(-6, 16, r()); k++; } while (k < 40 && (landRaw(x, z) > 0.1 || (landRaw(x, z - 1) < 0.1 && landRaw(x + 1, z) < 0.1 && landRaw(x - 1, z) < 0.1 && r() < 0.8))); return [x, z]; }, big ? 0.05 : 0.09, big ? 0.28 : 0.12);
       if (!course) continue;
       const x = course.x0, z = course.z0, b = new THREE.Group();
