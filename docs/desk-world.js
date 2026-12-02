@@ -2617,8 +2617,8 @@
     const kMax = Number(opts.subframes) || 6;
     if (opts.gallery) { // every venue and landmark, one close-up each, for review
       const brShots = shots.filter((x) => x.S === BR), brT = (brShots[brShots.length - 3].t0 + 0.5) * 1000, neT = (finaleShot.t0 - 0.4) * 1000, list = [];
-      for (const [id, rg] of BR.rigs) { const a = rg.at; list.push({ name: 'br-' + rg.g.userData.team.name, t: brT, v: { pos: V(a.x + 0.3, a.y + 0.24, a.z + 0.36), look: V(a.x, a.y + 0.06, a.z) } }); }
-      for (const [id, rg] of NE.rigs) { const a = rg.at; list.push({ name: 'ne-' + rg.g.userData.team.name, t: neT, v: { pos: V(a.x + 0.85, a.y + 0.7, a.z + 1.05), look: V(a.x, a.y + 0.15, a.z) } }); }
+      for (const [id, rg] of BR.rigs) { const a = rg.at; list.push({ name: 'br-' + rg.g.userData.team.name, t: brT, v: { pos: V(a.x + 0.3, a.y + 0.24, a.z + 0.36), look: V(a.x, a.y + 0.06, a.z) } }, { name: 'br-' + rg.g.userData.team.name + '-back', t: brT, v: { pos: V(a.x - 0.28, a.y + 0.14, a.z - 0.34), look: V(a.x, a.y + 0.04, a.z) } }); } // (and from behind, low: where ground could poke through)
+      for (const [id, rg] of NE.rigs) { const a = rg.at; list.push({ name: 'ne-' + rg.g.userData.team.name, t: neT, v: { pos: V(a.x + 0.85, a.y + 0.7, a.z + 1.05), look: V(a.x, a.y + 0.15, a.z) } }, { name: 'ne-' + rg.g.userData.team.name + '-back', t: neT, v: { pos: V(a.x - 0.8, a.y + 0.4, a.z - 0.95), look: V(a.x, a.y + 0.1, a.z) } }); }
       for (const lp of NE.lmPops || []) { const a = lp.grp.position; list.push({ name: 'lm-' + lp.key, t: neT, v: { pos: V(a.x + 0.55, a.y + 0.4, a.z + 0.7), look: V(a.x, a.y + 0.1, a.z) } }); }
       for (const k of ['green', 'station', 'quarry', 'stonyCreekDock', 'branfordPoint']) if (LM[k]) { const a = BR.P(LM[k].lat, LM[k].lon), y = BR.groundAt(a.x, a.z); list.push({ name: 'bl-' + k, t: brT, v: { pos: V(a.x + 0.3, y + 0.22, a.z + 0.38), look: V(a.x, y + 0.02, a.z) } }); }
       for (let i = 0; i < list.length; i++) { galleryView = list[i].v; curScene = null; frame(list[i].t, 1000 / 30, 4); await opts.gallery.onFrame(cv, i, list[i].name); }
