@@ -25,6 +25,10 @@
   // Early-to-mid fall: about two thirds of the broadleaf trees have turned.
   const FALL = ['#e8913a', '#d6623a', '#f0b23e', '#c4384a', '#f2cc58', '#cf5a36', '#ea8038', '#b0323e', '#dcae42']; // (brighter: the woods read too dark)
   const STILL_GREEN = ['#5a9a46', '#69a84c', '#78b452', '#86ba5a', '#54903f', '#71a84a'];
+  // at night the ground is painted in dark night tones, so the woods get the same treatment -- darker and a
+  // little less saturated -- or bright daytime crowns sit on a black floor
+  const nightLeaf = (THREE, col, k = 0.58, desat = 0.35) => { const c = new THREE.Color(col), L = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b;
+    c.setRGB((c.r + (L - c.r) * desat) * k, (c.g + (L - c.g) * desat) * k, (c.b + (L - c.b) * desat) * k); return '#' + c.getHexString(); };
   const PINES = ['#346832', '#3d7438', '#2e602d']; // (they rendered nearly black in the woods)
   const FALLN = noise2(4711);
   // mostly green, with fall in patches (whole stands of red and gold together, like the reference) rather than sprinkled
@@ -793,6 +797,7 @@
   function plantForest(THREE, root, trees, envI, night, d0, d1, cell, nLeaves, g) {
     const M = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.85, vertexColors: true, envMapIntensity: envI }, o));
     const bark = () => new THREE.MeshStandardMaterial({ color: night ? 0x2e2016 : 0x6a4630, roughness: 0.9, envMapIntensity: envI });
+    if (night) for (const t of trees) if (typeof t.c === 'string') t.c = nightLeaf(THREE, t.c);
     const ticks = [], broad = trees.filter((t) => !t.pine), pines = trees.filter((t) => t.pine);
     [broad.filter((t, i) => i % 2 === 0), broad.filter((t, i) => i % 2)].forEach((lst, k) => { const sd = k ? 23 : 11, lt = lobeTree(THREE, sd, nLeaves);
       ticks.push(lodForest(THREE, root, lst, { far: [{ geo: lobeCrown(THREE, sd, 1), lo: lobeCrown(THREE, sd, 0), mat: foliage(THREE, M(), false) }],
@@ -980,7 +985,7 @@
       flags.push({ cloth, base: geo.attributes.position.array.slice(), ph: sx * 1.7 });
     }
     let light = null;
-    if (night) { light = new THREE.PointLight(0xffe8c0, 0, R * 3, 2); light.position.set(0, R * 1.1, 0); g.add(light); }
+    if (night) { light = new THREE.PointLight(0xffe8c0, 0, R * 3, 2); light.position.set(0, R * 1.1, 0); light.userData.full = 1.6 * (R * 1.1) * (R * 1.1); g.add(light); } // (scaled to the bowl: a fixed intensity this close blew the field out to white)
     const wave = (s) => {
       for (const f of flags) {
         const p = f.cloth.geometry.attributes.position, b = f.base;
@@ -1628,7 +1633,7 @@
     // read deeper and softer): the same rich color, just deeper, the bright yellows and reds most of all
     { const hsl = {}; for (const t of [...trees, ...farTrees]) { const c = new THREE.Color(t.c); c.getHSL(hsl); const warm = !t.pine && (hsl.h < 0.2 || hsl.h > 0.9);
       c.setHSL(hsl.h, Math.min(1, hsl.s * 1.05), hsl.l * (t.pine ? 0.62 : warm ? 0.82 : 0.8)); t.c = c.getStyle(); } } // pines too: they read much lighter here than in the Northeast
-    if (night) for (const t of [...trees, ...farTrees]) t.c = new THREE.Color(t.c).multiplyScalar(0.8).getStyle();
+    if (night) for (const t of farTrees) t.c = nightLeaf(THREE, t.c); // (the near woods get the same in plantForest)
     scatter(THREE, root, lobeCrown(THREE, 31, 1), leafMat, farTrees.filter((t) => !t.pine), false); // far away: the simple crowns, no shadow casting
     scatter(THREE, root, pineGeo(THREE), pineMat, farTrees.filter((t) => t.pine), false);
     const forestTick = plantForest(THREE, root, trees, envI, night, 3.4, 5.0, 0.5, 1000, 0.737); // detailed trees out to ~3.4-5 km from the camera
@@ -1910,6 +1915,7 @@
         const shade = (g, lo, hi) => { const a = g.attributes.position, c = []; for (let i = 0; i < a.count; i++) { const t = lo + (hi - lo) * clamp01((a.getY(i) + 0.5)); c.push(t, t, t); } g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); return g; };
         const ball = shade(new THREE.IcosahedronGeometry(0.55, 0).translate(0, 0.05, 0), 0.85, 1.1);
         const cone = shade(((gs) => { const P = [], N = []; for (const g of gs) { P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array); } const m = new THREE.BufferGeometry(); m.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); m.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); return m; })([new THREE.ConeGeometry(0.4, 0.55, 5, 1).translate(0, -0.15, 0), new THREE.ConeGeometry(0.28, 0.45, 5, 1).translate(0, 0.2, 0)].map((g) => g.toNonIndexed())), 0.75, 1.05);
+        if (night) for (const t of farTrees) t.c = nightLeaf(THREE, t.c);
         scatter(THREE, root, ball, foliage(THREE, FM(), false), farTrees.filter((t) => !t.pine), false);
         scatter(THREE, root, cone, foliage(THREE, FM(), true), farTrees.filter((t) => t.pine), false);
         console.log(`[world] far land: ${t1 + t2} triangles, ${farTrees.length} low-poly trees beyond the map`); }
@@ -2529,8 +2535,8 @@
       const land = style === 'drop' ? since - 0.45 : since - 0.15, bk = clamp01(land / 0.7);
       rg.ring.material.opacity = land > 0 ? Math.pow(1 - bk, 2) * 0.5 : 0; rg.ring.scale.setScalar(rg.size * lerp(0.5, 2.2, easeOut(bk)));
       rg.beam.material.opacity = style === 'beam' ? Math.max(0, Math.sin(clamp01(since / 1.2) * Math.PI)) * 0.5 : 0;
-      if (rg.st.light) rg.st.light.intensity = (S.night ? 0.6 : 0) * clamp01(since / 0.6);
-      for (const tw of rg.st.towers) { const k = clamp01(since / 0.5); tw.material.emissiveIntensity = (S.night ? 1.8 : 0.4) * k; if (tw.userData.glow) tw.userData.glow.material.opacity = (S.night ? 0.95 : 0.18) * k; }
+      if (rg.st.light) rg.st.light.intensity = (S.night ? rg.st.light.userData.full : 0) * clamp01(since / 0.6);
+      for (const tw of rg.st.towers) { const k = clamp01(since / 0.5); tw.material.emissiveIntensity = (S.night ? 1.2 : 0.4) * k; if (tw.userData.glow) tw.userData.glow.material.opacity = (S.night ? 0.5 : 0.18) * k; }
     };
     let galleryView = null; // review mode: a fixed close-up camera on one model (opts.gallery)
     const step = (el) => {
