@@ -120,10 +120,12 @@
       for (const line of lines) {
         let r = ringXY(line);
         if (drape) { const out = [r[0]]; for (let i = 1; i < r.length; i++) { const [ax, an] = r[i - 1], [bx, bn] = r[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bn - an) / 0.025)); for (let k = 1; k <= n; k++) out.push([ax + (bx - ax) * k / n, an + (bn - an) * k / n]); } r = out; } // (draped finely, so hills between samples can't rise over it)
-        for (let i = 0; i < r.length - 1; i++) {
-          const [x1, n1] = r[i], [x2, n2] = r[i + 1], dx = x2 - x1, dz = -(n2 - n1), L = Math.hypot(dx, dz) || 1, px = (-dz / L) * width / 2, pz = (dx / L) * width / 2;
-          // each edge draped at its own ground height (on a slope the uphill edge was sinking into the hillside)
-          const a = [x1 - px, Y(x1 - px, -n1 - pz), -n1 - pz], b = [x1 + px, Y(x1 + px, -n1 + pz), -n1 + pz], c = [x2 + px, Y(x2 + px, -n2 + pz), -n2 + pz], d = [x2 - px, Y(x2 - px, -n2 - pz), -n2 - pz];
+        // corners shared between neighbouring pieces (a mitred join), so a bend is one smooth strip -- each piece
+        // squared off on its own left notches and overlaps at every turn; each edge draped at its own ground height
+        const side = r.map((pt, i) => { const p0 = r[Math.max(0, i - 1)], p1 = r[Math.min(r.length - 1, i + 1)]; let dx = p1[0] - p0[0], dz = -(p1[1] - p0[1]); const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+          let k = 1; if (i > 0 && i < r.length - 1) { const ax = r[i][0] - r[i - 1][0], az = -(r[i][1] - r[i - 1][1]), al = Math.hypot(ax, az) || 1; k = 1 / Math.max(0.5, (ax * dx + az * dz) / al); }
+          const px = -dz * width / 2 * k, pz = dx * width / 2 * k, x = pt[0], z = -pt[1]; return { l: [x - px, Y(x - px, z - pz), z - pz], r: [x + px, Y(x + px, z + pz), z + pz] }; });
+        for (let i = 0; i < r.length - 1; i++) { const a = side[i].l, b = side[i].r, c = side[i + 1].r, d = side[i + 1].l;
           pos.push(...a, ...c, ...b, ...a, ...d, ...c); // (NB: these face down -- a ribbon meant to be seen needs side: DoubleSide)
         }
       }
@@ -2041,7 +2043,14 @@
         let pts = []; const ll = HWY[li].map(([la, lo]) => map.P(la, lo));
         for (let k = 0; k < ll.length - 1; k++) { const A = ll[k], B = ll[k + 1], n = Math.max(1, Math.ceil(Math.hypot(B.x - A.x, B.z - A.z) / 0.05)); for (let j = 0; j < n; j++) pts.push({ x: A.x + (B.x - A.x) * j / n, z: A.z + (B.z - A.z) * j / n }); }
         pts.push(ll[ll.length - 1]);
-        const push = () => { for (const p of pts) for (const c of cityRings) { const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz); if (d < c.r) { const k = d > 1e-4 ? c.r / d : 1; p.x = c.x + (d > 1e-4 ? dx : c.r) * k; p.z = c.z + (d > 1e-4 ? dz : 0) * k; } } };
+        const INL = 0.2; // (how far inland of the beach a highway stays: ~5 km, clear of the sand)
+        const push = () => { for (const p of pts) {
+          for (const c of cityRings) { const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz); if (d >= c.r) continue;
+            // out to the ring's edge -- on whichever side is land (a coastal city's outward side is the sea)
+            const a0 = Math.atan2(dz, dx); let best = null; for (let k = 0; k <= 36 && !best; k++) for (const sg of [1, -1]) { const a = a0 + sg * k * 0.087, x = c.x + Math.cos(a) * c.r, z = c.z + Math.sin(a) * c.r; if (sdN(x, z) >= INL) { best = { x, z }; break; } }
+            if (best) { p.x = best.x; p.z = best.z; } }
+          // never down onto the beach or into the water: step up the shore's slope until well inland
+          for (let t = 0; t < 30 && sdN(p.x, p.z) < INL; t++) { const e = 0.02, gx = sdN(p.x + e, p.z) - sdN(p.x - e, p.z), gz = sdN(p.x, p.z + e) - sdN(p.x, p.z - e), gl = Math.hypot(gx, gz) || 1; p.x += gx / gl * 0.04; p.z += gz / gl * 0.04; } } };
         push(); for (let it = 0; it < 12; it++) { const q = pts.map((p) => ({ x: p.x, z: p.z })); for (let k = 1; k < pts.length - 1; k++) { pts[k].x = (q[k - 1].x + 2 * q[k].x + q[k + 1].x) / 4; pts[k].z = (q[k - 1].z + 2 * q[k].z + q[k + 1].z) / 4; } push(); }
         HWY[li] = pts.map((p) => toLL(p.x, p.z)); } }
     const hwyPts = []; for (const l of HWY) for (const [la, lo] of l) { const c = map.P(la, lo); hwyPts.push(c); }
