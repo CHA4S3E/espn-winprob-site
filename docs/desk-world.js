@@ -2558,6 +2558,13 @@
       if (opts.keyframes.pathLog) for (let tt = 0.05; tt < total - 0.05; tt += 0.1) { const a2 = camFor(tt - 0.05), b2 = camFor(tt + 0.05); if (a2.S !== b2.S) continue; const S2 = a2.S, h = Math.max(0.05, a2.pos.y - (S2.groundAt ? S2.groundAt(a2.pos.x, a2.pos.z) : 0));
         const yaw = (q2) => Math.atan2(q2.look.x - q2.pos.x, q2.look.z - q2.pos.z); let dy = yaw(b2) - yaw(a2); dy = Math.atan2(Math.sin(dy), Math.cos(dy));
         console.log('[world] path', tt.toFixed(2), (a2.pos.distanceTo(b2.pos) / 0.1 / h).toFixed(3), (Math.abs(dy) / 0.1).toFixed(3), S2 === NE ? 'NE' : 'BR', a2.pos.x.toFixed(2), a2.pos.y.toFixed(2), a2.pos.z.toFixed(2), a2.look.x.toFixed(2), a2.look.z.toFixed(2)); }
+      // (review aid: where every stadium sits on screen through the film, and how big)
+      if (opts.keyframes.pathLog) { const pc = new THREE.PerspectiveCamera(36, W / H, 0.01, 500), q3 = new THREE.Vector3();
+        for (const [S3, tag] of [[BR, 'BR'], [NE, 'NE']]) for (const [id, rg] of S3.rigs) console.log('[world] rig', tag, id, rg.at.x.toFixed(3), rg.at.z.toFixed(3), JSON.stringify(rg.g.userData.team.name));
+        for (let tt = 0.05; tt < total; tt += 0.1) { const c3 = camFor(tt), S3 = c3.S; if (!S3.rigs) continue; pc.position.copy(c3.pos); pc.lookAt(c3.look); pc.updateMatrixWorld(); const out = [];
+          for (const [id, rg] of S3.rigs) { q3.set(rg.at.x, rg.at.y + rg.size * 0.3, rg.at.z); const d = q3.distanceTo(c3.pos); q3.project(pc); if (q3.z > 1 || Math.abs(q3.x) > 1 || Math.abs(q3.y) > 1) continue;
+            out.push(id + ':' + q3.x.toFixed(2) + ':' + q3.y.toFixed(2) + ':' + (rg.size / (d * Math.tan(18 * D2R))).toFixed(3)); }
+          console.log('[world] vis', tt.toFixed(2), S3 === NE ? 'NE' : 'BR', out.join(' ')); } }
       for (let i = 0; i < opts.keyframes.times.length; i++) { curScene = null; frame(opts.keyframes.times[i] * 1000, 1000 / 30, kMax); await opts.keyframes.onFrame(cv, i); } }
     else if (opts.record) { // (record.shard = [i, n]: only frames i, i+n, i+2n..., so several renderers can share it; each frame depends only on its time)
       const n = Math.round(total * opts.record.fps), fm = 1000 / opts.record.fps, sh = opts.record.shard || [0, 1], skip = new Set(opts.record.skip || []);
