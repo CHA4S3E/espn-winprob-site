@@ -2629,6 +2629,8 @@
       if (opts.keyframes.pathLog) for (let tt = 0.05; tt < total - 0.05; tt += 0.1) { const a2 = camFor(tt - 0.05), b2 = camFor(tt + 0.05); if (a2.S !== b2.S) continue; const S2 = a2.S, h = Math.max(0.05, a2.pos.y - (S2.groundAt ? S2.groundAt(a2.pos.x, a2.pos.z) : 0));
         const yaw = (q2) => Math.atan2(q2.look.x - q2.pos.x, q2.look.z - q2.pos.z); let dy = yaw(b2) - yaw(a2); dy = Math.atan2(Math.sin(dy), Math.cos(dy));
         console.log('[world] path', tt.toFixed(2), (a2.pos.distanceTo(b2.pos) / 0.1 / h).toFixed(3), (Math.abs(dy) / 0.1).toFixed(3), S2 === NE ? 'NE' : 'BR', a2.pos.x.toFixed(2), a2.pos.y.toFixed(2), a2.pos.z.toFixed(2), a2.look.x.toFixed(2), a2.look.z.toFixed(2)); }
+      // (for the soundtrack: the moment each emblem hits its mark, by its entrance style)
+      if (opts.keyframes.pathLog) { const HIT = { drop: 0.45, rise: 0.35, beam: 0.3, spin: 0.5 }; for (const [id, r2] of rises) { const tm = emblems.get(id).userData.team; console.log('[world] land', JSON.stringify(tm.name), (r2.t + (HIT[r2.style] || 0.4)).toFixed(3), r2.style); } }
       // (review aid: does the ground stay level under each stadium and its props? the terrain's height
       // around each one, out past its props, against the height the stadium stands at)
       if (opts.keyframes.pathLog) for (const [S3, tag, RR] of [[BR, 'BR', 0.11], [NE, 'NE', 0.32]]) for (const [id, rg] of S3.rigs) { let lo = 1e9, hi = -1e9, worst = 0;
