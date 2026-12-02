@@ -1575,7 +1575,7 @@
     // the town line glows faintly
     root.add(map.ribbon(B.town.map((p) => p[0]).filter((ring) => ring.length > 60), (x, z) => top(x, z) + 0.0012, 0.016, layer(new THREE.MeshBasicMaterial({ color: night ? 0x7fd8ff : 0xfff2c0, transparent: true, opacity: 0.6 }), 4)));
     // roads: I-95 and Route 1, with traffic
-    const asph = layer(new THREE.MeshStandardMaterial({ color: night ? 0x232833 : 0x4b4f57, roughness: 0.8, emissive: night ? 0x3a2408 : 0, emissiveIntensity: 1 }), 4);
+    const asph = layer(new THREE.MeshStandardMaterial({ color: night ? 0x4a4c52 : 0x4b4f57, roughness: 0.8, emissive: night ? 0x3a2a12 : 0, emissiveIntensity: 1 }), 4); // (at night a lit asphalt gray, so the road reads under its traffic)
     const i95 = (B.roads && B.roads.i95) || [], us1 = (B.roads && B.roads.us1) || [];
     root.add(map.ribbon(i95, (x, z) => top(x, z) + 0.0016, 0.06, asph)); root.add(map.ribbon(us1, (x, z) => top(x, z) + 0.0012, 0.03, asph));
     const lanes = i95.map((l) => map.path(l)), lanes1 = us1.filter((l) => l.length > 4).map((l) => map.path(l));
@@ -2121,7 +2121,7 @@
       [[41.31, -72.92], [41.76, -72.68], [42.1, -72.59], [42.6, -72.55], [43.12, -72.45], [43.64, -72.32], [44.43, -72.0]],
       [[40.92, -74.17], [40.98, -75.2], [41.13, -76.13], [41.05, -77.6], [41.0, -78.6], [41.0, -80.4]],
       [[40.73, -74.17], [40.22, -74.76], [39.95, -75.16]]];
-    const hwMat = layer(new THREE.MeshStandardMaterial({ color: night ? 0x2a2722 : 0x6a6a6a, roughness: 0.8, emissive: night ? 0x3a2408 : 0 }), 5);
+    const hwMat = layer(new THREE.MeshStandardMaterial({ color: night ? 0x4a4a4e : 0x6a6a6a, roughness: 0.8, emissive: night ? 0x3a2a12 : 0 }), 5);
     root.add(map.ribbon(HWY.map((l) => l.map(([la, lo]) => [lo, la])), (x, z) => ground(x, z) + 0.005, 0.07, hwMat));
     { // the reference's signature: thin glowing teal lines tracing the state borders and the coast
       const tealM = (o) => layer(new THREE.MeshStandardMaterial({ color: 0x2fd0c4, emissive: 0x2fd0c4, emissiveIntensity: night ? 1.6 : 0.55, roughness: 0.4, transparent: true, opacity: o }), 6);
