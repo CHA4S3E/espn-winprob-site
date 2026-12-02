@@ -1974,7 +1974,10 @@
     const nearRoad = (x, z, maxd) => { const cx = Math.floor(x / RC), cz = Math.floor(z / RC); let best = null, bd = maxd; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const a = RH.get((cx + i) + ':' + (cz + j)); if (a) for (const p of a) { const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } } } return best ? { p: best, d: bd } : null; };
     const Hgt = (x, z) => { const b = Hgt0(x, z), q = nearRoad(x, z, 0.3); if (!q || q.p.tun) return b; const w = 1 - sstepN(0.06, 0.3, q.d); return b + (q.p.hs - b) * w; };
     const shoreN = (x, z) => lerp(-0.03, TY, sstepN(-0.04, 0.16, sdN(x, z))); // ~4 km of beach at the true coastline
-    const ground = (x, z) => (sdN(x, z) > -0.06 ? shoreN(x, z) + Hgt(x, z) : 0);
+    // the hills fade out before the beach: the land's cut edge (on the terrain grid, stair-stepped) must stay under the
+    // water, or it pokes up through the sea as a row of sawtooth teeth
+    const hillAt = (x, z) => Hgt(x, z) * sstepN(0.02, 0.2, sdN(x, z));
+    const ground = (x, z) => (sdN(x, z) > -0.1 ? shoreN(x, z) + hillAt(x, z) : 0);
     {
       const NX = 860, NZc = 660, hgrid = new Float32Array((NX + 1) * (NZc + 1)), W = BOX.x1 - BOX.x0, D = BOX.z1 - BOX.z0, pos = new Float32Array((NX + 1) * (NZc + 1) * 3), col = new Float32Array((NX + 1) * (NZc + 1) * 3), uv = new Float32Array((NX + 1) * (NZc + 1) * 2), on = new Uint8Array((NX + 1) * (NZc + 1));
       // state colors (and the land beyond the states), from a raster of the state shapes
@@ -1989,7 +1992,7 @@
       let v = 0;
       for (let j = 0; j <= NZc; j++) for (let i = 0; i <= NX; i++, v++) {
         const x = BOX.x0 + W * i / NX, z = BOX.z0 + D * j / NZc, h = Hgt(x, z);
-        pos[v * 3] = x; pos[v * 3 + 1] = shoreN(x, z) + h; pos[v * 3 + 2] = z; uv[v * 2] = i / NX; uv[v * 2 + 1] = j / NZc; on[v] = sdN(x, z) > -0.06 ? 1 : 0;
+        pos[v * 3] = x; pos[v * 3 + 1] = shoreN(x, z) + h * sstepN(0.02, 0.2, sdN(x, z)); pos[v * 3 + 2] = z; uv[v * 2] = i / NX; uv[v * 2 + 1] = j / NZc; on[v] = sdN(x, z) > -0.1 ? 1 : 0;
         hgrid[v] = h; col[v * 3] = col[v * 3 + 1] = col[v * 3 + 2] = 1;
       }
       const colorAt = (x, z, h, c) => {
