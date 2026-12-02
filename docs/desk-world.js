@@ -119,12 +119,12 @@
       const pos = [], drape = typeof y === 'function', Y = drape ? y : () => y;
       for (const line of lines) {
         let r = ringXY(line);
-        if (drape) { const out = [r[0]]; for (let i = 1; i < r.length; i++) { const [ax, an] = r[i - 1], [bx, bn] = r[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bn - an) / 0.08)); for (let k = 1; k <= n; k++) out.push([ax + (bx - ax) * k / n, an + (bn - an) * k / n]); } r = out; }
+        if (drape) { const out = [r[0]]; for (let i = 1; i < r.length; i++) { const [ax, an] = r[i - 1], [bx, bn] = r[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bn - an) / 0.025)); for (let k = 1; k <= n; k++) out.push([ax + (bx - ax) * k / n, an + (bn - an) * k / n]); } r = out; } // (draped finely, so hills between samples can't rise over it)
         for (let i = 0; i < r.length - 1; i++) {
           const [x1, n1] = r[i], [x2, n2] = r[i + 1], dx = x2 - x1, dz = -(n2 - n1), L = Math.hypot(dx, dz) || 1, px = (-dz / L) * width / 2, pz = (dx / L) * width / 2;
-          const y1 = Y(x1, -n1), y2 = Y(x2, -n2);
-          const a = [x1 - px, y1, -n1 - pz], b = [x1 + px, y1, -n1 + pz], c = [x2 + px, y2, -n2 + pz], d = [x2 - px, y2, -n2 - pz];
-          pos.push(...a, ...c, ...b, ...a, ...d, ...c);
+          // each edge draped at its own ground height (on a slope the uphill edge was sinking into the hillside)
+          const a = [x1 - px, Y(x1 - px, -n1 - pz), -n1 - pz], b = [x1 + px, Y(x1 + px, -n1 + pz), -n1 + pz], c = [x2 + px, Y(x2 + px, -n2 + pz), -n2 + pz], d = [x2 - px, Y(x2 - px, -n2 - pz), -n2 - pz];
+          pos.push(...a, ...c, ...b, ...a, ...d, ...c); // (NB: these face down -- a ribbon meant to be seen needs side: DoubleSide)
         }
       }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
@@ -1575,9 +1575,9 @@
     // the town line glows faintly
     root.add(map.ribbon(B.town.map((p) => p[0]).filter((ring) => ring.length > 60), (x, z) => top(x, z) + 0.0012, 0.016, layer(new THREE.MeshBasicMaterial({ color: night ? 0x7fd8ff : 0xfff2c0, transparent: true, opacity: 0.6 }), 4)));
     // roads: I-95 and Route 1, with traffic
-    const asph = layer(new THREE.MeshStandardMaterial({ color: night ? 0x4a4c52 : 0x4b4f57, roughness: 0.8, emissive: night ? 0x3a2a12 : 0, emissiveIntensity: 1 }), 4); // (at night a lit asphalt gray, so the road reads under its traffic)
+    const asph = layer(new THREE.MeshStandardMaterial({ color: night ? 0x4a4c52 : 0x4b4f57, roughness: 0.8, emissive: night ? 0x3a2a12 : 0, emissiveIntensity: 1, side: THREE.DoubleSide }), 4); // (double-sided: the ribbon faces down, and single-sided it was never seen) // (at night a lit asphalt gray, so the road reads under its traffic)
     const i95 = (B.roads && B.roads.i95) || [], us1 = (B.roads && B.roads.us1) || [];
-    root.add(map.ribbon(i95, (x, z) => top(x, z) + 0.0016, 0.06, asph)); root.add(map.ribbon(us1, (x, z) => top(x, z) + 0.0012, 0.03, asph));
+    root.add(map.ribbon(i95, (x, z) => top(x, z) + 0.004, 0.08, asph)); root.add(map.ribbon(us1, (x, z) => top(x, z) + 0.0035, 0.04, asph)); // (a touch wider than life, so they read from the air)
     const lanes = i95.map((l) => map.path(l)), lanes1 = us1.filter((l) => l.length > 4).map((l) => map.path(l));
     const carGeo = roundBox(THREE, 0.22).scale(0.022, 0.011, 0.011), cars = [];
     const carMat = new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.3, emissive: night ? 0xffe2a0 : 0x000000, emissiveIntensity: night ? 1.2 : 0 });
@@ -1587,6 +1587,8 @@
     if (carMesh) { cars.forEach((c, i) => carMesh.setColorAt(i, new THREE.Color(night ? '#ffd27a' : c.c))); root.add(carMesh); }
     // trees, houses; kept clear of the stadiums and roads
     const nearSpot = (x, z, d) => spotPts.some((p) => Math.hypot(p.x - x, p.z - z) < d);
+    const roadPtsB = []; for (const [ls, w] of [[lanes, 0.045], [lanes1, 0.025]]) for (const ln of ls) for (let d = 0; d < ln.len; d += 0.02) { const p = ln.at(d); roadPtsB.push([p.x, p.z, w]); }
+    const onRoadB = (x, z, rr) => roadPtsB.some(([px, pz, w]) => Math.abs(px - x) < w + rr && Math.abs(pz - z) < w + rr && Math.hypot(px - x, pz - z) < w + rr);
     const nearRoad = (x, z) => lanes.some((ln) => { for (let d = 0; d < ln.len; d += 0.08) { const p = ln.at(d); if (Math.abs(p.x - x) < 0.05 && Math.abs(p.z - z) < 0.05) return true; } return false; });
     const [lon0, lat0, lon1, lat1] = B.box, pa = map.P(lat0, lon0), pb = map.P(lat1, lon1);
     const trees = [], houses = [], roofs = [], windows = [], chimneys = [];
@@ -1598,6 +1600,7 @@
     // (ghost: draw the same random numbers but place nothing -- keeps the rest of the town's layout fixed)
     const house = (x, z, s, ry, big, ghost) => {
       if (sdB(x, z) < 0.03) return; // not on the beach, not in the surf
+      if (onRoadB(x, z, s * 0.7)) return; // not on I-95 or Route 1 (cars drove through them)
       for (const [k, rr] of [['green', 0.19], ['station', 0.1], ['quarry', 0.2], ['stonyCreekDock', 0.07]]) if (LM[k]) { const c = map.P(LM[k].lat, LM[k].lon); if (Math.hypot(c.x - x, c.z - z) < rr) return; } // not inside a landmark (one sat in the quarry pool)
       const w = s * (0.9 + r() * 0.6), y = top(x, z), hc = HC[Math.floor(r() * HC.length)], hgt = s * (big ? 1.6 : 0.85);
       if (!ghost) houses.push({ x, y: y + hgt / 2, z, s: w, sy: hgt, sz: s, ry, c: night ? new THREE.Color(hc).multiplyScalar(0.72).getStyle() : hc });
@@ -1663,8 +1666,8 @@
     const solid = keepOut(0.06);
     for (const h of houses) solid.add(h.x, h.z, Math.max(h.s, h.sz || h.s) * 0.75);
     for (const st of streets) { const ca = Math.cos(-st.ry), sa = Math.sin(-st.ry), hl = st.sx / 2; solid.line([[st.x - ca * hl, st.z - sa * hl], [st.x + ca * hl, st.z + sa * hl]], 0.008, 0.02); }
-    for (const ln of lanes) for (let d = 0; d < ln.len; d += 0.03) { const p = ln.at(d); solid.add(p.x, p.z, 0.034); }
-    for (const ln of lanes1) for (let d = 0; d < ln.len; d += 0.03) { const p = ln.at(d); solid.add(p.x, p.z, 0.02); }
+    for (const ln of lanes) for (let d = 0; d < ln.len; d += 0.03) { const p = ln.at(d); solid.add(p.x, p.z, 0.05); }
+    for (const ln of lanes1) for (let d = 0; d < ln.len; d += 0.03) { const p = ln.at(d); solid.add(p.x, p.z, 0.03); }
     for (const [k, rr] of [['green', 0.2], ['station', 0.09], ['quarry', 0.17], ['stonyCreekDock', 0.06], ['branfordPoint', 0.05]]) if (LM[k]) { const c = map.P(LM[k].lat, LM[k].lon); solid.add(c.x, c.z, rr); }
     for (const p of spotPts) solid.add(p.x, p.z, STAD_R * 2.35);
     // woods: bigger trees in dense stands, out of the neighborhoods, marshes and fields
@@ -2017,13 +2020,32 @@
       const s = 0.06 + r() * 0.06, pine = r() < 0.3 + clamp01(h / 0.8) * 0.4, y0 = TY + h;
       trees.push({ x, y: y0 + (pine ? s * 0.9 : s * 0.6), z, s, sy: pine ? s * 1.8 : s * 1.0, ry: r() * 6.28, pine, c: pine ? PINES[Math.floor(r() * 3)] : leafColor(r, x, z, 1.1) });
     }
-    const city = (lat, lon, n, h, spread) => { const c = map.P(lat, lon); for (let i = 0; i < n; i++) { const x = c.x + (r() - 0.5) * spread, z = c.z + (r() - 0.5) * spread, hh = h * 0.6 * (0.3 + r() * r()); if (nearSpot(x, z, 1.0)) continue; const tw0 = 0.09 + r() * 0.06, tc = ['#c9d3dc', '#9fb0c0', '#e6e9ec', '#7f93a6', '#b8a58e', '#a8b8a8'][Math.floor(r() * 6)], gy = ground(x, z); towers.push({ x, y: gy + hh / 2, z, s: tw0, sy: hh, c: tc });
+    const cityRings = []; // (each skyline's footprint: the highways bend round these)
+    const city = (lat, lon, n, h, spread) => { const c = map.P(lat, lon); cityRings.push({ x: c.x, z: c.z, r: spread * 0.71 + 0.2 }); for (let i = 0; i < n; i++) { const x = c.x + (r() - 0.5) * spread, z = c.z + (r() - 0.5) * spread, hh = h * 0.6 * (0.3 + r() * r()); if (nearSpot(x, z, 1.0)) continue; const tw0 = 0.09 + r() * 0.06, tc = ['#c9d3dc', '#9fb0c0', '#e6e9ec', '#7f93a6', '#b8a58e', '#a8b8a8'][Math.floor(r() * 6)], gy = ground(x, z); towers.push({ x, y: gy + hh / 2, z, s: tw0, sy: hh, c: tc });
         // a skyline, not boxes: setbacks stepping up the taller towers, mechanical units and a mast on the roofs
         let topY = gy + hh, w = tw0; if (hh > 0.12) for (let k = 0; k < 1 + (hh > 0.22 ? 1 : 0); k++) { const sh = hh * (0.22 - k * 0.06); w *= 0.72; towers.push({ x, y: topY + sh / 2, z, s: w, sy: sh, c: tc }); topY += sh; }
         roofUnits.push({ x: x + (r() - 0.5) * w * 0.3, y: topY + 0.006, z: z + (r() - 0.5) * w * 0.3, s: w * 0.35, sy: 0.012, sz: w * 0.28, c: '#8a8e94' }); if (hh > 0.25) roofUnits.push({ x, y: topY + 0.04, z, s: 0.006, sy: 0.08, c: '#c8ccd2' }); if (night) for (let k = 0; k < 3; k++) { const lx = x + (r() - 0.5) * 0.4, lz = z + (r() - 0.5) * 0.4; lights.push({ x: lx, y: ground(lx, lz) + 0.006, z: lz, s: 0.03, c: '#ffc46b' }); } } };
     let slTick = () => {};
     if (night) slTick = citySearchlights(THREE, root, [[44.48, -73.21, 0.2], [43.05, -76.15, -0.15], [42.89, -78.87, 0.25], [41.41, -75.66, -0.2], [40.27, -76.88, 0.1], [44.31, -69.78, -0.25], [43.2, -71.54, 0.15], [42.1, -75.9, 0.3], [44.8, -74.9, -0.1]].map(([la, lo, tl]) => { const c = map.P(la, lo); return { x: c.x, y: ground(c.x, c.z) + 0.05, z: c.z, fan: 1, tilt: tl }; }), 6, 0.45); // single beams out round the edges -- a background touch, not a feature
     city(42.357, -71.06, 60, 1.3, 0.6); city(40.75, -73.99, 110, 2.2, 0.9); city(41.76, -72.68, 18, 0.6, 0.35); city(39.95, -75.16, 50, 1.4, 0.6); city(43.66, -70.26, 12, 0.4, 0.3); city(42.1, -72.59, 10, 0.5, 0.35); city(41.82, -71.41, 12, 0.6, 0.35); city(42.65, -73.75, 8, 0.4, 0.3); city(43.07, -70.76, 6, 0.3, 0.25); city(41.31, -72.92, 10, 0.35, 0.3); city(40.79, -77.86, 6, 0.25, 0.25);
+    // highways with traffic: I-95 along the coast, I-90 across Massachusetts and New York, I-91 up the Connecticut River, I-80 across PA
+    const HWY = [[[40.73, -74.17], [40.95, -73.86], [41.05, -73.54], [41.18, -73.19], [41.31, -72.92], [41.32, -72.08], [41.42, -71.9], [41.8, -71.41], [42.23, -71.17], [42.53, -70.95], [42.87, -70.87], [43.08, -70.76], [43.66, -70.27], [44.08, -69.97], [44.8, -68.78]],
+      [[42.36, -71.06], [42.27, -71.8], [42.14, -72.55], [42.29, -73.25], [42.65, -73.75], [43.05, -76.15], [43.15, -77.61], [42.89, -78.88]],
+      [[41.31, -72.92], [41.76, -72.68], [42.1, -72.59], [42.6, -72.55], [43.12, -72.45], [43.64, -72.32], [44.43, -72.0]],
+      [[40.92, -74.17], [40.98, -75.2], [41.13, -76.13], [41.05, -77.6], [41.0, -78.6], [41.0, -80.4]],
+      [[40.73, -74.17], [40.22, -74.76], [39.95, -75.16]]];
+    // ...and the highways bend round the cities instead of running through the towers: densified, any
+    // stretch inside a skyline pushed out to its edge, then eased so the detour is a smooth curve
+    { const toLL = (x, z) => [42.3 - z / map.kz, x / map.kx - 73.6]; // (the map's projection, inverted: [lat, lon])
+      for (let li = 0; li < HWY.length; li++) {
+        let pts = []; const ll = HWY[li].map(([la, lo]) => map.P(la, lo));
+        for (let k = 0; k < ll.length - 1; k++) { const A = ll[k], B = ll[k + 1], n = Math.max(1, Math.ceil(Math.hypot(B.x - A.x, B.z - A.z) / 0.05)); for (let j = 0; j < n; j++) pts.push({ x: A.x + (B.x - A.x) * j / n, z: A.z + (B.z - A.z) * j / n }); }
+        pts.push(ll[ll.length - 1]);
+        const push = () => { for (const p of pts) for (const c of cityRings) { const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz); if (d < c.r) { const k = d > 1e-4 ? c.r / d : 1; p.x = c.x + (d > 1e-4 ? dx : c.r) * k; p.z = c.z + (d > 1e-4 ? dz : 0) * k; } } };
+        push(); for (let it = 0; it < 12; it++) { const q = pts.map((p) => ({ x: p.x, z: p.z })); for (let k = 1; k < pts.length - 1; k++) { pts[k].x = (q[k - 1].x + 2 * q[k].x + q[k + 1].x) / 4; pts[k].z = (q[k - 1].z + 2 * q[k].z + q[k + 1].z) / 4; } push(); }
+        HWY[li] = pts.map((p) => toLL(p.x, p.z)); } }
+    const hwyPts = []; for (const l of HWY) for (const [la, lo] of l) { const c = map.P(la, lo); hwyPts.push(c); }
+    const nearHwy = (x, z, d) => hwyPts.some((p) => Math.abs(p.x - x) < d + 0.06 && Math.abs(p.z - z) < d + 0.06 && Math.hypot(p.x - x, p.z - z) < d + 0.06); // (the road is ~0.07 wide; points every ~0.05)
     if (night) for (let i = 0; i < 6000; i++) { const x = lerp(-30, 26, r()), z = lerp(-24, 18, r()); if (top(x, z) >= 0.112 && r() < 0.35) lights.push({ x, y: ground(x, z) + 0.004, z, s: 0.02 + r() * 0.02, c: r() < 0.8 ? '#ffb85c' : '#ffe2a6' }); }
     // towns: little clusters of houses and a white steeple across New England and New York
     const tHouses = [], tRoofs = [], tWin = [], tChim = [], steeples = [], lighthousesAt = [];
@@ -2031,7 +2053,8 @@
     for (const [la, lo] of TOWNS) {
       const c = map.P(la, lo); if (top(c.x, c.z) < 0.112 || nearSpot(c.x, c.z, 1.2)) continue;
       for (let i = 0; i < 26; i++) {
-        const a = r() * 6.28, d = Math.sqrt(r()) * 0.42, x = c.x + Math.cos(a) * d, z = c.z + Math.sin(a) * d; if (top(x, z) < 0.112 || sdN(x, z) < 0.12) continue; // not on the beach
+        let a = r() * 6.28, d = Math.sqrt(r()) * 0.42, x = c.x + Math.cos(a) * d, z = c.z + Math.sin(a) * d; if (top(x, z) < 0.112 || sdN(x, z) < 0.12) continue; // not on the beach
+        for (let t = 0; t < 8 && nearHwy(x, z, 0.06); t++) { a += 0.9; d = Math.min(0.5, d + 0.06); x = c.x + Math.cos(a) * d; z = c.z + Math.sin(a) * d; } if (nearHwy(x, z, 0.06) || top(x, z) < 0.112) continue; // (moved off the highway, or left out)
         const sz = 0.035 + r() * 0.025, ry = r() * 6.28, hc = HC2[Math.floor(r() * HC2.length)];
         const gy = ground(x, z);
         tHouses.push({ x, y: gy + sz * 0.4, z, s: sz, sy: sz * 0.8, ry, c: night ? new THREE.Color(hc).multiplyScalar(0.72).getStyle() : hc });
@@ -2040,6 +2063,7 @@
       }
       const st = new THREE.Group(), wm = new THREE.MeshStandardMaterial({ color: 0xf7f5ef, emissive: night ? 0x2a2a30 : 0 });
       const body = new THREE.Mesh(roundBox(THREE, 0.08).scale(0.07, 0.07, 0.12), wm); body.position.y = 0.035; const spire = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.14, 20), wm); spire.position.set(0, 0.14, 0.05);
+      { let k = 0; while (nearHwy(c.x, c.z, 0.08) && k++ < 12) { c.x += 0.05; c.z += 0.03; } } // (the steeple steps off the highway)
       st.add(body, spire); st.position.set(c.x, ground(c.x, c.z), c.z); steeples.push(c); st.traverse((m) => { m.castShadow = true; }); root.add(st);
     }
     scatter(THREE, root, roundBox(THREE, 0.035), facade(THREE, new THREE.MeshStandardMaterial({ roughness: 0.7, envMapIntensity: envI }), night), tHouses, true);
@@ -2115,13 +2139,7 @@
           t.position.set((i - 2.5) * 0.075 + (ro() - 0.5) * 0.008, 0, (j - 1.5) * 0.075 + (ro() - 0.5) * 0.008); g2.add(t); }
         g2.rotation.y = 0.3; place(g2, p, 0.3); } }
     }
-    // highways with traffic: I-95 along the coast, I-90 across Massachusetts and New York, I-91 up the Connecticut River, I-80 across PA
-    const HWY = [[[40.73, -74.17], [40.95, -73.86], [41.05, -73.54], [41.18, -73.19], [41.31, -72.92], [41.32, -72.08], [41.42, -71.9], [41.8, -71.41], [42.23, -71.17], [42.53, -70.95], [42.87, -70.87], [43.08, -70.76], [43.66, -70.27], [44.08, -69.97], [44.8, -68.78]],
-      [[42.36, -71.06], [42.27, -71.8], [42.14, -72.55], [42.29, -73.25], [42.65, -73.75], [43.05, -76.15], [43.15, -77.61], [42.89, -78.88]],
-      [[41.31, -72.92], [41.76, -72.68], [42.1, -72.59], [42.6, -72.55], [43.12, -72.45], [43.64, -72.32], [44.43, -72.0]],
-      [[40.92, -74.17], [40.98, -75.2], [41.13, -76.13], [41.05, -77.6], [41.0, -78.6], [41.0, -80.4]],
-      [[40.73, -74.17], [40.22, -74.76], [39.95, -75.16]]];
-    const hwMat = layer(new THREE.MeshStandardMaterial({ color: night ? 0x4a4a4e : 0x6a6a6a, roughness: 0.8, emissive: night ? 0x3a2a12 : 0 }), 5);
+    const hwMat = layer(new THREE.MeshStandardMaterial({ color: night ? 0x4a4a4e : 0x6a6a6a, roughness: 0.8, emissive: night ? 0x3a2a12 : 0, side: THREE.DoubleSide }), 5);
     root.add(map.ribbon(HWY.map((l) => l.map(([la, lo]) => [lo, la])), (x, z) => ground(x, z) + 0.005, 0.07, hwMat));
     { // the reference's signature: thin glowing teal lines tracing the state borders and the coast
       const tealM = (o) => layer(new THREE.MeshStandardMaterial({ color: 0x2fd0c4, emissive: 0x2fd0c4, emissiveIntensity: night ? 1.6 : 0.55, roughness: 0.4, transparent: true, opacity: o }), 6);
