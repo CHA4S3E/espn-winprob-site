@@ -895,7 +895,7 @@
     const hsl = {}; col.getHSL(hsl);
     const seat = col.clone(), seat2 = col.clone().offsetHSL(0, 0, hsl.l > 0.5 ? -0.12 : 0.1), dark = col.clone().lerp(new THREE.Color('#151a26'), 0.6);
     const OV = 0.74; // oval squash (z)
-    const hex = '#' + col.getHexString(), name = String(team.name || ''), abbr = team.abbrev || (name.split(/\s+/).filter((w) => !/^(the|and|of)$/i.test(w)).map((w) => w[0]).join('').slice(0, 4) || name.slice(0, 3)).toUpperCase(); // (a team's own abbreviation as it's written, e.g. "Tt", "JKAz")
+    const hex = '#' + col.getHexString(), name = String(team.name || ''), abbr = (team.abbrev || name.split(/\s+/).filter((w) => !/^(the|and|of)$/i.test(w)).map((w) => w[0]).join('').slice(0, 4) || name.slice(0, 3)).toUpperCase(); // (the team's own league abbreviation when it has one)
     const lathe = (pts, mat, seg = 160) => { const m = new THREE.Mesh(new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x * R, y * R)), seg), mat); m.scale.z = OV; m.castShadow = m.receiveShadow = true; return m; };
     const concrete = new THREE.MeshStandardMaterial({ color: night ? 0x8a8f99 : 0xd9d6cf, roughness: 0.85 });
     const canvasTex = (w, h, draw, rep = 1) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = THREE.RepeatWrapping; t.repeat.x = rep; return t; };
