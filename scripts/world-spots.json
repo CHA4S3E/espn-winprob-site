@@ -151,5 +151,29 @@
    "lon": -72.74277,
    "label": "Stony Creek quarry"
   }
+ },
+ "abbrevs": {
+  "The Howling Hurricanes": "HOWL",
+  "Raiderz": "EFF",
+  "Lady and the Champs": "LTC",
+  "Bababooey": "SASA",
+  "Branford Crabs": "CRAB",
+  "The All-Star Aces": "ACES",
+  "Joe Buck Yourself": "JBY",
+  "Stony Creek Gunners": "BANG",
+  "Just End The Season": "JETS",
+  "Gary and the Conquerors": "GARY",
+  "Jamie's Finest Team": "JFT",
+  "The Oscar Dynasty": "OSCR",
+  "Chase's Crusaders": "CC",
+  "Brittany's Ball Stealers": "BS",
+  "Branford Blast": "BOOM",
+  "Tina's Touchdown": "Tt",
+  "Little Jommy and the Jackasses": "JKAz",
+  "Megatron's Army": "MMT",
+  "Eff's Ball Saxs": "EBS",
+  "Abby's Aqua Army": "AAT",
+  "Sasa's Stormtroopers": "SASA",
+  "Jason's Scary Team": "JT"
  }
 }

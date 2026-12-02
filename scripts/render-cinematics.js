@@ -177,6 +177,9 @@ const PAGE = `<!doctype html><meta charset="utf-8">
     let world = null;
     if (spotsCfg) {
       const byName = new Map(teams.map((t) => [t.name, t]));
+      // (each team's abbreviation, for its stadium's board -- from world-spots.json, matched by name, apostrophes either way)
+      const norm = (n) => String(n).replace(/[\u2018\u2019]/g, "'").toLowerCase(); const ab = new Map(Object.entries(spotsCfg.abbrevs || {}).map(([k, v]) => [norm(k), v]));
+      for (const t of teams) { const a2 = ab.get(norm(t.name)); if (a2) t.abbrev = a2; }
       const build = (list) => {
         const spots = list.map((s) => ({ key: s.key, lat: s.lat, lon: s.lon, ids: s.teams.map((n) => (byName.get(n) || {}).id).filter(Boolean) }));
         const ids = spots.flatMap((s) => s.ids), ts = ids.map((id) => teams.find((t) => t.id === id));
