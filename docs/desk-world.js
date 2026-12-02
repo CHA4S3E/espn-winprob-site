@@ -123,10 +123,12 @@
         // corners shared between neighbouring pieces (a mitred join), so a bend is one smooth strip -- each piece
         // squared off on its own left notches and overlaps at every turn; each edge draped at its own ground height
         const side = r.map((pt, i) => { const p0 = r[Math.max(0, i - 1)], p1 = r[Math.min(r.length - 1, i + 1)]; let dx = p1[0] - p0[0], dz = -(p1[1] - p0[1]); const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
-          let k = 1; if (i > 0 && i < r.length - 1) { const ax = r[i][0] - r[i - 1][0], az = -(r[i][1] - r[i - 1][1]), al = Math.hypot(ax, az) || 1; k = 1 / Math.max(0.5, (ax * dx + az * dz) / al); }
+          let k = 1; if (i > 0 && i < r.length - 1) { const ax = r[i][0] - r[i - 1][0], az = -(r[i][1] - r[i - 1][1]), al = Math.hypot(ax, az) || 1; k = 1 / Math.max(0.7, (ax * dx + az * dz) / al); }
           const px = -dz * width / 2 * k, pz = dx * width / 2 * k, x = pt[0], z = -pt[1]; return { l: [x - px, Y(x - px, z - pz), z - pz], r: [x + px, Y(x + px, z + pz), z + pz] }; });
+        // (a triangle that flips over -- where the joined corners cross on a hairpin -- is dropped: it showed as shards)
+        const down = (p, q, w) => (q[2] - p[2]) * (w[0] - p[0]) - (q[0] - p[0]) * (w[2] - p[2]) < 0;
         for (let i = 0; i < r.length - 1; i++) { const a = side[i].l, b = side[i].r, c = side[i + 1].r, d = side[i + 1].l;
-          pos.push(...a, ...c, ...b, ...a, ...d, ...c); // (NB: these face down -- a ribbon meant to be seen needs side: DoubleSide)
+          if (down(a, c, b)) pos.push(...a, ...c, ...b); if (down(a, d, c)) pos.push(...a, ...d, ...c); // (NB: these face down -- a ribbon meant to be seen needs side: DoubleSide)
         }
       }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
