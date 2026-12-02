@@ -1226,7 +1226,10 @@
     { const q = at('fr'), band = new THREE.Group(); q.add(band); const legs = [];
       for (let i = 0; i < 8; i++) { const f = fig(col, band, (i % 4 - 1.5) * 0.085, (i < 4 ? -0.045 : 0.045), 0x1a1a1e); put(cap(0.0185, 0.012, M(0xffffff)), 0, 0.075, 0, f); f.scale.setScalar(1.3); legs.push(f); if (i === 5) put(cyl(0.022, 0.022, 0.03, M(0xe8e8e8), 16), 0, 0.06, 0.03, f).rotation.x = Math.PI / 2; if (i === 2) put(new THREE.Mesh(new THREE.TorusGeometry(R * 0.02, R * 0.006, 8, 20), gold), 0.02, 0.08, 0, f); }
       const dm = fig(0xf2f2f2, band, 0.2, 0, col), baton = put(cyl(0.003, 0.003, 0.08, white, 6), 0.02, 0.13, 0, dm);
-      ticks.push((s) => { const t2 = Math.sin(s * 0.5); band.position.x = R * t2 * 0.18; band.rotation.y = Math.cos(s * 0.5) > 0 ? 0 : Math.PI; legs.forEach((f, i) => { f.position.y = Math.abs(Math.sin(s * 6 + i * 0.5)) * R * 0.012; }); baton.rotation.z = s * 9; }); }
+      // (no snap at the turnaround: each marcher turns in place as the band slows, and the drum major walks
+      // back between the two ranks to lead the other way)
+      ticks.push((s) => { const t2 = Math.sin(s * 0.5), dir = Math.tanh(Math.cos(s * 0.5) * 4), yaw = (1 - dir) / 2 * Math.PI; band.position.x = R * t2 * 0.18;
+        legs.forEach((f, i) => { f.position.y = Math.abs(Math.sin(s * 6 + i * 0.5)) * R * 0.012; f.rotation.y = yaw; }); dm.rotation.y = yaw; dm.position.x = R * 0.2 * dir; baton.rotation.z = s * 9; }); }
     const extras = {
       fortress: () => { // the Gunners' pirate mast with a parrot circling it, and a pyramid of shot
         const q = at('br'), mast = put(cyl(0.008, 0.012, 0.75, wood), 0, 0.375, 0, q), flag = put(bx(0.16, 0.1, 0.006, M(0x141414)), 0.085, 0.66, 0, q), skull = put(sph(0.02, white, 14), 0.085, 0.67, 0.006, q);
