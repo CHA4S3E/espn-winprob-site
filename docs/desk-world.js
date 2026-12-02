@@ -887,11 +887,63 @@
     return m;
   }
 
+  // A firework, made to read like the real thing: a rocket climbs on a short glowing trail, a flash as it
+  // pops, then sparks fly out each drawing a fading streak behind it, drooping as they fall and guttering
+  // out -- and at night the burst throws its color onto the land below (a point light that flares with the
+  // pop and dies with the sparks). o: { x, y, z (burst point), y0 (launch height), rad, N, size, color,
+  // period, phase, seed, light (peak irradiance on the ground, 0 = none), ground (ground height) }.
+  // Returns tick(t): t is that firework's clock (seconds; < 0 = not yet).
+  let FW_DOT = null;
+  function makeFirework(THREE, parent, o) {
+    if (!FW_DOT) { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); FW_DOT = new THREE.CanvasTexture(c); }
+    const r = rng(o.seed || 1), N = o.N, col = new THREE.Color(o.color), hot = col.clone().lerp(new THREE.Color(0xffffff), 0.55), dirs = [];
+    for (let i = 0; i < N; i++) { const u = r() * 2 - 1, t = r() * 6.283, q = Math.sqrt(1 - u * u); dirs.push([q * Math.cos(t), u, q * Math.sin(t), 0.75 + r() * 0.45, r()]); }
+    const add = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false };
+    // sparks: a head (soft dot) and a streak (a line fading from the spark's color to nothing)
+    // each streak is a chain of K glowing dots, white-hot at the head and burning down into the color --
+    // pushed past 1.0 (not tone-mapped) so the bloom catches them: fireworks are the brightest thing on screen
+    const K = 9, BOOST = 2.2, hp = new Float32Array(N * K * 3), hc = new Float32Array(N * K * 3), hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.BufferAttribute(hp, 3)); hg.setAttribute('color', new THREE.BufferAttribute(hc, 3));
+    for (let i = 0; i < N; i++) for (let j = 0; j < K; j++) { const f = Math.pow(1 - j / K, 1.3) * BOOST, c = j === 0 ? hot : col; hc.set([c.r * f, c.g * f, c.b * f], (i * K + j) * 3); }
+    const heads = new THREE.Points(hg, new THREE.PointsMaterial(Object.assign({ map: FW_DOT, size: o.size, vertexColors: true }, add)));
+    const lp = new Float32Array(N * 6), lc = new Float32Array(N * 6), lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(lp, 3)); lg.setAttribute('color', new THREE.BufferAttribute(lc, 3));
+    for (let i = 0; i < N; i++) { lc.set([hot.r * BOOST, hot.g * BOOST, hot.b * BOOST, col.r * 0.4, col.g * 0.4, col.b * 0.4], i * 6); }
+    const trails = new THREE.LineSegments(lg, new THREE.LineBasicMaterial(Object.assign({ vertexColors: true }, add)));
+    // the rocket going up, and the flash of the pop
+    const rk = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3)), new THREE.PointsMaterial(Object.assign({ map: FW_DOT, size: o.size * 1.3, color: 0xffe2b0 }, add)));
+    const rkTrail = new THREE.Mesh(new THREE.CylinderGeometry(o.rad * 0.012, o.rad * 0.004, 1, 6, 1, true), new THREE.MeshBasicMaterial(Object.assign({ color: 0xffb060 }, add)));
+    const flash = new THREE.Sprite(new THREE.SpriteMaterial(Object.assign({ map: FW_DOT, color: hot }, add)));
+    for (const m of [heads, trails, rk, rkTrail, flash]) { m.frustumCulled = false; parent.add(m); }
+    let light = null; if (o.light) { light = new THREE.PointLight(col, 0, 0, 2); light.position.set(o.x, o.y, o.z); parent.add(light); }
+    const peakI = o.light ? o.light * Math.pow(o.y - (o.ground || 0), 2) : 0, RISE = 0.22;
+    const hide = () => { heads.material.opacity = trails.material.opacity = rk.material.opacity = rkTrail.material.opacity = flash.material.opacity = 0; if (light) light.intensity = 0; };
+    return (t) => {
+      if (t < 0) { hide(); return; }
+      const ph = ((t / o.period) + (o.phase || 0)) % 1;
+      if (ph < RISE) { // the climb
+        const k = ph / RISE, e = 1 - (1 - k) * (1 - k), y = o.y0 + (o.y - o.y0) * e, tl = (o.y - o.y0) * 0.18;
+        rk.geometry.attributes.position.array.set([o.x, y, o.z]); rk.geometry.attributes.position.needsUpdate = true; rk.material.opacity = 1;
+        rkTrail.position.set(o.x, y - tl / 2, o.z); rkTrail.scale.set(1, tl, 1); rkTrail.material.opacity = 0.7 * (1 - k * 0.5);
+        heads.material.opacity = trails.material.opacity = flash.material.opacity = 0; if (light) light.intensity = 0; return; }
+      rk.material.opacity = rkTrail.material.opacity = 0;
+      const b = (ph - RISE) / (1 - RISE), ex = (u) => 1 - Math.pow(1 - Math.min(1, u), 3), drop = (u) => u * u * o.rad * 0.45;
+      const TL = 0.2; // (streak length, as a share of the burst's life)
+      for (let i = 0; i < N; i++) { const [dx, dy, dz, sp] = dirs[i];
+        for (let j = 0; j < K; j++) { const bj = Math.max(0, b - TL * j / (K - 1)), ej = ex(bj) * o.rad * sp, q = (i * K + j) * 3; hp[q] = o.x + dx * ej; hp[q + 1] = o.y + dy * ej - drop(bj); hp[q + 2] = o.z + dz * ej; }
+        const b0 = Math.max(0, b - TL), e1 = ex(b) * o.rad * sp, e0 = ex(b0) * o.rad * sp;
+        lp.set([o.x + dx * e1, o.y + dy * e1 - drop(b), o.z + dz * e1, o.x + dx * e0, o.y + dy * e0 - drop(b0), o.z + dz * e0], i * 6); }
+      hg.attributes.position.needsUpdate = true; lg.attributes.position.needsUpdate = true;
+      const fade = Math.min(1, 1.6 * Math.pow(1 - b, 1.1)), flick = b > 0.6 ? 0.75 + 0.25 * Math.sin(t * 40) : 1;
+      heads.material.opacity = fade * flick; trails.material.opacity = fade * 0.9;
+      const fl = Math.max(0, 1 - b / 0.12); flash.position.set(o.x, o.y, o.z); flash.scale.setScalar(o.rad * (0.6 + 1.2 * (1 - fl))); flash.material.opacity = fl * 0.9;
+      if (light) light.intensity = peakI * (fl * 0.6 + Math.pow(1 - b, 2) * 0.7);
+    };
+  }
+
   // Searchlights over a city at night: a small fan of plain white beams that only sway a little side to
   // side, slowly, each at its own pace (never in sync). pts: [{ x, y, z }]; L: beam length; rad: its width up high. Returns tick(s).
   function citySearchlights(THREE, root, pts, L, rad) {
     const beams = [];
-    pts.forEach((p, ci) => { [-0.3, 0.02, 0.32].forEach((tilt, k) => { const m = softBeam(THREE, 0xf4f0e6, 1, 0.7); m.opacity = 0.09;
+    pts.forEach((p, ci) => { (p.fan === 1 ? [p.tilt || 0] : [-0.3, 0.02, 0.32]).forEach((tilt, k) => { const m = softBeam(THREE, 0xf4f0e6, 1, 0.7); m.opacity = 0.09;
       const cg = new THREE.ConeGeometry(rad, L, 24, 1, true); cg.rotateX(Math.PI); cg.translate(0, L / 2, 0); const b = new THREE.Mesh(cg, m), piv = new THREE.Group();
       piv.position.set(p.x + (k - 1) * rad * 0.5, p.y, p.z); piv.add(b); root.add(piv); const h = (v) => { const q = Math.sin(v * 91.7 + 13.3) * 43758.5; return q - Math.floor(q); }, j = ci * 3 + k;
       beams.push({ piv, tilt, lean: -0.12 + 0.08 * k, ph: h(j) * 6.283, sp: 0.3 + 0.3 * h(j + 50), amp: 0.07 + 0.05 * h(j + 90) }); }); }); // (each its own pace and reach: never in step)
@@ -1059,14 +1111,9 @@
     const pennant = (x, z, y) => { add(new THREE.Mesh(new THREE.CylinderGeometry(R * 0.006, R * 0.006, R * 0.25, 8), white), x, y + R * 0.12, z); const f = add(new THREE.Mesh(new THREE.ConeGeometry(R * 0.045, R * 0.16, 3), teamM), x + R * 0.07, y + R * 0.2, z); f.rotation.z = Math.PI / 2; ticks.push((s) => { f.rotation.y = Math.sin(s * 3 + x) * 0.4; }); };
     const crenels = () => ring(36, R * 1.04, (x, z, a, i) => { if (i % 2) return; const b = add(new THREE.Mesh(roundBox(THREE, 0.15), stone), x, R * 0.38, z); b.scale.set(R * 0.09, R * 0.08, R * 0.05); b.rotation.y = -a; });
     const fireworks = (n, hue0 = 0.05) => {
-      for (let k = 0; k < n; k++) {
-        const N = 70, pos = new Float32Array(N * 3), dirs = [], cc = new THREE.Color().setHSL((k * 0.27 + hue0) % 1, 0.95, 0.62);
-        for (let i = 0; i < N; i++) { const u = rnd() * 2 - 1, t = rnd() * 6.283, q = Math.sqrt(1 - u * u); dirs.push([q * Math.cos(t), u, q * Math.sin(t)]); }
-        const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-        const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: cc, size: R * 0.06, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-        const cx = (k - (n - 1) / 2) * R * 0.9, cy = R * (2.9 + k * 0.3); g.add(pts);
-        ticks.push((s) => { const ph = ((s * 0.45 + k * 0.37) % 1), e = 1 - Math.pow(1 - ph, 3); for (let i = 0; i < N; i++) { pos[i * 3] = cx + dirs[i][0] * e * R * 0.55; pos[i * 3 + 1] = cy + dirs[i][1] * e * R * 0.55 - ph * ph * R * 0.25; pos[i * 3 + 2] = dirs[i][2] * e * R * 0.55; } geo.attributes.position.needsUpdate = true; pts.material.opacity = ph < 0.08 ? 0 : (1 - ph) * 1.2; });
-      }
+      for (let k = 0; k < n; k++) { const cc = new THREE.Color().setHSL((k * 0.27 + hue0) % 1, 0.95, 0.62);
+        const fw = makeFirework(THREE, g, { x: (k - (n - 1) / 2) * R * 0.9, y: R * (2.9 + k * 0.3), z: 0, y0: R * 0.35, rad: R * 0.6, N: 110, size: R * 0.06, color: cc, period: 2.6, phase: k * 0.37, seed: 31 + k * 7 + name.length, light: night ? 2.2 : 0, ground: 0 });
+        ticks.push((s) => fw(s)); }
     };
     const searchlight = (x, z, ph, c = 0xfff2d0) => { const m = softBeam(THREE, c, 0, 1.1); m.opacity = night ? 0.5 : 0.16; const b = new THREE.Mesh(new THREE.ConeGeometry(R * 0.13, R * 3.4, 24, 1, true), m); b.geometry.translate(0, R * 1.7, 0); const piv = new THREE.Group(); piv.position.set(x, R * 0.1, z); piv.add(b); g.add(piv); ticks.push((s) => { b.rotation.z = Math.sin(s * 0.7 + ph) * 0.45; piv.rotation.y = s * 0.3 + ph; }); };
     const cloud = (y, rad, c, parent) => { const cg = new THREE.Group(); const cm = M(c, { roughness: 1 }); for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(rad * (0.8 + (i % 3) * 0.2), 24, 16), cm); m.position.set((i % 3 - 1) * rad * 1.3, (i % 2) * rad * 0.3, (Math.floor(i / 3) - 1) * rad * 0.8); m.scale.y = 0.62; cg.add(m); } cg.position.y = y; (parent || g).add(cg); return cg; };
@@ -1495,7 +1542,7 @@
       const pos = new Float32Array(nv * 3), col = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), on = new Uint8Array(nv), hgrid = new Float32Array(nv);
       const tTown = new THREE.Color(night ? '#5a7a3c' : '#7fa647').convertSRGBToLinear(), tCountry = new THREE.Color(night ? '#5e7a40' : '#86a64e').convertSRGBToLinear();
       const CANOPY = ['#6a9a3a', '#c8862e', '#d0652c', '#e0a03a', '#e8c14a', '#b84a2a', '#7fa83f', '#d98a32'].map((h) => new THREE.Color(h).convertSRGBToLinear());
-      const fc = new THREE.Color(), HEDGE = new THREE.Color('#3f5a2a').convertSRGBToLinear(), BEACH = new THREE.Color(night ? '#6a6450' : '#e0d5b0').convertSRGBToLinear();
+      const fc = new THREE.Color(), HEDGE = new THREE.Color('#3f5a2a').convertSRGBToLinear(), BEACH = new THREE.Color(night ? '#a89f84' : '#e0d5b0').convertSRGBToLinear();
       const c = new THREE.Color();
       let v = 0;
       for (let j = 0; j <= NZc; j++) for (let i = 0; i <= NX; i++, v++) {
@@ -1639,7 +1686,7 @@
       // distance-field beach all round, grass inland, so the far woods stand on land and nothing is a cliff
       const farY = (x, z) => lerp(WY - 0.012, TYB - 0.003, sstep(-0.03, 0.12, sdW(x, z)));
       { const st = 0.08, GX = Math.round((WB.x1 - WB.x0) / st), GZ = Math.round((WB.z1 - WB.z0) / st), P = [], C = [], I = [], idxOf = new Int32Array((GX + 1) * (GZ + 1)).fill(-1);
-        const grassC = new THREE.Color(night ? '#5e7a40' : '#86a64e').convertSRGBToLinear().multiplyScalar(night ? 0.8 : 1), sandC = new THREE.Color(night ? '#6a6450' : '#e0d5b0').convertSRGBToLinear(), cc = new THREE.Color();
+        const grassC = new THREE.Color(night ? '#5e7a40' : '#86a64e').convertSRGBToLinear().multiplyScalar(night ? 0.8 : 1), sandC = new THREE.Color(night ? '#a89f84' : '#e0d5b0').convertSRGBToLinear(), cc = new THREE.Color();
         for (let j = 0; j <= GZ; j++) for (let i = 0; i <= GX; i++) { const x = WB.x0 + i * st, z = WB.z0 + j * st, d = sdW(x, z); if (d < -0.12) continue;
           idxOf[i + j * (GX + 1)] = P.length / 3; P.push(x, farY(x, z), z); cc.copy(grassC).lerp(sandC, 1 - sstep(0.04, 0.12, d)).multiplyScalar(0.94 + 0.12 * FN.fbm(x * 0.8, z * 0.8, 2)); C.push(cc.r, cc.g, cc.b); }
         const inT = (x, z) => x > TB.x0 + 0.1 && x < TB.x1 - 0.1 && z > TB.z0 + 0.1 && z < TB.z1 - 0.1;
@@ -1780,8 +1827,8 @@
       const st = stadium(THREE, g.userData.team, R, night); st.g.position.set(p.x, top(p.x, p.z), p.z); root.add(st.g);
       rigs.set(p.id, { g, st, at: { x: p.x, y: top(p.x, p.z), z: p.z }, size: SIZE, hover: R * 0.75, water: !onLand(p.x, p.z + 0.3) });
     }
-    // New Haven's searchlights, just west of town (night only)
-    const brSl = night ? (() => { const c = map.P(41.306, -72.926); return citySearchlights(THREE, root, [{ x: c.x, y: top(c.x, c.z) + 0.02, z: c.z }], 2.6, 0.24); })() : () => {};
+    // searchlights out round the edges (night only)
+    const brSl = night ? citySearchlights(THREE, root, [[41.457, -72.823, 0.2], [41.39, -72.86, -0.15], [41.289, -72.682, 0.25], [41.28, -72.6, -0.2], [41.43, -72.7, 0.1]].map(([la, lo, tl]) => { const c = map.P(la, lo); return { x: c.x, y: top(c.x, c.z) + 0.02, z: c.z, fan: 1, tilt: tl }; }), 2.6, 0.24) : () => {}; // (a few single beams out round the edges)
     const tick = (s) => {
       brSl(s); waterN.offset.set(s * 0.012, s * 0.007); seaTick(s);
       if (carMesh) { const q = new THREE.Object3D(); cars.forEach((c, i) => { const p = c.ln.at(c.d0 + c.dir * c.v * s * 0.5); { const cx = p.x + Math.cos(p.a) * 0.012 * c.dir, cz = p.z - Math.sin(p.a) * 0.012 * c.dir; q.position.set(cx, top(cx, cz) + 0.0068, cz); } q.rotation.set(0, p.a + Math.PI / 2, 0); q.updateMatrix(); carMesh.setMatrixAt(i, q.matrix); }); carMesh.instanceMatrix.needsUpdate = true; }
@@ -1881,7 +1928,7 @@
       const tone = (x, z) => { const i = Math.max(0, Math.min(1199, Math.floor((x - BOX.x0) / 0.05))), j = Math.max(0, Math.min(919, Math.floor((z - BOX.z0) / 0.05))), o = (j * 1200 + i) * 4; return [td[o] / 255, td[o + 1] / 255, td[o + 2] / 255]; };
       const CANOPY = ['#6a9a3a', '#c8862e', '#d0652c', '#e0a03a', '#e8c14a', '#b84a2a', '#7fa83f', '#d98a32'].map((h) => new THREE.Color(h).convertSRGBToLinear());
       const fc = new THREE.Color(), HEDGE = new THREE.Color('#3f5a2a').convertSRGBToLinear();
-      const BEACH = new THREE.Color(night ? '#6a6450' : '#e0d5b0').convertSRGBToLinear(), russet = new THREE.Color('#a8682e'), gold = new THREE.Color('#c9a043'), rock = new THREE.Color('#8b8a7a'), deep = new THREE.Color('#4f6e3a'), c = new THREE.Color(), t = new THREE.Color();
+      const BEACH = new THREE.Color(night ? '#a89f84' : '#e0d5b0').convertSRGBToLinear(), russet = new THREE.Color('#a8682e'), gold = new THREE.Color('#c9a043'), rock = new THREE.Color('#8b8a7a'), deep = new THREE.Color('#4f6e3a'), c = new THREE.Color(), t = new THREE.Color();
       let v = 0;
       for (let j = 0; j <= NZc; j++) for (let i = 0; i <= NX; i++, v++) {
         const x = BOX.x0 + W * i / NX, z = BOX.z0 + D * j / NZc, h = Hgt(x, z);
@@ -1972,7 +2019,7 @@
         let topY = gy + hh, w = tw0; if (hh > 0.12) for (let k = 0; k < 1 + (hh > 0.22 ? 1 : 0); k++) { const sh = hh * (0.22 - k * 0.06); w *= 0.72; towers.push({ x, y: topY + sh / 2, z, s: w, sy: sh, c: tc }); topY += sh; }
         roofUnits.push({ x: x + (r() - 0.5) * w * 0.3, y: topY + 0.006, z: z + (r() - 0.5) * w * 0.3, s: w * 0.35, sy: 0.012, sz: w * 0.28, c: '#8a8e94' }); if (hh > 0.25) roofUnits.push({ x, y: topY + 0.04, z, s: 0.006, sy: 0.08, c: '#c8ccd2' }); if (night) for (let k = 0; k < 3; k++) { const lx = x + (r() - 0.5) * 0.4, lz = z + (r() - 0.5) * 0.4; lights.push({ x: lx, y: ground(lx, lz) + 0.006, z: lz, s: 0.03, c: '#ffc46b' }); } } };
     let slTick = () => {};
-    if (night) slTick = citySearchlights(THREE, root, [[42.357, -71.06], [40.75, -73.99], [41.76, -72.68], [39.95, -75.16], [41.82, -71.41]].map(([la, lo]) => { const c = map.P(la, lo); return { x: c.x, y: ground(c.x, c.z) + 0.05, z: c.z }; }), 6, 0.45); // Boston, New York, Hartford, Philadelphia, Providence
+    if (night) slTick = citySearchlights(THREE, root, [[44.48, -73.21, 0.2], [43.05, -76.15, -0.15], [42.89, -78.87, 0.25], [41.41, -75.66, -0.2], [40.27, -76.88, 0.1], [44.31, -69.78, -0.25], [43.2, -71.54, 0.15], [42.1, -75.9, 0.3], [44.8, -74.9, -0.1]].map(([la, lo, tl]) => { const c = map.P(la, lo); return { x: c.x, y: ground(c.x, c.z) + 0.05, z: c.z, fan: 1, tilt: tl }; }), 6, 0.45); // single beams out round the edges -- a background touch, not a feature
     city(42.357, -71.06, 60, 1.3, 0.6); city(40.75, -73.99, 110, 2.2, 0.9); city(41.76, -72.68, 18, 0.6, 0.35); city(39.95, -75.16, 50, 1.4, 0.6); city(43.66, -70.26, 12, 0.4, 0.3); city(42.1, -72.59, 10, 0.5, 0.35); city(41.82, -71.41, 12, 0.6, 0.35); city(42.65, -73.75, 8, 0.4, 0.3); city(43.07, -70.76, 6, 0.3, 0.25); city(41.31, -72.92, 10, 0.35, 0.3); city(40.79, -77.86, 6, 0.25, 0.25);
     if (night) for (let i = 0; i < 6000; i++) { const x = lerp(-30, 26, r()), z = lerp(-24, 18, r()); if (top(x, z) >= 0.112 && r() < 0.35) lights.push({ x, y: ground(x, z) + 0.004, z, s: 0.02 + r() * 0.02, c: r() < 0.8 ? '#ffb85c' : '#ffe2a6' }); }
     // towns: little clusters of houses and a white steeple across New England and New York
@@ -2501,15 +2548,9 @@
     const finaleFw = [];
     { const FC = formation.center, rr = rng(777);
       for (let k = 0; k < (night ? 9 : 0); k++) { // night only: by day, behind the depth of field, they read as blurred pastel smudges
-        const N = 140, pos = new Float32Array(N * 3), dirs = [], cc = new THREE.Color().setHSL(rr(), 0.95, 0.62);
-        for (let i = 0; i < N; i++) { const u = rr() * 2 - 1, t = rr() * 6.283, q = Math.sqrt(1 - u * u); dirs.push([q * Math.cos(t), u, q * Math.sin(t), 0.8 + rr() * 0.4]); }
-        const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-        const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: night ? cc : cc.clone().multiplyScalar(1.15), size: night ? 0.1 : 0.16, transparent: true, opacity: 0, depthWrite: false, blending: night ? THREE.AdditiveBlending : THREE.NormalBlending, fog: false }));
-        const cx = FC.x + (rr() - 0.5) * 9, cy = FC.y + 0.6 + rr() * 2.2, cz = FC.z - 2.5 - rr() * 2.5, rad = 0.8 + rr() * 0.7, start = 3.2 + k * 0.42 + rr() * 0.3, per = 2.4 + rr() * 0.8;
-        NE.scene.add(pts);
-        finaleFw.push({ tick: (ft) => { const tt = ft - start; if (tt < 0) { pts.material.opacity = 0; return; } const ph = (tt % per) / per, e = 1 - Math.pow(1 - ph, 3);
-          for (let i = 0; i < N; i++) { const [dx, dy, dz, sp] = dirs[i]; pos[i * 3] = cx + dx * e * rad * sp; pos[i * 3 + 1] = cy + dy * e * rad * sp - ph * ph * rad * 0.4; pos[i * 3 + 2] = cz + dz * e * rad * sp; }
-          geo.attributes.position.needsUpdate = true; pts.material.opacity = ph < 0.05 ? 0 : (1 - ph) * 1.1; } });
+        const cc = new THREE.Color().setHSL(rr(), 0.95, 0.62), cx = FC.x + (rr() - 0.5) * 9, cy = FC.y + 0.6 + rr() * 2.2, cz = FC.z - 2.5 - rr() * 2.5, rad = 0.8 + rr() * 0.7, start = 3.2 + k * 0.42 + rr() * 0.3, per = 2.4 + rr() * 0.8;
+        const fw = makeFirework(THREE, NE.scene, { x: cx, y: cy, z: cz, y0: cy - 2.2, rad, N: 220, size: 0.1, color: cc, period: per, phase: 0, seed: 900 + k, light: k % 2 === 0 ? 1.6 : 0, ground: 0.12 }); // (a light on every other one: plenty of color on the land)
+        finaleFw.push({ tick: (ft) => fw(ft - start) });
       } }
     // beam meshes reused per arrival
     const beamMat = () => softBeam(THREE, 0xffffff, 0, 1.4); // a column of light up from the stadium, fading as it rises
