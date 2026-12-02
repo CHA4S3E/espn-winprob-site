@@ -2291,13 +2291,13 @@
       const dist = (ids, k) => 0.55 + spread(S, ids) * k; let HK, MI, BA;
       // 1. establishing: high over the Sound, drifting in toward the Thimble Islands
       //    -- it opens ABOVE a bank of clouds and dives straight through them: the reveal
-      shots.push({ S, d: 4.6, card: { league: opts.branford.league, at: 2.4 }, cam: (u) => { const e = flow(u), dv = easeOut(clamp01(u * 1.35)); return { pos: V(lerp(dock.x - 3.4, dock.x - 1.1, e), lerp(8.5, 1.7, dv), lerp(dock.z + 7.2, dock.z + 3.7, e)), look: V(lerp(dock.x - 1.6, lerp(dock.x, Ld.x, 0.6), e), lerp(2.0, 0, dv), lerp(dock.z + 2.5, lerp(dock.z, Ld.z, 0.6), e)) }; } }); // (past the islands -- aimed at Stony Creek's stadiums, not the dock)
+      shots.push({ S, d: 3.8, card: { league: opts.branford.league, at: 2.0 }, cam: (u) => { const e = flow(u), dv = easeOut(clamp01(u * 1.35)); return { pos: V(lerp(dock.x - 3.4, dock.x - 1.1, e), lerp(8.5, 1.7, dv), lerp(dock.z + 7.2, dock.z + 3.7, e)), look: V(lerp(dock.x - 1.6, lerp(dock.x, Ld.x, 0.6), e), lerp(2.0, 0, dv), lerp(dock.z + 2.5, lerp(dock.z, Ld.z, 0.6), e)) }; } }); // (past the islands -- aimed at Stony Creek's stadiums, not the dock)
       { // the cloud bank the opening dives through: thick, soft, sunlit on top; it only thins right at the lens
         const tx = [0, 1, 2, 3].map((k) => cloudTex(THREE, 900 + k * 17)), rr = rng(313);
         for (let i = 0; i < 70; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx[i % 4], transparent: true, depthWrite: false, fog: false, color: night ? 0x8a96b4 : 0xffffff, opacity: night ? 0.5 : 0.96 })), sz = 1.2 + rr() * 1.8;
           sp.scale.set(sz, sz * 0.55, 1); sp.position.set(dock.x - 3.2 + (rr() - 0.5) * 6, 3.6 + rr() * 1.8, dock.z + 6.6 + (rr() - 0.5) * 4); S.root.add(sp); bank.push({ sp, sz }); } }
       // 2. a high glide in over the islands and ferries to Stony Creek as its three arrive
-      { const D = dist(bs('leetes'), 1.9); shots.push({ S, d: 4.8, rise: rise(bs('leetes'), 2.3, 0.55), cam: (u) => { const e = ramp(u); return { pos: V(lerp(dock.x - 0.6, Ld.x - 0.1, e), lerp(0.75, Y + 0.48, ease(u)), lerp(dock.z + 1.9, Ld.z + D * 1.25, e)), look: V(lerp(lerp(dock.x, Ld.x, 0.6), Ld.x, e), lerp(0.02, Y - 0.04, u), lerp(lerp(dock.z, Ld.z, 0.6), Ld.z, e)) }; } }); }
+      { const D = dist(bs('leetes'), 1.9); shots.push({ S, d: 3.8, rise: rise(bs('leetes'), 1.7, 0.55), cam: (u) => { const e = ramp(u); return { pos: V(lerp(dock.x - 0.6, Ld.x - 0.1, e), lerp(0.75, Y + 0.48, ease(u)), lerp(dock.z + 1.9, Ld.z + D * 1.25, e)), look: V(lerp(lerp(dock.x, Ld.x, 0.6), Ld.x, e), lerp(0.02, Y - 0.04, u), lerp(lerp(dock.z, Ld.z, 0.6), Ld.z, e)) }; } }); }
       // 3. whip pan west, settling high over Conifer as its stadium slams down
       { const D = 0.75; shots.push({ S, d: 2.8, rise: rise(bs('conifer'), 0.6, 0), shake: [0.62 + 0.45], cam: (u) => { const wp = easeOut(clamp01(u / 0.25)), cu = clamp01((u - 0.2) / 0.8), wd = V(C.x - Ld.x, 0, C.z - Ld.z).normalize().multiplyScalar(0.75 * cu); return { pos: V(lerp(Ld.x - 0.1, C.x + 0.3, wp) + wd.x, lerp(Y + 0.48, Y + 0.34, wp) + cu * 0.08, lerp(Ld.z + 1.2, C.z + D * 1.2, wp) + wd.z), look: V(lerp(Ld.x, C.x, wp) + wd.x * 0.5, Y - 0.01, lerp(Ld.z, C.z, wp) + wd.z * 0.5) }; } }); } // (after the whip it keeps drifting on the way it was going)
       // (the route runs east to west and back once: Conifer -> along Milo's three -> on to Bababooey in the
@@ -2427,7 +2427,8 @@
       const c0 = camRaw0(sTime), tH = NE_IN.shot ? NE_IN.shot.t0 : -99, blend = clamp01((Math.abs(sTime - tH) - 1.0) / 0.8);
       if (blend <= 0) return c0;
       const P = V(0, 0, 0), L = V(0, 0, 0); let w = 0;
-      for (const [dt, wk] of SMK) { const tt = sTime + dt; if (tt < 0 || tt > total) continue; const c = camRaw0(tt); if (c.S !== c0.S) continue; P.addScaledVector(c.pos, wk); L.addScaledVector(c.look, wk); w += wk; }
+      for (const [dt, wk] of SMK) { const tt = Math.max(0, Math.min(total, sTime + dt)); const c = camRaw0(tt); // (held at the ends, not dropped: dropping taps as they crossed 0 made the opening judder)
+        if (c.S !== c0.S) continue; P.addScaledVector(c.pos, wk); L.addScaledVector(c.look, wk); w += wk; }
       return { pos: c0.pos.clone().lerp(P.multiplyScalar(1 / w), blend), look: c0.look.clone().lerp(L.multiplyScalar(1 / w), blend), S: c0.S };
     };
     // never into the treetops (or a hillside): the camera keeps a minimum height over the ground,
