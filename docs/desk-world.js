@@ -1152,13 +1152,20 @@
           ticks.push((s) => { const ph = (s * 0.32) % 1, sd = Math.floor(s * 0.32) % 2 ? 1 : -1; fb.position.set(sd * R * (0.3 + 1.0 * ph), R * (0.15 + 0.9 * Math.sin(ph * Math.PI)), 0); fb.rotation.set(0, 0, -sd * ph * 12); fb.visible = ph < 0.97; }); }
         fireworks(2, 0.55); break;
       case 'sax': { wall = 0x1e1e26; // a giant golden saxophone standing beside the stadium, notes floating out of the bell
-        const sx = new THREE.Group(); const tube = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.035, R * 0.05, R * 0.55, 28), gold); tube.position.y = R * 0.42; const u = new THREE.Mesh(new THREE.TorusGeometry(R * 0.07, R * 0.05, 18, 32, Math.PI), gold); u.position.set(R * 0.07, R * 0.14, 0); u.rotation.z = Math.PI;
-        const bell = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.09, R * 0.05, R * 0.16, 32, 1, true), M(0xe6b43c, { metalness: 0.9, roughness: 0.22, side: THREE.DoubleSide })); bell.position.set(R * 0.15, R * 0.26, 0);
-        const neck = new THREE.Mesh(new THREE.TorusGeometry(R * 0.06, R * 0.018, 12, 24, Math.PI / 1.5), gold); neck.position.set(-R * 0.04, R * 0.72, 0); neck.rotation.z = 0.4;
-        sx.add(tube, u, bell, neck); for (let k = 0; k < 5; k++) { const key = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.014, R * 0.014, R * 0.01, 16), M(0xf4ecd8, { metalness: 0.5 })); key.position.set(R * 0.038, R * (0.3 + k * 0.08), 0); key.rotation.z = Math.PI / 2; sx.add(key); }
+        // one continuous instrument: a curved neck, the body widening down to the bow, and the bell flaring up
+        const sx = new THREE.Group(), brass = M(0xf2c14a, { metalness: 0.65, roughness: 0.28 }), P = (x, y) => new THREE.Vector3(R * x, R * y, 0);
+        const tubeAlong = (pts, r) => new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, R * r, 20, false), brass);
+        const neck = tubeAlong([P(-0.11, 0.8), P(-0.07, 0.84), P(-0.02, 0.82), P(0, 0.76), P(0, 0.7)], 0.02);
+        const body = tubeAlong([P(0, 0.72), P(0, 0.55), P(0, 0.38), P(0, 0.24)], 0.038);
+        const bow = tubeAlong([P(0, 0.26), P(0.005, 0.18), P(0.04, 0.135), P(0.1, 0.135), P(0.14, 0.18), P(0.15, 0.26)], 0.05);
+        const lp = []; for (let k = 0; k <= 16; k++) { const u = k / 16; lp.push(new THREE.Vector2(R * (0.05 + 0.07 * Math.pow(u, 2.2)), R * 0.2 * u)); }
+        const bell = new THREE.Mesh(new THREE.LatheGeometry(lp, 40), M(0xf2c14a, { metalness: 0.65, roughness: 0.28, side: THREE.DoubleSide })); bell.position.set(R * 0.15, R * 0.25, 0);
+        const mouth = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.012, R * 0.016, R * 0.05, 14), M(0x16161a, { roughness: 0.4 })); mouth.position.set(R * -0.125, R * 0.79, 0); mouth.rotation.z = Math.PI / 2 - 0.5;
+        sx.add(neck, body, bow, bell, mouth);
+        for (let k = 0; k < 6; k++) { const key = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.014, R * 0.014, R * 0.008, 16), M(0xf4ecd8, { metalness: 0.3, roughness: 0.3 })); key.position.set(0, R * (0.32 + k * 0.065), R * 0.038); key.rotation.x = Math.PI / 2; sx.add(key); }
         sx.position.set(side, 0, 0); sx.rotation.y = -0.4; sx.traverse((m) => { m.castShadow = true; }); g.add(sx);
         for (let k = 0; k < 7; k++) { const n = new THREE.Group(); const head = new THREE.Mesh(new THREE.SphereGeometry(R * 0.04, 16, 12), glowM(0xffd24a, 1.2)); head.scale.set(1.3, 1, 1); const stem = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.007, R * 0.007, R * 0.16, 8), head.material); stem.position.set(R * 0.045, R * 0.08, 0); n.add(head, stem); g.add(n);
-          ticks.push((s) => { const ph = (s * 0.22 + k / 7) % 1; n.position.set(side + R * 0.15 + ph * R * 0.2, R * (0.3 + ph * 1.5), Math.sin(ph * 6 + k) * R * 0.2); n.scale.setScalar(Math.sin(ph * Math.PI) * 1.3); }); }
+          ticks.push((s) => { const ph = (s * 0.22 + k / 7) % 1; n.position.set(side + R * 0.15 + ph * R * 0.2, R * (0.45 + ph * 1.4), Math.sin(ph * 6 + k) * R * 0.2); n.scale.setScalar(Math.sin(ph * Math.PI) * 1.3); }); }
         break; }
       case 'mech': wall = 0x6a7078; corners(R * 1.16, (x, z, i) => { const b = add(new THREE.Mesh(roundBox(THREE, 0.12), M(0x5a6068, { metalness: 0.85, roughness: 0.3 })), x, R * 0.36, z); b.scale.set(R * 0.15, R * 0.72, R * 0.15);
           const eye = add(new THREE.Mesh(roundBox(THREE, 0.3), glowM(0xff2020, 3)), x * 1.03, R * 0.62, z * 1.03); eye.scale.set(R * 0.11, R * 0.026, R * 0.11); ticks.push((s) => { eye.material.emissiveIntensity = (night ? 3 : 1.2) * (0.6 + 0.4 * Math.sin(s * 4 + i)); }); });
