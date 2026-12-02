@@ -2302,7 +2302,7 @@
       // 6. on past Milo's three, still traveling, coming down a little as they land
       { const D = dist(bs('milo'), 2.0) * 1.3; shots.push(MI = pass(S, bs('milo'), 5.4, { yaw: Math.atan2(M.z - Hh.z, M.x - Hh.x), side: M.x < Hh.x ? -1 : 1, D: D * 0.8, len: 0.35, h0: Y + 0.62, h1: Y + 0.42, ly: Y - 0.04, t0: 1.0, step: 0.9, in: 0.85, arc: 0.18, from: HK.cam(1).pos })); } // (lifts a little to clear Hotchkiss's emblems on the way)
       // 7. up and over the town -- the river, the station, the green flash by below -- eyes on Northwest, where Bababooey lands next
-      { const D = dist(bs('milo'), 2.0); shots.push({ S, d: 3.4, cam: (u) => { const e = flow(u), arc = Math.sin(u * Math.PI) * 0.35, M0 = MI.cam(1).pos; return { pos: V(lerp(M0.x, green.x + 0.1, e), lerp(M0.y, 0.6, e) + arc, lerp(M0.z, green.z + 0.1, e)), look: V(lerp(M.x, NW.x, ease(clamp01(u * 1.8))), Y, lerp(M.z, NW.z, ease(clamp01(u * 1.8)))) }; } }); }
+      { const D = dist(bs('milo'), 2.0), M0 = MI.cam(1).pos, vM = M0.clone().sub(MI.cam(0.99).pos).multiplyScalar(100 / MI.d * 3.4), G1 = V(green.x + 0.1, 0.6, green.z + 0.1), vG = G1.clone().sub(M0).multiplyScalar(0.8); shots.push({ S, d: 3.4, cam: (u) => { const arc = Math.sin(u * Math.PI) * 0.35, hp = herm(M0, vM, G1, vG, u); return { pos: V(hp.x, hp.y + arc, hp.z), look: V(lerp(M.x, NW.x, ease(clamp01(u * 1.8))), Y, lerp(M.z, NW.z, ease(clamp01(u * 1.8)))) }; } }); }
       // 8. northwest: Bababooey lands, then pull up and away over the whole town
       shots.push({ S, d: 3.8, rise: rise(bs('northwest'), 0.6, 0), shake: [0.5 + 0.45], cam: (u) => { const e = flow(u); return { pos: V(lerp(green.x + 0.1, NW.x + 0.25, e), lerp(0.6, Y + 0.45, e), lerp(green.z + 0.1, NW.z + 0.8, e)), look: V(NW.x, Y - 0.03, NW.z) }; } });
       shots.push({ S, d: 4.0, cam: (u) => { const e = flow(u); return { pos: V(lerp(NW.x + 0.25, -0.1, e), lerp(Y + 0.45, 4.4, e), lerp(NW.z + 0.8, 5.6, e)), look: V(lerp(NW.x, 0.15, e), lerp(Y - 0.03, 0, e), lerp(NW.z, -0.6, e)) }; } });
@@ -2328,14 +2328,32 @@
       { const D = dist(ns('branford'), 2.0) * 0.72; shots.push({ S, d: 4.6, rise: rise(ns('branford'), 0.4, 0.62), cam: (u) => { const a = lerp(-0.6, 0.55, flow(u)); return { pos: V(Bc.x + Math.sin(a) * D, Y + lerp(0.75, 0.45, u), Bc.z + Math.cos(a) * D), look: V(Bc.x, Y - 0.05, Bc.z) }; } }); }
       shots.push({ S, d: 5.2, rise: [...rise(ns('smithfield'), 0.5, 0), ...rise(ns('boston'), 2.9, 0.6)], shake: [0.5 + 0.45], cam: (u) => { const e = ramp(u); return { pos: V(lerp(SM.x - 1.1, BO.x - 0.5, e), Y + lerp(1.5, 1.15, e), lerp(SM.z + 4.3, BO.z + 3.0, e)), look: V(lerp(SM.x, BO.x, e), Y - 0.05, lerp(SM.z, BO.z, e)) }; } });
       { const D = dist(ns('dover'), 2.0) * 1.35; shots.push(DV = pass(S, ns('dover'), 5.2, { yaw: Math.atan2(DO.z - BO.z, DO.x - BO.x), side: 1, D: D * 0.75, len: 0.7, h0: Y + 1.3, h1: Y + 0.85, ly: Y - 0.1, t0: 0.6, step: 1.0, in: 0.8, from: V(BO.x - 0.5, Y + 1.15, BO.z + 3.0) })); } // (on past Dover's, the way it came from Boston)
-      // Springfield: come in, then a slow orbit round Abby's stadium (it used to whip straight past)
-      { const D0 = DV.cam(1).pos, oR = 2.3, a0 = Math.atan2(D0.x - SP.x, D0.z - SP.z) * 0.35 + 0.65 * Math.atan2(1.2, 2.2), orb = (u) => { const a = a0 + 0.75 * u; return V(SP.x + Math.sin(a) * oR, Y + lerp(0.75, 0.55, u), SP.z + Math.cos(a) * oR); };
-        shots.push({ S, d: 6.2, rise: rise(ns('springfield'), 2.0, 0), cam: (u) => { const w = flow(clamp01(u / 0.48)); return { pos: D0.clone().lerp(orb(u), w).add(V(0, Math.sin(Math.PI * w) * 1.6, 0)), look: V(lerp(DO.x, SP.x, w), Y - 0.05, lerp(DO.z, SP.z, w)) }; } }); SPEND = orb(1); }
-      shots.push({ S, d: 5.8, rise: rise(ns('statecollege'), 3.9, 0), shake: [3.9 + 0.45], cam: (u) => { const e = flow(u); return { pos: V(lerp(SPEND.x, SC.x + 1.6, e), lerp(SPEND.y, Y + 0.6, e) + Math.sin(Math.min(1, u * 1.15) * Math.PI) * 2.6, lerp(SPEND.z, SC.z + 2.2, e)), look: V(lerp(SP.x, SC.x, ease(clamp01(u * 2.2))), Y, lerp(SP.z, SC.z, ease(clamp01(u * 2.2)))) }; } }); // eyes on State College early: the arc never stares at empty woods
+      // Springfield: the camera heads off from Dover still looking back at it, then swings round as Abby's
+      // lands, circles the stadium all the way round (and a bit, so it leaves already heading for State
+      // College), and flies on. Then a slow drift round Chase's in State College before the finale.
+      { const D0 = DV.cam(1).pos, oR = 1.7, oH = Y + 0.95, ang = (p) => Math.atan2(p.x - SP.x, p.z - SP.z), aA = ang(D0), aE = ang(SC), TAU = Math.PI * 2;
+        // (going round with sign s, the path's heading at angle a points out along a + s*pi/2: leave where that's State College's way)
+        const sweep = (s) => TAU + (((s * ((aE - s * Math.PI / 2) - aA)) % TAU) + TAU) % TAU, s = sweep(1) <= sweep(-1) ? 1 : -1, SW = sweep(s);
+        const orb = (a) => V(SP.x + Math.sin(a) * oR, oH, SP.z + Math.cos(a) * oR), A1 = orb(aA);
+        const yawTo = (p, q) => Math.atan2(q.x - p.x, q.z - p.z), look = (p, yw, r, y) => V(p.x + Math.sin(yw) * r, y, p.z + Math.cos(yw) * r);
+        // hop: rises up and over, aim held back on Dover, turning to Springfield over the last stretch
+        shots.push({ S, d: 3.4, rise: rise(ns('springfield'), 2.2, 0), cam: (u) => { const w = u, pos = herm(D0, A1.clone().sub(D0), A1, V(Math.cos(aA), 0, -Math.sin(aA)).multiplyScalar(s * oR * SW / 7.0 * 3.4), w).add(V(0, Math.sin(Math.PI * w) * 1.4, 0));
+          const yb = yawTo(pos, DO), yf = yawTo(pos, SP); let dy = yf - yb; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); const k = ease(clamp01((u - 0.3) / 0.45)), rr = Math.hypot(SP.x - pos.x, SP.z - pos.z);
+          return { pos, look: look(pos, yb + dy * k, lerp(Math.hypot(DO.x - pos.x, DO.z - pos.z), rr, k), lerp(Y - 0.1, Y - 0.05, k)) }; } });
+        // the full circle round Abby's, at an even pace
+        shots.push({ S, d: 7.0, cam: (u) => ({ pos: orb(aA + s * SW * u), look: V(SP.x, Y - 0.05, SP.z) }) });
+        const aX = aA + s * SW, X0 = orb(aX), vX = V(Math.cos(aX), 0, -Math.sin(aX)).multiplyScalar(s * oR * SW / 7.0);
+        const r0 = Math.hypot(1.6, 2.2), b0 = Math.atan2(1.6, 2.2), scP = (b) => V(SC.x + Math.sin(b) * r0, Y + 0.6, SC.z + Math.cos(b) * r0), SB = 3.2, bS = 0.55;
+        const vB = V(Math.cos(b0), 0, -Math.sin(b0)).multiplyScalar(r0 * bS / SB);
+        // on to State College: a quicker, high hop, eyes ahead
+        shots.push({ S, d: 4.2, rise: rise(ns('statecollege'), 3.0, 0), shake: [3.0 + 0.45], cam: (u) => { const pos = herm(X0, vX.clone().multiplyScalar(4.2), scP(b0), vB.clone().multiplyScalar(4.2), u).add(V(0, Math.sin(u * Math.PI) * 2.2, 0)), k = ease(clamp01(u * 1.6));
+          return { pos, look: V(lerp(SP.x, SC.x, k), Y, lerp(SP.z, SC.z, k)) }; } });
+        // ...and a slow drift round Chase's before everyone takes off
+        shots.push({ S, d: SB, cam: (u) => ({ pos: scP(b0 + bS * u), look: V(SC.x, Y - 0.03, SC.z) }) }); SPEND = scP(b0 + bS); }
       // finale: everyone comes together. Branford League sweeps in over Long Island Sound,
       // Family League lifts off its stadiums, and all of them meet in the sky over New England.
       const FC = formation.center, CAM = V(FC.x + 0.2, FC.y + 0.9, FC.z + formation.dist);
-      shots.push({ S, d: 7.2, finale: true, cam: (u) => { const e = lerp(u, ease(u), 0.6); return { pos: V(lerp(SC.x + 1.6, CAM.x, e), lerp(Y + 0.6, CAM.y, e) + Math.sin(u * Math.PI) * 2.5, lerp(SC.z + 2.2, CAM.z, e)), look: V(lerp(SC.x, FC.x, e), lerp(Y, FC.y - 0.45, e), lerp(SC.z, FC.z, e)) }; } });
+      shots.push({ S, d: 7.2, finale: true, cam: (u) => { const e = lerp(u, ease(u), 0.6); return { pos: V(lerp(SPEND.x, CAM.x, e), lerp(SPEND.y, CAM.y, e) + Math.sin(u * Math.PI) * 2.5, lerp(SPEND.z, CAM.z, e)), look: V(lerp(SC.x, FC.x, e), lerp(Y, FC.y - 0.45, e), lerp(SC.z, FC.z, e)) }; } });
       shots.push({ S, d: 4.4, hold: true, cam: (u) => { const a = u * 0.5, dx = CAM.x - FC.x, dz = CAM.z - FC.z, k = 1 - 0.12 * u; // a slow arc round them, easing in
         return { pos: V(FC.x + (dx * Math.cos(a) - dz * Math.sin(a)) * k, CAM.y - u * 0.15, FC.z + (dx * Math.sin(a) + dz * Math.cos(a)) * k), look: V(FC.x, FC.y - 0.45, FC.z) }; } });
     }
