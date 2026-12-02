@@ -1913,16 +1913,54 @@
     const ringN = spotPts.map((p) => { let a = 0; for (let k = 0; k < 24; k++) a += rawN(p.x + Math.cos(k / 24 * 6.283) * 1.3, p.z + Math.sin(k / 24 * 6.283) * 1.3); return a / 24 * 0.9; });
     const padN = spotPts.map((p) => { let a = 0, n = 0; spotPts.forEach((q, k) => { if (Math.hypot(q.x - p.x, q.z - p.z) < 4.5) { a += ringN[k]; n++; } }); return a / n; });
     // (stadiums on level ground at the height of the land around their group, blended in over ~2 km)
-    const Hgt = (x, z) => { const r = rawN(x, z); let W = 0, sw = 0, sh = 0;
+    const Hgt0 = (x, z) => { const r = rawN(x, z); let W = 0, sw = 0, sh = 0;
       spotPts.forEach((p, k) => { const u = clamp01((Math.hypot(p.x - x, p.z - z) - 0.6) / 1.6), wk = 1 - u * u * (3 - 2 * u); if (wk > 0) { W = Math.max(W, wk); sw += wk; sh += wk * padN[k]; } });
       return W <= 0 ? r : lerp(r, sh / sw, W); };
     const forest = (x, z) => 0.55 + 0.25 * Math.sin(x * 0.7 + Math.sin(z * 0.5)) + 0.2 * Math.sin(z * 0.9 + Math.cos(x * 0.4));
     const TY = 0.114; // the terrain's base: just above the state plates
-    { let mx = 0, sum = 0, n = 0, on = 0; for (let x = -30; x < 26; x += 0.5) for (let z = -24; z < 18; z += 0.5) { const h = Hgt(x, z); if (landRaw(x, z) > 0.5) { on++; sum += h; mx = Math.max(mx, h); } n++; }
+    { let mx = 0, sum = 0, n = 0, on = 0; for (let x = -30; x < 26; x += 0.5) for (let z = -24; z < 18; z += 0.5) { const h = Hgt0(x, z); if (landRaw(x, z) > 0.5) { on++; sum += h; mx = Math.max(mx, h); } n++; }
       console.log(`[world] terrain: land ${on}/${n} samples, mean height ${(sum / Math.max(1, on)).toFixed(3)}, max ${mx.toFixed(3)}, soft@Albany ${landSoft(map.P(42.65, -73.75).x, map.P(42.65, -73.75).z).toFixed(2)}`); }
     // the shore is the terrain itself, sloping smoothly under the sea (see Branford's shoreB)
     const sstepN = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
     const coastXY = (N.coast || []).map((p) => p.map(map.ringXY)), fieldN = sdfField(THREE, [...stXY, ...landXY, ...coastXY], BOX, 0.02), sdN = fieldN.sd; // (the coast outline covers a few bits the state and land outlines miss)
+    // the cities (lat, lon, towers, height, spread) -- listed up here: the highways route round their skylines
+    const CITIES = [[42.357, -71.06, 60, 1.3, 0.6], [40.75, -73.99, 110, 2.2, 0.9], [41.76, -72.68, 18, 0.6, 0.35], [39.95, -75.16, 50, 1.4, 0.6], [43.66, -70.26, 12, 0.4, 0.3], [42.1, -72.59, 10, 0.5, 0.35], [41.82, -71.41, 12, 0.6, 0.35], [42.65, -73.75, 8, 0.4, 0.3], [43.07, -70.76, 6, 0.3, 0.25], [41.31, -72.92, 10, 0.35, 0.3], [40.79, -77.86, 6, 0.25, 0.25]];
+    const cityRings = CITIES.map(([la, lo, , , sp]) => { const c = map.P(la, lo); return { x: c.x, z: c.z, r: sp * 0.71 + 0.2 }; });
+    // highways with traffic: I-95 along the coast, I-90 across Massachusetts and New York, I-91 up the Connecticut River, I-80 across PA
+    const HWY = [[[40.73, -74.17], [40.95, -73.86], [41.05, -73.54], [41.18, -73.19], [41.31, -72.92], [41.32, -72.08], [41.42, -71.9], [41.8, -71.41], [42.23, -71.17], [42.53, -70.95], [42.87, -70.87], [43.08, -70.76], [43.66, -70.27], [44.08, -69.97], [44.8, -68.78]],
+      [[42.36, -71.06], [42.27, -71.8], [42.14, -72.55], [42.29, -73.25], [42.65, -73.75], [43.05, -76.15], [43.15, -77.61], [42.89, -78.88]],
+      [[41.31, -72.92], [41.76, -72.68], [42.1, -72.59], [42.6, -72.55], [43.12, -72.45], [43.64, -72.32], [44.43, -72.0]],
+      [[40.92, -74.17], [40.98, -75.2], [41.13, -76.13], [41.05, -77.6], [41.0, -78.6], [41.0, -80.4]],
+      [[40.73, -74.17], [40.22, -74.76], [39.95, -75.16]]];
+    // ...and the highways bend round the cities instead of running through the towers: densified, any
+    // stretch inside a skyline pushed out to its edge, then eased so the detour is a smooth curve
+    { const toLL = (x, z) => [42.3 - z / map.kz, x / map.kx - 73.6]; // (the map's projection, inverted: [lat, lon])
+      for (let li = 0; li < HWY.length; li++) {
+        let pts = []; const ll = HWY[li].map(([la, lo]) => map.P(la, lo));
+        for (let k = 0; k < ll.length - 1; k++) { const A = ll[k], B = ll[k + 1], n = Math.max(1, Math.ceil(Math.hypot(B.x - A.x, B.z - A.z) / 0.05)); for (let j = 0; j < n; j++) pts.push({ x: A.x + (B.x - A.x) * j / n, z: A.z + (B.z - A.z) * j / n }); }
+        pts.push(ll[ll.length - 1]);
+        const INL = 0.2; // (how far inland of the beach a highway stays: ~5 km, clear of the sand)
+        const push = () => { for (const p of pts) {
+          for (const c of cityRings) { const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz); if (d >= c.r) continue;
+            // out to the ring's edge -- on whichever side is land (a coastal city's outward side is the sea)
+            const a0 = Math.atan2(dz, dx); let best = null; for (let k = 0; k <= 36 && !best; k++) for (const sg of [1, -1]) { const a = a0 + sg * k * 0.087, x = c.x + Math.cos(a) * c.r, z = c.z + Math.sin(a) * c.r; if (sdN(x, z) >= INL) { best = { x, z }; break; } }
+            if (best) { p.x = best.x; p.z = best.z; } }
+          // never down onto the beach or into the water: step up the shore's slope until well inland
+          for (let t = 0; t < 30 && sdN(p.x, p.z) < INL; t++) { const e = 0.02, gx = sdN(p.x + e, p.z) - sdN(p.x - e, p.z), gz = sdN(p.x, p.z + e) - sdN(p.x, p.z - e), gl = Math.hypot(gx, gz) || 1; p.x += gx / gl * 0.04; p.z += gz / gl * 0.04; } } };
+        push(); for (let it = 0; it < 12; it++) { const q = pts.map((p) => ({ x: p.x, z: p.z })); for (let k = 1; k < pts.length - 1; k++) { pts[k].x = (q[k - 1].x + 2 * q[k].x + q[k + 1].x) / 4; pts[k].z = (q[k - 1].z + 2 * q[k].z + q[k + 1].z) / 4; } push(); }
+        HWY[li] = pts.map((p) => toLL(p.x, p.z)); } }
+    // the road bed: each highway gets an easy grade -- its ground height smoothed along it -- and the land is cut
+    // and filled to that level along the way, so the road runs flat instead of bucking over every rise. Where a
+    // ridge stands well above the grade, the highway goes through it in a tunnel instead.
+    const ROADP = [], RH = new Map(), RC = 0.25, TUN = 0.07;
+    for (const l of HWY) { const pts = l.map(([la, lo]) => { const c = map.P(la, lo); return { x: c.x, z: c.z, h0: Hgt0(c.x, c.z) }; });
+      let hs = pts.map((p) => p.h0); for (let it = 0; it < 120; it++) { const q = hs.slice(); for (let k = 1; k < hs.length - 1; k++) hs[k] = (q[k - 1] + 2 * q[k] + q[k + 1]) / 4; }
+      const tun = pts.map((p, k) => p.h0 - hs[k] > TUN); const t2 = tun.slice(); for (let k = 0; k < tun.length; k++) if (tun[k]) for (let j = -2; j <= 2; j++) if (k + j >= 0 && k + j < tun.length) t2[k + j] = true; // (portals a little way out)
+      pts.forEach((p, k) => { p.hs = hs[k]; p.tun = t2[k]; ROADP.push(p); const key = Math.floor(p.x / RC) + ':' + Math.floor(p.z / RC); (RH.get(key) || RH.set(key, []).get(key)).push(p); });
+      l.bed = pts; }
+    { let tn = 0, cut = 0; for (const l of HWY) l.bed.forEach((p, k) => { if (p.tun && (k === 0 || !l.bed[k - 1].tun)) tn++; if (!p.tun) cut = Math.max(cut, Math.abs(p.h0 - p.hs)); }); console.log(`[world] highways: ${tn} tunnels, deepest cut/fill ${cut.toFixed(3)}`); }
+    const nearRoad = (x, z, maxd) => { const cx = Math.floor(x / RC), cz = Math.floor(z / RC); let best = null, bd = maxd; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const a = RH.get((cx + i) + ':' + (cz + j)); if (a) for (const p of a) { const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } } } return best ? { p: best, d: bd } : null; };
+    const Hgt = (x, z) => { const b = Hgt0(x, z), q = nearRoad(x, z, 0.3); if (!q || q.p.tun) return b; const w = 1 - sstepN(0.06, 0.3, q.d); return b + (q.p.hs - b) * w; };
     const shoreN = (x, z) => lerp(-0.03, TY, sstepN(-0.04, 0.16, sdN(x, z))); // ~4 km of beach at the true coastline
     const ground = (x, z) => (sdN(x, z) > -0.06 ? shoreN(x, z) + Hgt(x, z) : 0);
     {
@@ -2022,37 +2060,13 @@
       const s = 0.06 + r() * 0.06, pine = r() < 0.3 + clamp01(h / 0.8) * 0.4, y0 = TY + h;
       trees.push({ x, y: y0 + (pine ? s * 0.9 : s * 0.6), z, s, sy: pine ? s * 1.8 : s * 1.0, ry: r() * 6.28, pine, c: pine ? PINES[Math.floor(r() * 3)] : leafColor(r, x, z, 1.1) });
     }
-    const cityRings = []; // (each skyline's footprint: the highways bend round these)
-    const city = (lat, lon, n, h, spread) => { const c = map.P(lat, lon); cityRings.push({ x: c.x, z: c.z, r: spread * 0.71 + 0.2 }); for (let i = 0; i < n; i++) { const x = c.x + (r() - 0.5) * spread, z = c.z + (r() - 0.5) * spread, hh = h * 0.6 * (0.3 + r() * r()); if (nearSpot(x, z, 1.0)) continue; const tw0 = 0.09 + r() * 0.06, tc = ['#c9d3dc', '#9fb0c0', '#e6e9ec', '#7f93a6', '#b8a58e', '#a8b8a8'][Math.floor(r() * 6)], gy = ground(x, z); towers.push({ x, y: gy + hh / 2, z, s: tw0, sy: hh, c: tc });
+    const city = (lat, lon, n, h, spread) => { const c = map.P(lat, lon); for (let i = 0; i < n; i++) { const x = c.x + (r() - 0.5) * spread, z = c.z + (r() - 0.5) * spread, hh = h * 0.6 * (0.3 + r() * r()); if (nearSpot(x, z, 1.0)) continue; const tw0 = 0.09 + r() * 0.06, tc = ['#c9d3dc', '#9fb0c0', '#e6e9ec', '#7f93a6', '#b8a58e', '#a8b8a8'][Math.floor(r() * 6)], gy = ground(x, z); towers.push({ x, y: gy + hh / 2, z, s: tw0, sy: hh, c: tc });
         // a skyline, not boxes: setbacks stepping up the taller towers, mechanical units and a mast on the roofs
         let topY = gy + hh, w = tw0; if (hh > 0.12) for (let k = 0; k < 1 + (hh > 0.22 ? 1 : 0); k++) { const sh = hh * (0.22 - k * 0.06); w *= 0.72; towers.push({ x, y: topY + sh / 2, z, s: w, sy: sh, c: tc }); topY += sh; }
         roofUnits.push({ x: x + (r() - 0.5) * w * 0.3, y: topY + 0.006, z: z + (r() - 0.5) * w * 0.3, s: w * 0.35, sy: 0.012, sz: w * 0.28, c: '#8a8e94' }); if (hh > 0.25) roofUnits.push({ x, y: topY + 0.04, z, s: 0.006, sy: 0.08, c: '#c8ccd2' }); if (night) for (let k = 0; k < 3; k++) { const lx = x + (r() - 0.5) * 0.4, lz = z + (r() - 0.5) * 0.4; lights.push({ x: lx, y: ground(lx, lz) + 0.006, z: lz, s: 0.03, c: '#ffc46b' }); } } };
     let slTick = () => {};
     if (night) slTick = citySearchlights(THREE, root, [[44.48, -73.21, 0.2], [43.05, -76.15, -0.15], [42.89, -78.87, 0.25], [41.41, -75.66, -0.2], [40.27, -76.88, 0.1], [44.31, -69.78, -0.25], [43.2, -71.54, 0.15], [42.1, -75.9, 0.3], [44.8, -74.9, -0.1]].map(([la, lo, tl]) => { const c = map.P(la, lo); return { x: c.x, y: ground(c.x, c.z) + 0.05, z: c.z, fan: 1, tilt: tl }; }), 6, 0.45); // single beams out round the edges -- a background touch, not a feature
-    city(42.357, -71.06, 60, 1.3, 0.6); city(40.75, -73.99, 110, 2.2, 0.9); city(41.76, -72.68, 18, 0.6, 0.35); city(39.95, -75.16, 50, 1.4, 0.6); city(43.66, -70.26, 12, 0.4, 0.3); city(42.1, -72.59, 10, 0.5, 0.35); city(41.82, -71.41, 12, 0.6, 0.35); city(42.65, -73.75, 8, 0.4, 0.3); city(43.07, -70.76, 6, 0.3, 0.25); city(41.31, -72.92, 10, 0.35, 0.3); city(40.79, -77.86, 6, 0.25, 0.25);
-    // highways with traffic: I-95 along the coast, I-90 across Massachusetts and New York, I-91 up the Connecticut River, I-80 across PA
-    const HWY = [[[40.73, -74.17], [40.95, -73.86], [41.05, -73.54], [41.18, -73.19], [41.31, -72.92], [41.32, -72.08], [41.42, -71.9], [41.8, -71.41], [42.23, -71.17], [42.53, -70.95], [42.87, -70.87], [43.08, -70.76], [43.66, -70.27], [44.08, -69.97], [44.8, -68.78]],
-      [[42.36, -71.06], [42.27, -71.8], [42.14, -72.55], [42.29, -73.25], [42.65, -73.75], [43.05, -76.15], [43.15, -77.61], [42.89, -78.88]],
-      [[41.31, -72.92], [41.76, -72.68], [42.1, -72.59], [42.6, -72.55], [43.12, -72.45], [43.64, -72.32], [44.43, -72.0]],
-      [[40.92, -74.17], [40.98, -75.2], [41.13, -76.13], [41.05, -77.6], [41.0, -78.6], [41.0, -80.4]],
-      [[40.73, -74.17], [40.22, -74.76], [39.95, -75.16]]];
-    // ...and the highways bend round the cities instead of running through the towers: densified, any
-    // stretch inside a skyline pushed out to its edge, then eased so the detour is a smooth curve
-    { const toLL = (x, z) => [42.3 - z / map.kz, x / map.kx - 73.6]; // (the map's projection, inverted: [lat, lon])
-      for (let li = 0; li < HWY.length; li++) {
-        let pts = []; const ll = HWY[li].map(([la, lo]) => map.P(la, lo));
-        for (let k = 0; k < ll.length - 1; k++) { const A = ll[k], B = ll[k + 1], n = Math.max(1, Math.ceil(Math.hypot(B.x - A.x, B.z - A.z) / 0.05)); for (let j = 0; j < n; j++) pts.push({ x: A.x + (B.x - A.x) * j / n, z: A.z + (B.z - A.z) * j / n }); }
-        pts.push(ll[ll.length - 1]);
-        const INL = 0.2; // (how far inland of the beach a highway stays: ~5 km, clear of the sand)
-        const push = () => { for (const p of pts) {
-          for (const c of cityRings) { const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz); if (d >= c.r) continue;
-            // out to the ring's edge -- on whichever side is land (a coastal city's outward side is the sea)
-            const a0 = Math.atan2(dz, dx); let best = null; for (let k = 0; k <= 36 && !best; k++) for (const sg of [1, -1]) { const a = a0 + sg * k * 0.087, x = c.x + Math.cos(a) * c.r, z = c.z + Math.sin(a) * c.r; if (sdN(x, z) >= INL) { best = { x, z }; break; } }
-            if (best) { p.x = best.x; p.z = best.z; } }
-          // never down onto the beach or into the water: step up the shore's slope until well inland
-          for (let t = 0; t < 30 && sdN(p.x, p.z) < INL; t++) { const e = 0.02, gx = sdN(p.x + e, p.z) - sdN(p.x - e, p.z), gz = sdN(p.x, p.z + e) - sdN(p.x, p.z - e), gl = Math.hypot(gx, gz) || 1; p.x += gx / gl * 0.04; p.z += gz / gl * 0.04; } } };
-        push(); for (let it = 0; it < 12; it++) { const q = pts.map((p) => ({ x: p.x, z: p.z })); for (let k = 1; k < pts.length - 1; k++) { pts[k].x = (q[k - 1].x + 2 * q[k].x + q[k + 1].x) / 4; pts[k].z = (q[k - 1].z + 2 * q[k].z + q[k + 1].z) / 4; } push(); }
-        HWY[li] = pts.map((p) => toLL(p.x, p.z)); } }
+    for (const c of CITIES) city(...c);
     const hwyPts = []; for (const l of HWY) for (const [la, lo] of l) { const c = map.P(la, lo); hwyPts.push(c); }
     const nearHwy = (x, z, d) => hwyPts.some((p) => Math.abs(p.x - x) < d + 0.06 && Math.abs(p.z - z) < d + 0.06 && Math.hypot(p.x - x, p.z - z) < d + 0.06); // (the road is ~0.07 wide; points every ~0.05)
     if (night) for (let i = 0; i < 6000; i++) { const x = lerp(-30, 26, r()), z = lerp(-24, 18, r()); if (top(x, z) >= 0.112 && r() < 0.35) lights.push({ x, y: ground(x, z) + 0.004, z, s: 0.02 + r() * 0.02, c: r() < 0.8 ? '#ffb85c' : '#ffe2a6' }); }
@@ -2149,7 +2163,20 @@
         g2.rotation.y = 0.3; place(g2, p, 0.3); } }
     }
     const hwMat = layer(new THREE.MeshStandardMaterial({ color: night ? 0x4a4a4e : 0x6a6a6a, roughness: 0.8, emissive: night ? 0x3a2a12 : 0, side: THREE.DoubleSide }), 5);
-    root.add(map.ribbon(HWY.map((l) => l.map(([la, lo]) => [lo, la])), (x, z) => ground(x, z) + 0.005, 0.07, hwMat));
+    // drawn in its open stretches (the tunnels are inside the hills), with a portal at each tunnel mouth
+    { const runs = []; const portalM = new THREE.MeshStandardMaterial({ color: night ? 0x5a5650 : 0x9a958c, roughness: 0.9 }), holeM = new THREE.MeshBasicMaterial({ color: 0x050505 });
+      for (const l of HWY) { const bed = l.bed; let cur = [];
+        for (let k = 0; k < bed.length; k++) { const p = bed[k];
+          if (!p.tun) { cur.push(l[k]); continue; }
+          if (cur.length > 1) runs.push(cur); cur = [];
+          // a mouth where the road meets the hill (either end of a tunnel)
+          const edge = (k > 0 && !bed[k - 1].tun) ? k - 1 : (k < bed.length - 1 && !bed[k + 1].tun) ? k + 1 : -1;
+          if (edge >= 0) { const e = bed[edge], a = Math.atan2(p.x - e.x, p.z - e.z), g = new THREE.Group(), y = ground(e.x, e.z);
+            const arch = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 20, 1, false, -Math.PI / 2, Math.PI), portalM); arch.rotation.x = Math.PI / 2; arch.scale.set(1, 1, 1); g.add(arch);
+            const hole = new THREE.Mesh(new THREE.CircleGeometry(0.038, 20, 0, Math.PI), holeM); hole.position.z = 0.026; g.add(hole);
+            g.position.set(e.x, y, e.z); g.rotation.y = a; root.add(g); } }
+        if (cur.length > 1) runs.push(cur); }
+      root.add(map.ribbon(runs.map((l) => l.map(([la, lo]) => [lo, la])), (x, z) => ground(x, z) + 0.005, 0.07, hwMat)); }
     { // the reference's signature: thin glowing teal lines tracing the state borders and the coast
       const tealM = (o) => layer(new THREE.MeshStandardMaterial({ color: 0x2fd0c4, emissive: 0x2fd0c4, emissiveIntensity: night ? 1.6 : 0.55, roughness: 0.4, transparent: true, opacity: o }), 6);
       root.add(map.ribbon(borderLines.flat(), (x, z) => ground(x, z) + 0.006, 0.022, tealM(0.75)));
@@ -2208,7 +2235,7 @@
     }
     neTick = (s) => {
       slTick(s);
-      if (hCarMesh) { const q = new THREE.Object3D(); hCars.forEach((c, i) => { const p = c.pth.at(c.d0 + c.dir * c.v * s); const cx = p.x + Math.cos(p.a) * 0.03 * c.dir, cz = p.z - Math.sin(p.a) * 0.03 * c.dir; q.position.set(cx, ground(cx, cz) + 0.02, cz); q.rotation.set(0, p.a + Math.PI / 2, 0); q.updateMatrix(); hCarMesh.setMatrixAt(i, q.matrix); }); hCarMesh.instanceMatrix.needsUpdate = true; }
+      if (hCarMesh) { const q = new THREE.Object3D(); hCars.forEach((c, i) => { const p = c.pth.at(c.d0 + c.dir * c.v * s); const cx = p.x + Math.cos(p.a) * 0.03 * c.dir, cz = p.z - Math.sin(p.a) * 0.03 * c.dir; const rq = nearRoad(cx, cz, 0.12); q.position.set(cx, rq && rq.p.tun ? -10 : ground(cx, cz) + 0.02, cz); q.rotation.set(0, p.a + Math.PI / 2, 0); q.updateMatrix(); hCarMesh.setMatrixAt(i, q.matrix); }); hCarMesh.instanceMatrix.needsUpdate = true; } // (cars drop out of sight in the tunnels)
       for (const sh of ships) { const d = s * sh.v; sh.b.position.set(sh.x0 + Math.cos(sh.a) * d, 0.025, sh.z0 - Math.sin(sh.a) * d); sh.b.rotation.y = sh.a; }
       for (const pl of planes) { const d = s * pl.v; pl.p.position.set(pl.x0 + Math.cos(pl.a) * d, pl.h, pl.z0 - Math.sin(pl.a) * d); pl.p.rotation.y = pl.a; }
       for (const bl of balloons) { bl.b.position.y = bl.y0 + Math.sin(s * 0.5 + bl.ph) * 0.12; bl.b.position.x = bl.x0 + s * 0.045; }
