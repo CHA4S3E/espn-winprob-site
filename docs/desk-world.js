@@ -2345,21 +2345,23 @@
       const turn = (pos, from, to, k, y0, y1) => { const yb = yawTo(pos, from), yf = yawTo(pos, to); let dy = yf - yb; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
         return look(pos, yb + dy * k, lerp(Math.hypot(from.x - pos.x, from.z - pos.z), Math.hypot(to.x - pos.x, to.z - pos.z), k), lerp(y0, y1, k)); };
       const BOE = V(BO.x - 0.5, Y + 0.85, BO.z + 3.0), SMV = V(SM.x - 0.4, Y + 0.9, SM.z + 2.4);
-      { const D = dist(ns('dover'), 2.0) * 1.35; DV = pass(S, ns('dover'), 4.4, { yaw: Math.atan2(DO.z - BO.z, DO.x - BO.x), side: 1, D: D * 0.75, len: 0.7, h0: Y + 0.95, h1: Y + 0.65, ly: Y - 0.05, t0: 0.6, step: 0.85, in: 0.8, from: BOE }); }
+      // Dover from the south, looking north at its two; then the camera keeps that same northward gaze as it
+      // slides west to Springfield, arriving on the south side of Abby's to circle it
+      const DVE = V(DO.x - 0.4, Y + 0.8, DO.z + 2.6), oR = 2.6, oH = Y + 0.9, OD = 3.4, TAU = Math.PI * 2, aA = 0;
+      const ang = (p) => Math.atan2(p.x - SP.x, p.z - SP.z), aE = ang(SC), s = -1; // (round the west way first: it arrives heading west)
+      const SW = TAU; // (exactly once round: it comes back out on the south side heading west, which is State College's way)
+      const orb = (a) => V(SP.x + Math.sin(a) * oR, oH, SP.z + Math.cos(a) * oR), A1 = orb(aA), tan = (a) => V(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(s * oR * SW / OD), HD = 3.4;
+      const vDV = A1.clone().sub(DVE).multiplyScalar(0.35 / HD); // (already easing west as it leaves Dover)
       // on from Branford past Smithfield (from its south side) and up to Boston
-      { const BRS = shots[shots.length - 1], X0 = BRS.cam(1).pos, vX = vEnd(BRS), vM = BOE.clone().sub(X0).multiplyScalar(1 / 5.6), vBO = DV.cam(0.01).pos.clone().sub(BOE).multiplyScalar(100 / DV.d);
+      { const BRS = shots[shots.length - 1], X0 = BRS.cam(1).pos, vX = vEnd(BRS), vM = BOE.clone().sub(X0).multiplyScalar(1 / 5.6), vBO = DVE.clone().sub(BOE).multiplyScalar(1 / 4.4);
         shots.push({ S, d: 3.0, rise: rise(ns('smithfield'), 1.0, 0), shake: [1.0 + 0.45], cam: (u) => { const pos = herm(X0, vX.clone().multiplyScalar(3.0), SMV, vM.clone().multiplyScalar(3.0), u); return { pos, look: turn(pos, Bc, SM, ease(clamp01(u * 1.8)), Y - 0.05, Y - 0.05) }; } });
-        shots.push({ S, d: 2.6, rise: rise(ns('boston'), 1.0, 0.6), cam: (u) => { const pos = herm(SMV, vM.clone().multiplyScalar(2.6), BOE, vBO.clone().multiplyScalar(2.6), u); return { pos, look: V(lerp(SM.x, BO.x, ease(u)), Y - 0.05, lerp(SM.z, BO.z, ease(u))) }; } }); }
-      // on past Dover's, the way it came from Boston
-      shots.push(DV);
-      // Springfield, on the way back west: lifting off from Dover still looking back at it, swinging round as
-      // Abby's lands, a full circle round the stadium (leaving already heading for State College)...
-      { const D0 = DV.cam(1).pos, vD0 = vEnd(DV), oR = 2.0, oH = Y + 0.8, OD = 3.4, ang = (p) => Math.atan2(p.x - SP.x, p.z - SP.z), aA = ang(D0), aE = ang(SC), TAU = Math.PI * 2;
-        // (going round with sign s, the path's heading at angle a points out along a + s*pi/2: leave where that's the next stop's way)
-        const sweep = (s) => TAU + (((s * ((aE - s * Math.PI / 2) - aA)) % TAU) + TAU) % TAU, s = sweep(1) <= sweep(-1) ? 1 : -1, SW = sweep(s);
-        const orb = (a) => V(SP.x + Math.sin(a) * oR, oH, SP.z + Math.cos(a) * oR), A1 = orb(aA), tan = (a) => V(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(s * oR * SW / OD), HD = 3.0;
-        shots.push({ S, d: HD, rise: rise(ns('springfield'), 1.9, 0), cam: (u) => { const pos = herm(D0, vD0.clone().multiplyScalar(HD), A1, tan(aA).multiplyScalar(HD), u).add(V(0, Math.sin(Math.PI * u) * 0.8, 0));
-          return { pos, look: turn(pos, DO, SP, ease(clamp01((u - 0.3) / 0.45)), Y - 0.1, Y - 0.05) }; } });
+        shots.push({ S, d: 2.6, rise: rise(ns('boston'), 1.0, 0.6), cam: (u) => { const pos = herm(SMV, vM.clone().multiplyScalar(2.6), BOE, vBO.clone().multiplyScalar(2.6), u); return { pos, look: V(lerp(SM.x, BO.x, ease(u)), Y - 0.05, lerp(SM.z, BO.z, ease(u))) }; } });
+        // north up to Dover, eyes on its two as they land
+        shots.push(DV = { S, d: 4.4, rise: rise(ns('dover'), 1.2, 0.9), cam: (u) => { const pos = herm(BOE, vBO.clone().multiplyScalar(4.4), DVE, vDV.clone().multiplyScalar(4.4), u), k = ease(clamp01(u * 1.5));
+          return { pos, look: V(lerp(BO.x, DO.x - 0.4, k), Y - 0.05, lerp(BO.z, DO.z, k)) }; } }); }
+      // west to Springfield, still gazing north (Abby's comes in from the side and lands), then once round it
+      { shots.push({ S, d: HD, rise: rise(ns('springfield'), 2.0, 0), cam: (u) => { const pos = herm(DVE, vDV.clone().multiplyScalar(HD), A1, tan(aA).multiplyScalar(HD), u).add(V(0, Math.sin(Math.PI * u) * 0.4, 0)), r = lerp(DVE.z - DO.z, oR, ease(u));
+          return { pos, look: V(pos.x, Y - 0.05, pos.z - r) }; } });
         shots.push({ S, d: OD, cam: (u) => ({ pos: orb(aA + s * SW * u), look: V(SP.x, Y - 0.05, SP.z) }) });
         // ...then a quick, high hop on to State College, and a short drift round Chase's
         const aX = aA + s * SW, X0 = orb(aX), vX = tan(aX), r0 = Math.hypot(1.6, 2.2), b0 = Math.atan2(1.6, 2.2), scP = (b) => V(SC.x + Math.sin(b) * r0, Y + 0.45, SC.z + Math.cos(b) * r0), SB = 2.0, bS = 0.35, FD = 4.0;
