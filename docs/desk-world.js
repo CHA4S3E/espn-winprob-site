@@ -268,7 +268,7 @@
   // plow lines at any distance (painted into the ground texture they were ~10 px each: blocky). The
   // painted texture's farm mask says where fields go; the pattern itself is computed here.
   function fieldShader(THREE, mat, farmTex, cell, night) {
-    const cols = FIELDS.map((h) => { const c = new THREE.Color(h).convertSRGBToLinear(); if (night) c.multiplyScalar(0.7); return c; });
+    const cols = FIELDS.map((h) => { const c = new THREE.Color(h).convertSRGBToLinear(); if (night) { const L = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b; c.setRGB(c.r + (L - c.r) * 0.4, c.g + (L - c.g) * 0.4, c.b + (L - c.b) * 0.4).multiplyScalar(0.42); } return c; }); // (at night as muted as the woods, or the fields glow green)
     // (field edges as dark hedgerows / tree lines: the pale lines read as a map grid)
     const U = { uFarm: { value: farmTex }, uCell: { value: cell }, uFields: { value: cols }, uHedge: { value: new THREE.Color('#3f5a2a').convertSRGBToLinear().multiplyScalar(night ? 0.5 : 1) } };
     mat.onBeforeCompile = (sh) => {
@@ -894,8 +894,10 @@
   // period, phase, seed, light (peak irradiance on the ground, 0 = none), ground (ground height) }.
   // Returns tick(t): t is that firework's clock (seconds; < 0 = not yet).
   let FW_DOT = null;
+  // a soft round dot (for glints, sparkles and sparks: plain points draw as hard little squares)
+  function softDot(THREE) { if (!FW_DOT) { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), gr = x.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); FW_DOT = new THREE.CanvasTexture(c); } return FW_DOT; }
   function makeFirework(THREE, parent, o) {
-    if (!FW_DOT) { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); FW_DOT = new THREE.CanvasTexture(c); }
+    softDot(THREE);
     const r = rng(o.seed || 1), N = o.N, col = new THREE.Color(o.color), hot = col.clone().lerp(new THREE.Color(0xffffff), 0.55), dirs = [];
     for (let i = 0; i < N; i++) { const u = r() * 2 - 1, t = r() * 6.283, q = Math.sqrt(1 - u * u); dirs.push([q * Math.cos(t), u, q * Math.sin(t), 0.75 + r() * 0.45, r()]); }
     const add = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false };
@@ -1021,7 +1023,7 @@
     field.rotation.x = -Math.PI / 2; field.scale.y = OV; field.position.y = R * 0.055; field.receiveShadow = true; g.add(field);
     // four floodlight banks: a mast, a head full of lamps, and a glow
     const towers = [], lampTex = canvasTex(64, 32, (x, w, h) => { x.fillStyle = '#2a2d33'; x.fillRect(0, 0, w, h); for (let i = 0; i < 8; i++) for (let j = 0; j < 4; j++) { x.fillStyle = '#fffbe8'; x.beginPath(); x.arc(4 + i * 8, 4 + j * 8, 3, 0, 6.283); x.fill(); } });
-    const glowTex = canvasTex(64, 64, (x, w, h) => { const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,248,220,1)'); gr.addColorStop(0.3, 'rgba(255,240,200,.45)'); gr.addColorStop(1, 'rgba(255,240,200,0)'); x.fillStyle = gr; x.fillRect(0, 0, w, h); });
+    const glowTex = canvasTex(256, 256, (x, w, h) => { const gr = x.createRadialGradient(128, 128, 0, 128, 128, 128); gr.addColorStop(0, 'rgba(255,248,220,1)'); gr.addColorStop(0.3, 'rgba(255,240,200,.45)'); gr.addColorStop(1, 'rgba(255,240,200,0)'); x.fillStyle = gr; x.fillRect(0, 0, w, h); });
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
       const px = sx * R * 0.8, pz = sz * R * 0.8 * OV;
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.012, R * 0.02, R * 0.56, 16), new THREE.MeshStandardMaterial({ color: 0xb8bec6, metalness: 0.6, roughness: 0.35 }));
@@ -1104,7 +1106,7 @@
     const side = R * 1.3; // the "front yard" beside the bowl (+x), where the big signature piece stands
     // a little magic: sparkles drifting up around the stadium
     const sparkles = (c, n = 70, size = 0.035) => { const pos = new Float32Array(n * 3), seed = []; for (let i = 0; i < n; i++) { const a = rnd() * 6.283, rr = R * (0.95 + rnd() * 0.45); seed.push([Math.cos(a) * rr, rnd(), Math.sin(a) * rr * OV, rnd() * 6]); }
-      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: c, size: R * size, transparent: true, opacity: night ? 0.95 : 0.7, depthWrite: false, blending: THREE.AdditiveBlending })); g.add(pts);
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); const pts = new THREE.Points(geo, new THREE.PointsMaterial({ map: softDot(THREE), color: c, size: R * size * 1.7, transparent: true, opacity: night ? 0.95 : 0.7, depthWrite: false, blending: THREE.AdditiveBlending })); g.add(pts);
       ticks.push((s) => { seed.forEach(([x, p0, z, ph], i) => { const y = ((p0 + s * 0.12) % 1); pos[i * 3] = x + Math.sin(s + ph) * R * 0.04; pos[i * 3 + 1] = y * R * 1.6; pos[i * 3 + 2] = z; }); geo.attributes.position.needsUpdate = true; }); };
     const torch = (x, z) => { add(new THREE.Mesh(new THREE.CylinderGeometry(R * 0.01, R * 0.014, R * 0.32, 10), wood), x, R * 0.16, z); const f = add(new THREE.Mesh(new THREE.ConeGeometry(R * 0.03, R * 0.09, 16), glowM(0xff9a2a, 3)), x, R * 0.36, z); f.castShadow = false; ticks.push((s) => { f.scale.set(1, 0.8 + 0.3 * Math.sin(s * 11 + x * 40), 1); }); };
     const tower = (x, z, h, rad, roofM) => { add(new THREE.Mesh(new THREE.CylinderGeometry(rad, rad * 1.08, h, 28), stone), x, h / 2, z); add(new THREE.Mesh(new THREE.ConeGeometry(rad * 1.3, h * 0.55, 28), roofM), x, h + h * 0.27, z); };
@@ -1483,7 +1485,7 @@
     const waterN = waterNormal(THREE, 3, 3, 15, 14); waterN.repeat.set(600, 600); waterN.anisotropy = 8;
     // (tiled, not two giant triangles: clipping those gave the sea a wobbly depth, so it lost to the
     // terrain sunk 12 m under it -- the waterline jumped up and down the beach from frame to frame)
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(600, 600, 600, 600), new THREE.MeshStandardMaterial({ color: night ? 0x0a1f3a : 0x2f6a94, roughness: night ? 0.08 : 0.07, metalness: night ? 0.15 : 0.0, normalMap: waterN, normalScale: new THREE.Vector2(0.6, 0.6), envMapIntensity: night ? 0.3 : 0.55 })); // low: the reflection environment's light panels streaked across glassy water
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(600, 600, 600, 600), new THREE.MeshStandardMaterial({ color: night ? 0x0a1f3a : 0x2f6a94, roughness: night ? 0.42 : 0.07, metalness: 0.0, normalMap: waterN, normalScale: night ? new THREE.Vector2(0.05, 0.05) : new THREE.Vector2(0.6, 0.6), envMapIntensity: night ? 0.3 : 0.55 })); // low: the reflection environment's light panels streaked across glassy water
     const WY = 0.04; // water level: the land rises only ~12 m above it, through a gentle sandy slope
     water.rotation.x = -Math.PI / 2; water.position.y = WY; water.receiveShadow = true; root.add(water);
     const insetHide = [water];
@@ -1540,7 +1542,7 @@
     {
       const W = TB.x1 - TB.x0, D = TB.z1 - TB.z0, NX = Math.round(W / 0.022), NZc = Math.round(D / 0.022), nv = (NX + 1) * (NZc + 1);
       const pos = new Float32Array(nv * 3), col = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), on = new Uint8Array(nv), hgrid = new Float32Array(nv);
-      const tTown = new THREE.Color(night ? '#5a7a3c' : '#7fa647').convertSRGBToLinear(), tCountry = new THREE.Color(night ? '#5e7a40' : '#86a64e').convertSRGBToLinear();
+      const tTown = new THREE.Color(night ? '#3c4a30' : '#7fa647').convertSRGBToLinear(), tCountry = new THREE.Color(night ? '#3f4c33' : '#86a64e').convertSRGBToLinear();
       const CANOPY = ['#6a9a3a', '#c8862e', '#d0652c', '#e0a03a', '#e8c14a', '#b84a2a', '#7fa83f', '#d98a32'].map((h) => new THREE.Color(h).convertSRGBToLinear());
       const fc = new THREE.Color(), HEDGE = new THREE.Color('#3f5a2a').convertSRGBToLinear(), BEACH = new THREE.Color(night ? '#a89f84' : '#e0d5b0').convertSRGBToLinear();
       const c = new THREE.Color();
@@ -1686,7 +1688,7 @@
       // distance-field beach all round, grass inland, so the far woods stand on land and nothing is a cliff
       const farY = (x, z) => lerp(WY - 0.012, TYB - 0.003, sstep(-0.03, 0.12, sdW(x, z)));
       { const st = 0.08, GX = Math.round((WB.x1 - WB.x0) / st), GZ = Math.round((WB.z1 - WB.z0) / st), P = [], C = [], I = [], idxOf = new Int32Array((GX + 1) * (GZ + 1)).fill(-1);
-        const grassC = new THREE.Color(night ? '#5e7a40' : '#86a64e').convertSRGBToLinear().multiplyScalar(night ? 0.8 : 1), sandC = new THREE.Color(night ? '#a89f84' : '#e0d5b0').convertSRGBToLinear(), cc = new THREE.Color();
+        const grassC = new THREE.Color(night ? '#3f4c33' : '#86a64e').convertSRGBToLinear(), sandC = new THREE.Color(night ? '#a89f84' : '#e0d5b0').convertSRGBToLinear(), cc = new THREE.Color();
         for (let j = 0; j <= GZ; j++) for (let i = 0; i <= GX; i++) { const x = WB.x0 + i * st, z = WB.z0 + j * st, d = sdW(x, z); if (d < -0.12) continue;
           idxOf[i + j * (GX + 1)] = P.length / 3; P.push(x, farY(x, z), z); cc.copy(grassC).lerp(sandC, 1 - sstep(0.04, 0.12, d)).multiplyScalar(0.94 + 0.12 * FN.fbm(x * 0.8, z * 0.8, 2)); C.push(cc.r, cc.g, cc.b); }
         const inT = (x, z) => x > TB.x0 + 0.1 && x < TB.x1 - 0.1 && z > TB.z0 + 0.1 && z < TB.z1 - 0.1;
@@ -1858,7 +1860,7 @@
     const map = makeMap(THREE, { lat: 42.3, lon: -73.6, k: 25 }); // 1 unit = 25 km
     const waterN = waterNormal(THREE, 5); waterN.repeat.set(48, 48);
     // (tiled for exact depth: see the Branford sea)
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600, 800, 800), new THREE.MeshStandardMaterial({ color: night ? 0x08192f : 0x2672a8, roughness: night ? 0.1 : 0.08, metalness: night ? 0.15 : 0.0, normalMap: waterN, normalScale: new THREE.Vector2(0.5, 0.5), envMapIntensity: night ? 0.3 : 0.35 }));
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600, 800, 800), new THREE.MeshStandardMaterial({ color: night ? 0x08192f : 0x2672a8, roughness: night ? 0.42 : 0.08, metalness: 0.0, normalMap: waterN, normalScale: night ? new THREE.Vector2(0.05, 0.05) : new THREE.Vector2(0.5, 0.5), envMapIntensity: night ? 0.3 : 0.35 }));
     water.rotation.x = -Math.PI / 2; water.receiveShadow = true; root.add(water);
     const sand = new THREE.MeshStandardMaterial({ color: night ? 0x5d5644 : 0xcdb586, roughness: 0.9 });
     const far = noiseTex(THREE, night ? '#25311f' : '#7f8a58', 0.1, 512, 21); far.repeat.set(0.25, 0.25);
@@ -1947,6 +1949,7 @@
         // farm country between the woods: low, open land in a patchwork of fields
         const farm = (1 - fm) * (1 - clamp01((h - 0.18) / 0.15)) * clamp01((NZ.fbm(x * 0.6 + 40, z * 0.6, 3) - 0.45) / 0.1);
         c.farm = farm; // fields: drawn by the terrain shader (fieldShader)
+        if (night) { const L = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b; c.setRGB(c.r + (L - c.r) * 0.35, c.g + (L - c.g) * 0.35, c.b + (L - c.b) * 0.35).multiplyScalar(0.55); } // (night: the ground as muted as the woods)
         { const bs = 1 - sstepN(0.04, 0.12, sdN(x, z)); if (bs > 0) { c.lerp(BEACH, bs); c.farm = (c.farm || 0) * (1 - bs); } } // sand where the land meets the sea
         c.multiplyScalar(1.0 + 0.22 * NZ.fbm(x * 5, z * 5, 2) + 0.04 * (NZ.n(x * 10, z * 10) - 0.5)); if (night) c.multiplyScalar(0.72);
       };
@@ -2248,7 +2251,7 @@
       if (depth) { t.depthTexture = new THREE.DepthTexture(w, h); t.depthTexture.type = THREE.FloatType; }
       return t;
     };
-    const scene = rt(W, H, true), accum = rt(W, H, false), q = Math.max(2, Math.round(W / 4)), qh = Math.max(2, Math.round(H / 4));
+    const scene = rt(W, H, true), accum = rt(W, H, false), q = Math.max(2, Math.round(W / 2)), qh = Math.max(2, Math.round(H / 2)); // (bloom at half size: at a quarter, small bright things -- sparkles, glints -- went blocky)
     const bA = rt(q, qh, false), bB = rt(q, qh, false);
     const meterRT = new THREE.WebGLRenderTarget(32, 18, { type: THREE.UnsignedByteType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false }), meterBuf = new Uint8Array(32 * 18 * 4);
     const quadScene = new THREE.Scene(), quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -2263,8 +2266,8 @@
       void main() { float s = 0.0; for (int j = 0; j < 6; j++) for (int i = 0; i < 6; i++) { vec2 o = (vec2(float(i), float(j)) + 0.5) / 6.0 - 0.5; vec3 c = texture2D(tSrc, vUv + o * vec2(1.0 / 32.0, 1.0 / 18.0)).rgb;
         s += log2(max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-4)); } gl_FragColor = vec4(clamp((s / 36.0 + 12.0) / 16.0, 0.0, 1.0), 0.0, 0.0, 1.0); }`, { tSrc: { value: null } });
     // bloom: bright parts, then a separable blur at quarter size
-    const bright = mk('uniform sampler2D tSrc; uniform float uTh; varying vec2 vUv; void main() { vec3 c = texture2D(tSrc, vUv).rgb; float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); gl_FragColor = vec4(c * smoothstep(uTh, uTh * 1.8, l), 1.0); }',
-      { tSrc: { value: null }, uTh: { value: night ? 0.9 : 1.6 } });
+    const bright = mk('uniform sampler2D tSrc; uniform float uTh; uniform vec2 uPx; varying vec2 vUv; void main() { vec3 c = 0.25 * (texture2D(tSrc, vUv + uPx * vec2(-0.5, -0.5)).rgb + texture2D(tSrc, vUv + uPx * vec2(0.5, -0.5)).rgb + texture2D(tSrc, vUv + uPx * vec2(-0.5, 0.5)).rgb + texture2D(tSrc, vUv + uPx * vec2(0.5, 0.5)).rgb); float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); gl_FragColor = vec4(c * smoothstep(uTh, uTh * 1.8, l), 1.0); }',
+      { tSrc: { value: null }, uTh: { value: night ? 0.9 : 1.6 }, uPx: { value: new THREE.Vector2(1 / W, 1 / H) } });
     const blur = mk(`uniform sampler2D tSrc; uniform vec2 uDir; varying vec2 vUv;
       void main() { vec3 c = texture2D(tSrc, vUv).rgb * 0.2270;
         c += (texture2D(tSrc, vUv + uDir * 1.3846).rgb + texture2D(tSrc, vUv - uDir * 1.3846).rgb) * 0.3162;
@@ -2357,7 +2360,7 @@
           k = Math.max(0.72, Math.min(1.45, Math.pow(o.meter.target / Math.max(1e-4, lum), o.meter.strength))); }
         o = Object.assign({}, o, { exposure: o.exposure * k });
         bright.uniforms.tSrc.value = accum.texture; pass(bright, bA);
-        for (let i = 0; i < 2; i++) {
+        for (let i = 0; i < 6; i++) { // (six passes at half size reach about as far as two did at a quarter, smoothly)
           blur.uniforms.tSrc.value = bA.texture; blur.uniforms.uDir.value.set(1 / q, 0); pass(blur, bB);
           blur.uniforms.tSrc.value = bB.texture; blur.uniforms.uDir.value.set(0, 1 / qh); pass(blur, bA);
         }
