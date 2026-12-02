@@ -2525,6 +2525,9 @@
       // the dissolve into the Northeast: how far into it this moment is (0..1)
       const xk = sh.xfade ? clamp01((sTime - (sh.t0 + sh.d - sh.xfade)) / sh.xfade) : 0;
       // Branford's fog scales with the climb, so 30 km up it isn't all haze
+      // the Northeast's haze thickens as the camera climbs, so the far edges of the map (where the sea runs
+      // out) are always lost in it, never seen as an edge
+      if (S === NE && NE.scene.fog) { const k = clamp01((camera.position.y - 2) / 8); NE.scene.fog.near = lerp(night ? 24 : 28, night ? 14 : 16, k); NE.scene.fog.far = lerp(night ? 75 : 95, night ? 48 : 58, k); }
       if (S === BR && BR.scene.fog) { const k = Math.max(1, camera.position.y / 2.5); BR.scene.fog.near = (night ? 10 : 14) * k; BR.scene.fog.far = (night ? 30 : 46) * k; }
       // curved earth (a lens effect in post): a little everywhere, more when the camera is high
       // the climb's whiteout: builds over the last second in the clouds, all grey across the swap, then clears
