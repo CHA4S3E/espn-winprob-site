@@ -1959,10 +1959,14 @@
       // Each such end is pinned onto the other highway's new line, and the last stretch eased into it.
       const XY = HWY.map((l) => l.map(([la, lo]) => map.P(la, lo)));
       for (let li = 0; li < HWY.length; li++) for (const end of [0, 1]) {
-        const pts = XY[li], e = end ? pts.length - 1 : 0, P = pts[e]; let best = null, bd = 0.9;
-        for (let lj = 0; lj < XY.length; lj++) if (lj !== li) for (const q of XY[lj]) { const d = Math.hypot(q.x - P.x, q.z - P.z); if (d < bd) { bd = d; best = q; } }
-        if (!best) continue; const dx = best.x - P.x, dz = best.z - P.z, N = Math.min(pts.length - 1, 24);
-        for (let k = 0; k <= N; k++) { const i = end ? e - k : e + k, w = Math.pow(1 - k / N, 2) * (3 - 2 * (1 - k / N)) ; pts[i].x += dx * (k === 0 ? 1 : w); pts[i].z += dz * (k === 0 ? 1 : w); } }
+        let pts = XY[li]; const P = end ? pts[pts.length - 1] : pts[0], others = XY.filter((_, lj) => lj !== li).flat();
+        const near = (p, d) => others.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < d);
+        if (!near(P, 0.9)) continue; // (a true end, not a junction)
+        // drop the stretch that lies on top of the other road (it ran alongside as one wide double road), then join
+        // straight onto the nearest point of the other road from where the branch leaves it
+        if (end) pts.reverse(); let k = 0; while (k < pts.length - 2 && near(pts[k], 0.09)) k++;
+        pts = pts.slice(k); const F = pts[0]; let best = null, bd = 1e9; for (const q of others) { const d = Math.hypot(q.x - F.x, q.z - F.z); if (d < bd) { bd = d; best = q; } }
+        if (best && bd < 0.9) pts.unshift({ x: best.x, z: best.z }); if (end) pts.reverse(); XY[li] = pts; }
       for (let li = 0; li < HWY.length; li++) HWY[li] = XY[li].map((p) => toLL(p.x, p.z)); }
     // the road bed: each highway gets an easy grade -- its ground height smoothed along it -- and the land is cut
     // and filled to that level along the way, so the road runs flat instead of bucking over every rise. Where a
@@ -2253,7 +2257,7 @@
     }
     neTick = (s) => {
       slTick(s);
-      if (hCarMesh) { const q = new THREE.Object3D(); hCars.forEach((c, i) => { const p = c.pth.at(c.d0 + c.dir * c.v * s); const cx = p.x + Math.cos(p.a) * 0.03 * c.dir, cz = p.z - Math.sin(p.a) * 0.03 * c.dir; const rq = nearRoad(cx, cz, 0.12); q.position.set(cx, rq && rq.p.tun ? -10 : ground(cx, cz) + 0.02, cz); q.rotation.set(0, p.a + Math.PI / 2, 0); q.updateMatrix(); hCarMesh.setMatrixAt(i, q.matrix); }); hCarMesh.instanceMatrix.needsUpdate = true; } // (cars drop out of sight in the tunnels)
+      if (hCarMesh) { const q = new THREE.Object3D(); hCars.forEach((c, i) => { const p = c.pth.at(c.d0 + c.dir * c.v * s); const cx = p.x + Math.cos(p.a) * 0.014 * c.dir, cz = p.z - Math.sin(p.a) * 0.014 * c.dir; const rq = nearRoad(cx, cz, 0.12); q.position.set(cx, rq && rq.p.tun ? -10 : ground(cx, cz) + 0.02, cz); q.rotation.set(0, p.a + Math.PI / 2, 0); q.updateMatrix(); hCarMesh.setMatrixAt(i, q.matrix); }); hCarMesh.instanceMatrix.needsUpdate = true; } // (cars drop out of sight in the tunnels)
       for (const sh of ships) { const d = s * sh.v; sh.b.position.set(sh.x0 + Math.cos(sh.a) * d, 0.025, sh.z0 - Math.sin(sh.a) * d); sh.b.rotation.y = sh.a; }
       for (const pl of planes) { const d = s * pl.v; pl.p.position.set(pl.x0 + Math.cos(pl.a) * d, pl.h, pl.z0 - Math.sin(pl.a) * d); pl.p.rotation.y = pl.a; }
       for (const bl of balloons) { bl.b.position.y = bl.y0 + Math.sin(s * 0.5 + bl.ph) * 0.12; bl.b.position.x = bl.x0 + s * 0.045; }
