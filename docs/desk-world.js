@@ -2380,12 +2380,12 @@
         return look(pos, yb + dy * k, lerp(Math.hypot(from.x - pos.x, from.z - pos.z), Math.hypot(to.x - pos.x, to.z - pos.z), k), lerp(y0, y1, k)); };
       const BOE = V(BO.x - 0.5, Y + 0.85, BO.z + 3.0), SMV = V(SM.x - 0.4, Y + 0.9, SM.z + 2.4);
       // Dover from the south, looking north at its two; then the camera keeps that same northward gaze as it
-      // slides west to Springfield, arriving on the south side of Abby's to circle it
+      // slides west toward Springfield
       const DVE = V(DO.x - 0.4, Y + 0.8, DO.z + 2.6), oR = 2.6, oH = Y + 0.9, OD = 3.4, TAU = Math.PI * 2, aA = 0;
-      const ang = (p) => Math.atan2(p.x - SP.x, p.z - SP.z), aE = ang(SC), s = -1; // (round the west way first: it arrives heading west)
-      const SW = TAU; // (exactly once round: it comes back out on the south side heading west, which is State College's way)
-      const orb = (a) => V(SP.x + Math.sin(a) * oR, oH, SP.z + Math.cos(a) * oR), A1 = orb(aA), tan = (a) => V(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(s * oR * SW / OD), HD = 2.9;
-      const vDV = A1.clone().sub(DVE).multiplyScalar(0.35 / HD); // (already easing west as it leaves Dover)
+      // Springfield: no loop -- the camera eases in on Abby's from the south-east, gazing at it, drifts slowly
+      // west past it while it lands, then hops on to State College
+      const HD = 3.0, LD = 1.8, P1 = V(SP.x + 1.0, oH, SP.z + 2.8), vS = V(-0.55, 0, -0.08), P2 = P1.clone().add(vS.clone().multiplyScalar(LD));
+      const vDV = P1.clone().sub(DVE).multiplyScalar(0.35 / HD); // (already easing west as it leaves Dover)
       // on from Branford past Smithfield (from its south side) and up to Boston
       { const BRS = shots[shots.length - 1], X0 = BRS.cam(1).pos, vX = vEnd(BRS), vM = BOE.clone().sub(X0).multiplyScalar(1 / 6.6), vBO = DVE.clone().sub(BOE).multiplyScalar(1 / 5.0);
         shots.push({ S, d: 3.5, rise: rise(ns('smithfield'), 1.0, 0), shake: [1.0 + 0.45], cam: (u) => { const pos = herm(X0, vX.clone().multiplyScalar(3.5), SMV, vM.clone().multiplyScalar(3.5), u); return { pos, look: turn(pos, Bc, SM, ease(clamp01(u * 1.8)), Y - 0.05, Y - 0.05) }; } });
@@ -2394,11 +2394,11 @@
         shots.push(DV = { S, d: 5.0, rise: rise(ns('dover'), 1.2, 0.9), cam: (u) => { const pos = herm(BOE, vBO.clone().multiplyScalar(5.0), DVE, vDV.clone().multiplyScalar(5.0), u), k = ease(clamp01(u * 1.5));
           return { pos, look: V(lerp(BO.x, DO.x - 0.4, k), Y - 0.05, lerp(BO.z, DO.z, k)) }; } }); }
       // west to Springfield, still gazing north (Abby's comes in from the side and lands), then once round it
-      { shots.push({ S, d: HD, rise: rise(ns('springfield'), 2.55, 0), cam: (u) => { const pos = herm(DVE, vDV.clone().multiplyScalar(HD), A1, tan(aA).multiplyScalar(HD), u).add(V(0, Math.sin(Math.PI * u) * 0.4, 0)), r = lerp(DVE.z - DO.z, oR, ease(u));
-          return { pos, look: V(pos.x, Y - 0.05, pos.z - r) }; } });
-        shots.push({ S, d: OD, cam: (u) => ({ pos: orb(aA + s * SW * u), look: V(SP.x, Y - 0.05, SP.z) }) });
+      { shots.push({ S, d: HD, rise: rise(ns('springfield'), 2.4, 0), cam: (u) => { const pos = herm(DVE, vDV.clone().multiplyScalar(HD), P1, vS.clone().multiplyScalar(HD), u).add(V(0, Math.sin(Math.PI * u) * 0.4, 0));
+          return { pos, look: turn(pos, V(DO.x - 0.4, 0, DO.z), SP, ease(clamp01(u * 1.3)), Y - 0.05, Y - 0.05) }; } });
+        shots.push({ S, d: LD, cam: (u) => ({ pos: P1.clone().add(vS.clone().multiplyScalar(LD * u)), look: V(SP.x, Y - 0.05, SP.z) }) });
         // ...then a quick, high hop on to State College, and a short drift round Chase's
-        const aX = aA + s * SW, X0 = orb(aX), vX = tan(aX), r0 = Math.hypot(1.6, 2.2), b0 = Math.atan2(1.6, 2.2), scP = (b) => V(SC.x + Math.sin(b) * r0, Y + 0.45, SC.z + Math.cos(b) * r0), SB = 2.8, bS = 0.45, FD = 3.4;
+        const X0 = P2, vX = vS, r0 = Math.hypot(1.6, 2.2), b0 = Math.atan2(1.6, 2.2), scP = (b) => V(SC.x + Math.sin(b) * r0, Y + 0.45, SC.z + Math.cos(b) * r0), SB = 2.8, bS = 0.45, FD = 3.4;
         const vB = V(Math.cos(b0), 0, -Math.sin(b0)).multiplyScalar(r0 * bS / SB);
         shots.push({ S, d: FD, rise: rise(ns('statecollege'), 2.2, 0), shake: [2.2 + 0.45], cam: (u) => { const pos = herm(X0, vX.clone().multiplyScalar(FD), scP(b0), vB.clone().multiplyScalar(FD), u).add(V(0, Math.sin(Math.PI * Math.pow(u, 0.7)) * 2.4, 0)); // (climbs early, so leaving Springfield the ground doesn't race by)
           return { pos, look: turn(pos, SP, SC, ease(clamp01(u * 2.2)), Y - 0.05, Y) }; } });
