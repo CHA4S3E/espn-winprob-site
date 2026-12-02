@@ -1538,7 +1538,8 @@
     const sstep = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
     const fieldB = sdfField(THREE, landXY, TB, 0.006, 8), sdB = fieldB.sd;
     const shoreB = (x, z) => lerp(WY - 0.012, TYB, sstep(-0.02, 0.07, sdB(x, z))); // a ~120 m beach, at the true coastline
-    const top = (x, z) => (sdB(x, z) > -0.05 ? shoreB(x, z) + Hb(x, z) : WY);
+    // (as in the Northeast: the little coastal rises fade out at the waterline, so the land's grid-cut edge stays under the water)
+    const top = (x, z) => (sdB(x, z) > -0.08 ? shoreB(x, z) + Hb(x, z) * sstep(0.0, 0.08, sdB(x, z)) : WY);
     root.add(map.ribbon((B.land || [...B.town, ...B.neighbors]).map((p) => p[0]), (x, z) => top(x, z) + 0.0015, 0.006, layer(new THREE.MeshStandardMaterial({ color: 0x2fd0c4, emissive: 0x2fd0c4, emissiveIntensity: night ? 1.6 : 0.55, roughness: 0.4, transparent: true, opacity: 0.8 }), 6))); // the reference's glowing teal coastline
     const wood = (x, z) => 0.5 + 0.25 * Math.sin(x * 2.3 + Math.sin(z * 1.7)) + 0.25 * Math.sin(z * 2.9 + Math.cos(x * 1.3) * 1.5);
     {
@@ -1551,7 +1552,7 @@
       let v = 0;
       for (let j = 0; j <= NZc; j++) for (let i = 0; i <= NX; i++, v++) {
         const x = TB.x0 + W * i / NX, z = TB.z0 + D * j / NZc, h = Hb(x, z);
-        pos[v * 3] = x; pos[v * 3 + 1] = shoreB(x, z) + h; pos[v * 3 + 2] = z; uv[v * 2] = i / NX; uv[v * 2 + 1] = j / NZc; on[v] = sdB(x, z) > -0.05 ? 1 : 0;
+        pos[v * 3] = x; pos[v * 3 + 1] = shoreB(x, z) + h * sstep(0.0, 0.08, sdB(x, z)); pos[v * 3 + 2] = z; uv[v * 2] = i / NX; uv[v * 2 + 1] = j / NZc; on[v] = sdB(x, z) > -0.08 ? 1 : 0;
         hgrid[v] = h; col[v * 3] = col[v * 3 + 1] = col[v * 3 + 2] = 1;
       }
       const colorAt = (x, z, h, c) => {
