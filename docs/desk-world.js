@@ -2394,7 +2394,7 @@
         shots.push(DV = { S, d: 5.0, rise: rise(ns('dover'), 1.2, 0.9), cam: (u) => { const pos = herm(BOE, vBO.clone().multiplyScalar(5.0), DVE, vDV.clone().multiplyScalar(5.0), u), k = ease(clamp01(u * 1.5));
           return { pos, look: V(lerp(BO.x, DO.x - 0.4, k), Y - 0.05, lerp(BO.z, DO.z, k)) }; } }); }
       // west to Springfield, still gazing north (Abby's comes in from the side and lands), then once round it
-      { shots.push({ S, d: HD, rise: rise(ns('springfield'), 1.7, 0), cam: (u) => { const pos = herm(DVE, vDV.clone().multiplyScalar(HD), A1, tan(aA).multiplyScalar(HD), u).add(V(0, Math.sin(Math.PI * u) * 0.4, 0)), r = lerp(DVE.z - DO.z, oR, ease(u));
+      { shots.push({ S, d: HD, rise: rise(ns('springfield'), 2.55, 0), cam: (u) => { const pos = herm(DVE, vDV.clone().multiplyScalar(HD), A1, tan(aA).multiplyScalar(HD), u).add(V(0, Math.sin(Math.PI * u) * 0.4, 0)), r = lerp(DVE.z - DO.z, oR, ease(u));
           return { pos, look: V(pos.x, Y - 0.05, pos.z - r) }; } });
         shots.push({ S, d: OD, cam: (u) => ({ pos: orb(aA + s * SW * u), look: V(SP.x, Y - 0.05, SP.z) }) });
         // ...then a quick, high hop on to State College, and a short drift round Chase's
