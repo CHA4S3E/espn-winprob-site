@@ -2354,7 +2354,7 @@
       shots.push(DV);
       // Springfield, on the way back west: lifting off from Dover still looking back at it, swinging round as
       // Abby's lands, a full circle round the stadium (leaving already heading for State College)...
-      { const D0 = DV.cam(1).pos, vD0 = vEnd(DV), oR = 1.7, oH = Y + 0.6, OD = 3.0, ang = (p) => Math.atan2(p.x - SP.x, p.z - SP.z), aA = ang(D0), aE = ang(SC), TAU = Math.PI * 2;
+      { const D0 = DV.cam(1).pos, vD0 = vEnd(DV), oR = 2.0, oH = Y + 0.8, OD = 3.4, ang = (p) => Math.atan2(p.x - SP.x, p.z - SP.z), aA = ang(D0), aE = ang(SC), TAU = Math.PI * 2;
         // (going round with sign s, the path's heading at angle a points out along a + s*pi/2: leave where that's the next stop's way)
         const sweep = (s) => TAU + (((s * ((aE - s * Math.PI / 2) - aA)) % TAU) + TAU) % TAU, s = sweep(1) <= sweep(-1) ? 1 : -1, SW = sweep(s);
         const orb = (a) => V(SP.x + Math.sin(a) * oR, oH, SP.z + Math.cos(a) * oR), A1 = orb(aA), tan = (a) => V(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(s * oR * SW / OD), HD = 3.0;
@@ -2364,7 +2364,7 @@
         // ...then a quick, high hop on to State College, and a short drift round Chase's
         const aX = aA + s * SW, X0 = orb(aX), vX = tan(aX), r0 = Math.hypot(1.6, 2.2), b0 = Math.atan2(1.6, 2.2), scP = (b) => V(SC.x + Math.sin(b) * r0, Y + 0.45, SC.z + Math.cos(b) * r0), SB = 2.0, bS = 0.35, FD = 4.0;
         const vB = V(Math.cos(b0), 0, -Math.sin(b0)).multiplyScalar(r0 * bS / SB);
-        shots.push({ S, d: FD, rise: rise(ns('statecollege'), 2.6, 0), shake: [2.6 + 0.45], cam: (u) => { const pos = herm(X0, vX.clone().multiplyScalar(FD), scP(b0), vB.clone().multiplyScalar(FD), u).add(V(0, Math.sin(u * Math.PI) * 1.6, 0));
+        shots.push({ S, d: FD, rise: rise(ns('statecollege'), 2.6, 0), shake: [2.6 + 0.45], cam: (u) => { const pos = herm(X0, vX.clone().multiplyScalar(FD), scP(b0), vB.clone().multiplyScalar(FD), u).add(V(0, Math.sin(Math.PI * Math.pow(u, 0.7)) * 2.4, 0)); // (climbs early, so leaving Springfield the ground doesn't race by)
           return { pos, look: turn(pos, SP, SC, ease(clamp01(u * 2.2)), Y - 0.05, Y) }; } });
         shots.push({ S, d: SB, cam: (u) => ({ pos: scP(b0 + bS * u), look: V(SC.x, Y - 0.03, SC.z) }) }); SPEND = scP(b0 + bS); }
       // finale: everyone comes together. Branford League sweeps in over Long Island Sound,
