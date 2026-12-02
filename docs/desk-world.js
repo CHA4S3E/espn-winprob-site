@@ -1876,6 +1876,22 @@
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
       const terrMat = new THREE.MeshStandardMaterial({ map: paint, roughness: 0.95, envMapIntensity: envI }); fieldShader(THREE, terrMat, paint.userData.farm, 0.2, night);
       const terr = new THREE.Mesh(g, terrMat); terr.receiveShadow = true; terr.castShadow = true; root.add(terr);
+      // land past the edge of the modeled map: low, plain, fog-softened country wherever there really is
+      // land (Quebec, Ontario, the Midwest...), so the far distance isn't open sea. It tucks just under the
+      // main terrain along the seam; the real Atlantic stays water.
+      { const a = map.P(56.5, -96), b = map.P(29.5, -54), EB = { x0: a.x, x1: b.x, z0: a.z, z1: b.z }, PX = 0.25;
+        const farLand = rasterMask([...stXY, ...landXY, ...coastXY], EB, PX, 2), ST = 0.6, nx = Math.ceil((EB.x1 - EB.x0) / ST), nz = Math.ceil((EB.z1 - EB.z0) / ST);
+        const inBox = (x, z) => x > BOX.x0 + 0.5 && x < BOX.x1 - 0.5 && z > BOX.z0 + 0.5 && z < BOX.z1 - 0.5;
+        const fpos = [], fcol = [], fidx = [], vid = new Int32Array((nx + 1) * (nz + 1)).fill(-1), cA = new THREE.Color('#5d8034').convertSRGBToLinear(), cB = new THREE.Color('#b07a36').convertSRGBToLinear(), cC = new THREE.Color('#7d9a44').convertSRGBToLinear(), cc = new THREE.Color();
+        const vtx = (i, j) => { const k = j * (nx + 1) + i; if (vid[k] >= 0) return vid[k]; const x = EB.x0 + i * ST, z = EB.z0 + j * ST, m = clamp01((farLand(x, z) - 0.35) / 0.3);
+          fpos.push(x, TY - 0.006 + m * 0.1 * Math.pow(NZ.fbm(x * 0.3, z * 0.3, 3), 1.5) - (1 - m) * 0.08, z);
+          const t = NZ.fbm(x * 0.4 + 7, z * 0.4, 3); cc.copy(cA).lerp(cB, clamp01(t * 1.4 - 0.2) * 0.55).lerp(cC, clamp01(NZ.n(x * 0.15, z * 0.15)) * 0.4); fcol.push(cc.r, cc.g, cc.b);
+          return (vid[k] = fpos.length / 3 - 1); };
+        for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = EB.x0 + (i + 0.5) * ST, z = EB.z0 + (j + 0.5) * ST; if (inBox(x, z) || farLand(x, z) < 0.25) continue;
+          const v00 = vtx(i, j), v10 = vtx(i + 1, j), v01 = vtx(i, j + 1), v11 = vtx(i + 1, j + 1); fidx.push(v00, v01, v10, v10, v01, v11); }
+        const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(fpos, 3)); fg.setAttribute('color', new THREE.Float32BufferAttribute(fcol, 3)); fg.setIndex(fidx); fg.computeVertexNormals();
+        const far = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, envMapIntensity: envI })); far.receiveShadow = false; root.add(far);
+        console.log(`[world] far land: ${fidx.length / 3} triangles beyond the map`); }
     }
     // state borders, draped over the hills
     root.add(map.ribbon(borderLines.flat(), (x, z) => ground(x, z) + 0.006, 0.05, layer(new THREE.MeshBasicMaterial({ color: night ? 0x9fd8ff : 0xffffff, transparent: true, opacity: night ? 0.55 : 0.8 }), 6)));
