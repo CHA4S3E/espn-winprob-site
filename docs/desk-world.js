@@ -985,7 +985,26 @@
       flags.push({ cloth, base: geo.attributes.position.array.slice(), ph: sx * 1.7 });
     }
     let light = null;
-    if (night) { light = new THREE.PointLight(0xffe8c0, 0, R * 3, 2); light.position.set(0, R * 1.1, 0); light.userData.full = 1.6 * (R * 1.1) * (R * 1.1); g.add(light); } // (scaled to the bowl: a fixed intensity this close blew the field out to white)
+    if (night) { light = new THREE.PointLight(0xffd9a0, 0, R * 6, 2); light.position.set(0, R * 2.2, 0); light.userData.full = 1.6 * (R * 2.2) * (R * 2.2); g.add(light); } // (scaled to the bowl -- a fixed intensity this close blew the field out to white -- and hung high, so a warm pool spills onto the ground and trees around)
+    // PRIMETIME (night only): hazy shafts down from the light banks, camera flashes popping in the stands
+    // (a burst as the team lands, then a sparkle), and -- at about half the venues -- searchlights in the
+    // team's color sweeping the sky
+    const nticks = []; let flashSince = -1;
+    if (night) {
+      for (const tw of towers) { const L = R * 1.05, m = softBeam(THREE, 0xffefc8, 1, 1.3); m.opacity = 0.26;
+        const cg = new THREE.ConeGeometry(R * 0.3, L, 20, 1, true); cg.translate(0, -L / 2, 0); const b = new THREE.Mesh(cg, m);
+        const dir = new THREE.Vector3(-tw.position.x * 0.6, R * 0.1 - tw.position.y, -tw.position.z * 0.6).normalize(); b.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir); b.position.copy(tw.position); b.renderOrder = 2; g.add(b); }
+      { const N = 40, fp = new Float32Array(N * 3), fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.BufferAttribute(fp, 3));
+        const fl = new THREE.Points(fg, new THREE.PointsMaterial({ map: towers[0].userData.glow.material.map, size: R * 0.14, color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })); fl.frustumCulled = false; g.add(fl);
+        const hh = (x) => { const v = Math.sin(x * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+        nticks.push((sT) => { const rate = flashSince < 0 ? 0 : 0.05 + 0.6 * Math.exp(-flashSince / 1.0), fr = Math.floor(sT * 14);
+          for (let i = 0; i < N; i++) { const k = i * 7.13 + fr * 1.37; if (hh(k) < rate) { const a = hh(k + 1) * 6.283, rr = R * (0.7 + 0.13 * hh(k + 2)); fp[i * 3] = Math.cos(a) * rr; fp[i * 3 + 1] = R * (0.14 + 0.22 * hh(k + 3)); fp[i * 3 + 2] = Math.sin(a) * rr * OV; } else fp[i * 3 + 1] = -1e3; }
+          fg.attributes.position.needsUpdate = true; }); }
+      { let hN = 0; for (const ch of String(team.name || '')) hN = (hN * 31 + ch.charCodeAt(0)) >>> 0;
+        if (hN % 2 === 0) for (const [sx, ph] of [[-1, 0], [1, 2.1]]) { const c = col.clone().lerp(new THREE.Color(0xffffff), sx < 0 ? 0.35 : 0.75), Lb = R * 14, m = softBeam(THREE, c, 1, 0.9); m.opacity = 0.2;
+          const cg = new THREE.ConeGeometry(R * 0.5, Lb, 24, 1, true); cg.rotateX(Math.PI); cg.translate(0, Lb / 2, 0); const b = new THREE.Mesh(cg, m), piv = new THREE.Group(); piv.position.set(sx * R * 1.15, R * 0.1, -R * 0.7 * OV); piv.add(b); g.add(piv);
+          const lampS = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.05, R * 0.06, R * 0.08, 12), new THREE.MeshStandardMaterial({ color: 0x30343a, emissive: c, emissiveIntensity: 1.5 })); piv.add(lampS);
+          nticks.push((sT) => { piv.rotation.z = sx * 0.25 + Math.sin(sT * 0.33 + ph) * 0.3; piv.rotation.x = -0.15 + Math.sin(sT * 0.27 + ph * 1.7) * 0.2; }); } } }
     const wave = (s) => {
       for (const f of flags) {
         const p = f.cloth.geometry.attributes.position, b = f.base;
@@ -993,6 +1012,7 @@
         p.needsUpdate = true; f.cloth.geometry.computeVertexNormals();
       }
       led.material.emissiveIntensity = (night ? 2.2 : 0.7) * (0.85 + 0.15 * Math.sin(s * 2.2)); // the ribbon breathes
+      for (const t of nticks) t(s);
     };
     // The reveal (like the Big Ten map): nothing here until the team arrives, then the venue rises out
     // of the ground with a springy overshoot and the theme's props pop up one after another around it.
@@ -1006,7 +1026,7 @@
       pops.forEach((w, i) => { const k = clamp01((since - 0.12 - Math.min(i * 0.03, 0.4)) / 0.32), sc = Math.max(0.001, spring(k) * 1.18); w.scale.setScalar(sc); w.visible = k > 0; }); // props 18% bigger than modeled
     };
     pop(-1);
-    return { g, wave: (s) => { wave(s); vb.tick(s); }, light, towers, radius: R * 1.12, kit: vb.kit, pop };
+    return { g, wave: (s) => { wave(s); vb.tick(s); }, light, towers, radius: R * 1.12, kit: vb.kit, pop, flash: (since) => { flashSince = since; } };
   }
   // ------------------------------------------------------------------ each team's own stadium
   // One shared venue, themed for the team: its walls take the theme's material, and a signature
@@ -1402,7 +1422,7 @@
     const B = opts.geo.branford, LM = opts.landmarks || {}, night = opts.night, r = rng(7);
     const scene = new THREE.Scene(), root = new THREE.Group(); scene.add(root);
     scene.environment = env;
-    scene.background = night ? skyTex(THREE, [[0, '#050a1c'], [0.4, '#0c1a3a'], [0.5, '#1d2c52'], [1, '#1d2c52']]) : skyTex(THREE, [[0, '#6aa3e6'], [0.22, '#8cbcee'], [0.4, '#bcd9f2'], [0.5, '#d6e6f3'], [1, '#dce9f4']]);
+    scene.background = night ? skyTex(THREE, [[0, '#02050f'], [0.28, '#071230'], [0.42, '#13245a'], [0.475, '#2c3870'], [0.5, '#1d2c52'], [1, '#1d2c52']]) : skyTex(THREE, [[0, '#6aa3e6'], [0.22, '#8cbcee'], [0.4, '#bcd9f2'], [0.5, '#d6e6f3'], [1, '#dce9f4']]);
     scene.fog = night ? new THREE.Fog(0x1d2c52, 10, 30) : new THREE.Fog(0xcfe0f0, 14, 46);
     const map = makeMap(THREE, { lat: 41.278, lon: -72.795, k: 1 }); // 1 unit = 1 km
     // water
@@ -1778,7 +1798,7 @@
     const N = opts.geo.northeast, night = opts.night, r = rng(19);
     const scene = new THREE.Scene(), root = new THREE.Group(); scene.add(root);
     scene.environment = env;
-    scene.background = night ? skyTex(THREE, [[0, '#040918'], [0.4, '#0b1736'], [0.5, '#1c2a4e'], [1, '#1c2a4e']]) : skyTex(THREE, [[0, '#6aa3e6'], [0.22, '#8cbcee'], [0.4, '#bcd9f2'], [0.5, '#d6e6f3'], [1, '#dce9f4']]);
+    scene.background = night ? skyTex(THREE, [[0, '#02050f'], [0.28, '#071230'], [0.42, '#13245a'], [0.475, '#2c3870'], [0.5, '#1c2a4e'], [1, '#1c2a4e']]) : skyTex(THREE, [[0, '#6aa3e6'], [0.22, '#8cbcee'], [0.4, '#bcd9f2'], [0.5, '#d6e6f3'], [1, '#dce9f4']]);
     scene.fog = night ? new THREE.Fog(0x1c2a4e, 24, 75) : new THREE.Fog(0xcfe0f0, 28, 95);
     const map = makeMap(THREE, { lat: 42.3, lon: -73.6, k: 25 }); // 1 unit = 25 km
     const waterN = waterNormal(THREE, 5); waterN.repeat.set(48, 48);
@@ -2535,7 +2555,7 @@
       const land = style === 'drop' ? since - 0.45 : since - 0.15, bk = clamp01(land / 0.7);
       rg.ring.material.opacity = land > 0 ? Math.pow(1 - bk, 2) * 0.5 : 0; rg.ring.scale.setScalar(rg.size * lerp(0.5, 2.2, easeOut(bk)));
       rg.beam.material.opacity = style === 'beam' ? Math.max(0, Math.sin(clamp01(since / 1.2) * Math.PI)) * 0.5 : 0;
-      if (rg.st.light) rg.st.light.intensity = (S.night ? rg.st.light.userData.full : 0) * clamp01(since / 0.6);
+      if (rg.st.light) rg.st.light.intensity = (S.night ? rg.st.light.userData.full : 0) * clamp01(since / 0.6); if (rg.st.flash) rg.st.flash(since);
       for (const tw of rg.st.towers) { const k = clamp01(since / 0.5); tw.material.emissiveIntensity = (S.night ? 1.2 : 0.4) * k; if (tw.userData.glow) tw.userData.glow.material.opacity = (S.night ? 0.5 : 0.18) * k; }
     };
     let galleryView = null; // review mode: a fixed close-up camera on one model (opts.gallery)
