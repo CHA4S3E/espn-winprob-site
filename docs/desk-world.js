@@ -1163,9 +1163,9 @@
         const mouth = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.012, R * 0.016, R * 0.05, 14), M(0x16161a, { roughness: 0.4 })); mouth.position.set(R * -0.125, R * 0.79, 0); mouth.rotation.z = Math.PI / 2 - 0.5;
         sx.add(neck, body, bow, bell, mouth);
         for (let k = 0; k < 6; k++) { const key = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.014, R * 0.014, R * 0.008, 16), M(0xf4ecd8, { metalness: 0.3, roughness: 0.3 })); key.position.set(0, R * (0.32 + k * 0.065), R * 0.038); key.rotation.x = Math.PI / 2; sx.add(key); }
-        sx.position.set(side, 0, 0); sx.rotation.y = -0.4; sx.traverse((m) => { m.castShadow = true; }); g.add(sx);
+        sx.position.set(side, 0, R * 0.45); sx.rotation.y = -0.4; // (forward of the bass drum, which stands behind it) sx.traverse((m) => { m.castShadow = true; }); g.add(sx);
         for (let k = 0; k < 7; k++) { const n = new THREE.Group(); const head = new THREE.Mesh(new THREE.SphereGeometry(R * 0.04, 16, 12), glowM(0xffd24a, 1.2)); head.scale.set(1.3, 1, 1); const stem = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.007, R * 0.007, R * 0.16, 8), head.material); stem.position.set(R * 0.045, R * 0.08, 0); n.add(head, stem); g.add(n);
-          ticks.push((s) => { const ph = (s * 0.22 + k / 7) % 1; n.position.set(side + R * 0.15 + ph * R * 0.2, R * (0.45 + ph * 1.4), Math.sin(ph * 6 + k) * R * 0.2); n.scale.setScalar(Math.sin(ph * Math.PI) * 1.3); }); }
+          ticks.push((s) => { const ph = (s * 0.22 + k / 7) % 1; n.position.set(side + R * 0.15 + ph * R * 0.2, R * (0.45 + ph * 1.4), R * 0.45 + Math.sin(ph * 6 + k) * R * 0.2); n.scale.setScalar(Math.sin(ph * Math.PI) * 1.3); }); }
         break; }
       case 'mech': wall = 0x6a7078; corners(R * 1.16, (x, z, i) => { const b = add(new THREE.Mesh(roundBox(THREE, 0.12), M(0x5a6068, { metalness: 0.85, roughness: 0.3 })), x, R * 0.36, z); b.scale.set(R * 0.15, R * 0.72, R * 0.15);
           const eye = add(new THREE.Mesh(roundBox(THREE, 0.3), glowM(0xff2020, 3)), x * 1.03, R * 0.62, z * 1.03); eye.scale.set(R * 0.11, R * 0.026, R * 0.11); ticks.push((s) => { eye.material.emissiveIntensity = (night ? 3 : 1.2) * (0.6 + 0.4 * Math.sin(s * 4 + i)); }); });
