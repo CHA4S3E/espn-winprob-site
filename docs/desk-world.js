@@ -1363,9 +1363,10 @@
 
   // Lay out each spot's stadiums so none overlap (each other or another spot's)
   // and every one sits fully on land: a row around the spot, nudged as needed.
-  function layoutSpots(spots, P, onLand, R) {
+  function layoutSpots(spots, P, onLand, R, reach = 0) { // reach: also keep solid land out to this many R all round (where the props stand)
     const out = [], GAP = R * 4.3, // room for each venue's prop crowd (out to ~2.2 R at final size) between neighbors
-      _g = 0, fits = (x, z) => out.every((p) => Math.hypot(p.x - x, p.z - z) >= GAP) && [0, 1, 2, 3, 4, 5, 6, 7].every((k) => onLand(x + Math.cos(k * 0.785) * R * 1.15, z + Math.sin(k * 0.785) * R * 0.9));
+      _g = 0, fits = (x, z) => out.every((p) => Math.hypot(p.x - x, p.z - z) >= GAP) && [0, 1, 2, 3, 4, 5, 6, 7].every((k) => onLand(x + Math.cos(k * 0.785) * R * 1.15, z + Math.sin(k * 0.785) * R * 0.9))
+        && (!reach || [...Array(16).keys()].every((k) => onLand(x + Math.cos(k * 0.3927) * R * reach, z + Math.sin(k * 0.3927) * R * reach)));
     for (const s of spots) {
       const c = P(s.lat, s.lon), n = s.ids.length;
       s.ids.forEach((id, i) => {
@@ -1427,13 +1428,18 @@
     const NB = noise2(7);
     const rawB = (x, z) => { const ms = landSoftB(x, z); if (ms <= 0.001) return 0; const far = landFarB(x, z);
       return ms * ms * (0.018 * NB.fbm(x * 2.2, z * 2.2, 4) + far * far * (0.02 + 0.16 * Math.pow(NB.ridged(x * 0.95, z * 0.95, 5), 1.5))); };
-    const padB = spotPts.map((p) => { let a = 0; for (let k = 0; k < 24; k++) a += rawB(p.x + Math.cos(k / 24 * 6.283) * 0.45, p.z + Math.sin(k / 24 * 6.283) * 0.45); return a / 24 * 0.9; });
-    // (how far from flat each point is: 0 on a stadium's pad or in the lane south of it -- the side the camera
-    // comes from, so a low camera sees the stadiums whole -- and which stadium's pad it belongs to)
-    const flatK = (x, z) => { let f = 1, kk = -1; spotPts.forEach((p, k) => { const d = Math.hypot(p.x - x, p.z - z); let g = clamp01((d - STAD_R * 1.4) / 0.3);
-        const dz = z - p.z; if (dz > 0 && dz < 3.2) g = Math.min(g, clamp01((Math.abs(x - p.x) - 0.5 - dz * 0.25) / 0.4) + clamp01((dz - 2.6) / 0.6));
-        if (g < f) { f = g; kk = k; } }); return [f * f * (3 - 2 * f), kk]; };
-    const Hb = (x, z) => { const r = rawB(x, z), [f, k] = flatK(x, z); return k < 0 ? r : lerp(padB[k], r, f); };
+    // Level ground for the stadiums, blended in gently (no flat discs with edges): each stadium's pad is the
+    // average height of the land around its whole group (neighbors share one height, so the ground can't
+    // jump between them), and the land eases toward that height over ~1 km. A broad lane south of each one --
+    // the side the camera comes from -- eases down to the same height, so no hill hides a stadium.
+    const ring0 = spotPts.map((p) => { let a = 0; for (let k = 0; k < 24; k++) a += rawB(p.x + Math.cos(k / 24 * 6.283) * 0.45, p.z + Math.sin(k / 24 * 6.283) * 0.45); return a / 24 * 0.9; });
+    const padB = spotPts.map((p) => { let a = 0, n = 0; spotPts.forEach((q, k) => { if (Math.hypot(q.x - p.x, q.z - p.z) < 1.6) { a += ring0[k]; n++; } }); return a / n; });
+    const sst = (e0, e1, x) => { const u = clamp01((x - e0) / (e1 - e0)); return u * u * (3 - 2 * u); };
+    const Hb = (x, z) => { const r = rawB(x, z); let W = 0, sw = 0, sh = 0;
+      spotPts.forEach((p, k) => { const d = Math.hypot(p.x - x, p.z - z); let wk = 1 - sst(STAD_R * 1.8, STAD_R * 1.8 + 0.9, d);
+        const dz = z - p.z; if (dz > 0 && dz < 3.4) wk = Math.max(wk, (1 - sst(0.35 + dz * 0.2, 0.9 + dz * 0.3, Math.abs(x - p.x))) * (1 - sst(2.4, 3.4, dz)));
+        if (wk > 0) { W = Math.max(W, wk); sw += wk; sh += wk * padB[k]; } });
+      return W <= 0 ? r : lerp(r, sh / sw, W); };
     const TYB = 0.0556; // just above the town tint
     // the shore is the terrain itself: it slopes smoothly down past the coastline and under the water,
     // so its (grid-stepped) outer edge is hidden beneath the sea and land meets water as a sandy beach
@@ -1749,7 +1755,7 @@
     const flyB = geese(THREE, root, rng(55), 5, { x: [-4, 4], y: [0.5, 1.1], z: [-3, 3] }, 0.012, night);
     const smoke = chimneySmoke(THREE, root, houses.filter((h, i) => i % 23 === 0).slice(0, 14).map((h, i) => ({ x: h.x, y: h.y + h.sy * 0.7, z: h.z, seed: i * 0.137 })), 0.012, night);
     const clouds = cloudLayer(THREE, root, rng(77), 16, { x: [-6, 6], y: [2.3, 4.2], z: [-5, 7], s: [0.8, 1.8] }, night);
-    const canB = canopy(trees, 0.06); return { water, groundAt: (x, z) => Math.max(top(x, z), canB(x, z)), clearance: 0.075, scene, root, map, rigs, tick: (s, cam) => { tick(s); clouds(s, cam); flyB(s); smoke(s); forestTick(cam); if (cam) for (const gl of gulls) gl.m.visible = gl.m.position.distanceTo(cam) > 0.18; }, P: map.P, size: SIZE, night, onLand, insetHide, base };
+    const canB = canopy(trees, 0.06); return { water, terrainAt: top, groundAt: (x, z) => Math.max(top(x, z), canB(x, z)), clearance: 0.075, scene, root, map, rigs, tick: (s, cam) => { tick(s); clouds(s, cam); flyB(s); smoke(s); forestTick(cam); if (cam) for (const gl of gulls) gl.m.visible = gl.m.position.distanceTo(cam) > 0.18; }, P: map.P, size: SIZE, night, onLand, insetHide, base };
   }
 
   // ------------------------------------------------------------------ Northeast
@@ -1784,7 +1790,7 @@
     const landXY = N.land.map((p) => p.map(map.ringXY));
     const top = (x, z) => (map.inPolys(stXY, x, z) ? 0.112 : map.inPolys(landXY, x, z) ? 0.11 : 0);
     const STAD_R = 0.32;
-    const spotPts = layoutSpots(opts.northeast.spots, map.P, (x, z) => top(x, z) >= 0.112, STAD_R);
+    const spotPts = layoutSpots(opts.northeast.spots, map.P, (x, z) => top(x, z) >= 0.112, STAD_R, 2.5); // (props stand on land too, not down the beach)
     const nearSpot = (x, z, d) => spotPts.some((p) => Math.hypot(p.x - x, p.z - z) < d);
     // ---- terrain: rolling hills everywhere inland and real ranges (White Mountains, Greens,
     // Adirondacks, Catskills, the Appalachian ridges, Berkshires, Maine's highlands) rising out
@@ -1807,10 +1813,12 @@
       return roll + Math.min(1.2, m) * (0.08 + 0.42 * Math.pow(ridge, 1.3) + 0.09 * folds + 0.04 * gully);
     };
     const rawN = (x, z) => { const ms = landSoft(x, z); return ms <= 0.001 ? 0 : Hraw(x, z) * ms * ms; };
-    const padN = spotPts.map((p) => { let a = 0; for (let k = 0; k < 24; k++) a += rawN(p.x + Math.cos(k / 24 * 6.283) * 1.3, p.z + Math.sin(k / 24 * 6.283) * 1.3); return a / 24 * 0.9; });
-    // (stadiums on a level pad at the height of the land around them, not sunk into a hollow)
-    const Hgt = (x, z) => { const r = rawN(x, z); let f = 1, kk = -1; spotPts.forEach((p, k) => { const g = clamp01((Math.hypot(p.x - x, p.z - z) - 0.5) / 0.9); if (g < f) { f = g; kk = k; } });
-      return kk < 0 ? r : lerp(padN[kk], r, f * f * (3 - 2 * f)); };
+    const ringN = spotPts.map((p) => { let a = 0; for (let k = 0; k < 24; k++) a += rawN(p.x + Math.cos(k / 24 * 6.283) * 1.3, p.z + Math.sin(k / 24 * 6.283) * 1.3); return a / 24 * 0.9; });
+    const padN = spotPts.map((p) => { let a = 0, n = 0; spotPts.forEach((q, k) => { if (Math.hypot(q.x - p.x, q.z - p.z) < 4.5) { a += ringN[k]; n++; } }); return a / n; });
+    // (stadiums on level ground at the height of the land around their group, blended in over ~2 km)
+    const Hgt = (x, z) => { const r = rawN(x, z); let W = 0, sw = 0, sh = 0;
+      spotPts.forEach((p, k) => { const u = clamp01((Math.hypot(p.x - x, p.z - z) - 0.6) / 1.6), wk = 1 - u * u * (3 - 2 * u); if (wk > 0) { W = Math.max(W, wk); sw += wk; sh += wk * padN[k]; } });
+      return W <= 0 ? r : lerp(r, sh / sw, W); };
     const forest = (x, z) => 0.55 + 0.25 * Math.sin(x * 0.7 + Math.sin(z * 0.5)) + 0.2 * Math.sin(z * 0.9 + Math.cos(x * 0.4));
     const TY = 0.114; // the terrain's base: just above the state plates
     { let mx = 0, sum = 0, n = 0, on = 0; for (let x = -30; x < 26; x += 0.5) for (let z = -24; z < 18; z += 0.5) { const h = Hgt(x, z); if (landRaw(x, z) > 0.5) { on++; sum += h; mx = Math.max(mx, h); } n++; }
@@ -2092,7 +2100,7 @@
     const lowClouds = cloudLayer(THREE, root, rng(91), 46, { x: [-30, 26], y: [9.8, 12.5], z: [-24, 18], s: [3, 7] }, night); // above the opening descent (a near cloud smeared into a 'stem')
     console.log(`[world] northeast: ${ships.length} ships on clear courses, ${trees.length} trees`);
     const fadeNear = (s, cam) => { if (!cam) return; for (const bl of balloons) { const d = bl.b.position.distanceTo(cam), k = clamp01((d - 1.2) / 2.2); bl.b.visible = k > 0.01; bl.b.traverse((m) => { if (m.material) { m.material.transparent = true; m.material.opacity = k; } }); } };
-    const canN = canopy(trees, 0.5); return { water, groundAt: (x, z) => Math.max(ground(x, z), canN(x, z)), clearance: 0.32, scene, root, map, rigs, tick: (s, cam) => { tick(s); lowClouds(s, cam); fadeNear(s, cam); flyN(s); forestTick(cam); }, P: map.P, size: SIZE, night, lmPops };
+    const canN = canopy(trees, 0.5); return { water, terrainAt: ground, groundAt: (x, z) => Math.max(ground(x, z), canN(x, z)), clearance: 0.32, scene, root, map, rigs, tick: (s, cam) => { tick(s); lowClouds(s, cam); fadeNear(s, cam); flyN(s); forestTick(cam); }, P: map.P, size: SIZE, night, lmPops };
   }
 
   // ------------------------------------------------------------------ the camera "lens"
@@ -2621,6 +2629,11 @@
       if (opts.keyframes.pathLog) for (let tt = 0.05; tt < total - 0.05; tt += 0.1) { const a2 = camFor(tt - 0.05), b2 = camFor(tt + 0.05); if (a2.S !== b2.S) continue; const S2 = a2.S, h = Math.max(0.05, a2.pos.y - (S2.groundAt ? S2.groundAt(a2.pos.x, a2.pos.z) : 0));
         const yaw = (q2) => Math.atan2(q2.look.x - q2.pos.x, q2.look.z - q2.pos.z); let dy = yaw(b2) - yaw(a2); dy = Math.atan2(Math.sin(dy), Math.cos(dy));
         console.log('[world] path', tt.toFixed(2), (a2.pos.distanceTo(b2.pos) / 0.1 / h).toFixed(3), (Math.abs(dy) / 0.1).toFixed(3), S2 === NE ? 'NE' : 'BR', a2.pos.x.toFixed(2), a2.pos.y.toFixed(2), a2.pos.z.toFixed(2), a2.look.x.toFixed(2), a2.look.z.toFixed(2)); }
+      // (review aid: does the ground stay level under each stadium and its props? the terrain's height
+      // around each one, out past its props, against the height the stadium stands at)
+      if (opts.keyframes.pathLog) for (const [S3, tag, RR] of [[BR, 'BR', 0.11], [NE, 'NE', 0.32]]) for (const [id, rg] of S3.rigs) { let lo = 1e9, hi = -1e9, worst = 0;
+        for (let rr = 0; rr <= RR * 2.2; rr += RR * 0.1) for (let k = 0; k < 36; k++) { const h = S3.terrainAt(rg.at.x + Math.cos(k / 36 * 6.283) * rr, rg.at.z + Math.sin(k / 36 * 6.283) * rr) - rg.at.y; lo = Math.min(lo, h); hi = Math.max(hi, h); if (rr <= RR * 1.75) worst = Math.max(worst, Math.abs(h)); }
+        console.log('[world] pad', tag, JSON.stringify(rg.g.userData.team.name), 'within props', (worst / RR * 100).toFixed(1) + '% of R', 'out to 2.2R', (lo / RR * 100).toFixed(1), (hi / RR * 100).toFixed(1)); }
       // (review aid: where every stadium sits on screen through the film, and how big)
       if (opts.keyframes.pathLog) { const pc = new THREE.PerspectiveCamera(36, W / H, 0.01, 500), q3 = new THREE.Vector3();
         for (const [S3, tag] of [[BR, 'BR'], [NE, 'NE']]) for (const [id, rg] of S3.rigs) console.log('[world] rig', tag, id, rg.at.x.toFixed(3), rg.at.z.toFixed(3), JSON.stringify(rg.g.userData.team.name));
