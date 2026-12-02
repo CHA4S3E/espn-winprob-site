@@ -1363,10 +1363,13 @@
     fx.insertBefore(v, fx.firstChild);
     const ov = $('kfOv'), beat = 60 / (rc.bpm || 104);
     try { v.currentTime = 0; } catch (e) { /* fine */ }
-    await v.play().catch(() => {});
+    // a roll call with its own song plays it (through the desk's volume); otherwise the generated beat runs under it
+    let unhook = rc.music && M.media ? M.media(v, rc.musicGain || 0.38) : null;
+    if (unhook) { v.muted = false; M.hold(0.8); }
+    await v.play().catch(async () => { if (unhook) { unhook(); unhook = null; } v.muted = true; await v.play().catch(() => {}); });
     const beats = Math.ceil(rc.total / beat), rise = rc.slots.filter((x) => x.kind === 'gap').map((x) => Math.round(x.at / beat)).concat([Math.round(rc.trackEnd / beat)]);
-    if (M.bed) M.bed({ bpm: rc.bpm || 104, beats: Math.round(rc.trackEnd / beat) + 8, prime, rise });
-    let shown = null, finale = false, stung = false;
+    if (!unhook && M.bed) M.bed({ bpm: rc.bpm || 104, beats: Math.round(rc.trackEnd / beat) + 8, prime, rise });
+    let shown = null, finale = false, stung = !!unhook; // (the song carries its own ending: no sting over it)
     const stingAt = rc.trackEnd + (prime ? -2.3 : 0.6); // so its big hit lands with the title
     await new Promise((resolve) => {
       const tick = () => {
@@ -1393,7 +1396,7 @@
     });
     await sleep(6000); // hold on the formation, the title and the games
     fx.classList.add('out'); await sleep(800); fx.className = ''; fx.innerHTML = '';
-    v.removeAttribute('src'); v.load();
+    if (unhook) unhook(); v.removeAttribute('src'); v.load();
     if (M.release) M.release();
     busy = false; kickRunning = false;
   }

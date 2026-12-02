@@ -458,6 +458,18 @@
   let held = false;
   function hold(fade = 1.2) { held = true; if (!ctx || !running) return; const t = ctx.currentTime; duckGain.gain.cancelScheduledValues(t); duckGain.gain.setValueAtTime(duckGain.gain.value, t); duckGain.gain.linearRampToValueAtTime(0, t + fade); }
   function release(fade = 3) { held = false; if (!ctx || !running) return; const t = ctx.currentTime; duckGain.gain.cancelScheduledValues(t); duckGain.gain.setValueAtTime(duckGain.gain.value, t); duckGain.gain.linearRampToValueAtTime(1, t + fade); }
+  // A video's own soundtrack (the roll call's song, muxed into its video) played through the master gain,
+  // so the desk's volume slider sets it like everything else -- at a level matched to the channel music
+  // (gain ~0.38 brings a mastered song, ~-11 dB RMS, to the channel music's ~-20 dB). Only while the desk's
+  // sound is on: returns null otherwise (the video then stays muted). Call the returned function to unhook.
+  const mediaSrc = new WeakMap(); let mediaGain = null;
+  function media(el, gain = 0.38) {
+    if (!running || !ctx) return null;
+    let src = mediaSrc.get(el); if (!src) { src = ctx.createMediaElementSource(el); mediaSrc.set(el, src); }
+    if (!mediaGain) { mediaGain = ctx.createGain(); mediaGain.connect(master); }
+    mediaGain.gain.setValueAtTime(gain, ctx.currentTime); src.connect(mediaGain);
+    return () => { try { src.disconnect(); } catch (e) { /* already */ } };
+  }
   function nowPlaying() { return song ? { style: STYLES[styleKey].name, key: song.keyName, tempo: song.tempo } : null; }
 
   // Recording hook (used to make listening samples): a MediaStream of the final mix.
@@ -497,5 +509,5 @@
     }
     return { key, seconds, peak: +peak.toFixed(3), clipped, clicks };
   }
-  window.DeskMusic = { start, stop, setStyle, sting, bed, hold, release, setVolume, nowPlaying, tap, _dump, _render, get _late() { return late; }, get running() { return running; }, _styles: STYLES };
+  window.DeskMusic = { start, stop, setStyle, sting, bed, hold, release, media, setVolume, nowPlaying, tap, _dump, _render, get _late() { return late; }, get running() { return running; }, _styles: STYLES };
 })();
