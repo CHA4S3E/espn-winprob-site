@@ -123,7 +123,7 @@
         // corners shared between neighbouring pieces (a mitred join), so a bend is one smooth strip -- each piece
         // squared off on its own left notches and overlaps at every turn; each edge draped at its own ground height
         const side = r.map((pt, i) => { const p0 = r[Math.max(0, i - 1)], p1 = r[Math.min(r.length - 1, i + 1)]; let dx = p1[0] - p0[0], dz = -(p1[1] - p0[1]); const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
-          let k = 1; if (i > 0 && i < r.length - 1) { const ax = r[i][0] - r[i - 1][0], az = -(r[i][1] - r[i - 1][1]), al = Math.hypot(ax, az) || 1; k = 1 / Math.max(0.7, (ax * dx + az * dz) / al); }
+          let k = 1; if (i > 0 && i < r.length - 1) { const ax = r[i][0] - r[i - 1][0], az = -(r[i][1] - r[i - 1][1]), al = Math.hypot(ax, az) || 1; k = 1; }
           const px = -dz * width / 2 * k, pz = dx * width / 2 * k, x = pt[0], z = -pt[1]; return { l: [x - px, Y(x - px, z - pz), z - pz], r: [x + px, Y(x + px, z + pz), z + pz] }; });
         // (a triangle that flips over -- where the joined corners cross on a hairpin -- is dropped: it showed as shards)
         const down = (p, q, w) => (q[2] - p[2]) * (w[0] - p[0]) - (q[0] - p[0]) * (w[2] - p[2]) < 0;
@@ -1931,6 +1931,7 @@
     // the cities (lat, lon, towers, height, spread) -- listed up here: the highways route round their skylines
     const CITIES = [[42.357, -71.06, 60, 1.3, 0.6], [40.75, -73.99, 110, 2.2, 0.9], [41.76, -72.68, 18, 0.6, 0.35], [39.95, -75.16, 50, 1.4, 0.6], [43.66, -70.26, 12, 0.4, 0.3], [42.1, -72.59, 10, 0.5, 0.35], [41.82, -71.41, 12, 0.6, 0.35], [42.65, -73.75, 8, 0.4, 0.3], [43.07, -70.76, 6, 0.3, 0.25], [41.31, -72.92, 10, 0.35, 0.3], [40.79, -77.86, 6, 0.25, 0.25]];
     const cityRings = CITIES.map(([la, lo, , , sp]) => { const c = map.P(la, lo); return { x: c.x, z: c.z, r: sp * 0.71 + 0.2 }; });
+    for (const p of spotPts) cityRings.push({ x: p.x, z: p.z, r: STAD_R * 1.25 }); // (and round each stadium bowl)
     // highways with traffic: I-95 along the coast, I-90 across Massachusetts and New York, I-91 up the Connecticut River, I-80 across PA
     const HWY = [[[40.73, -74.17], [40.95, -73.86], [41.05, -73.54], [41.18, -73.19], [41.31, -72.92], [41.32, -72.08], [41.42, -71.9], [41.8, -71.41], [42.23, -71.17], [42.53, -70.95], [42.87, -70.87], [43.08, -70.76], [43.66, -70.27], [44.08, -69.97], [44.8, -68.78]],
       [[42.36, -71.06], [42.27, -71.8], [42.14, -72.55], [42.29, -73.25], [42.65, -73.75], [43.05, -76.15], [43.15, -77.61], [42.89, -78.88]],
@@ -1945,14 +1946,30 @@
         for (let k = 0; k < ll.length - 1; k++) { const A = ll[k], B = ll[k + 1], n = Math.max(1, Math.ceil(Math.hypot(B.x - A.x, B.z - A.z) / 0.05)); for (let j = 0; j < n; j++) pts.push({ x: A.x + (B.x - A.x) * j / n, z: A.z + (B.z - A.z) * j / n }); }
         pts.push(ll[ll.length - 1]);
         const INL = 0.27; // (how far inland of the beach a highway stays: ~7 km, clear of the whole shore slope -- nearer, it dipped toward the sand)
+        // each city's skyline: the stretch of highway that would cut through it is replaced, once, by one clean arc
+        // round its edge, going whichever way round keeps to the land (a point-by-point push could send neighbours
+        // round opposite sides, and the road looped out and back over itself)
+        for (const c of cityRings) { for (let guard = 0; guard < 4; guard++) {
+          const inside = pts.map((p) => Math.hypot(p.x - c.x, p.z - c.z) < c.r); const i0 = inside.indexOf(true); if (i0 < 0) break;
+          let i1 = i0; while (i1 + 1 < pts.length && inside[i1 + 1]) i1++;
+          const A = pts[Math.max(0, i0 - 1)], B = pts[Math.min(pts.length - 1, i1 + 1)], a0 = Math.atan2(A.z - c.z, A.x - c.x), a1 = Math.atan2(B.z - c.z, B.x - c.x);
+          let ccw = a1 - a0; while (ccw <= 0) ccw += Math.PI * 2; const cw = ccw - Math.PI * 2;
+          const dry = (sw) => { for (let k = 1; k < 8; k++) { const a = a0 + sw * k / 8; if (sdN(c.x + Math.cos(a) * c.r, c.z + Math.sin(a) * c.r) < INL) return false; } return true; };
+          const short = Math.abs(ccw) <= Math.abs(cw) ? ccw : cw, long = short === ccw ? cw : ccw, sw = dry(short) || !dry(long) ? short : long, n = Math.max(2, Math.ceil(Math.abs(sw) * c.r / 0.05)), arc = []; // (the short way round, unless it runs onto the beach)
+          for (let k = 1; k < n; k++) { const a = a0 + sw * k / n; arc.push({ x: c.x + Math.cos(a) * c.r * 1.02, z: c.z + Math.sin(a) * c.r * 1.02 }); }
+          pts.splice(i0, i1 - i0 + 1, ...arc); } }
         const push = () => { for (const p of pts) {
-          for (const c of cityRings) { const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz); if (d >= c.r) continue;
-            // out to the ring's edge -- on whichever side is land (a coastal city's outward side is the sea)
-            const a0 = Math.atan2(dz, dx); let best = null; for (let k = 0; k <= 36 && !best; k++) for (const sg of [1, -1]) { const a = a0 + sg * k * 0.087, x = c.x + Math.cos(a) * c.r, z = c.z + Math.sin(a) * c.r; if (sdN(x, z) >= INL) { best = { x, z }; break; } }
-            if (best) { p.x = best.x; p.z = best.z; } }
+          for (const c of cityRings) { const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz); if (d < c.r && d > 1e-4) { p.x = c.x + dx / d * c.r; p.z = c.z + dz / d * c.r; } } // (small slips back in: straight out)
           // never down onto the beach or into the water: step up the shore's slope until well inland
           for (let t = 0; t < 30 && sdN(p.x, p.z) < INL; t++) { const e = 0.02, gx = sdN(p.x + e, p.z) - sdN(p.x - e, p.z), gz = sdN(p.x, p.z + e) - sdN(p.x, p.z - e), gl = Math.hypot(gx, gz) || 1; p.x += gx / gl * 0.04; p.z += gz / gl * 0.04; } } };
         push(); for (let it = 0; it < 90; it++) { const q = pts.map((p) => ({ x: p.x, z: p.z })); for (let k = 1; k < pts.length - 1; k++) { pts[k].x = (q[k - 1].x + 2 * q[k].x + q[k + 1].x) / 4; pts[k].z = (q[k - 1].z + 2 * q[k].z + q[k + 1].z) / 4; } push(); }
+        // knots out: where the inland push and the smoothing fought, the line could double back on itself for a
+        // moment -- drawn as a road, a widened striped patch with the cars off its edge. Drop any point the line
+        // turns sharply at, then ease it once more.
+        for (let it = 0; it < 10; it++) { const q = pts.map((p) => ({ x: p.x, z: p.z })); for (let k = 1; k < pts.length - 1; k++) { pts[k].x = (q[k - 1].x + 2 * q[k].x + q[k + 1].x) / 4; pts[k].z = (q[k - 1].z + 2 * q[k].z + q[k + 1].z) / 4; } push(); } // (ending on the rules: off the shore slope, round the cities)
+        for (let pass = 0; pass < 6; pass++) { const keep = [pts[0]]; for (let k = 1; k < pts.length - 1; k++) { const a = keep[keep.length - 1], b = pts[k], c = pts[k + 1];
+            const ux = b.x - a.x, uz = b.z - a.z, vx = c.x - b.x, vz = c.z - b.z, cs = (ux * vx + uz * vz) / ((Math.hypot(ux, uz) * Math.hypot(vx, vz)) || 1);
+            if (cs > 0.6 && Math.hypot(ux, uz) > 0.01) keep.push(b); } keep.push(pts[pts.length - 1]); pts = keep; }
         HWY[li] = pts.map((p) => toLL(p.x, p.z)); }
       // junctions: a highway that set off from another (I-91 from I-95 at New Haven, I-90 at Boston, the Turnpike and
       // I-80 near New York) was rerouted on its own, so its end no longer met the other road -- a stub jutting off.
@@ -2184,6 +2201,9 @@
           t.position.set((i - 2.5) * 0.075 + (ro() - 0.5) * 0.008, 0, (j - 1.5) * 0.075 + (ro() - 0.5) * 0.008); g2.add(t); }
         g2.rotation.y = 0.3; place(g2, p, 0.3); } }
     }
+    { const bad = []; for (const l of HWY) { const b = l.bed; for (let k = 1; k < b.length - 1; k++) { const p = b[k], dx = b[k + 1].x - b[k - 1].x, dz = b[k + 1].z - b[k - 1].z, L = Math.hypot(dx, dz) || 1, px = -dz / L * 0.035, pz = dx / L * 0.035;
+        const d = Math.abs(ground(p.x + px, p.z + pz) - ground(p.x - px, p.z - pz)); if (d > 0.004) bad.push([d, p.x, p.z, sdN(p.x, p.z), p.tun]); } }
+      bad.sort((a, b) => b[0] - a[0]); console.log('[world] road tilt: ' + bad.length + ' spots; worst ' + bad.slice(0, 6).map((q) => q.map((v) => typeof v === 'number' ? v.toFixed(3) : v).join('/')).join('  ')); }
     const hwMat = layer(new THREE.MeshStandardMaterial({ color: night ? 0x4a4a4e : 0x6a6a6a, roughness: 0.8, emissive: night ? 0x3a2a12 : 0, side: THREE.DoubleSide }), 5);
     // drawn in its open stretches (the tunnels are inside the hills), with a portal at each tunnel mouth
     { const runs = []; const portalM = new THREE.MeshStandardMaterial({ color: night ? 0x5a5650 : 0x9a958c, roughness: 0.9 }), holeM = new THREE.MeshBasicMaterial({ color: 0x050505 });
