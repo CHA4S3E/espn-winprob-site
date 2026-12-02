@@ -1444,7 +1444,10 @@
         c.copy(tCountry).lerp(tTown, townRaw(x, z));
         const fm = clamp01((wood(x, z) - 0.55) / 0.2) * clamp01((NB.fbm(x * 1.6, z * 1.6, 3) - 0.38) / 0.12);
         if (fm > 0.02) { const q = NB.fbm(x * 14, z * 14, 3); c.lerp(CANOPY[Math.min(CANOPY.length - 1, Math.floor(q * q * CANOPY.length * 1.6))], fm * 0.12); }
-        const farm = (1 - fm) * (1 - townRaw(x, z)) * clamp01((NB.fbm(x * 1.1 + 20, z * 1.1, 3) - 0.47) / 0.08);
+        // (the fields thin out toward the edges of the detailed terrain, so it meets the plainer land beyond
+        // without a line -- it used to show as a band of brighter grass, e.g. at Lake Gaillard)
+        const edge = sstep(0.4, 1.6, Math.min(x - TB.x0, TB.x1 - x, z - TB.z0, TB.z1 - z));
+        const farm = (1 - fm) * (1 - townRaw(x, z)) * clamp01((NB.fbm(x * 1.1 + 20, z * 1.1, 3) - 0.47) / 0.08) * edge;
         c.farm = farm; // fields: drawn by the terrain shader (fieldShader)
         { const bs = 1 - sstep(0.015, 0.045, sdB(x, z)); if (bs > 0) { c.lerp(BEACH, bs); c.farm = (c.farm || 0) * (1 - bs); } } // sand where the land runs down into the water
         c.multiplyScalar((0.93 + 0.18 * NB.fbm(x * 9, z * 9, 2) + 0.04 * (NB.n(x * 30, z * 30) - 0.5)) * (night ? 0.8 : 1.0));
@@ -2220,6 +2223,8 @@
       const g = await w.emblem(t); g.userData.team = t; g.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = false; } }); emblems.set(t.id, g);
     }
     const BR = buildBranford(THREE, opts, w.env, emblems), NE = buildNortheast(THREE, opts, w.env, emblems);
+    // a soft fill light from the camera: stadiums and emblems seen from their shady side still read bright
+    for (const W0 of [BR, NE]) { const f = new THREE.DirectionalLight(0xfff6ea, night ? 0.3 : 0.75); W0.scene.add(f, f.target); W0.fill = f; }
     { const cv2 = document.createElement('canvas'); cv2.width = 1024; cv2.height = 512; const x = cv2.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 512);
       if (night) { gr.addColorStop(0, '#050a1c'); gr.addColorStop(0.45, '#13244a'); gr.addColorStop(0.5, '#2a3c66'); gr.addColorStop(0.55, '#101624'); gr.addColorStop(1, '#05070c'); }
       else { gr.addColorStop(0, '#3d86d8'); gr.addColorStop(0.35, '#7fb6ea'); gr.addColorStop(0.49, '#e4eef5'); gr.addColorStop(0.52, '#8aa070'); gr.addColorStop(1, '#4a5a38'); }
@@ -2292,22 +2297,22 @@
         for (let i = 0; i < 70; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx[i % 4], transparent: true, depthWrite: false, fog: false, color: night ? 0x8a96b4 : 0xffffff, opacity: night ? 0.5 : 0.96 })), sz = 1.2 + rr() * 1.8;
           sp.scale.set(sz, sz * 0.55, 1); sp.position.set(dock.x - 3.2 + (rr() - 0.5) * 6, 3.6 + rr() * 1.8, dock.z + 6.6 + (rr() - 0.5) * 4); S.root.add(sp); bank.push({ sp, sz }); } }
       // 2. a high glide in over the islands and ferries to Stony Creek as its three arrive
-      { const D = dist(bs('leetes'), 1.9); shots.push({ S, d: 4.8, rise: rise(bs('leetes'), 2.3, 0.55), cam: (u) => { const e = ramp(u); return { pos: V(lerp(dock.x - 0.6, Ld.x - 0.1, e), lerp(0.9, Y + 0.62, ease(u)), lerp(dock.z + 1.9, Ld.z + D * 1.25, e)), look: V(lerp(lerp(dock.x, Ld.x, 0.6), Ld.x, e), lerp(0.02, Y - 0.04, u), lerp(lerp(dock.z, Ld.z, 0.6), Ld.z, e)) }; } }); }
+      { const D = dist(bs('leetes'), 1.9); shots.push({ S, d: 4.8, rise: rise(bs('leetes'), 2.3, 0.55), cam: (u) => { const e = ramp(u); return { pos: V(lerp(dock.x - 0.6, Ld.x - 0.1, e), lerp(0.75, Y + 0.48, ease(u)), lerp(dock.z + 1.9, Ld.z + D * 1.25, e)), look: V(lerp(lerp(dock.x, Ld.x, 0.6), Ld.x, e), lerp(0.02, Y - 0.04, u), lerp(lerp(dock.z, Ld.z, 0.6), Ld.z, e)) }; } }); }
       // 3. whip pan west, settling high over Conifer as its stadium slams down
-      { const D = 0.75; shots.push({ S, d: 2.8, rise: rise(bs('conifer'), 0.6, 0), shake: [0.62 + 0.45], cam: (u) => { const wp = easeOut(clamp01(u / 0.25)), cu = clamp01((u - 0.2) / 0.8), wd = V(C.x - Ld.x, 0, C.z - Ld.z).normalize().multiplyScalar(0.75 * cu); return { pos: V(lerp(Ld.x - 0.1, C.x + 0.3, wp) + wd.x, lerp(Y + 0.62, Y + 0.4, wp) + cu * 0.14, lerp(Ld.z + 1.2, C.z + D * 1.2, wp) + wd.z), look: V(lerp(Ld.x, C.x, wp) + wd.x * 0.5, Y - 0.03, lerp(Ld.z, C.z, wp) + wd.z * 0.5) }; } }); } // (after the whip it keeps drifting on the way it was going)
+      { const D = 0.75; shots.push({ S, d: 2.8, rise: rise(bs('conifer'), 0.6, 0), shake: [0.62 + 0.45], cam: (u) => { const wp = easeOut(clamp01(u / 0.25)), cu = clamp01((u - 0.2) / 0.8), wd = V(C.x - Ld.x, 0, C.z - Ld.z).normalize().multiplyScalar(0.75 * cu); return { pos: V(lerp(Ld.x - 0.1, C.x + 0.3, wp) + wd.x, lerp(Y + 0.48, Y + 0.34, wp) + cu * 0.08, lerp(Ld.z + 1.2, C.z + D * 1.2, wp) + wd.z), look: V(lerp(Ld.x, C.x, wp) + wd.x * 0.5, Y - 0.01, lerp(Ld.z, C.z, wp) + wd.z * 0.5) }; } }); } // (after the whip it keeps drifting on the way it was going)
       // (the route runs east to west and back once: Conifer -> along Milo's three -> on to Bababooey in the
       // northwest -> back over the town to Hotchkiss Grove -> up into the clouds; each leg leaves at the
       // speed and heading the last one arrived with, so nothing brakes at a corner)
       const vEnd = (sh) => sh.cam(1).pos.clone().sub(sh.cam(0.99).pos).multiplyScalar(100 / sh.d), vStart = (sh) => sh.cam(0.01).pos.clone().sub(sh.cam(0).pos).multiplyScalar(100 / sh.d), CF = shots[shots.length - 1];
       // 4. west along Milo's three, between them and Hotchkiss Grove, each landing as the camera comes up on it
-      { const D = dist(bs('milo'), 1.0); shots.push(MI = pass(S, bs('milo'), 4.8, { yaw: Math.PI, side: -1, D, len: 0.35, h0: Y + 0.62, h1: Y + 0.5, ly: Y - 0.04, t0: 0.9, step: 0.8, in: 0.9, from: CF.cam(1).pos })); }
+      { const D = dist(bs('milo'), 1.0); shots.push(MI = pass(S, bs('milo'), 4.8, { yaw: Math.PI, side: -1, D, len: 0.35, h0: Y + 0.5, h1: Y + 0.4, ly: Y - 0.02, t0: 0.9, step: 0.8, in: 0.9, from: CF.cam(1).pos })); }
       // 5. on northwest to Bababooey, arriving slow as it lands
-      const B1 = V(NW.x + 0.2, Y + 0.36, NW.z + 0.6);
+      const B1 = V(NW.x + 0.2, Y + 0.3, NW.z + 0.6);
       { const M0 = MI.cam(1).pos, vM = vEnd(MI); shots.push(BA = { S, d: 4.6, rise: rise(bs('northwest'), 1.8, 0), shake: [1.8 + 0.45], cam: (u) => ({ pos: herm(M0, vM.clone().multiplyScalar(4.6), B1, B1.clone().sub(M0).multiplyScalar(0.15), u).add(V(0, Math.sin(Math.PI * u) * 0.25, 0)), look: V(lerp(M.x, NW.x, ease(clamp01(u * 1.6))), Y - 0.03, lerp(M.z, NW.z, ease(clamp01(u * 1.6)))) }) }); }
       // 6. back southeast, up over the town, to the start of the Hotchkiss pass; 7. east along Hotchkiss Grove's four
-      { const D = dist(bs('hotchkiss'), 1.45) * 0.95; HK = pass(S, bs('hotchkiss'), 5.2, { yaw: 0, side: 1, D, len: 0.55, h0: Y + 0.72, h1: Y + 0.6, ly: Y - 0.04, t0: 0.6, step: 0.6, in: 0.85 });
-        const H0 = HK.cam(0).pos, vB0 = vEnd(BA), vH0 = vStart(HK), TD = 3.0;
-        shots.push({ S, d: TD, cam: (u) => { const k = ease(clamp01((u - 0.15) / 0.7)); return { pos: herm(B1, vB0.clone().multiplyScalar(TD), H0, vH0.clone().multiplyScalar(TD), u).add(V(0, Math.sin(Math.PI * u) * 0.95, 0)), look: V(lerp(NW.x, Hh.x - 0.4, k), Y - 0.04, lerp(NW.z, Hh.z, k)) }; } });
+      { const D = dist(bs('hotchkiss'), 1.45) * 0.95; HK = pass(S, bs('hotchkiss'), 5.2, { yaw: 0, side: 1, D, len: 0.55, h0: Y + 0.52, h1: Y + 0.44, ly: Y - 0.02, t0: 0.6, step: 0.6, in: 0.85 });
+        const H0 = HK.cam(0).pos, vB0 = vEnd(BA), vH0 = vStart(HK), TD = 3.4;
+        shots.push({ S, d: TD, cam: (u) => { const k = ease(clamp01((u - 0.15) / 0.7)); return { pos: herm(B1, vB0.clone().multiplyScalar(TD), H0, vH0.clone().multiplyScalar(TD), u).add(V(0, Math.sin(Math.PI * u) * 0.5, 0)), look: V(lerp(NW.x, Hh.x - 0.4, k), Y - 0.04, lerp(NW.z, Hh.z, k)) }; } });
         shots.push(HK); }
       // 8. pull up and away over the whole town (into the climb below)
       { const H1 = HK.cam(1).pos, vH1 = vEnd(HK), A = V(-0.1, 4.4, 5.6), vA = V(0.2, 4.2, 1.8).multiplyScalar(0.5 / 2.6), PD = 3.0;
@@ -2339,8 +2344,8 @@
       const yawTo = (p, q) => Math.atan2(q.x - p.x, q.z - p.z), look = (p, yw, r, y) => V(p.x + Math.sin(yw) * r, y, p.z + Math.cos(yw) * r);
       const turn = (pos, from, to, k, y0, y1) => { const yb = yawTo(pos, from), yf = yawTo(pos, to); let dy = yf - yb; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
         return look(pos, yb + dy * k, lerp(Math.hypot(from.x - pos.x, from.z - pos.z), Math.hypot(to.x - pos.x, to.z - pos.z), k), lerp(y0, y1, k)); };
-      const BOE = V(BO.x - 0.5, Y + 1.15, BO.z + 3.0), SMV = V(SM.x - 0.4, Y + 1.25, SM.z + 2.4);
-      { const D = dist(ns('dover'), 2.0) * 1.35; DV = pass(S, ns('dover'), 4.4, { yaw: Math.atan2(DO.z - BO.z, DO.x - BO.x), side: 1, D: D * 0.75, len: 0.7, h0: Y + 1.3, h1: Y + 0.85, ly: Y - 0.1, t0: 0.6, step: 0.85, in: 0.8, from: BOE }); }
+      const BOE = V(BO.x - 0.5, Y + 0.85, BO.z + 3.0), SMV = V(SM.x - 0.4, Y + 0.9, SM.z + 2.4);
+      { const D = dist(ns('dover'), 2.0) * 1.35; DV = pass(S, ns('dover'), 4.4, { yaw: Math.atan2(DO.z - BO.z, DO.x - BO.x), side: 1, D: D * 0.75, len: 0.7, h0: Y + 0.95, h1: Y + 0.65, ly: Y - 0.05, t0: 0.6, step: 0.85, in: 0.8, from: BOE }); }
       // on from Branford past Smithfield (from its south side) and up to Boston
       { const BRS = shots[shots.length - 1], X0 = BRS.cam(1).pos, vX = vEnd(BRS), vM = BOE.clone().sub(X0).multiplyScalar(1 / 5.6), vBO = DV.cam(0.01).pos.clone().sub(BOE).multiplyScalar(100 / DV.d);
         shots.push({ S, d: 3.0, rise: rise(ns('smithfield'), 1.0, 0), shake: [1.0 + 0.45], cam: (u) => { const pos = herm(X0, vX.clone().multiplyScalar(3.0), SMV, vM.clone().multiplyScalar(3.0), u); return { pos, look: turn(pos, Bc, SM, ease(clamp01(u * 1.8)), Y - 0.05, Y - 0.05) }; } });
@@ -2349,23 +2354,23 @@
       shots.push(DV);
       // Springfield, on the way back west: lifting off from Dover still looking back at it, swinging round as
       // Abby's lands, a full circle round the stadium (leaving already heading for State College)...
-      { const D0 = DV.cam(1).pos, vD0 = vEnd(DV), oR = 1.35, oH = Y + 1.05, OD = 3.0, ang = (p) => Math.atan2(p.x - SP.x, p.z - SP.z), aA = ang(D0), aE = ang(SC), TAU = Math.PI * 2;
+      { const D0 = DV.cam(1).pos, vD0 = vEnd(DV), oR = 1.7, oH = Y + 0.6, OD = 3.0, ang = (p) => Math.atan2(p.x - SP.x, p.z - SP.z), aA = ang(D0), aE = ang(SC), TAU = Math.PI * 2;
         // (going round with sign s, the path's heading at angle a points out along a + s*pi/2: leave where that's the next stop's way)
         const sweep = (s) => TAU + (((s * ((aE - s * Math.PI / 2) - aA)) % TAU) + TAU) % TAU, s = sweep(1) <= sweep(-1) ? 1 : -1, SW = sweep(s);
         const orb = (a) => V(SP.x + Math.sin(a) * oR, oH, SP.z + Math.cos(a) * oR), A1 = orb(aA), tan = (a) => V(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(s * oR * SW / OD), HD = 3.0;
-        shots.push({ S, d: HD, rise: rise(ns('springfield'), 1.9, 0), cam: (u) => { const pos = herm(D0, vD0.clone().multiplyScalar(HD), A1, tan(aA).multiplyScalar(HD), u).add(V(0, Math.sin(Math.PI * u) * 1.4, 0));
+        shots.push({ S, d: HD, rise: rise(ns('springfield'), 1.9, 0), cam: (u) => { const pos = herm(D0, vD0.clone().multiplyScalar(HD), A1, tan(aA).multiplyScalar(HD), u).add(V(0, Math.sin(Math.PI * u) * 0.8, 0));
           return { pos, look: turn(pos, DO, SP, ease(clamp01((u - 0.3) / 0.45)), Y - 0.1, Y - 0.05) }; } });
         shots.push({ S, d: OD, cam: (u) => ({ pos: orb(aA + s * SW * u), look: V(SP.x, Y - 0.05, SP.z) }) });
         // ...then a quick, high hop on to State College, and a short drift round Chase's
-        const aX = aA + s * SW, X0 = orb(aX), vX = tan(aX), r0 = Math.hypot(1.6, 2.2), b0 = Math.atan2(1.6, 2.2), scP = (b) => V(SC.x + Math.sin(b) * r0, Y + 0.6, SC.z + Math.cos(b) * r0), SB = 2.0, bS = 0.35, FD = 3.6;
+        const aX = aA + s * SW, X0 = orb(aX), vX = tan(aX), r0 = Math.hypot(1.6, 2.2), b0 = Math.atan2(1.6, 2.2), scP = (b) => V(SC.x + Math.sin(b) * r0, Y + 0.45, SC.z + Math.cos(b) * r0), SB = 2.0, bS = 0.35, FD = 4.0;
         const vB = V(Math.cos(b0), 0, -Math.sin(b0)).multiplyScalar(r0 * bS / SB);
-        shots.push({ S, d: FD, rise: rise(ns('statecollege'), 2.6, 0), shake: [2.6 + 0.45], cam: (u) => { const pos = herm(X0, vX.clone().multiplyScalar(FD), scP(b0), vB.clone().multiplyScalar(FD), u).add(V(0, Math.sin(u * Math.PI) * 2.6, 0));
+        shots.push({ S, d: FD, rise: rise(ns('statecollege'), 2.6, 0), shake: [2.6 + 0.45], cam: (u) => { const pos = herm(X0, vX.clone().multiplyScalar(FD), scP(b0), vB.clone().multiplyScalar(FD), u).add(V(0, Math.sin(u * Math.PI) * 1.6, 0));
           return { pos, look: turn(pos, SP, SC, ease(clamp01(u * 2.2)), Y - 0.05, Y) }; } });
         shots.push({ S, d: SB, cam: (u) => ({ pos: scP(b0 + bS * u), look: V(SC.x, Y - 0.03, SC.z) }) }); SPEND = scP(b0 + bS); }
       // finale: everyone comes together. Branford League sweeps in over Long Island Sound,
       // Family League lifts off its stadiums, and all of them meet in the sky over New England.
       const FC = formation.center, CAM = V(FC.x + 0.2, FC.y + 0.9, FC.z + formation.dist);
-      shots.push({ S, d: 7.2, finale: true, cam: (u) => { const e = lerp(u, ease(u), 0.6); return { pos: V(lerp(SPEND.x, CAM.x, e), lerp(SPEND.y, CAM.y, e) + Math.sin(u * Math.PI) * 2.5, lerp(SPEND.z, CAM.z, e)), look: V(lerp(SC.x, FC.x, e), lerp(Y, FC.y - 0.45, e), lerp(SC.z, FC.z, e)) }; } });
+      shots.push({ S, d: 7.2, finale: true, cam: (u) => { const e = lerp(u, ease(u), 0.6); return { pos: V(lerp(SPEND.x, CAM.x, e), lerp(SPEND.y, CAM.y, e) + Math.sin(u * Math.PI) * 1.4, lerp(SPEND.z, CAM.z, e)), look: V(lerp(SC.x, FC.x, e), lerp(Y, FC.y - 0.45, e), lerp(SC.z, FC.z, e)) }; } });
       shots.push({ S, d: 3.2, hold: true, cam: (u) => { const a = u * 0.5, dx = CAM.x - FC.x, dz = CAM.z - FC.z, k = 1 - 0.12 * u; // a slow arc round them, easing in
         return { pos: V(FC.x + (dx * Math.cos(a) - dz * Math.sin(a)) * k, CAM.y - u * 0.15, FC.z + (dx * Math.sin(a) + dz * Math.cos(a)) * k), look: V(FC.x, FC.y - 0.45, FC.z) }; } });
     }
@@ -2436,13 +2441,13 @@
     let curScene = null;
     const place = (S, rg, sTime, style, since) => {
       const g = rg.g, base = rg.at.y + rg.hover + rg.size * 0.5, bob = Math.sin(sTime * 1.6 + rg.at.x * 3) * rg.size * 0.03;
-      const k = clamp01(since / 0.8), yawTo = Math.atan2(camera.position.x - rg.at.x, camera.position.z - rg.at.z) * 0.85;
+      const k = clamp01(since / 0.8), yawTo = Math.atan2(camera.position.x - rg.at.x, camera.position.z - rg.at.z), pitch = Math.atan2(camera.position.y - base, Math.hypot(camera.position.x - rg.at.x, camera.position.z - rg.at.z)); // (always facing the camera, from any side)
       let y = base, sc = 1, spin = 0;
       if (style === 'rise') { y = base + lerp(-rg.size * 2.2, 0, backOut(k)); sc = lerp(0.5, 1, easeOut(k)); spin = (1 - easeOut(k)) * 2.2; }
       else if (style === 'drop') { const kd = clamp01(since / 0.45); y = base + rg.size * 14 * (1 - kd * kd) - (since > 0.45 && since < 0.7 ? Math.sin((since - 0.45) / 0.25 * Math.PI) * rg.size * 0.25 : 0); spin = (1 - kd) * 0.6; }
       else if (style === 'beam') { sc = easeOut(clamp01((since - 0.25) / 0.6)); spin = (1 - sc) * 3; }
       else if (style === 'spin') { y = base + lerp(-rg.size * 1.2, 0, easeOut(k)); spin = (1 - easeOut(clamp01(since / 1.1))) * Math.PI * 6; sc = lerp(0.3, 1, easeOut(k)); }
-      g.position.set(rg.at.x, y + bob, rg.at.z); g.scale.setScalar(rg.size * Math.max(0.001, sc)); g.rotation.set(0, yawTo + spin, 0);
+      g.position.set(rg.at.x, y + bob, rg.at.z); g.scale.setScalar(rg.size * Math.max(0.001, sc)); g.rotation.set(-Math.max(0, pitch) * 0.5, yawTo + spin, 0, 'YXZ'); // (and leaning back toward it when it's above, so the face reads)
       // burst ring on landing, light beam for the beam entrance
       const land = style === 'drop' ? since - 0.45 : since - 0.15, bk = clamp01(land / 0.7);
       rg.ring.material.opacity = land > 0 ? Math.pow(1 - bk, 2) * 0.5 : 0; rg.ring.scale.setScalar(rg.size * lerp(0.5, 2.2, easeOut(bk)));
@@ -2462,6 +2467,7 @@
         let dy = qa.S === qb.S ? yaw(qb) - yaw(qa) : 0; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
         const roll = Math.max(-0.13, Math.min(0.13, dy / 0.24 * 0.075)) + Math.sin(sTime * 0.53) * 0.004 + Math.sin(sTime * 0.91 + 1) * 0.003;
         camera.rotateZ(roll); }
+      if (S.fill) { S.fill.position.copy(c.pos); S.fill.target.position.copy(c.look); S.fill.target.updateMatrixWorld(); }
       const focus = c.pos.distanceTo(c.look);
       // Depth precision follows the shot: the near plane sits as far out as the closest thing
       // could be (a fraction of the camera's height and of the distance to what it looks at),
