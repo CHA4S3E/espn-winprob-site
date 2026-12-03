@@ -2371,7 +2371,7 @@
       if (depth) { t.depthTexture = new THREE.DepthTexture(w, h); t.depthTexture.type = THREE.FloatType; }
       return t;
     };
-    const scene = rt(W, H, true), accum = rt(W, H, false), q = Math.max(2, Math.round(W / 2)), qh = Math.max(2, Math.round(H / 2)); // (bloom at half size: at a quarter, small bright things -- sparkles, glints -- went blocky)
+    const scene = rt(W, H, true), accA = rt(W, H, false), accB = rt(W, H, false), q = Math.max(2, Math.round(W / 2)), qh = Math.max(2, Math.round(H / 2)); // (bloom at half size: at a quarter, small bright things -- sparkles, glints -- went blocky)
     const bA = rt(q, qh, false), bB = rt(q, qh, false);
     const meterRT = new THREE.WebGLRenderTarget(32, 18, { type: THREE.UnsignedByteType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false }), meterBuf = new Uint8Array(32 * 18 * 4);
     const quadScene = new THREE.Scene(), quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -2379,8 +2379,11 @@
     const VS = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
     const mk = (fs, uniforms, extra) => new THREE.ShaderMaterial(Object.assign({ vertexShader: VS, fragmentShader: fs, uniforms, depthTest: false, depthWrite: false, toneMapped: false }, extra || {}));
     // accumulate one sub-frame (additively, 1/K of it)
-    const add = mk('uniform sampler2D tSrc; uniform float uW; varying vec2 vUv; void main() { vec3 c = texture2D(tSrc, vUv).rgb; if (!(c.r >= 0.0 && c.g >= 0.0 && c.b >= 0.0 && c.r < 6e4 && c.g < 6e4 && c.b < 6e4)) c = vec3(0.0); gl_FragColor = vec4(c * uW, 1.0); }', // (a stray NaN pixel spread into black blocks)
-      { tSrc: { value: null }, uW: { value: 1 } }, { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true });
+    // ACC_GAIN keeps the film's approved brightness: every look so far was tuned on frames that were effectively one
+    // sub-frame at half strength (two sub-frames, the second overwriting the first), so the true average is halved
+    let accN = 0, accum = accA; const ACC_GAIN = 0.5;
+    const add = mk('uniform sampler2D tSrc; uniform sampler2D tAcc; uniform float uW; uniform float uFirst; varying vec2 vUv; void main() { vec3 c = texture2D(tSrc, vUv).rgb; if (!(c.r >= 0.0 && c.g >= 0.0 && c.b >= 0.0 && c.r < 6e4 && c.g < 6e4 && c.b < 6e4)) c = vec3(0.0); vec3 a = uFirst > 0.5 ? vec3(0.0) : texture2D(tAcc, vUv).rgb; gl_FragColor = vec4(a + c * uW, 1.0); }', // (a stray NaN pixel spread into black blocks)
+      { tSrc: { value: null }, tAcc: { value: null }, uW: { value: 1 }, uFirst: { value: 1 } }); // (summed in the shader, ping-ponging two targets: additive blending into a half-float target silently did nothing here -- each sub-frame overwrote the last at 1/K strength, so frames got darker the more sub-frames the camera's speed called for, and there was no motion blur)
     // the exposure meter: each output texel averages a 6x6 grid of the frame's luminance (log2, packed into 0..1)
     const meter = mk(`uniform sampler2D tSrc; varying vec2 vUv;
       void main() { float s = 0.0; for (int j = 0; j < 6; j++) for (int i = 0; i < 6; i++) { vec2 o = (vec2(float(i), float(j)) + 0.5) / 6.0 - 0.5; vec3 c = texture2D(tSrc, vUv + o * vec2(1.0 / 32.0, 1.0 / 18.0)).rgb;
@@ -2454,7 +2457,7 @@
         vec2 v = vUv - 0.5; col *= 1.0 - uVig * dot(v, v) * 1.6;
         gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
       }`, {
-      tColor: { value: accum.texture }, tDepth: { value: scene.depthTexture }, tBloom: { value: bB.texture },
+      tColor: { value: accA.texture }, tDepth: { value: scene.depthTexture }, tBloom: { value: bB.texture },
       uNear: { value: 0.01 }, uFar: { value: 500 }, uFocus: { value: 1 }, uAperture: { value: 6 }, uMaxCoc: { value: 14 }, uPx: { value: new THREE.Vector2(1 / W, 1 / H) },
       uWhite: { value: 0 }, uWhiteC: { value: night ? new THREE.Vector3(0.17, 0.2, 0.29) : new THREE.Vector3(0.88, 0.9, 0.93) }, uHaze: { value: new THREE.Color(night ? 0x1a2748 : 0xd8e6f0) }, uHazeK: { value: 0.02 }, uBloom: { value: night ? 0.9 : 0.35 }, uExposure: { value: 1 }, uNight: { value: night ? 1 : 0 }, uVig: { value: 0.35 }, uCurve: { value: 0 }, uAspect: { value: W / H }, uAoR: { value: 0.05 }, uAoK: { value: 0.55 }, uSat: { value: 1.2 },
       // golden-angle disc taps: x = radius fraction (sqrt(i/48)), y = cos; uTapS = sin. AO: 16 taps with their radii baked in
@@ -2466,8 +2469,10 @@
       // one sub-frame of the scene into the running average
       sub(scn, cam, first, wgt) {
         renderer.setRenderTarget(scene); renderer.render(scn, cam);
-        if (first) { renderer.setRenderTarget(accum); renderer.setClearColor(0x000000, 1); renderer.clear(true, false, false); }
-        add.uniforms.tSrc.value = scene.texture; add.uniforms.uW.value = wgt; pass(add, accum);
+        // ping-pong: read the running total from one target, write total + this sub-frame into the other
+        if (first) accN = 0;
+        const src = accN % 2 ? accB : accA, dst = accN % 2 ? accA : accB; accN++;
+        add.uniforms.tSrc.value = scene.texture; add.uniforms.tAcc.value = src.texture; add.uniforms.uFirst.value = first ? 1 : 0; add.uniforms.uW.value = wgt * ACC_GAIN; pass(add, dst); accum = dst;
       },
       // the finished frame to the canvas
       finish(cam, o) {
@@ -2479,7 +2484,7 @@
           let sum = 0; for (let i = 0; i < 32 * 18; i++) sum += (meterBuf[i * 4] / 255) * 16 - 12; const lum = Math.pow(2, sum / (32 * 18)); this.lastLum = lum;
           k = Math.max(0.72, Math.min(1.45, Math.pow(o.meter.target / Math.max(1e-4, lum), o.meter.strength))); }
         o = Object.assign({}, o, { exposure: o.exposure * k });
-        bright.uniforms.tSrc.value = accum.texture; pass(bright, bA);
+        bright.uniforms.tSrc.value = accum.texture; pass(bright, bA); lens.uniforms.tColor.value = accum.texture;
         for (let i = 0; i < 6; i++) { // (six passes at half size reach about as far as two did at a quarter, smoothly)
           blur.uniforms.tSrc.value = bA.texture; blur.uniforms.uDir.value.set(1 / q, 0); pass(blur, bB);
           blur.uniforms.tSrc.value = bB.texture; blur.uniforms.uDir.value.set(0, 1 / qh); pass(blur, bA);
@@ -2488,7 +2493,7 @@
         const u = lens.uniforms; u.uWhite.value = o.white || 0; u.uNear.value = cam.near; u.uFar.value = cam.far; u.uFocus.value = o.focus; u.uAperture.value = o.aperture; u.uExposure.value = o.exposure; u.uHazeK.value = o.haze; u.uCurve.value = o.curve || 0; u.uAoR.value = o.aoR || 0.05; u.uSat.value = o.sat || 1.2; u.uAoK.value = (o.aoK != null ? o.aoK : 0.55) * 0.45; u.uFocal.value = H / (2 * Math.tan(cam.fov * Math.PI / 360));
         pass(lens, null);
       },
-      dispose() { for (const t of [scene, accum, bA, bB, meterRT]) t.dispose(); },
+      dispose() { for (const t of [scene, accA, accB, bA, bB, meterRT]) t.dispose(); },
     };
   }
 
