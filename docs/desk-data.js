@@ -519,7 +519,13 @@
         const situation = sit && e.status && e.status.type && e.status.type.state === 'in' ? {
           poss: sit.possession ? (String(sit.possession) === String(hs.tid) ? 'home' : String(sit.possession) === String(as.tid) ? 'away' : null) : null,
           dd: sit.shortDownDistanceText || sit.downDistanceText || '', spot: sit.possessionText || '', red: !!sit.isRedZone,
-          last: sit.lastPlay && sit.lastPlay.text ? String(sit.lastPlay.text).slice(0, 140) : '' } : null;
+          last: sit.lastPlay && sit.lastPlay.text ? String(sit.lastPlay.text).slice(0, 140) : '',
+          // for the Gamecast field: the down, the distance, the ball's spot, and the last play's gain and drive
+          down: Number(sit.down) || 0, dist: Number(sit.distance) || 0, ddText: sit.downDistanceText || '',
+          gain: sit.lastPlay && sit.lastPlay.statYardage != null ? Number(sit.lastPlay.statYardage) : null,
+          lastTeam: sit.lastPlay && sit.lastPlay.team && sit.lastPlay.team.id != null ? (String(sit.lastPlay.team.id) === String(hs.tid) ? 'home' : String(sit.lastPlay.team.id) === String(as.tid) ? 'away' : null) : null,
+          drive: sit.lastPlay && sit.lastPlay.drive && sit.lastPlay.drive.description ? String(sit.lastPlay.drive.description) : '',
+          homeWp: sit.lastPlay && sit.lastPlay.probability && sit.lastPlay.probability.homeWinPercentage != null ? Number(sit.lastPlay.probability.homeWinPercentage) : null } : null;
         return { id: e.id, date: Date.parse(e.date), state: e.status && e.status.type && e.status.type.state, detail: e.status && e.status.type && e.status.type.shortDetail, period: e.status && e.status.period, clock: e.status && e.status.displayClock, home: hs, away: as, situation, broadcast: (c.broadcasts && c.broadcasts[0] && c.broadcasts[0].names || [])[0] || '' };
       }).sort((a, b) => a.date - b.date);
       const first = !nfl.at;

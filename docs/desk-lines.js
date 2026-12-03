@@ -508,6 +508,7 @@
     pstar: { pro: ['Player spotlight', 'The difference maker', 'Star of the moment', 'Carrying the load'], casual: ['This guy!', 'Who’s cooking', 'Main character energy', 'Hero watch'] },
     swing: { pro: ['The big swing', 'Momentum shift', 'Biggest move of the hour', 'Win probability on the move'], casual: ['Whoa, what happened here?', 'Plot twist', 'Big swing!', 'Things just changed'] },
     players: { pro: ['Top performers', 'Player watch', 'Who’s carrying their teams', 'The stat sheet', 'Stars of the week'], casual: ['Who’s balling', 'MVP watch', 'Players of the week', 'The heroes (and zeros)', 'Who’s doing what'] },
+    gamecast: { pro: ['Gamecast', 'On the field', 'Live drive tracker', 'Drive chart'], casual: ['Gamecast', 'Where’s the ball?', 'Drive watch', 'On the field right now'] },
     nfl: { pro: ['Around the NFL', 'The real games', 'NFL scoreboard', 'Live from the league'], casual: ['Real football', 'The actual NFL', 'What the pros are doing', 'NFL check-in'] },
     rundown: { pro: ['The rundown', 'Top stories', 'Latest headlines', 'What you missed'], casual: ['The latest gossip', 'What’s happening', 'News roundup', 'Catch me up'] },
     preview: { pro: ['Matchup preview', 'This week\u2019s slate', 'Tale of the tape', 'The card'], casual: ['This week\u2019s games', 'Who\u2019s playing who', 'The lineup', 'Coming up'] },

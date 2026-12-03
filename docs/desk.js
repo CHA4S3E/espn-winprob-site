@@ -19,7 +19,7 @@
   let leagues = [], cur = null, lock = 'auto';
   let segPlan = [], segIdx = 0, segTimer = null, segStarted = 0, segDur = 0, currentSeg = null, spotlightTurn = 0;
   const focusTurn = new Map();
-  let busy = false, lastBreakingAt = 0, mode = 'studio', whipTurn = 0, cdTimer = 0;
+  let busy = false, lastBreakingAt = 0, mode = 'studio', whipTurn = 0, cdTimer = 0; let gcTurn = 0;
   const breakingQ = [], alertQ = [];
   const rundown = new Map(); // league id -> [{head, body, ts, priority}]
   const tickerHeads = [];
@@ -469,6 +469,54 @@
       const line = live ? (voice(L) === 'pro' ? `${live} NFL game${live === 1 ? '' : 's'} in progress. Every snap moves the numbers.` : `${live} real game${live === 1 ? '' : 's'} on right now. Go team(s)!`)
         : (voice(L) === 'pro' ? 'No NFL games live at the moment. Here’s the slate.' : 'No real football on right now. Here’s what’s coming up!');
       return { key: 'nfl', title: Lines.segmentTitle('nfl', voice(L)), html, dur: 15000, line };
+    },
+    // Gamecast: one live NFL game on a field -- down & distance, the ball's spot, the first-down line,
+    // the last play as an arrow, and the drive so far. Away team's end zone on the left, home's on the right.
+    gamecast(L) {
+      const live = D.nfl.games.filter((x) => x.state === 'in' && x.situation && x.situation.spot !== undefined);
+      if (!live.length) return null;
+      const starters = new Map();
+      for (const LL of leagues) for (const ps of LL.lineups.values()) for (const p of ps) if (!p.bench && p.tm) starters.set(p.tm, (starters.get(p.tm) || 0) + 1);
+      const n = (x) => (starters.get(x.home.abbr) || 0) + (starters.get(x.away.abbr) || 0);
+      // red zone first, then the games with the most fantasy starters; rotate through the rest
+      const ranked = live.slice().sort((a, b) => (b.situation.red - a.situation.red) || n(b) - n(a));
+      const g = ranked[gcTurn++ % ranked.length], s = g.situation, H = g.home, A = g.away;
+      // the ball's spot on a 0..100 field (0 = the away goal line on the left, 100 = the home goal line on the right)
+      const m = /^([A-Z]{2,4})\s+(\d{1,2})$/.exec(String(s.spot || '').trim());
+      let x = 50; if (m) { const yd = Number(m[2]); x = m[1] === H.abbr ? 100 - yd : m[1] === A.abbr ? yd : 50; }
+      const dir = s.poss === 'home' ? -1 : s.poss === 'away' ? 1 : 0; // the offense attacks the other team's end zone
+      const goalTo = dir < 0 ? 0 : 100, toGo = /goal/i.test(s.dd || '') ? Math.abs(goalTo - x) : s.dist;
+      const fd = dir && toGo ? Math.max(0, Math.min(100, x + dir * toGo)) : null;
+      const from = dir && s.gain != null && s.lastTeam === s.poss ? Math.max(0, Math.min(100, x - dir * s.gain)) : null;
+      const offense = s.poss === 'home' ? H : s.poss === 'away' ? A : null;
+      // field drawing: 1200 x 200; end zones 100 wide, 10 px a yard
+      const X = (yd) => 100 + yd * 10;
+      let lines = '';
+      for (let yd = 5; yd < 100; yd += 5) lines += `<line x1="${X(yd)}" y1="0" x2="${X(yd)}" y2="200" stroke="rgba(255,255,255,${yd % 10 ? 0.25 : 0.55})" stroke-width="${yd % 10 ? 1.5 : 2.5}"/>`;
+      let nums = ''; for (let yd = 10; yd < 100; yd += 10) nums += `<text x="${X(yd)}" y="186" text-anchor="middle" class="gc-num">${yd <= 50 ? yd : 100 - yd}</text>`;
+      let stripes = ''; for (let k = 0; k < 10; k++) stripes += `<rect x="${X(k * 10)}" y="0" width="100" height="200" fill="${k % 2 ? '#2f8a3a' : '#35963f'}"/>`;
+      const ez = (t, x0, flip) => `<rect x="${x0}" y="0" width="100" height="200" fill="${esc(t.color)}"/><text x="${x0 + 50}" y="100" text-anchor="middle" dominant-baseline="middle" class="gc-ez" transform="rotate(${flip ? 90 : -90} ${x0 + 50} 100)">${esc(t.abbr)}</text>`;
+      const arrow = from != null && Math.abs(X(x) - X(from)) > 6 ? `<line x1="${X(from)}" y1="112" x2="${X(x) - dir * 14}" y2="112" stroke="#111" stroke-width="5"/><polygon points="${X(x)},112 ${X(x) - dir * 18},102 ${X(x) - dir * 18},122" fill="#111"/><circle cx="${X(from)}" cy="112" r="8" fill="#111"/>` : '';
+      const svg = `<svg class="gc-field" viewBox="0 0 1200 200" preserveAspectRatio="none">${stripes}${lines}${nums}${ez(A, 0, false)}${ez(H, 1100, true)}
+        <line x1="${X(x)}" y1="0" x2="${X(x)}" y2="200" stroke="#3b82f6" stroke-width="5"/>
+        ${fd != null && fd > 0 && fd < 100 ? `<line x1="${X(fd)}" y1="0" x2="${X(fd)}" y2="200" stroke="#facc15" stroke-width="5"/>` : ''}${arrow}</svg>`;
+      const pin = offense ? `<div class="gc-pin" style="left:${(X(x) / 1200 * 100).toFixed(2)}%">${offense.logo ? `<img src="${esc(offense.logo)}" alt="">` : `<b>${esc(offense.abbr)}</b>`}</div>` : '';
+      const downTxt = s.dd || (s.down ? `${['', '1st', '2nd', '3rd', '4th'][s.down] || s.down + 'th'} & ${s.dist}` : '—');
+      const drive = s.drive ? s.drive.split(',').slice(0, 2).join(',') : '—';
+      const hwp = s.homeWp != null ? Math.round(s.homeWp * (s.homeWp <= 1 ? 100 : 1)) : null;
+      const team = (t, side) => `<div class="gc-tm ${side}">${t.logo ? `<img src="${esc(t.logo)}" alt="">` : ''}<span class="gc-ab">${esc(t.abbr)}${offense === t ? ' <i class="poss">●</i>' : ''}</span><span class="gc-sc">${t.score}</span></div>`;
+      const html = `<div class="gc">
+        <div class="gc-top">${team(A, 'a')}<div class="gc-clock"><b>${esc(g.detail || '')}</b>${s.red ? '<em>RED ZONE</em>' : ''}${n(g) ? `<span>${n(g)} fantasy starter${n(g) === 1 ? '' : 's'} in this game</span>` : ''}</div>${team(H, 'h')}</div>
+        <div class="gc-stats"><div><small>Down</small><b>${esc(downTxt)}</b></div><div><small>Ball on</small><b>${esc(s.spot || '—')}</b></div><div><small>Drive</small><b>${esc(drive)}</b></div></div>
+        <div class="gc-wrap">${pin}${svg}</div>
+        ${s.last ? `<div class="gc-last"><small>Last play</small><span>${esc(s.last)}</span></div>` : ''}
+        ${hwp != null ? `<div class="gc-wp"><span style="width:${100 - hwp}%;background:${esc(A.color)}">${100 - hwp}%</span><span style="width:${hwp}%;background:${esc(H.color)}">${hwp}%</span></div>` : ''}
+      </div>`;
+      const who = offense ? offense.name : 'The offense';
+      const line = voice(L) === 'pro'
+        ? (s.red ? `${who} are in the red zone: ${downTxt} at the ${s.spot}.` : `${A.name} ${A.score}, ${H.name} ${H.score}. ${who} with the ball, ${downTxt} at the ${s.spot}.`)
+        : (s.red ? `Red zone alert! ${who} are knocking on the door.` : `${who} have the ball — ${downTxt} at the ${s.spot}. Let’s go!`);
+      return { key: 'gamecast', title: Lines.segmentTitle('gamecast', voice(L)), html, dur: 15000, line };
     },
     // ---- season analysis (desk-analytics.js) ----
     drama(L) {
@@ -993,10 +1041,10 @@
     const live = L.matchups.some((m) => inPlay(L, m));
     const PLANS = {
       pregame: ['countdown', 'nfl', 'preview', 'focus', 'picks', 'news', 'clinch', 'focus', 'projections', 'standings', 'transactions', 'focus', 'timing', 'leaders', 'records'],
-      prime: ['spotlight', 'nfl', 'scoreboard', 'swing', 'need', 'spotlight', 'pstar', 'players', 'news', 'spotlight', 'nfl', 'scoreboard'],
+      prime: ['spotlight', 'nfl', 'gamecast', 'scoreboard', 'swing', 'need', 'spotlight', 'pstar', 'gamecast', 'players', 'news', 'spotlight', 'nfl', 'scoreboard'],
       between: ['scoreboard', 'nfl', 'need', 'pstar', 'focus', 'scenarios', 'projections', 'news', 'standings', 'spotlight', 'focus', 'transactions', 'records', 'leaders', 'comebacks'],
-      whip: ['spotlight', 'whip', 'swing', 'nfl', 'scoreboard', 'spotlight', 'pstar', 'need', 'whip', 'spotlight', 'swing', 'nfl', 'players', 'whip', 'news'],
-      showdown: ['scenarios', 'spotlight', 'nfl', 'scenarios', 'need', 'clinch', 'scoreboard', 'nfl', 'news'],
+      whip: ['spotlight', 'whip', 'swing', 'nfl', 'gamecast', 'scoreboard', 'spotlight', 'pstar', 'need', 'whip', 'gamecast', 'spotlight', 'swing', 'nfl', 'players', 'whip', 'news'],
+      showdown: ['scenarios', 'spotlight', 'nfl', 'gamecast', 'scenarios', 'need', 'clinch', 'scoreboard', 'gamecast', 'nfl', 'news'],
       awards: ['reportcards', 'recap', 'standings', 'clinch', 'drama', 'lineupiq', 'comebacks', 'leaders', 'moves', 'records', 'transactions', 'rundown', 'news'],
     };
     let plan = PLANS[mode] || (live ? ['spotlight', 'scoreboard', 'need', 'spotlight', 'players', 'whip', 'spotlight', 'news', 'scoreboard', 'spotlight', 'nfl'] : ['recap', 'reportcards', 'scoreboard', 'standings', 'clinch', 'drama', 'comebacks', 'leaders', 'lineupiq', 'records', 'moves', 'timing', 'projections', 'transactions', 'news', 'players', 'spotlight', 'rundown', 'nfl']);
