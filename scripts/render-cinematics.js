@@ -32,7 +32,7 @@ const { chromium } = require('playwright');
 const ROOT = path.join(__dirname, '..');
 const DOCS = path.join(ROOT, 'docs');
 const OUT = path.join(DOCS, 'cinematics');
-const SIZE = [1280, 720], RENDER = [1920, 1080], FPS = Number(process.env.CINE_FPS) || 24; // rendered at 1080p and scaled down: every edge smoothed twice
+const SIZE = [1280, 720], RENDER = (process.env.CINE_RENDER || '1920x1080').split('x').map(Number), FPS = Number(process.env.CINE_FPS) || 24; // rendered at 1080p and scaled down: every edge smoothed twice
 // The world roll call runs smoother (30 fps, each frame several motion-blurred sub-frames -- see desk-world.js).
 const WORLD_FPS = Number(process.env.CINE_WORLD_FPS) || 30, WORLD_SUB = Number(process.env.CINE_SUBFRAMES) || 4;
 const CLIPS = { closeup: 2600, wide: 3800, champion: 6000, roll: 1400 };
@@ -67,7 +67,7 @@ const PAGE = `<!doctype html><meta charset="utf-8">
   fs.mkdirSync(OUT, { recursive: true });
   const manifestPath = path.join(OUT, 'manifest.json');
   const manifest = fs.existsSync(manifestPath) ? JSON.parse(fs.readFileSync(manifestPath, 'utf8')) : { teams: {} };
-  const pagePath = path.join(DOCS, '.cine-render.html');
+  const pagePath = path.join(DOCS, `.cine-render-${process.pid}.html`); // (per process: several renders can run side by side)
   fs.writeFileSync(pagePath, PAGE);
   const server = await serve(DOCS);
   const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'cine-'));
@@ -76,7 +76,7 @@ const PAGE = `<!doctype html><meta charset="utf-8">
     const page = await browser.newPage({ viewport: { width: RENDER[0], height: RENDER[1] } });
     page.on('pageerror', (e) => console.warn('page error:', e.message));
     page.on('console', (m) => { if (m.text().startsWith('[world]')) console.log(m.text()); }); // DeskWorld diagnostics
-    await page.goto(`http://localhost:${server.address().port}/.cine-render.html?3d=full&3dsize=${RENDER[0]}x${RENDER[1]}`);
+    await page.goto(`http://localhost:${server.address().port}/${path.basename(pagePath)}?3d=full&3dsize=${RENDER[0]}x${RENDER[1]}`);
     await page.waitForFunction(() => window.Logo3D && window.WPChart);
     // Teams from the public read-only API, with the same dark-background team colors the desk uses.
     const teams = await page.evaluate(async () => {
@@ -177,6 +177,9 @@ const PAGE = `<!doctype html><meta charset="utf-8">
     let world = null;
     if (spotsCfg) {
       const byName = new Map(teams.map((t) => [t.name, t]));
+      // (each team's abbreviation, for its stadium's board -- from world-spots.json, matched by name, apostrophes either way)
+      const norm = (n) => String(n).replace(/[\u2018\u2019]/g, "'").toLowerCase(); const ab = new Map(Object.entries(spotsCfg.abbrevs || {}).map(([k, v]) => [norm(k), v]));
+      for (const t of teams) { const a2 = ab.get(norm(t.name)); if (a2) t.abbrev = a2; }
       const build = (list) => {
         const spots = list.map((s) => ({ key: s.key, lat: s.lat, lon: s.lon, ids: s.teams.map((n) => (byName.get(n) || {}).id).filter(Boolean) }));
         const ids = spots.flatMap((s) => s.ids), ts = ids.map((id) => teams.find((t) => t.id === id));
@@ -198,29 +201,44 @@ const PAGE = `<!doctype html><meta charset="utf-8">
     if (world && process.argv.includes('--gallery')) { // close-ups of every venue and landmark, for review
       const out = KF_OUT || path.join(require('os').tmpdir(), 'gallery'); fs.mkdirSync(out, { recursive: true });
       await page.exposeFunction('saveG', (i, name, dataUrl) => fs.writeFileSync(path.join(out, `${NIGHT ? 'night' : 'day'}-${String(i).padStart(2, '0')}-${name.replace(/[^a-z0-9]+/gi, '_')}.jpg`), Buffer.from(dataUrl.split(',')[1], 'base64')));
-      await page.evaluate(async ({ world, landmarks, night }) => {
+      await page.evaluate(async ({ world, landmarks, night, only }) => {
         const geo = await (await fetch('cinematics/world-geo.json')).json();
-        return DeskWorld.render(document.getElementById('host'), { geo, branford: world.branford, northeast: world.northeast, landmarks, night, gallery: { onFrame: (cv, i, name) => window.saveG(i, name, cv.toDataURL('image/jpeg', 0.92)) } });
-      }, { world, landmarks: spotsCfg.landmarks || {}, night: NIGHT });
+        return DeskWorld.render(document.getElementById('host'), { geo, branford: world.branford, northeast: world.northeast, landmarks, night, gallery: { only, onFrame: (cv, i, name) => window.saveG(i, name, cv.toDataURL('image/jpeg', 0.92)) } });
+      }, { world, landmarks: spotsCfg.landmarks || {}, night: NIGHT, only: process.env.CINE_GALLERY_ONLY || '' });
       console.log('gallery saved to', out); return; // (the finally below closes the browser and server)
     }
     if (world && KEYFRAMES) {
       const times = KEYFRAMES.split(',').map(Number), out = KF_OUT || path.join(require('os').tmpdir(), 'keyframes');
       fs.mkdirSync(out, { recursive: true });
       await page.exposeFunction('saveKey', (i, dataUrl) => fs.writeFileSync(path.join(out, `${NIGHT ? 'night' : 'day'}-${String(times[i]).padStart(5, '0')}.jpg`), Buffer.from(dataUrl.split(',')[1], 'base64')));
-      const res = await page.evaluate(async ({ world, landmarks, night, times }) => {
+      const res = await page.evaluate(async ({ world, landmarks, night, times, pathLog, lod, cull }) => {
         const geo = await (await fetch('cinematics/world-geo.json')).json();
-        return DeskWorld.render(document.getElementById('host'), { geo, branford: world.branford, northeast: world.northeast, landmarks, night, keyframes: { times, onFrame: (cv, i) => window.saveKey(i, cv.toDataURL('image/jpeg', 0.92)) } });
-      }, { world, landmarks: spotsCfg.landmarks || {}, night: NIGHT, times });
+        return DeskWorld.render(document.getElementById('host'), { geo, branford: world.branford, northeast: world.northeast, landmarks, night, lodScale: lod, cull: !!cull, keyframes: { times, pathLog, onFrame: (cv, i) => window.saveKey(i, cv.toDataURL('image/jpeg', 0.92)) } });
+      }, { world, landmarks: spotsCfg.landmarks || {}, night: NIGHT, times, pathLog: !!process.env.CINE_PATHLOG, lod: Number(process.env.CINE_LOD) || 1, cull: !!process.env.CINE_CULL });
       console.log('keyframes saved to', out, '| total', res.total.toFixed(1) + 's', '| shots', JSON.stringify(res.shots.map((s) => +s.t0.toFixed(1))));
+    } else if (world && process.argv.includes('--preview')) { // the whole film in motion, quick, for review (not published)
+      const out = KF_OUT || path.join(require('os').tmpdir(), 'preview'); fs.mkdirSync(out, { recursive: true });
+      const fps = Number(process.env.CINE_PREVIEW_FPS) || 30, sub = Number(process.env.CINE_SUBFRAMES) || 2, t0 = Date.now();
+      // CINE_SHARD=i/n: render only the i-th of n equal slices (frames keep their film-wide numbers) and skip the
+      // encode; run n of these side by side (the software GPU uses one core each), then encode the folder
+      const [shI, shN] = (process.env.CINE_SHARD || '0/1').split('/').map(Number);
+      await page.exposeFunction('savePv', (i, dataUrl) => fs.writeFileSync(path.join(out, String(i).padStart(4, '0') + '.jpg'), Buffer.from(dataUrl.split(',')[1], 'base64')));
+      const res = await page.evaluate(async ({ world, fps, sub, landmarks, night, shI, shN, skip, lod, cull }) => {
+        const geo = await (await fetch('cinematics/world-geo.json')).json();
+        return DeskWorld.render(document.getElementById('host'), { geo, branford: world.branford, northeast: world.northeast, landmarks, night, lodScale: lod, cull: !!cull, subframes: sub, record: { fps, shard: [shI, shN], skip, onFrame: (cv, i) => window.savePv(i, cv.toDataURL('image/jpeg', 0.92)) } });
+      }, { world, fps, sub, landmarks: spotsCfg.landmarks || {}, night: NIGHT, shI, shN, lod: Number(process.env.CINE_LOD) || 1, cull: !!process.env.CINE_CULL, skip: fs.readdirSync(out).filter((f) => /^\d{4}\.jpg$/.test(f) && fs.statSync(path.join(out, f)).size > 10000).map((f) => Number(f.slice(0, 4))) });
+      if (shN > 1) { console.log(`preview shard ${shI}/${shN} done | ${((Date.now() - t0) / 60000).toFixed(0)} min`); return; }
+      const file = path.join(out, (NIGHT ? 'preview-night' : 'preview-day') + '.mp4');
+      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', path.join(out, '%04d.jpg'), '-vf', 'scale=1920:1080:flags=lanczos', '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', file]);
+      console.log(`preview: ${file} | ${((Date.now() - t0) / 60000).toFixed(0)} min | total ${res.total.toFixed(1)}s`);
     } else if (world && !ONLY && !TILES && !ROLL && !CUTOUTS && (ROLLCALL || ALL || !manifest[NIGHT ? 'rollcallNight' : 'rollcall'] || manifest[NIGHT ? 'rollcallNight' : 'rollcall'].stamp !== rcStampAll)) {
       console.log(`rendering the world roll call (${NIGHT ? 'night' : 'day'})`);
       const dir = fs.mkdtempSync(path.join(tmp, 'world-')), t0 = Date.now();
-      const res = await page.evaluate(async ({ world, fps, subframes, dir, landmarks, night }) => {
+      const res = await page.evaluate(async ({ world, fps, subframes, dir, landmarks, night, lod, cull }) => {
         const geo = await (await fetch('cinematics/world-geo.json')).json();
         const host = document.getElementById('host');
-        return DeskWorld.render(host, { geo, branford: world.branford, northeast: world.northeast, landmarks, night, subframes, record: { fps, onFrame: (cv, i) => window.saveFrame(dir, i, cv.toDataURL('image/jpeg', 0.93)) } });
-      }, { world, fps: WORLD_FPS, subframes: WORLD_SUB, dir, landmarks: spotsCfg.landmarks || {}, night: NIGHT });
+        return DeskWorld.render(host, { geo, branford: world.branford, northeast: world.northeast, landmarks, night, lodScale: lod, cull: !!cull, subframes, record: { fps, onFrame: (cv, i) => window.saveFrame(dir, i, cv.toDataURL('image/jpeg', 0.93)) } });
+      }, { world, fps: WORLD_FPS, subframes: WORLD_SUB, dir, landmarks: spotsCfg.landmarks || {}, night: NIGHT, lod: Number(process.env.CINE_LOD) || 1, cull: false });
       const file = NIGHT ? 'cinematics/rollcall-night.mp4' : 'cinematics/rollcall.mp4';
       // full 1080p (rendered at 1920x1080, no downscale), tuned for the film-like motion blur
       execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(WORLD_FPS), '-i', path.join(dir, '%04d.jpg'), '-vf', `scale=${RENDER[0]}:${RENDER[1]}:flags=lanczos`, '-c:v', 'libx264', '-preset', 'slow', '-tune', 'film', '-crf', '24', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an', path.join(DOCS, file)]);

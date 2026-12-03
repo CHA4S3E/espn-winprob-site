@@ -550,7 +550,7 @@
   // Points a player is still expected to add: his projection's rate for the time left.
   const pointsLeft = (p) => (p.g === 'pre' ? p.proj : p.g === 'in' ? p.proj * remainingFor(p.tm) : 0);
   const isNight = () => { const h = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }).format(new Date())) % 24; return h >= 18 || h < 6; };
-  const anyLive = () => nfl.games.some((g) => g.state === 'in') || leagues.some((L) => L.matchups.some((m) => !m.done && m.series.length > 1 && Date.now() - m.updated < 30 * 60 * 1000));
+  const anyLive = () => nfl.games.some((g) => g.state === 'in') || leagues.some((L) => L.matchups.some((m) => !m.done && (m.hs || 0) + (m.as || 0) > 0 && m.series.length > 1 && Date.now() - m.updated < 30 * 60 * 1000));
 
   window.DeskData = {
     upsetState,

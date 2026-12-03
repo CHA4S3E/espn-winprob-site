@@ -96,6 +96,10 @@
   const pctText = (v) => (v < 1 ? '<1%' : v > 99 ? '>99%' : Math.round(v) + '%');
   // Recent: "12m ago" / "5h ago". Older (a game week runs Thursday to Monday): the day and time, e.g. "Thu 8:20 PM".
   const ago = (ts) => { const s = Math.max(0, (Date.now() - ts) / 1000); return s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + 'm ago' : s < 12 * 3600 ? Math.round(s / 3600) + 'h ago' : new Date(ts).toLocaleString([], s < 6 * 86400 ? { weekday: 'short', hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric' }); };
+  // A matchup is live only once it has actually started: points on the board, or a starter whose game has kicked off.
+  // Before kickoff every matchup is undecided at ~50%, which isn't the same as being in progress.
+  const begun = (L, m) => (m.hs || 0) + (m.as || 0) > 0 || [m.home, m.away].some((id) => (L.lineups.get(id) || []).some((p) => !p.bench && p.g && p.g !== 'pre'));
+  const inPlay = (L, m) => !m.done && begun(L, m);
   const leftToPlay = (L, teamId) => { const p = L.lineups.get(teamId); return p ? p.filter((x) => !x.bench && (x.g === 'pre' || x.g === 'in')).length : null; };
 
   // ------------------------------------------------------------------ scaling
@@ -141,8 +145,8 @@
   }
   function renderTop() {
     if (!cur) return;
-    const live = cur.matchups.filter((m) => !m.done).length;
-    $('brandSub').textContent = `Week ${cur.week || '–'} · ${cur.year || ''}` + (live ? ` · ${live} matchup${live === 1 ? '' : 's'} live` : ' · all games final');
+    const live = cur.matchups.filter((m) => inPlay(cur, m)).length, waiting = cur.matchups.filter((m) => !m.done && !begun(cur, m)).length;
+    $('brandSub').textContent = `Week ${cur.week || '–'} · ${cur.year || ''}` + (live ? ` · ${live} matchup${live === 1 ? '' : 's'} live` : waiting ? ' · games not started yet' : ' · all games final');
     $('live').classList.toggle('off', !D.anyLive());
     $('live').querySelector('span').textContent = D.anyLive() ? 'LIVE' : (night() ? 'TONIGHT' : 'STUDIO');
     const np = M.running && M.nowPlaying();
@@ -262,7 +266,7 @@
   }
   const SEGMENTS = {
     spotlight(L, forced) {
-      const live = L.matchups.some((x) => !x.done);
+      const live = L.matchups.some((x) => inPlay(L, x));
       const ms = L.matchups.slice().sort((a, b) => (live ? heat(b) - heat(a) : drama(b) - drama(a)));
       if (!ms.length) return null;
       // never the same game twice in a row (unless it's the only one)
@@ -271,7 +275,7 @@
       const m = forced || (live ? pool[0] : pool[spotlightTurn++ % Math.min(pool.length, 2)]);
       if (!forced) { lastShown.set(m.id, Date.now()); lastSpot.set(L.id, m.id); }
       const h = T(L, m.home), a = T(L, m.away);
-      const leadH = m.wp >= 50, P = Math.round(Math.max(m.wp, 100 - m.wp));
+      const leadH = m.wp >= 50, P = Math.round(Math.max(m.wp, 100 - m.wp)), notYet = !m.done && !begun(L, m);
       // Each side's key players right now: anyone on the field first, then
       // who's up next (with their kickoff), then the best finished scores --
       // so the panel is never empty between game windows.
@@ -294,7 +298,7 @@
         ${sit ? `<div class="sit-tag ${sit.cls}"><b>${esc(sit.tag)}</b><span>${esc(sit.note)}</span></div>` : ''}
         <div class="big-vs">
           <div class="tm-big" style="--c:${esc(h.color)}">${icon(h)}<div style="min-width:0"><div class="nm" style="font-size:${nameSize(h.name)}px">${esc(h.name)}</div><div class="sc" data-roll="${esc(m.id)}h">${fmt(m.hs)}</div><div class="px">Projected ${fmt(m.hx)}</div></div></div>
-          <div class="mid-wp"><div class="p" style="color:${esc(leadH ? h.color : a.color)}">${P}%</div><div class="l">${m.done ? 'Final' : 'Win probability'}</div></div>
+          <div class="mid-wp"><div class="p" style="color:${esc(leadH ? h.color : a.color)}">${P}%</div><div class="l">${m.done ? 'Final' : notYet ? 'Pregame odds' : 'Win probability'}</div></div>
           <div class="tm-big r" style="--c:${esc(a.color)}">${icon(a)}<div style="min-width:0"><div class="nm" style="font-size:${nameSize(a.name)}px">${esc(a.name)}</div><div class="sc" data-roll="${esc(m.id)}a">${fmt(m.as)}</div><div class="px">Projected ${fmt(m.ax)}</div></div></div>
         </div>
         ${(() => { const hh = h2h(L, m.home, m.away); return hh ? `<div class="h2h">${esc(hh)}</div>` : ''; })()}
@@ -302,7 +306,13 @@
         ${hasPlayers ? `<div class="onfield"><div><h4>${esc(h.name)}</h4>${playersOn(m.home)}</div><div><h4 style="text-align:right">${esc(a.name)}</h4>${playersOn(m.away)}</div></div>` : ''}`;
       const ldr = leadH ? h : a, trl = leadH ? a : h;
       const gap = Math.abs(m.hs - m.as).toFixed(1);
-      const lines = voice(L) === 'pro' ? [
+      const lines = notYet ? (voice(L) === 'pro' ? [
+        `${h.name} and ${a.name} haven’t kicked off yet. The model has ${ldr.name} at ${P}% going in.`,
+        `Projections for this one: ${h.name} ${fmt(m.hx)}, ${a.name} ${fmt(m.ax)}. ${ldr.name} are the pregame favorite.`,
+      ] : [
+        `${h.name} vs ${a.name} hasn’t started yet. ${ldr.name} are ${P}% favorites on paper.`,
+        `No points yet! Projections say ${h.name} ${fmt(m.hx)}, ${a.name} ${fmt(m.ax)}. We’ll see.`,
+      ]) : voice(L) === 'pro' ? [
         `${ldr.name} ${m.done ? 'won it' : 'lead the way'} against ${trl.name} — ${P}% ${m.done ? '' : 'to win'}, a ${gap}-point margin on the board.`,
         `Our featured game: ${h.name} ${fmt(m.hs)}, ${a.name} ${fmt(m.as)}. The model likes ${ldr.name} at ${P}%.`,
         `Started at ${Math.round(m.pre >= 50 ? m.pre : 100 - m.pre)}% for ${m.pre >= 50 ? h.name : a.name}. Right now it’s ${ldr.name}, ${P}%.`,
@@ -313,14 +323,14 @@
         `This one started ${Math.round(m.pre >= 50 ? m.pre : 100 - m.pre)}% ${m.pre >= 50 ? h.name : a.name}. Now it’s ${ldr.name} at ${P}%. Drama!`,
         `Only ${gap} points between ${h.name} and ${a.name}. Somebody pass the chips.`,
       ];
-      return { key: 'spotlight', matchup: m, rim: [h.color, a.color], title: Lines.segmentTitle('spotlight', voice(L)), html, dur: 20000, line: sit && Math.random() < 0.75 ? sit.line : lines[Math.floor(Math.random() * lines.length)],
+      return { key: 'spotlight', matchup: m, rim: [h.color, a.color], title: Lines.segmentTitle('spotlight', voice(L)), html, dur: 20000, line: sit && !notYet && Math.random() < 0.75 ? sit.line : lines[Math.floor(Math.random() * lines.length)],
         after() { drawChart($('spotChart'), m, h, a); } };
     },
     scoreboard(L) {
       if (!L.matchups.length) return null;
       const html = `<div class="grid-sb">${L.matchups.map((m) => {
         const h = T(L, m.home), a = T(L, m.away), hl = leftToPlay(L, m.home), al = leftToPlay(L, m.away);
-        const st = m.done ? '<span class="st-final">FINAL</span>' : '<span class="st-live">LIVE</span>';
+        const st = m.done ? '<span class="st-final">FINAL</span>' : begun(L, m) ? '<span class="st-live">LIVE</span>' : '<span class="st-final">UPCOMING</span>';
         const left = hl != null ? `${hl + al} players left` : `${Math.round(Math.max(m.wp, 100 - m.wp))}% ${m.wp >= 50 ? esc(h.name) : esc(a.name)}`;
         return `<div class="sb">
           <div class="row ${m.hs >= m.as ? 'lead' : ''}" style="--c:${esc(h.color)}">${icon(h)}<span class="n">${esc(h.name)}</span><span class="s" data-roll="${esc(m.id)}h">${fmt(m.hs)}</span></div>
@@ -328,10 +338,11 @@
           <div class="wpbar" style="height:10px;margin-top:10px"><i style="width:${m.wp}%;background:${esc(h.color)}"></i><i style="width:${100 - m.wp}%;background:${esc(a.color)}"></i></div>
           <div class="meta">${st}<span>${left}</span></div></div>`;
       }).join('')}</div>`;
-      const live = L.matchups.filter((m) => !m.done);
+      const live = L.matchups.filter((m) => inPlay(L, m));
       const top = L.matchups.reduce((b, m) => Math.max(b, m.hs, m.as), 0);
       const topTeam = L.matchups.map((m) => (m.hs >= m.as ? [m.home, m.hs] : [m.away, m.as])).sort((x, y) => y[1] - x[1])[0];
-      const lines = voice(L) === 'pro'
+      const lines = top === 0 ? (voice(L) === 'pro' ? [`No points on the board yet in ${L.name} — here’s the slate before kickoff.`, `${L.matchups.length} matchups this week in ${L.name}. Nothing has started yet.`] : [`Everybody’s at zero! Here’s the lineup of games once things kick off.`, `Nobody has scored yet — here’s who’s playing who.`])
+        : voice(L) === 'pro'
         ? [`${live.length} matchups still live in ${L.name}. Top score so far: ${T(L, topTeam[0]).name}, ${fmt(top)}.`, `Around ${L.name}: ${L.matchups.length - live.length} final, ${live.length} in progress.`, `The high-water mark this week belongs to ${T(L, topTeam[0]).name} at ${fmt(top)}.`]
         : [`Here’s everybody! ${T(L, topTeam[0]).name} have the high score with ${fmt(top)}.`, `${live.length} games still going, ${L.matchups.length - live.length} all wrapped up.`, `Check the board — who’s gonna be texting the group chat about this one?`];
       return { key: 'scoreboard', title: Lines.segmentTitle('scoreboard', voice(L), { L: L.name }), html, dur: 16000, line: lines[Math.floor(Math.random() * lines.length)] };
@@ -605,7 +616,7 @@
       return { key: 'champion', title: pro ? 'Your champions' : 'The champs', html, dur: 18000, line };
     },
     whip(L) {
-      const live = L.matchups.filter((m) => !m.done).sort((a, b) => drama(b) - drama(a));
+      const live = L.matchups.filter((m) => inPlay(L, m)).sort((a, b) => drama(b) - drama(a));
       if (!live.length) return null;
       const seg = SEGMENTS.spotlight(L, live[whipTurn++ % live.length]);
       seg.key = 'whip'; seg.title = Lines.segmentTitle('whip', voice(L)); seg.dur = 11000;
@@ -747,7 +758,7 @@
       return { key: 'picks', title: Lines.segmentTitle('picks', voice(L)), html, dur: 16000, line };
     },
     scenarios(L) {
-      const open = L.matchups.filter((m) => !m.done && m.wp > 2 && m.wp < 98).sort((a, b) => Math.abs(a.wp - 50) - Math.abs(b.wp - 50)).slice(0, 2);
+      const open = L.matchups.filter((m) => inPlay(L, m) && m.wp > 2 && m.wp < 98).sort((a, b) => Math.abs(a.wp - 50) - Math.abs(b.wp - 50)).slice(0, 2);
       if (!open.length) return null;
       const left = (id) => (L.lineups.get(id) || []).filter((p) => !p.bench && (p.g === 'pre' || p.g === 'in')).map((p) => ({ ...p, rem: D.pointsLeft(p) })); // his projected rate for the time left
       const bar = (p) => `<div class="sc-p">${headshot(p.id, p.tm, 'hs-sm')}<span class="sc-n">${p.g === 'in' ? '<span class="live">LIVE</span>' : ''}${esc(p.n)} <em>${esc(p.pos)} · ${esc(p.tm || '')}</em></span><span class="sc-bar"><i style="width:${Math.min(100, p.proj ? p.pts / p.proj * 100 : 0)}%"></i></span><b>${fmt(p.pts)} <em>/ ${fmt(p.proj)}</em></b></div>`;
@@ -816,7 +827,7 @@
       return { key: 'leaders', title: Lines.segmentTitle('leaders', voice(L)), html, dur: 17000, line };
     },
     need(L) {
-      const live = L.matchups.filter((m) => !m.done && m.wp > 4 && m.wp < 96).sort((a, b) => ((50 - Math.abs(b.wp - 50)) + owed(b) * 0.5) - ((50 - Math.abs(a.wp - 50)) + owed(a) * 0.5)).slice(0, 2);
+      const live = L.matchups.filter((m) => inPlay(L, m) && m.wp > 4 && m.wp < 96).sort((a, b) => ((50 - Math.abs(b.wp - 50)) + owed(b) * 0.5) - ((50 - Math.abs(a.wp - 50)) + owed(a) * 0.5)).slice(0, 2);
       if (!live.length) return null; for (const m of live) lastShown.set(m.id, Date.now());
       const block = (m) => {
         const trailHome = m.wp < 50, tr = trailHome ? m.home : m.away, ld = trailHome ? m.away : m.home;
@@ -947,10 +958,10 @@
   function computeMode() {
     const forced = params.get('mode'); if (forced) return forced;
     const g = D.nfl.games, live = g.filter((x) => x.state === 'in').length, pre = g.filter((x) => x.state === 'pre'), post = g.filter((x) => x.state === 'post').length;
-    const undecided = leagues.some((L) => L.matchups.some((m) => !m.done && m.wp > 2 && m.wp < 98));
+    const undecided = leagues.some((L) => L.matchups.some((m) => inPlay(L, m) && m.wp > 2 && m.wp < 98));
     const allFinal = leagues.length && leagues.every((L) => L.matchups.length && L.matchups.every((m) => m.done));
     const next = pre.map((x) => x.date).sort((a, b) => a - b)[0], soon = next && next - Date.now() < 3 * 3600 * 1000;
-    const fantasyLive = leagues.some((L) => L.matchups.some((m) => !m.done));
+    const fantasyLive = leagues.some((L) => L.matchups.some((m) => inPlay(L, m)));
     // Sunday afternoon windows: three or more NFL games at once
     if (live >= 3) return 'whip';
     // the last game or two of the week (SNF / MNF) with fantasy matchups still on the line
@@ -979,7 +990,7 @@
   }
 
   function planFor(L) {
-    const live = L.matchups.some((m) => !m.done);
+    const live = L.matchups.some((m) => inPlay(L, m));
     const PLANS = {
       pregame: ['countdown', 'nfl', 'preview', 'focus', 'picks', 'news', 'clinch', 'focus', 'projections', 'standings', 'transactions', 'focus', 'timing', 'leaders', 'records'],
       prime: ['spotlight', 'nfl', 'scoreboard', 'swing', 'need', 'spotlight', 'pstar', 'players', 'news', 'spotlight', 'nfl', 'scoreboard'],
@@ -1363,10 +1374,13 @@
     fx.insertBefore(v, fx.firstChild);
     const ov = $('kfOv'), beat = 60 / (rc.bpm || 104);
     try { v.currentTime = 0; } catch (e) { /* fine */ }
-    await v.play().catch(() => {});
+    // a roll call with its own song plays it (through the desk's volume); otherwise the generated beat runs under it
+    let unhook = rc.music && M.media ? M.media(v, rc.musicGain || 0.38) : null;
+    if (unhook) { v.muted = false; M.hold(0.8); }
+    await v.play().catch(async () => { if (unhook) { unhook(); unhook = null; } v.muted = true; await v.play().catch(() => {}); });
     const beats = Math.ceil(rc.total / beat), rise = rc.slots.filter((x) => x.kind === 'gap').map((x) => Math.round(x.at / beat)).concat([Math.round(rc.trackEnd / beat)]);
-    if (M.bed) M.bed({ bpm: rc.bpm || 104, beats: Math.round(rc.trackEnd / beat) + 8, prime, rise });
-    let shown = null, finale = false, stung = false;
+    if (!unhook && M.bed) M.bed({ bpm: rc.bpm || 104, beats: Math.round(rc.trackEnd / beat) + 8, prime, rise });
+    let shown = null, finale = false, stung = !!unhook; // (the song carries its own ending: no sting over it)
     const stingAt = rc.trackEnd + (prime ? -2.3 : 0.6); // so its big hit lands with the title
     await new Promise((resolve) => {
       const tick = () => {
@@ -1393,7 +1407,7 @@
     });
     await sleep(6000); // hold on the formation, the title and the games
     fx.classList.add('out'); await sleep(800); fx.className = ''; fx.innerHTML = '';
-    v.removeAttribute('src'); v.load();
+    if (unhook) unhook(); v.removeAttribute('src'); v.load();
     if (M.release) M.release();
     busy = false; kickRunning = false;
   }
