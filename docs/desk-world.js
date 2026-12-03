@@ -161,7 +161,7 @@
       const N = Math.min(24, Math.max(2, Math.round(Math.sqrt(list.length / 800)))), cw = (x1 - x0) / N + 1e-6, ch = (z1 - z0) / N + 1e-6, cells = new Map();
       for (const it of list) { const k = Math.min(N - 1, Math.floor((it.x - x0) / cw)) * N + Math.min(N - 1, Math.floor((it.z - z0) / ch)); (cells.get(k) || cells.set(k, []).get(k)).push(it); }
       const grp = new THREE.Group(); parent.add(grp);
-      for (const part of cells.values()) { const m = scatter(THREE, grp, geo, mat, part.length > 3000 ? part : part, castShadow); }
+      for (const part of cells.values()) { const m = scatter(THREE, grp, geo, mat, part.length > 3000 ? part : part, castShadow); if (m) m.userData.block = true; }
       return grp;
     }
     const m = new THREE.InstancedMesh(geo, mat, list.length), q = new THREE.Object3D(), c = new THREE.Color();
@@ -2769,6 +2769,9 @@
         if (ft > 3.6) for (const [id, slot] of formation.slots) { const g = emblems.get(id); if (g && g.parent === NE.scene) g.position.y = slot.y + Math.sin(sTime * 1.4 + slot.x) * 0.05; }
       }
       BR.tick(sTime, camera.position); NE.tick(sTime, camera.position);
+      // quick previews only (opts.cull): blocks of trees, houses and the like far from the camera aren't drawn
+      if (opts.cull) for (const [S2, R2] of [[BR, 5], [NE, 10]]) { if (!S2._blocks) { S2._blocks = []; S2.root.traverse((o2) => { if (o2.userData.block && o2.boundingSphere) S2._blocks.push(o2); }); }
+        for (const b of S2._blocks) b.visible = camera.position.distanceTo(b.boundingSphere.center) - b.boundingSphere.radius < R2; }
       for (const b of bank) { // thins right at the lens; the Northeast's deck is measured from where its camera will be, and goes once the camera has left it
         // the Northeast's carpet parts from the middle out, each puff drifting away as it thins
         const pt = b.ne ? clamp01((sTime - NE_IN.shot.t0 - 0.25 - b.dl * 1.0) / 0.85) : 0; if (b.home) b.sp.position.copy(b.home).addScaledVector(b.out, pt * pt * 2.2);
