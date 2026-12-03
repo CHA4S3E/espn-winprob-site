@@ -538,7 +538,7 @@
           vec3 c = mix(wall, shutC * (0.85 + 0.15 * step(0.5, fract(f.y * 14.0))), clamp(shut, 0.0, 1.0) * aa);
           c = mix(c, vec3(0.95, 0.94, 0.9), clamp(frame + sill, 0.0, 1.0) * aa); c = mix(c, glass, inW * aa);
           diffuseColor.rgb = c;
-          ${night ? 'facLit = (door ? 0.0 : step(0.55, facH(vec3(id, vFacId * 91.0 + (xFace ? 3.0 : 7.0) + sign(xFace ? vFacN.x : vFacN.z))))) * inW;' : ''}
+          ${night ? 'facLit = mix(0.15, (door ? 0.0 : step(0.55, facH(vec3(id, vFacId * 91.0 + (xFace ? 3.0 : 7.0) + sign(xFace ? vFacN.x : vFacN.z))))) * inW, aa);' : ''}
         }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance += vec3(1.0, 0.68, 0.32) * facLit * 2.2;`);
@@ -1215,8 +1215,17 @@
             ticks.push((s) => { const ph = (s * 0.6 + k / 3) % 1; w.scale.setScalar(0.3 + ph * 2.6); w.material.opacity = (1 - ph) * 0.8; w.rotation.x = Math.PI / 2; }); }
         } else { const dish = add(new THREE.Mesh(new THREE.SphereGeometry(R * 0.14, 40, 20, 0, 6.283, 0, 0.9), M(0xf0f0f0, { side: THREE.DoubleSide, metalness: 0.3 })), -side, R * 0.22, R * 0.3); dish.rotation.x = -0.9;
           // a blimp circling high above (well over the emblem)
-          const bp = new THREE.Group(); const env = new THREE.Mesh(new THREE.CapsuleGeometry(R * 0.12, R * 0.4, 12, 32), M(0xf2f2f2, { roughness: 0.4 })); env.rotation.z = Math.PI / 2; const fin = new THREE.Mesh(roundBox(THREE, 0.2).scale(R * 0.1, R * 0.14, R * 0.02), teamM); fin.position.x = -R * 0.3; const band = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.123, R * 0.123, R * 0.12, 40, 1, true), teamM); band.rotation.z = Math.PI / 2;
-          bp.add(env, fin, band); bp.traverse((m) => { m.castShadow = true; }); g.add(bp); ticks.push((s) => { const a = s * 0.35; bp.position.set(Math.cos(a) * R * 1.1, R * 3.0, Math.sin(a) * R * 1.1); bp.rotation.y = -a - Math.PI / 2; }); }
+          // the blimp: a real airship hull (round nose, long taper to the tail), four tail fins in team colors, a
+          // gondola with windows slung under the front, a team stripe and a lit sign panel on each side
+          const bp = new THREE.Group(), L = R * 1.0, prof = [];
+          for (let k = 0; k <= 24; k++) { const t = k / 24, x = -L / 2 + t * L; const rr = R * 0.14 * (t < 0.25 ? Math.sqrt(1 - Math.pow(1 - t / 0.25, 2)) : Math.pow(Math.max(0, 1 - Math.pow((t - 0.25) / 0.75, 2.2)), 0.6)); prof.push(new THREE.Vector2(Math.max(rr, 0.0001), x)); }
+          prof.reverse(); const hull = new THREE.Mesh(new THREE.LatheGeometry(prof, 40), M(0xf4f4f6, { roughness: 0.35 })); hull.rotation.z = -Math.PI / 2; bp.add(hull);
+          for (let k = 0; k < 4; k++) { const fin = new THREE.Mesh(new THREE.BoxGeometry(R * 0.15, R * 0.1, R * 0.01), teamM); fin.geometry.translate(0, R * 0.075, 0); fin.position.set(-L * 0.42, 0, 0); fin.rotation.x = k * Math.PI / 2 + Math.PI / 4; bp.add(fin); }
+          const stripe = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.152, R * 0.15, R * 0.06, 40, 1, true), teamM); stripe.rotation.z = Math.PI / 2; stripe.position.x = L * 0.22; bp.add(stripe);
+          const gond = new THREE.Mesh(roundBox(THREE, 0.3).scale(R * 0.16, R * 0.05, R * 0.06), M(0x2a2d33, { roughness: 0.5 })); gond.position.set(L * 0.12, -R * 0.165, 0); bp.add(gond);
+          for (let k = 0; k < 4; k++) for (const sd of [-1, 1]) { const w = new THREE.Mesh(new THREE.PlaneGeometry(R * 0.022, R * 0.018), M(0xbfe3ff, { emissive: 0xbfe3ff, emissiveIntensity: night ? 1.2 : 0.2 })); w.position.set(L * 0.12 - R * 0.05 + k * R * 0.033, -R * 0.165, sd * R * 0.031); w.rotation.y = sd > 0 ? 0 : Math.PI; bp.add(w); }
+          for (const sd of [-1, 1]) { const sign = new THREE.Mesh(new THREE.PlaneGeometry(R * 0.24, R * 0.06), M(0x15171c, { emissive: teamM.color, emissiveIntensity: night ? 0.9 : 0.15, side: THREE.DoubleSide })); sign.position.set(-L * 0.04, R * 0.01, sd * R * 0.142); sign.rotation.y = sd > 0 ? 0 : Math.PI; bp.add(sign); }
+          bp.traverse((m) => { m.castShadow = true; }); g.add(bp); ticks.push((s) => { const a = s * 0.35; bp.position.set(Math.cos(a) * R * 1.1, R * 3.0, Math.sin(a) * R * 1.1); bp.rotation.y = -a - Math.PI / 2; }); }
         break; }
       case 'rain': { wall = 0x8f96a3; const cl = new THREE.Group(); cl.position.y = R * 2.7; g.add(cl); for (let i = 0; i < 4; i++) { const c = puffCloud(THREE, R * 0.9, 0xc8ced8, night, 40 + i); c.position.set((i - 1.5) * R * 0.45, (i % 2) * R * 0.08, (i % 2 ? 1 : -1) * R * 0.15); cl.add(c); }
         const N = 200, pos = new Float32Array(N * 6), seeds = []; for (let i = 0; i < N; i++) { const a = rnd() * 6.283, rr = R * (0.9 + rnd() * 0.4); seeds.push([Math.cos(a) * rr, rnd(), Math.sin(a) * rr * OV]); }
@@ -2234,10 +2243,21 @@
       let c = map.P(la, lo);
       if (landRaw(c.x, c.z) < 0.5) { let best = null; for (let rr = 0.05; rr <= 1.5 && !best; rr += 0.05) for (let a = 0; a < 24; a++) { const x = c.x + Math.cos(a / 24 * 6.283) * rr, z = c.z + Math.sin(a / 24 * 6.283) * rr; if (landRaw(x, z) > 0.5) { best = { x, z }; break; } } if (best) c = best; }
       const lh = new THREE.Group(); lighthousesAt.push(c);
-      const tw = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.3, 32), new THREE.MeshStandardMaterial({ color: 0xffffff })); tw.position.y = 0.15;
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.041, 0.044, 0.07, 32), new THREE.MeshStandardMaterial({ color: 0xc0302a })); band.position.y = 0.17;
-      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.04, 24, 16), new THREE.MeshStandardMaterial({ color: 0xfff3c0, emissive: 0xfff3c0, emissiveIntensity: night ? 2.5 : 0.6 })); lamp.position.y = 0.33;
-      lh.add(tw, band, lamp); lh.traverse((m) => { m.castShadow = true; }); lh.position.set(c.x, ground(c.x, c.z), c.z); root.add(lh);
+      // a proper light: a tapered tower in red and white bands, a gallery with a railing, a glass lantern room
+      // with the light inside, a dark domed cap, and the keeper's house at its foot
+      { const white = new THREE.MeshStandardMaterial({ color: 0xf6f4ee, roughness: 0.6 }), red = new THREE.MeshStandardMaterial({ color: 0xb8302a, roughness: 0.6 }), dark = new THREE.MeshStandardMaterial({ color: 0x2a2d30, roughness: 0.5, metalness: 0.4 });
+        for (let k = 0; k < 5; k++) { const y0 = k * 0.056, r0 = 0.052 - k * 0.0034, r1 = 0.052 - (k + 1) * 0.0034, seg = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, 0.056, 32), k % 2 ? red : white); seg.position.y = y0 + 0.028; lh.add(seg); }
+        const gal = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.008, 32), dark); gal.position.y = 0.284; lh.add(gal);
+        const rail = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.0022, 6, 40), dark); rail.rotation.x = Math.PI / 2; rail.position.y = 0.302; lh.add(rail);
+        for (let k = 0; k < 10; k++) { const a = k / 10 * 6.283, po = new THREE.Mesh(new THREE.CylinderGeometry(0.0015, 0.0015, 0.018, 4), dark); po.position.set(Math.cos(a) * 0.044, 0.294, Math.sin(a) * 0.044); lh.add(po); }
+        const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.04, 20), new THREE.MeshStandardMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.45, roughness: 0.1, metalness: 0.2 })); glass.position.y = 0.308; lh.add(glass);
+        for (let k = 0; k < 6; k++) { const a = k / 6 * 6.283, mu = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.04, 0.003), dark); mu.position.set(Math.cos(a) * 0.026, 0.308, Math.sin(a) * 0.026); lh.add(mu); }
+        const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.014, 16, 12), new THREE.MeshStandardMaterial({ color: 0xfff3c0, emissive: 0xfff3c0, emissiveIntensity: night ? 3 : 0.8 })); lamp.position.y = 0.308; lh.add(lamp);
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(0.03, 20, 10, 0, 6.283, 0, Math.PI / 2), dark); dome.position.y = 0.328; lh.add(dome);
+        const vent = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.006, 0.014, 10), dark); vent.position.y = 0.364; lh.add(vent);
+        const house = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.04, 0.05), white); house.position.set(0.07, 0.02, 0.0); lh.add(house);
+        const roofH = new THREE.Mesh(new THREE.ConeGeometry(0.052, 0.03, 4), red); roofH.rotation.y = Math.PI / 4; roofH.scale.set(1, 1, 0.75); roofH.position.set(0.07, 0.055, 0); lh.add(roofH); }
+      lh.traverse((m) => { m.castShadow = true; }); lh.position.set(c.x, ground(c.x, c.z), c.z); root.add(lh);
       if (night) { const bmMat = softBeam(THREE, 0xfff3c0, 1, 1.3); bmMat.opacity = 0.55; const bm = new THREE.Mesh(new THREE.ConeGeometry(0.25, 2.4, 32, 1, true), bmMat); bm.rotation.z = Math.PI / 2; bm.position.x = 1.2; const piv = new THREE.Group(); piv.add(bm); piv.position.set(c.x, ground(c.x, c.z) + 0.33, c.z); piv.userData = { spd, ph }; root.add(piv); beams.push(piv); }
     }
     // ships and sailboats on the Sound and the Atlantic
@@ -2327,7 +2347,7 @@
     const lowClouds = cloudLayer(THREE, root, rng(91), 46, { x: [-30, 26], y: [9.8, 12.5], z: [-24, 18], s: [3, 7] }, night); // above the opening descent (a near cloud smeared into a 'stem')
     console.log(`[world] northeast: ${ships.length} ships on clear courses, ${trees.length} trees`);
     const fadeNear = (s, cam) => { if (!cam) return; for (const bl of balloons) { const d = bl.b.position.distanceTo(cam), k = clamp01((d - 1.2) / 2.2); bl.b.visible = k > 0.01; bl.b.traverse((m) => { if (m.material) { m.material.transparent = true; m.material.opacity = k; } }); } };
-    const canN = canopy(trees, 0.5); return { water, terrainAt: ground, groundAt: (x, z) => Math.max(ground(x, z), canN(x, z)), clearance: 0.32, scene, root, map, rigs, tick: (s, cam) => { tick(s); lowClouds(s, cam); fadeNear(s, cam); flyN(s); forestTick(cam); }, P: map.P, size: SIZE, night, lmPops };
+    const canN = canopy(trees, 0.5); return { lighthouses: lighthousesAt, water, terrainAt: ground, groundAt: (x, z) => Math.max(ground(x, z), canN(x, z)), clearance: 0.32, scene, root, map, rigs, tick: (s, cam) => { tick(s); lowClouds(s, cam); fadeNear(s, cam); flyN(s); forestTick(cam); }, P: map.P, size: SIZE, night, lmPops };
   }
 
   // ------------------------------------------------------------------ the camera "lens"
@@ -2845,7 +2865,10 @@
       for (const [id, rg] of NE.rigs) { const a = rg.at; list.push({ name: 'ne-' + rg.g.userData.team.name, t: neT, v: { pos: V(a.x + 0.85, a.y + 0.7, a.z + 1.05), look: V(a.x, a.y + 0.15, a.z) } }, { name: 'ne-' + rg.g.userData.team.name + '-back', t: neT, v: { pos: V(a.x - 0.8, a.y + 0.4, a.z - 0.95), look: V(a.x, a.y + 0.1, a.z) } }); }
       for (const lp of NE.lmPops || []) { const a = lp.grp.position; list.push({ name: 'lm-' + lp.key, t: neT, v: { pos: V(a.x + 0.55, a.y + 0.4, a.z + 0.7), look: V(a.x, a.y + 0.1, a.z) } }); }
       for (const k of ['green', 'station', 'quarry', 'stonyCreekDock', 'branfordPoint']) if (LM[k]) { const a = BR.P(LM[k].lat, LM[k].lon), y = BR.groundAt(a.x, a.z); list.push({ name: 'bl-' + k, t: brT, v: { pos: V(a.x + 0.3, y + 0.22, a.z + 0.38), look: V(a.x, y + 0.02, a.z) } }); }
-      for (let i = 0; i < list.length; i++) { galleryView = list[i].v; curScene = null; frame(list[i].t, 1000 / 30, 4); await opts.gallery.onFrame(cv, i, list[i].name); }
+      for (const [id, rg] of BR.rigs) if (/joe buck/i.test(rg.g.userData.team.name)) { const a = rg.at; list.push({ name: 'zz-blimp', t: brT, v: { pos: V(a.x + 0.34, a.y + 0.42, a.z + 0.4), look: V(a.x, a.y + 0.32, a.z) } }); }
+      (NE.lighthouses || []).forEach((c, k) => { const y = NE.groundAt(c.x, c.z); list.push({ name: 'zz-lighthouse-' + k, t: neT, v: { pos: V(c.x + 0.42, y + 0.32, c.z + 0.5), look: V(c.x, y + 0.17, c.z) } }); });
+      const only = opts.gallery.only ? new RegExp(opts.gallery.only, 'i') : null, sel = only ? list.filter((x) => only.test(x.name)) : list;
+      for (let i = 0; i < sel.length; i++) { galleryView = sel[i].v; curScene = null; frame(sel[i].t, 1000 / 30, 4); await opts.gallery.onFrame(cv, i, sel[i].name); }
       galleryView = null;
     } else if (opts.keyframes) {
       // (review aid: how fast the camera moves along the whole film -- distance per second over its height
