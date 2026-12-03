@@ -53,10 +53,12 @@
     // winter: a swagged garland with lights across the top, two wreaths, snow on the panel tops
     let rope = '', lights = '', n = 0;
     const cols = ['#ffd36b', '#ff6b5b', '#7fd3ff', '#9dff8a', '#ffb3e6'];
-    for (let x0 = -40; x0 < 1960; x0 += 280) {
-      const x1 = x0 + 280, d = `M${x0} 2 Q${x0 + 140} 46 ${x1} 2`;
+    // swags 320 wide, hung from points symmetric about the middle of the screen (960): the two wreaths
+    // hang from the points at 800 and 1120, so the garland is centered (it started at -40 and ran off to the right)
+    for (let x0 = -160; x0 < 2080; x0 += 320) {
+      const x1 = x0 + 320, d = `M${x0} 2 Q${x0 + 160} 46 ${x1} 2`;
       rope += `<path d="${d}" stroke="#1d4d2c" stroke-width="15" fill="none" stroke-linecap="round"/><path d="${d}" stroke="#2f7a45" stroke-width="9" fill="none" stroke-dasharray="2 4" stroke-linecap="round"/>`;
-      for (let k = 1; k <= 5; k++) { const t = k / 6, x = (1 - t) * (1 - t) * x0 + 2 * t * (1 - t) * (x0 + 140) + t * t * x1, y = (1 - t) * (1 - t) * 2 + 2 * t * (1 - t) * 46 + t * t * 2;
+      for (let k = 1; k <= 5; k++) { const t = k / 6, x = (1 - t) * (1 - t) * x0 + 2 * t * (1 - t) * (x0 + 160) + t * t * x1, y = (1 - t) * (1 - t) * 2 + 2 * t * (1 - t) * 46 + t * t * 2;
         lights += `<circle class="dk-bulb" cx="${x.toFixed(1)}" cy="${(y + 7).toFixed(1)}" r="4.6" fill="${cols[n % cols.length]}" style="animation-delay:${((n * 0.37) % 2.4).toFixed(2)}s"/>`; n++; }
     }
     const wreath = (cx, cy, r) => {
