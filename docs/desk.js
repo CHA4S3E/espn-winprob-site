@@ -100,6 +100,12 @@
   // Before kickoff every matchup is undecided at ~50%, which isn't the same as being in progress.
   const begun = (L, m) => (m.hs || 0) + (m.as || 0) > 0 || [m.home, m.away].some((id) => (L.lineups.get(id) || []).some((p) => !p.bench && p.g && p.g !== 'pre'));
   const inPlay = (L, m) => !m.done && begun(L, m);
+  // How far into the week a league is: the share of its starters whose games have started or finished.
+  // "What they need" and scenarios only mean something once a real share of the week is decided.
+  const playedShare = (L) => { let n = 0, k = 0; for (const ps of L.lineups.values()) for (const p of ps) if (!p.bench) { n++; if (p.g && p.g !== 'pre') k++; } return n ? k / n : 0; };
+  const NEED_SHARE = 0.4;
+  // a fresh week: matchups loaded, none started, none final (the hours between the awards show and the first kickoff)
+  const freshWeek = (L) => L.matchups.length > 0 && L.matchups.every((m) => !m.done && !begun(L, m));
   const leftToPlay = (L, teamId) => { const p = L.lineups.get(teamId); return p ? p.filter((x) => !x.bench && (x.g === 'pre' || x.g === 'in')).length : null; };
 
   // ------------------------------------------------------------------ scaling
@@ -806,6 +812,7 @@
       return { key: 'picks', title: Lines.segmentTitle('picks', voice(L)), html, dur: 16000, line };
     },
     scenarios(L) {
+      if (playedShare(L) < NEED_SHARE) return null; // too early in the week to talk scenarios
       const open = L.matchups.filter((m) => inPlay(L, m) && m.wp > 2 && m.wp < 98).sort((a, b) => Math.abs(a.wp - 50) - Math.abs(b.wp - 50)).slice(0, 2);
       if (!open.length) return null;
       const left = (id) => (L.lineups.get(id) || []).filter((p) => !p.bench && (p.g === 'pre' || p.g === 'in')).map((p) => ({ ...p, rem: D.pointsLeft(p) })); // his projected rate for the time left
@@ -874,20 +881,28 @@
       const line = pro ? `${T(L, st.lucky.id).name} have won ${st.lucky.luck.toFixed(1)} more games than their scoring suggests. ${T(L, st.unlucky.id).name}: the unluckiest team in ${L.name}.` : `${T(L, st.lucky.id).name} are the luckiest team around. ${T(L, st.unlucky.id).name}? Not so much.`;
       return { key: 'leaders', title: Lines.segmentTitle('leaders', voice(L)), html, dur: 17000, line };
     },
-    need(L) {
-      const live = L.matchups.filter((m) => inPlay(L, m) && m.wp > 4 && m.wp < 96).sort((a, b) => ((50 - Math.abs(b.wp - 50)) + owed(b) * 0.5) - ((50 - Math.abs(a.wp - 50)) + owed(a) * 0.5)).slice(0, 2);
-      if (!live.length) return null; for (const m of live) lastShown.set(m.id, Date.now());
+    need(L, keep) {
+      if (playedShare(L) < NEED_SHARE) return null; // too early in the week: nearly everyone still to play
+      const open = L.matchups.filter((m) => inPlay(L, m) && m.wp > 4 && m.wp < 96);
+      // refreshing in place keeps the same matchups on screen, so the numbers move instead of the subject changing
+      const kept = keep ? keep.map((id) => open.find((m) => m.id === id)).filter(Boolean) : [];
+      const live = kept.length ? kept : open.sort((a, b) => ((50 - Math.abs(b.wp - 50)) + owed(b) * 0.5) - ((50 - Math.abs(a.wp - 50)) + owed(a) * 0.5)).slice(0, 2);
+      if (!live.length) return null; if (!kept.length) for (const m of live) lastShown.set(m.id, Date.now());
       const block = (m) => {
         const trailHome = m.wp < 50, tr = trailHome ? m.home : m.away, ld = trailHome ? m.away : m.home;
         const tT = T(L, tr), lT = T(L, ld);
         const trS = trailHome ? m.hs : m.as, trX = trailHome ? m.hx : m.ax, ldX = trailHome ? m.ax : m.hx, ldS = trailHome ? m.as : m.hs;
-        const need = Math.max(0, ldX - trS), have = Math.max(0, trX - trS), pct = Math.round(Math.min(m.wp, 100 - m.wp));
+        // live: each side's points still to come, from its starters and how much of their NFL games is left (the game
+        // clock), so both numbers move with every score and every minute played; the stored projections if no lineups
+        const leftOf = (id) => { const ps = L.lineups.get(id); return ps ? ps.filter((p) => !p.bench).reduce((t, p) => t + D.pointsLeft(p), 0) : null; };
+        const ldLeft = leftOf(ld), trLeft = leftOf(tr);
+        const need = Math.max(0, (ldLeft != null ? ldS + ldLeft : ldX) - trS), have = trLeft != null ? trLeft : Math.max(0, trX - trS), pct = Math.round(Math.min(m.wp, 100 - m.wp));
         const ps = (L.lineups.get(tr) || []).filter((p) => !p.bench && (p.g === 'pre' || p.g === 'in')).map((p) => ({ ...p, left: D.pointsLeft(p) })).sort((a, b) => b.left - a.left).slice(0, 4);
         return { tr, tT, lT, need, have, pct, ldS, trS, html: `<div class="need">
           <div class="need-head"><span style="color:${esc(tT.color)}">${icon(tT)} ${esc(tT.name)}</span><span class="need-pct">${pct}%</span></div>
-          <div class="need-nums"><div><b>${fmt(need)}</b><small>points needed to catch ${esc(lT.name)}</small></div><div><b>${fmt(have)}</b><small>projected from who\u2019s left</small></div></div>
+          <div class="need-nums"><div><b data-roll="nd${esc(m.id)}">${fmt(need)}</b><small>points needed to catch ${esc(lT.name)}</small></div><div><b data-roll="hv${esc(m.id)}">${fmt(have)}</b><small>projected from who\u2019s left</small></div></div>
           <div class="wpbar" style="height:12px"><i style="width:${Math.min(100, have / Math.max(need, 0.1) * 100)}%;background:${esc(tT.color)}"></i></div>
-          ${ps.length ? `<div class="need-left">${ps.map((p) => `<div class="pl"><span>${headshot(p.id, p.tm, 'hs-sm')}${p.g === 'in' ? '<span class="live">LIVE</span>' : ''}${esc(p.n)}<em>${esc(p.pos)} \u00b7 ${esc(p.tm || '')}</em></span><b>~${fmt(p.left)}</b></div>`).join('')}</div>` : ''}
+          ${ps.length ? `<div class="need-left">${ps.map((p) => `<div class="pl"><span>${headshot(p.id, p.tm, 'hs-sm')}${p.g === 'in' ? '<span class="live">LIVE</span>' : ''}${esc(p.n)}<em>${esc(p.pos)} \u00b7 ${esc(p.tm || '')}</em></span><b>~<span data-roll="pl${esc(String(p.id))}">${fmt(p.left)}</span></b></div>`).join('')}</div>` : ''}
         </div>` };
       };
       const bs = live.map(block);
@@ -899,7 +914,7 @@
         : pro0
         ? `${b.tT.name} need ${fmt(b.need)} more points to catch ${b.lT.name}. The projections say ${fmt(b.have)} \u2014 ${b.have >= b.need ? 'it\u2019s doable' : 'they\u2019ll need someone to outplay their projection'}.`
         : `${b.tT.name} need ${fmt(b.need)} points. They\u2019re projected for ${fmt(b.have)}. ${b.have >= b.need ? 'Ooh, it could happen!' : 'Somebody\u2019s gotta show up big!'}`;
-      return { key: 'need', title: Lines.segmentTitle('need', voice(L)), html: `<div class="need-grid">${bs.map((x) => x.html).join('')}</div>`, dur: 17000, line };
+      return { key: 'need', needIds: live.map((m) => m.id), title: Lines.segmentTitle('need', voice(L)), html: `<div class="need-grid">${bs.map((x) => x.html).join('')}</div>`, dur: 17000, line };
     },
     records(L) {
       const book = window.DeskRecords && DeskRecords.book(L);
@@ -1047,6 +1062,10 @@
       showdown: ['scenarios', 'spotlight', 'nfl', 'gamecast', 'scenarios', 'need', 'clinch', 'scoreboard', 'gamecast', 'nfl', 'news'],
       awards: ['reportcards', 'recap', 'standings', 'clinch', 'drama', 'lineupiq', 'comebacks', 'leaders', 'moves', 'records', 'transactions', 'rundown', 'news'],
     };
+    // Fri-Sat (and any 'between' stretch early in the week): half look-back at what's been banked, half look-ahead
+    if (mode === 'between' && playedShare(L) < NEED_SHARE) PLANS.between = ['scoreboard', 'players', 'pstar', 'nfl', 'preview', 'picks', 'news', 'focus', 'projections', 'spotlight', 'standings', 'transactions', 'records', 'leaders'];
+    // a new week loaded but nothing started yet: look ahead, with only a little of last week mixed in
+    if (mode === 'studio' && freshWeek(L)) PLANS.studio = ['preview', 'projections', 'picks', 'news', 'focus', 'nfl', 'standings', 'clinch', 'spotlight', 'recap', 'transactions', 'records', 'focus', 'leaders'];
     let plan = PLANS[mode] || (live ? ['spotlight', 'scoreboard', 'need', 'spotlight', 'players', 'whip', 'spotlight', 'news', 'scoreboard', 'spotlight', 'nfl'] : ['recap', 'reportcards', 'scoreboard', 'standings', 'clinch', 'drama', 'comebacks', 'leaders', 'lineupiq', 'records', 'moves', 'timing', 'projections', 'transactions', 'news', 'players', 'spotlight', 'rundown', 'nfl']);
     const ph = phaseOf(L);
     if (ph === 'championship') plan = live ? ['champLive', 'tale', 'scenarios', 'champLive', 'bracket', 'need', 'records', 'champLive', 'news'] : ['tale', 'bracket', 'countdown', 'tale', 'records', 'news'];
@@ -2082,7 +2101,7 @@
       if (c.key === 'champLive') s = SEGMENTS.champLive(cur);
       else if (c.key === 'swing') s = SEGMENTS.swing(cur, m); // same game, fresh numbers (it used to turn into a plain spotlight)
       else { s = SEGMENTS.spotlight(cur, m); if (s) s.key = c.key; }
-    } else s = c.key === 'focus' ? SEGMENTS.focus(cur, c.teamId) : c.key === 'pstar' ? SEGMENTS.pstar(cur, c.pid) : SEGMENTS[c.key](cur);
+    } else s = c.key === 'need' ? SEGMENTS.need(cur, c.needIds) : c.key === 'focus' ? SEGMENTS.focus(cur, c.teamId) : c.key === 'pstar' ? SEGMENTS.pstar(cur, c.pid) : SEGMENTS[c.key](cur);
     return s;
   }
   function refreshSegment() {
