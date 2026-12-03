@@ -1721,7 +1721,7 @@
     if (night) for (const t of farTrees) t.c = nightLeaf(THREE, t.c); // (the near woods get the same in plantForest)
     scatter(THREE, root, lobeCrown(THREE, 31, 1), leafMat, farTrees.filter((t) => !t.pine), false); // far away: the simple crowns, no shadow casting
     scatter(THREE, root, pineGeo(THREE), pineMat, farTrees.filter((t) => t.pine), false);
-    const forestTick = plantForest(THREE, root, trees, envI, night, 3.4, 5.0, 0.5, 1000, 0.737); // detailed trees out to ~3.4-5 km from the camera
+    const LODK = opts.lodScale || 1; const forestTick = plantForest(THREE, root, trees, envI, night, 3.4 * LODK, 5.0 * LODK, 0.5, 1000, 0.737); // detailed trees out to ~3.4-5 km from the camera
     scatter(THREE, root, roundBox(THREE, 0.035), facade(THREE, new THREE.MeshStandardMaterial({ roughness: 0.7 }), night), houses, true);
     scatter(THREE, root, roundBox(THREE, 0.15), new THREE.MeshStandardMaterial({ roughness: 0.85 }), chimneys, true);
     scatter(THREE, root, gableRoof(THREE), shingles(THREE, new THREE.MeshStandardMaterial({ roughness: 0.8 })), roofs, true);
@@ -2297,7 +2297,7 @@
       for (const c of landmarksAt) solid.add(c.x, c.z, c.r);
       for (const p of spotPts) solid.add(p.x, p.z, STAD_R * 2.35);
       for (let k = trees.length - 1; k >= 0; k--) { const t = trees[k]; if (solid.hit(t.x, t.z, t.s * 0.5)) trees.splice(k, 1); } }
-    const forestTick = plantForest(THREE, root, trees, envI, night, 7.0, 10.0, 1.2, 1000, 0.6); // detailed trees out to ~7-10 units from the camera
+    const LODK = opts.lodScale || 1; const forestTick = plantForest(THREE, root, trees, envI, night, 7.0 * LODK, 10.0 * LODK, 1.2, 1000, 0.6); // detailed trees out to ~7-10 units from the camera
     scatter(THREE, root, roundBox(THREE, 0.03), facade(THREE, new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.25 }), night), towers, true);
     scatter(THREE, root, roundBox(THREE, 0.1), new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.3 }), roofUnits, true); // city blocks: window grids floor by floor, lit at night
     if (lights.length) scatter(THREE, root, new THREE.SphereGeometry(0.5, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), lights, false);
