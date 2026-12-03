@@ -235,7 +235,7 @@
 
   // A patchwork of farm fields (golden stubble, plowed brown, green pasture, pale hay) in tilted
   // blocks with dark hedgerows between them. Returns how much of a field covers (x, z) and its color.
-  const FIELDS = ['#a9c46a', '#9dbb5e', '#b0c878', '#b8c884', '#92b458', '#a8c46e', '#a4c070', '#b5c46a', '#bcc67c'];
+  const FIELDS = ['#80a04a', '#86a64e', '#7a9a46', '#8ea852', '#8a9c55', '#93a05a', '#7c9848', '#958f62', '#84a04c']; // late-fall fields as bright as the grass around them: hay, fading green, harvested stubble
   function fieldAt(NZ, x, z, cell, out) {
     const ang = NZ.n(x * 0.08, z * 0.08) * 1.4, ca = Math.cos(ang), sa = Math.sin(ang), u = (x * ca - z * sa) / cell, v = (x * sa + z * ca) / (cell * 0.7);
     const iu = Math.floor(u), iv = Math.floor(v), fu = u - iu, fv = v - iv;
@@ -1898,7 +1898,7 @@
     // slabs floating on the water, with the state plates left hanging over the sea. Same top height.
     // (no beveled land plate: its cliff, sand rim and the terrain's stepped edge on top were the coast's odd geometry)
     const seaTick = shoreWater(THREE, water.material, (N.coast || N.land).map((p) => p.map(map.ringXY)), { x0: -34, x1: 30, z0: -28, z1: 22 }, 0.016, { field: sdfField(THREE, (N.coast || N.land).map((p) => p.map(map.ringXY)), { x0: -34, x1: 30, z0: -28, z1: 22 }, 0.025), dFar: 0.42, near: 5, far: 22, deep: night ? '#0c2646' : '#2d6c9a', shallow: night ? '#1a4a68' : '#5cadbc', foam: night ? 0.2 : 0.75, ripple: 0.25 });
-    const tones = { CT: '#7fa24b', RI: '#8eab56', MA: '#78a04a', VT: '#6c9244', NH: '#76984a', ME: '#648c45', NY: '#84a552', PA: '#7a9e4d', NJ: '#88aa55' };
+    const tones = { CT: '#86a64e', RI: '#90aa55', MA: '#80a44d', VT: '#749647', NH: '#7e9c4d', ME: '#6c9048', NY: '#8ca955', PA: '#82a250', NJ: '#8eac56' }; // CT = Branford's own grass
     const stXY = [], borderLines = [];
     for (const [k, polys] of Object.entries(N.states)) {
       const t = noiseTex(THREE, night ? new THREE.Color(tones[k] || '#8fae55').multiplyScalar(0.4).getStyle() : tones[k] || '#8fae55', 0.09, 256, k.charCodeAt(0) * 7 + k.charCodeAt(1)); t.repeat.set(0.3, 0.3);
@@ -2024,7 +2024,7 @@
       const tone = (x, z) => { const i = Math.max(0, Math.min(1199, Math.floor((x - BOX.x0) / 0.05))), j = Math.max(0, Math.min(919, Math.floor((z - BOX.z0) / 0.05))), o = (j * 1200 + i) * 4; return [td[o] / 255, td[o + 1] / 255, td[o + 2] / 255]; };
       const CANOPY = ['#6a9a3a', '#c8862e', '#d0652c', '#e0a03a', '#e8c14a', '#b84a2a', '#7fa83f', '#d98a32'].map((h) => new THREE.Color(h).convertSRGBToLinear());
       const fc = new THREE.Color(), HEDGE = new THREE.Color('#3f5a2a').convertSRGBToLinear();
-      const BEACH = new THREE.Color(night ? '#a89f84' : '#e0d5b0').convertSRGBToLinear(), russet = new THREE.Color('#a8682e'), gold = new THREE.Color('#c9a043'), rock = new THREE.Color('#8b8a7a'), deep = new THREE.Color('#4f6e3a'), c = new THREE.Color(), t = new THREE.Color();
+      const BEACH = new THREE.Color(night ? '#a89f84' : '#e0d5b0').convertSRGBToLinear(), russet = new THREE.Color('#a8682e'), gold = new THREE.Color('#c9a043'), rock = new THREE.Color('#8b8a7a'), deep = new THREE.Color('#4f6e3a'); if (!night) for (const k of [russet, gold, rock, deep]) k.convertSRGBToLinear(); const _dl = 0, c = new THREE.Color(), t = new THREE.Color();
       let v = 0;
       for (let j = 0; j <= NZc; j++) for (let i = 0; i <= NX; i++, v++) {
         const x = BOX.x0 + W * i / NX, z = BOX.z0 + D * j / NZc, h = Hgt(x, z);
@@ -2032,7 +2032,7 @@
         hgrid[v] = h; col[v * 3] = col[v * 3 + 1] = col[v * 3 + 2] = 1;
       }
       const colorAt = (x, z, h, c) => {
-        const [r0, g0, b0] = tone(x, z); c.setRGB(r0, g0, b0).convertSRGBToLinear();
+        const [r0, g0, b0] = tone(x, z); c.setRGB(r0, g0, b0).convertSRGBToLinear(); if (!night) c.convertSRGBToLinear(); // (by day, converted the same way as Branford's ground colors, so the same green renders the same)
         // fall on the hillsides: russet and gold woods mid-slope, darker evergreen low, rock up top
         const hk = clamp01(h / 0.55), patch = NZ.fbm(x * 1.7, z * 1.7, 3);
         c.lerp(deep, clamp01(hk * 1.6) * 0.45).lerp(patch > 0.62 ? russet : deep, clamp01(hk * 1.2) * 0.12).lerp(rock, clamp01((hk - 0.85) * 4) * 0.35); // green and wooded up the ridges; only the very tops go a little bare
@@ -2041,11 +2041,11 @@
         const fm = clamp01((NZ.fbm(x * 0.9, z * 0.9, 3) - 0.4) / 0.12) * clamp01(forest(x, z)) * (1 - clamp01((h - 0.9) / 0.3));
         if (fm > 0.02) { const q = NZ.fbm(x * 9, z * 9, 3), cc = CANOPY[Math.min(CANOPY.length - 1, Math.floor(q * q * CANOPY.length * 1.6))]; c.lerp(cc, fm * 0.12); }
         // farm country between the woods: low, open land in a patchwork of fields
-        const farm = (1 - fm) * (1 - clamp01((h - 0.18) / 0.15)) * clamp01((NZ.fbm(x * 0.6 + 40, z * 0.6, 3) - 0.45) / 0.1);
+        const farm = (1 - fm) * (1 - clamp01((h - 0.18) / 0.15)) * clamp01((NZ.fbm(x * 0.6 + 40, z * 0.6, 3) - 0.53) / 0.08); // (farm country in the valleys only: New England is mostly woods)
         c.farm = farm; // fields: drawn by the terrain shader (fieldShader)
         if (night) { const L = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b; c.setRGB(c.r + (L - c.r) * 0.35, c.g + (L - c.g) * 0.35, c.b + (L - c.b) * 0.35).multiplyScalar(0.55); } // (night: the ground as muted as the woods)
         { const bs = 1 - sstepN(0.04, 0.12, sdN(x, z)); if (bs > 0) { c.lerp(BEACH, bs); c.farm = (c.farm || 0) * (1 - bs); } } // sand where the land meets the sea
-        c.multiplyScalar(1.0 + 0.22 * NZ.fbm(x * 5, z * 5, 2) + 0.04 * (NZ.n(x * 10, z * 10) - 0.5)); if (night) c.multiplyScalar(0.72);
+        c.multiplyScalar(0.93 + 0.18 * NZ.fbm(x * 5, z * 5, 2) + 0.04 * (NZ.n(x * 10, z * 10) - 0.5)); if (night) c.multiplyScalar(0.72); // (same variation as Branford's ground)
       };
       const paint = paintGround(THREE, BOX, 4096, { NX, NZ: NZc, h: hgrid }, colorAt);
       const idx = [];
@@ -2062,7 +2062,7 @@
         const farLand = rasterMask([...stXY, ...landXY, ...coastXY], EB, 0.25, 2);
         const isLand = (x, z) => { if (x > EB.x0 + 1 && x < EB.x1 - 1 && z > EB.z0 + 1 && z < EB.z1 - 1) return farLand(x, z); const lo = lonAt(x), la = latAt(z); return (lo > -80 && la < 40) || lo > -60 ? 0 : 1; };
         const inBox = (x, z) => x > BOX.x0 + 0.5 && x < BOX.x1 - 0.5 && z > BOX.z0 + 0.5 && z < BOX.z1 - 0.5;
-        const g0 = new THREE.Color(night ? '#2a3a22' : '#7ea53a').convertSRGBToLinear(), cc = new THREE.Color();
+        const g0 = new THREE.Color(night ? '#2a3a22' : '#86a64e').convertSRGBToLinear(), cc = new THREE.Color();
         const farMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, envMapIntensity: envI });
         const build = (X0, X1, Z0, Z1, ST, skip) => { const nx = Math.ceil((X1 - X0) / ST), nz = Math.ceil((Z1 - Z0) / ST), vid = new Int32Array((nx + 1) * (nz + 1)).fill(-1), fp = [], fc = [], fi = [];
           const vtx = (i, j) => { const k = j * (nx + 1) + i; if (vid[k] >= 0) return vid[k]; const x = X0 + i * ST, z = Z0 + j * ST, m = clamp01((isLand(x, z) - 0.35) / 0.3);
@@ -2106,7 +2106,7 @@
       const x = lerp(-30, 26, r()), z = lerp(-24, 18, r()); if (landRaw(x, z) < 0.5 || sdN(x, z) < 0.14 || nearSpot(x, z, 0.75)) continue; // on the grass, back from the beach
       const h = Hgt(x, z), dens = forest(x, z) * (0.55 + clamp01(h / 0.4)) * (NZ.fbm(x * 0.9, z * 0.9, 3) > 0.42 ? 1 : 0.25); // woods in stands, thickest on the hills
       if (r() > dens || h > 0.6) continue; // the very tops stay a little bare
-      { const fm = clamp01((NZ.fbm(x * 0.9, z * 0.9, 3) - 0.4) / 0.12) * clamp01(forest(x, z)), farm = (1 - fm) * (1 - clamp01((h - 0.18) / 0.15)) * clamp01((NZ.fbm(x * 0.6 + 40, z * 0.6, 3) - 0.45) / 0.1);
+      { const fm = clamp01((NZ.fbm(x * 0.9, z * 0.9, 3) - 0.4) / 0.12) * clamp01(forest(x, z)), farm = (1 - fm) * (1 - clamp01((h - 0.18) / 0.15)) * clamp01((NZ.fbm(x * 0.6 + 40, z * 0.6, 3) - 0.53) / 0.08);
         if (farm > 0.4 && r() < 0.9) continue; } // farm country stays open
       const s = 0.06 + r() * 0.06, pine = r() < 0.3 + clamp01(h / 0.8) * 0.4, y0 = TY + h;
       trees.push({ x, y: y0 + (pine ? s * 0.9 : s * 0.6), z, s, sy: pine ? s * 1.8 : s * 1.0, ry: r() * 6.28, pine, c: pine ? PINES[Math.floor(r() * 3)] : leafColor(r, x, z, 1.1) });
@@ -2814,7 +2814,7 @@
       // Branford's fog scales with the climb, so 30 km up it isn't all haze
       // the Northeast's haze thickens as the camera climbs, so the far edges of the map (where the sea runs
       // out) are always lost in it, never seen as an edge
-      if (S === NE && NE.scene.fog) { const k = clamp01((camera.position.y - 2) / 8); const kh = Math.max(1, camera.position.y / 3); NE.scene.fog.near = (night ? 14 : 18) * kh; NE.scene.fog.far = (night ? 60 : 75) * kh; } // (like Branford's: haze building steadily with distance, scaled with the climb -- land runs on to the horizon now)
+      if (S === NE && NE.scene.fog) { const k = clamp01((camera.position.y - 2) / 8); const kh = Math.max(1, camera.position.y / 2.5); NE.scene.fog.near = (night ? 10 : 14) * kh; NE.scene.fog.far = (night ? 30 : 46) * kh; } // (like Branford's: haze building steadily with distance, scaled with the climb -- land runs on to the horizon now)
       if (S === BR && BR.scene.fog) { const k = Math.max(1, camera.position.y / 2.5); BR.scene.fog.near = (night ? 10 : 14) * k; BR.scene.fog.far = (night ? 30 : 46) * k; }
       // curved earth (a lens effect in post): a little everywhere, more when the camera is high
       // the climb's whiteout: builds over the last second in the clouds, all grey across the swap, then clears
@@ -2862,7 +2862,7 @@
       });
       camera.clearViewOffset(); renderer.shadowMap.autoUpdate = true;
       // (haze thins with altitude: high up, the air between us and the ground shouldn't wash the whole map out)
-      post.finish(camera, { white: st.white || 0, focus: st.focus, aperture: st.ap != null ? st.ap * 0.7 : 7.5, exposure: st.ex, haze: (st.S === NE ? 0.012 : 0.012) / (1 + Math.max(0, camera.position.y - (st.S === NE ? 2 : 1)) / 3), curve: st.curve, aoR: st.S === NE ? 0.09 : 0.025, sat: 1.2, meter: { target: night ? METER_NIGHT : METER_DAY, strength: night && METER_NIGHT === 1 ? 0 : METER_K }, aoK: st.xk ? 0 : st.aoK }); if (opts.keyframes) console.log('[world] lum', (el / 1000).toFixed(1), post.lastLum && post.lastLum.toFixed(4));
+      post.finish(camera, { white: st.white || 0, focus: st.focus, aperture: st.ap != null ? st.ap * 0.7 : 7.5, exposure: st.ex, haze: 0.012 / (1 + Math.max(0, camera.position.y - 1) / 3), curve: st.curve, aoR: st.S === NE ? 0.09 : 0.025, sat: 1.2, meter: { target: night ? METER_NIGHT : METER_DAY, strength: night && METER_NIGHT === 1 ? 0 : METER_K }, aoK: st.xk ? 0 : st.aoK }); if (opts.keyframes) console.log('[world] lum', (el / 1000).toFixed(1), post.lastLum && post.lastLum.toFixed(4));
       return K;
     };
     const kMax = Number(opts.subframes) || 6;
