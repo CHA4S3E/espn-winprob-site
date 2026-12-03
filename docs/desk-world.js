@@ -1585,6 +1585,7 @@
     const chaikin = (l, n) => { let p = l; for (let k = 0; k < n; k++) { const q = [p[0]]; for (let i = 0; i < p.length - 1; i++) { const [ax, ay] = p[i], [bx, by] = p[i + 1]; q.push([ax * 0.75 + bx * 0.25, ay * 0.75 + by * 0.25], [ax * 0.25 + bx * 0.75, ay * 0.25 + by * 0.75]); } q.push(p[p.length - 1]); p = q; } return p; };
     const i95 = ((B.roads && B.roads.i95) || []).map((l) => chaikin(l, 3)), us1 = ((B.roads && B.roads.us1) || []).map((l) => chaikin(l, 3));
     root.add(map.ribbon(i95, (x, z) => top(x, z) + 0.004, 0.08, asph)); root.add(map.ribbon(us1, (x, z) => top(x, z) + 0.0035, 0.04, asph)); // (a touch wider than life, so they read from the air)
+    if (opts.keyframes && opts.keyframes.pathLog) console.log('[world] routesBR ' + JSON.stringify({ roads: [...i95, ...us1].map((l) => l.map(([lo, la]) => { const c = map.P(la, lo); return [+c.x.toFixed(3), +c.z.toFixed(3)]; })), spots: spotPts.map((p) => [+p.x.toFixed(3), +p.z.toFixed(3)]) }));
     const lanes = i95.map((l) => map.path(l)), lanes1 = us1.filter((l) => l.length > 4).map((l) => map.path(l));
     const carGeo = roundBox(THREE, 0.22).scale(0.022, 0.011, 0.011), cars = [];
     const carMat = new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.3, emissive: night ? 0xffe2a0 : 0x000000, emissiveIntensity: night ? 1.2 : 0 });
@@ -1931,7 +1932,7 @@
     // the cities (lat, lon, towers, height, spread) -- listed up here: the highways route round their skylines
     const CITIES = [[42.357, -71.06, 60, 1.3, 0.6], [40.75, -73.99, 110, 2.2, 0.9], [41.76, -72.68, 18, 0.6, 0.35], [39.95, -75.16, 50, 1.4, 0.6], [43.66, -70.26, 12, 0.4, 0.3], [42.1, -72.59, 10, 0.5, 0.35], [41.82, -71.41, 12, 0.6, 0.35], [42.65, -73.75, 8, 0.4, 0.3], [43.07, -70.76, 6, 0.3, 0.25], [41.31, -72.92, 10, 0.35, 0.3], [40.79, -77.86, 6, 0.25, 0.25]];
     const cityRings = CITIES.map(([la, lo, , , sp]) => { const c = map.P(la, lo); return { x: c.x, z: c.z, r: sp * 0.71 + 0.2 }; });
-    for (const p of spotPts) cityRings.push({ x: p.x, z: p.z, r: STAD_R * 1.25 }); // (and round each stadium bowl)
+    for (const p of spotPts) cityRings.push({ x: p.x, z: p.z, r: STAD_R * 2.0 }); // (and round each stadium with its props and band, ~1.5 R, and a margin)
     // highways with traffic: I-95 along the coast, I-90 across Massachusetts and New York, I-91 up the Connecticut River, I-80 across PA
     const HWY = [[[40.73, -74.17], [40.95, -73.86], [41.05, -73.54], [41.18, -73.19], [41.31, -72.92], [41.32, -72.08], [41.42, -71.9], [41.8, -71.41], [42.23, -71.17], [42.53, -70.95], [42.87, -70.87], [43.08, -70.76], [43.66, -70.27], [44.08, -69.97], [44.8, -68.78]],
       [[42.36, -71.06], [42.27, -71.8], [42.14, -72.55], [42.29, -73.25], [42.65, -73.75], [43.05, -76.15], [43.15, -77.61], [42.89, -78.88]],
@@ -1946,20 +1947,15 @@
         for (let k = 0; k < ll.length - 1; k++) { const A = ll[k], B = ll[k + 1], n = Math.max(1, Math.ceil(Math.hypot(B.x - A.x, B.z - A.z) / 0.05)); for (let j = 0; j < n; j++) pts.push({ x: A.x + (B.x - A.x) * j / n, z: A.z + (B.z - A.z) * j / n }); }
         pts.push(ll[ll.length - 1]);
         const INL = 0.27; // (how far inland of the beach a highway stays: ~7 km, clear of the whole shore slope -- nearer, it dipped toward the sand)
-        // each city's skyline: the stretch of highway that would cut through it is replaced, once, by one clean arc
-        // round its edge, going whichever way round keeps to the land (a point-by-point push could send neighbours
-        // round opposite sides, and the road looped out and back over itself)
-        for (const c of cityRings) { for (let guard = 0; guard < 4; guard++) {
-          const inside = pts.map((p) => Math.hypot(p.x - c.x, p.z - c.z) < c.r); const i0 = inside.indexOf(true); if (i0 < 0) break;
-          let i1 = i0; while (i1 + 1 < pts.length && inside[i1 + 1]) i1++;
-          const A = pts[Math.max(0, i0 - 1)], B = pts[Math.min(pts.length - 1, i1 + 1)], a0 = Math.atan2(A.z - c.z, A.x - c.x), a1 = Math.atan2(B.z - c.z, B.x - c.x);
-          let ccw = a1 - a0; while (ccw <= 0) ccw += Math.PI * 2; const cw = ccw - Math.PI * 2;
-          const dry = (sw) => { for (let k = 1; k < 8; k++) { const a = a0 + sw * k / 8; if (sdN(c.x + Math.cos(a) * c.r, c.z + Math.sin(a) * c.r) < INL) return false; } return true; };
-          const short = Math.abs(ccw) <= Math.abs(cw) ? ccw : cw, long = short === ccw ? cw : ccw, sw = dry(short) || !dry(long) ? short : long, n = Math.max(2, Math.ceil(Math.abs(sw) * c.r / 0.05)), arc = []; // (the short way round, unless it runs onto the beach)
-          for (let k = 1; k < n; k++) { const a = a0 + sw * k / n; arc.push({ x: c.x + Math.cos(a) * c.r * 1.02, z: c.z + Math.sin(a) * c.r * 1.02 }); }
-          pts.splice(i0, i1 - i0 + 1, ...arc); } }
-        const push = () => { for (const p of pts) {
-          for (const c of cityRings) { const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz); if (d < c.r && d > 1e-4) { p.x = c.x + dx / d * c.r; p.z = c.z + dz / d * c.r; } } // (small slips back in: straight out)
+        // round a city or stadium the road doesn't circle it: it shifts sideways -- across its own line, to the side it
+        // already passes on (or inland, if it runs straight at it) -- just far enough to clear it; the smoothing then
+        // blends neighbouring shifts into one gentle bypass that keeps running parallel to the coast
+        const push = () => { for (let k = 0; k < pts.length; k++) { const p = pts[k];
+          for (const c of cityRings) { const dx = p.x - c.x, dz = p.z - c.z; if (dx * dx + dz * dz >= c.r * c.r) continue;
+            const A = pts[Math.max(0, k - 1)], B = pts[Math.min(pts.length - 1, k + 1)]; let tx = B.x - A.x, tz = B.z - A.z; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+            const nx = -tz, nz = tx, along = dx * tx + dz * tz, side = dx * nx + dz * nz, half = Math.sqrt(Math.max(0, c.r * c.r - along * along));
+            let sg = Math.sign(side); if (Math.abs(side) < c.r * 0.15) sg = sdN(p.x + nx * 0.3, p.z + nz * 0.3) >= sdN(p.x - nx * 0.3, p.z - nz * 0.3) ? 1 : -1;
+            const shift = sg * half - side; p.x += nx * shift; p.z += nz * shift; }
           // never down onto the beach or into the water: step up the shore's slope until well inland
           for (let t = 0; t < 30 && sdN(p.x, p.z) < INL; t++) { const e = 0.02, gx = sdN(p.x + e, p.z) - sdN(p.x - e, p.z), gz = sdN(p.x, p.z + e) - sdN(p.x, p.z - e), gl = Math.hypot(gx, gz) || 1; p.x += gx / gl * 0.04; p.z += gz / gl * 0.04; } } };
         push(); for (let it = 0; it < 90; it++) { const q = pts.map((p) => ({ x: p.x, z: p.z })); for (let k = 1; k < pts.length - 1; k++) { pts[k].x = (q[k - 1].x + 2 * q[k].x + q[k + 1].x) / 4; pts[k].z = (q[k - 1].z + 2 * q[k].z + q[k + 1].z) / 4; } push(); }
@@ -2204,6 +2200,7 @@
     { const bad = []; for (const l of HWY) { const b = l.bed; for (let k = 1; k < b.length - 1; k++) { const p = b[k], dx = b[k + 1].x - b[k - 1].x, dz = b[k + 1].z - b[k - 1].z, L = Math.hypot(dx, dz) || 1, px = -dz / L * 0.035, pz = dx / L * 0.035;
         const d = Math.abs(ground(p.x + px, p.z + pz) - ground(p.x - px, p.z - pz)); if (d > 0.004) bad.push([d, p.x, p.z, sdN(p.x, p.z), p.tun]); } }
       bad.sort((a, b) => b[0] - a[0]); console.log('[world] road tilt: ' + bad.length + ' spots; worst ' + bad.slice(0, 6).map((q) => q.map((v) => typeof v === 'number' ? v.toFixed(3) : v).join('/')).join('  ')); }
+    if (opts.keyframes && opts.keyframes.pathLog) console.log('[world] routesNE ' + JSON.stringify({ hwy: HWY.map((l) => l.map(([la, lo]) => { const c = map.P(la, lo); return [+c.x.toFixed(3), +c.z.toFixed(3)]; })), spots: spotPts.map((p) => [+p.x.toFixed(3), +p.z.toFixed(3)]), rings: cityRings.map((c) => [+c.x.toFixed(3), +c.z.toFixed(3), +c.r.toFixed(3)]) }));
     const hwMat = layer(new THREE.MeshStandardMaterial({ color: night ? 0x4a4a4e : 0x6a6a6a, roughness: 0.8, emissive: night ? 0x3a2a12 : 0, side: THREE.DoubleSide }), 5);
     // drawn in its open stretches (the tunnels are inside the hills), with a portal at each tunnel mouth
     { const runs = []; const portalM = new THREE.MeshStandardMaterial({ color: night ? 0x5a5650 : 0x9a958c, roughness: 0.9 }), holeM = new THREE.MeshBasicMaterial({ color: 0x050505 });
