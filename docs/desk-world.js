@@ -1059,7 +1059,7 @@
       // spill): without it the bowl sat bright on unlit grass
       const pc = document.createElement('canvas'); pc.width = pc.height = 256; const px = pc.getContext('2d'), gr = px.createRadialGradient(128, 128, 0, 128, 128, 128);
       gr.addColorStop(0, 'rgba(255,214,150,1)'); gr.addColorStop(0.35, 'rgba(255,200,130,0.6)'); gr.addColorStop(0.7, 'rgba(255,190,120,0.18)'); gr.addColorStop(1, 'rgba(255,190,120,0)'); px.fillStyle = gr; px.fillRect(0, 0, 256, 256);
-      const pool = new THREE.Mesh(new THREE.CircleGeometry(R * 2.6, 64), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(pc), transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -16 }));
+      const pool = new THREE.Mesh(new THREE.CircleGeometry(R * 2.6, 64), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(pc), transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -16 }));
       pool.rotation.x = -Math.PI / 2; pool.position.y = R * 0.01; pool.renderOrder = 1; g.add(pool); } // (scaled to the bowl -- a fixed intensity this close blew the field out to white -- and hung high, so a warm pool spills onto the ground and trees around)
     // PRIMETIME (night only): hazy shafts down from the light banks, camera flashes popping in the stands
     // (a burst as the team lands, then a sparkle)
