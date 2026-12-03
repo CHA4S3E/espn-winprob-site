@@ -752,7 +752,7 @@
   // the detailed trees read darker than the simple ones they hand off to (gaps onto the dark core, leaf cards
   // at angles): measured in the tree studio and evened out with these gains, so the switch can't be seen
   const LEAF_GAIN = 0.8, FROND_GAIN = 0.9;
-  let METER_DAY = 0.06, METER_NIGHT = 0.0071, METER_K = 0.45; // day target = the film's median shot (measured) // auto-exposure targets (geometric-mean luminance) and strength; see makePost.finish
+  let METER_DAY = 0.06, METER_NIGHT = 0.0071, METER_K = 0; // auto-exposure off: one fixed exposure for the whole film, so the lighting never pumps (was 0.45); // day target = the film's median shot (measured) // auto-exposure targets (geometric-mean luminance) and strength; see makePost.finish
   const LOD_SEED = { value: 0 };
   // Each tree hands off at its own distance inside [d0, d1] (a hash of where it stands) and dissolves
   // over a short stretch, so the switch is a scatter of single trees, not a band of pixel noise; near and
