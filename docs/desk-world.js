@@ -272,7 +272,7 @@
   // plow lines at any distance (painted into the ground texture they were ~10 px each: blocky). The
   // painted texture's farm mask says where fields go; the pattern itself is computed here.
   function fieldShader(THREE, mat, farmTex, cell, night) {
-    const cols = FIELDS.map((h) => { const c = new THREE.Color(h).convertSRGBToLinear(); if (night) { const L = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b; c.setRGB(c.r + (L - c.r) * 0.4, c.g + (L - c.g) * 0.4, c.b + (L - c.b) * 0.4).multiplyScalar(0.42); } return c; }); // (at night as muted as the woods, or the fields glow green)
+    const cols = FIELDS.map((h) => { const c = new THREE.Color(h).convertSRGBToLinear(); if (night) { const L = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b; c.setRGB(c.r + (L - c.r) * 0.6, c.g + (L - c.g) * 0.6, c.b + (L - c.b) * 0.6).multiplyScalar(0.3); } return c; }); // (at night as muted as the woods, or the fields glow green)
     // (field edges as dark hedgerows / tree lines: the pale lines read as a map grid)
     const U = { uFarm: { value: farmTex }, uCell: { value: cell }, uFields: { value: cols }, uHedge: { value: new THREE.Color('#3f5a2a').convertSRGBToLinear().multiplyScalar(night ? 0.5 : 1) } };
     mat.onBeforeCompile = (sh) => {
@@ -1668,8 +1668,8 @@
     }
     scatter(THREE, root, new THREE.BoxGeometry(1, 1, 1), layer(new THREE.MeshStandardMaterial({ roughness: 1 }), 3), streets, false);
     scatter(THREE, root, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.9 }), piers, true); // (the piers: decks and posts)
-    scatter(THREE, root, new THREE.CylinderGeometry(1, 1, 1, 40), layer(new THREE.MeshStandardMaterial({ roughness: 1 }), 2), patches.filter((p) => !p.field), false);
-    scatter(THREE, root, new THREE.BoxGeometry(1, 1, 1), layer(new THREE.MeshStandardMaterial({ roughness: 1 }), 2), patches.filter((p) => p.field), false);
+    // (the marsh and field slabs aren't drawn: flat plates a hair above the ground, they read as random rectangles
+    // and flickered where the ground rose through them -- the ground's own shader paints the farm fields)
     // everything solid, so no tree grows through it: houses, streets, I-95 and Route 1, landmarks
     const solid = keepOut(0.06);
     for (const h of houses) solid.add(h.x, h.z, Math.max(h.s, h.sz || h.s) * 0.75);
@@ -2228,7 +2228,7 @@
     const beams = [];
     // four well-known lights (Portland Head, Cape Cod, Point Judith, New London), each sweeping at its own
     // pace from its own starting angle -- eight in lockstep looked like a light show
-    for (const [la, lo, spd, ph] of [[43.623, -70.208, 0.7, 0.4], [42.04, -70.06, 1.05, 2.6], [41.361, -71.481, 0.85, 4.1], [41.316, -72.09, 1.2, 5.5]]) {
+    for (const [la, lo, spd, ph] of [[43.623, -70.208, 0.3, 0.4], [42.04, -70.06, 0.45, 2.6], [41.361, -71.481, 0.36, 4.1], [41.316, -72.09, 0.5, 5.5]]) {
       // real lighthouse spots, several of them on rocks offshore: at this scale that's a tower in open
       // water, so each one moves to the nearest shoreline point that's on land
       let c = map.P(la, lo);
