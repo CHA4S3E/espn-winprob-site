@@ -1224,8 +1224,9 @@
           // the blimp: a real airship hull (round nose, long taper to the tail), four tail fins in team colors, a
           // gondola with windows slung under the front, a team stripe and a lit sign panel on each side
           const bp = new THREE.Group(), L = R * 1.0, prof = [];
-          for (let k = 0; k <= 24; k++) { const t = k / 24, x = -L / 2 + t * L; const rr = R * 0.14 * (t < 0.25 ? Math.sqrt(1 - Math.pow(1 - t / 0.25, 2)) : Math.pow(Math.max(0, 1 - Math.pow((t - 0.25) / 0.75, 2.2)), 0.6)); prof.push(new THREE.Vector2(Math.max(rr, 0.0001), x)); }
-          prof.reverse(); const hull = new THREE.Mesh(new THREE.LatheGeometry(prof, 40), M(0xf4f4f6, { roughness: 0.35 })); hull.rotation.z = -Math.PI / 2; bp.add(hull);
+          // (the outline runs tail to nose along +x, rising: listed the other way the hull was inside out -- lit dark where the sun hit it)
+          for (let k = 0; k <= 24; k++) { const t = k / 24, x = -L / 2 + t * L, u = 1 - t; const rr = R * 0.14 * (u < 0.25 ? Math.sqrt(1 - Math.pow(1 - u / 0.25, 2)) : Math.pow(Math.max(0, 1 - Math.pow((u - 0.25) / 0.75, 2.2)), 0.6)); prof.push(new THREE.Vector2(Math.max(rr, 0.0001), x)); }
+          const hull = new THREE.Mesh(new THREE.LatheGeometry(prof, 40), M(0xf4f4f6, { roughness: 0.35 })); hull.rotation.z = -Math.PI / 2; bp.add(hull);
           for (let k = 0; k < 4; k++) { const fin = new THREE.Mesh(new THREE.BoxGeometry(R * 0.15, R * 0.1, R * 0.01), teamM); fin.geometry.translate(0, R * 0.075, 0); fin.position.set(-L * 0.42, 0, 0); fin.rotation.x = k * Math.PI / 2 + Math.PI / 4; bp.add(fin); }
           const stripe = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.152, R * 0.15, R * 0.06, 40, 1, true), teamM); stripe.rotation.z = Math.PI / 2; stripe.position.x = L * 0.22; bp.add(stripe);
           const gond = new THREE.Mesh(roundBox(THREE, 0.3).scale(R * 0.16, R * 0.05, R * 0.06), M(0x2a2d33, { roughness: 0.5 })); gond.position.set(L * 0.12, -R * 0.165, 0); bp.add(gond);
@@ -1607,7 +1608,7 @@
     for (const ln of lanes1) for (let i = 0; i < Math.floor(ln.len * 10); i++) cars.push({ ln, d0: r() * ln.len, dir: r() < 0.5 ? 1 : -1, v: 0.35 + r() * 0.2, c: ['#e8e8e8', '#202020', '#9a2a2a', '#2a4a8a', '#8a8a8a', '#d0c0a0', '#e0b030'][Math.floor(r() * 7)] });
     for (const ln of lanes) for (let i = 0; i < Math.floor(ln.len * 30); i++) cars.push({ ln, d0: r() * ln.len, dir: r() < 0.5 ? 1 : -1, v: 0.7 + r() * 0.35, c: ['#e8e8e8', '#202020', '#9a2a2a', '#2a4a8a', '#8a8a8a', '#d0c0a0'][Math.floor(r() * 6)] });
     const carMesh = cars.length ? new THREE.InstancedMesh(carGeo, carMat, cars.length) : null;
-    if (carMesh) { cars.forEach((c, i) => carMesh.setColorAt(i, new THREE.Color(night ? '#ffd27a' : c.c))); root.add(carMesh); }
+    if (carMesh) { cars.forEach((c, i) => carMesh.setColorAt(i, new THREE.Color(night ? '#ffd27a' : c.c))); carMesh.frustumCulled = false; root.add(carMesh); } // (its bounds were measured once and went stale as the cars drove: they vanished and came back)
     // trees, houses; kept clear of the stadiums and roads
     const nearSpot = (x, z, d) => spotPts.some((p) => Math.hypot(p.x - x, p.z - z) < d);
     const roadPtsB = []; for (const [ls, w] of [[lanes, 0.045], [lanes1, 0.025]]) for (const ln of ls) for (let d = 0; d < ln.len; d += 0.02) { const p = ln.at(d); roadPtsB.push([p.x, p.z, w]); }
@@ -2238,7 +2239,7 @@
     const hPaths = HWY.map((l) => map.path(l.map(([la, lo]) => [lo, la]))), hCars = [];
     for (const pth of hPaths) for (let i = 0; i < Math.floor(pth.len * 3); i++) hCars.push({ pth, d0: r() * pth.len, dir: r() < 0.5 ? 1 : -1, v: 0.5 + r() * 0.3, c: night ? '#ffd27a' : ['#e8e8e8', '#202020', '#9a2a2a', '#2a4a8a', '#8a8a8a', '#d0c0a0'][Math.floor(r() * 6)] });
     const hCarMesh = hCars.length ? new THREE.InstancedMesh(roundBox(THREE, 0.18).scale(0.034, 0.014, 0.016), new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.3, emissive: night ? 0xffe2a0 : 0, emissiveIntensity: night ? 1.2 : 0 }), hCars.length) : null;
-    if (hCarMesh) { hCars.forEach((c, i) => hCarMesh.setColorAt(i, new THREE.Color(c.c))); root.add(hCarMesh); }
+    if (hCarMesh) { hCars.forEach((c, i) => hCarMesh.setColorAt(i, new THREE.Color(c.c))); hCarMesh.frustumCulled = false; root.add(hCarMesh); } // (see the Branford cars)
     // lighthouses on the coast (beam sweeps at night)
     const beams = [];
     // four well-known lights (Portland Head, Cape Cod, Point Judith, New London), each sweeping at its own
@@ -2871,7 +2872,7 @@
       for (const [id, rg] of NE.rigs) { const a = rg.at; list.push({ name: 'ne-' + rg.g.userData.team.name, t: neT, v: { pos: V(a.x + 0.85, a.y + 0.7, a.z + 1.05), look: V(a.x, a.y + 0.15, a.z) } }, { name: 'ne-' + rg.g.userData.team.name + '-back', t: neT, v: { pos: V(a.x - 0.8, a.y + 0.4, a.z - 0.95), look: V(a.x, a.y + 0.1, a.z) } }); }
       for (const lp of NE.lmPops || []) { const a = lp.grp.position; list.push({ name: 'lm-' + lp.key, t: neT, v: { pos: V(a.x + 0.55, a.y + 0.4, a.z + 0.7), look: V(a.x, a.y + 0.1, a.z) } }); }
       for (const k of ['green', 'station', 'quarry', 'stonyCreekDock', 'branfordPoint']) if (LM[k]) { const a = BR.P(LM[k].lat, LM[k].lon), y = BR.groundAt(a.x, a.z); list.push({ name: 'bl-' + k, t: brT, v: { pos: V(a.x + 0.3, y + 0.22, a.z + 0.38), look: V(a.x, y + 0.02, a.z) } }); }
-      for (const [id, rg] of BR.rigs) if (/joe buck/i.test(rg.g.userData.team.name)) { const a = rg.at; list.push({ name: 'zz-blimp', t: brT, v: { pos: V(a.x + 0.5, a.y + 0.36, a.z + 0.62), look: V(a.x, a.y + 0.33, a.z) } }); }
+      for (const [id, rg] of BR.rigs) if (/joe buck/i.test(rg.g.userData.team.name)) { const a = rg.at; const an = brT / 1000 * 0.35, R0 = 0.11, bpos = V(a.x + Math.cos(an) * R0 * 1.1, a.y + R0 * 3.0, a.z + Math.sin(an) * R0 * 1.1); list.push({ name: 'zz-blimp', t: brT, v: { pos: V(bpos.x + 0.16, bpos.y + 0.02, bpos.z + 0.2), look: bpos } }); }
       (NE.lighthouses || []).forEach((c, k) => { const y = NE.groundAt(c.x, c.z); list.push({ name: 'zz-lighthouse-' + k, t: neT, v: { pos: V(c.x + 0.45, y + 0.2, c.z + 0.6), look: V(c.x + 0.02, y + 0.17, c.z) } }); });
       const only = opts.gallery.only ? new RegExp(opts.gallery.only, 'i') : null, sel = only ? list.filter((x) => only.test(x.name)) : list;
       for (let i = 0; i < sel.length; i++) { galleryView = sel[i].v; curScene = null; frame(sel[i].t, 1000 / 30, 4); await opts.gallery.onFrame(cv, i, sel[i].name); }
