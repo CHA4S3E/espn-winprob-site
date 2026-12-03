@@ -480,7 +480,8 @@ html:not([data-lite]) #stage, html:not([data-lite]) .card, html:not([data-lite])
 /* ---- holiday sets (season-look.js sets html[data-seasonal-theme]; desk-fx.js sets data-holiday) ---- */
 #sl_canvas, #sl_fx, #sl_frost { display: none !important; } /* the site-wide particles; the desk draws its own inside the TV */
 #holidayFx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
-#top, #stage, #side, #anchor { z-index: 1; }
+#stage, #side, #anchor { z-index: 1; }
+#top { z-index: 3; } /* the countdown, LIVE and clock always sit above the set dressing */
 /* month-long set dressing (desk-fx.js decorSvg): drawn over the panels' edges, under every overlay */
 .dk-layer { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; z-index: 2; overflow: visible; }
 .dk-layer.dk-under { z-index: 1; }
