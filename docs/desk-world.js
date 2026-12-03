@@ -2865,8 +2865,8 @@
       for (const [id, rg] of NE.rigs) { const a = rg.at; list.push({ name: 'ne-' + rg.g.userData.team.name, t: neT, v: { pos: V(a.x + 0.85, a.y + 0.7, a.z + 1.05), look: V(a.x, a.y + 0.15, a.z) } }, { name: 'ne-' + rg.g.userData.team.name + '-back', t: neT, v: { pos: V(a.x - 0.8, a.y + 0.4, a.z - 0.95), look: V(a.x, a.y + 0.1, a.z) } }); }
       for (const lp of NE.lmPops || []) { const a = lp.grp.position; list.push({ name: 'lm-' + lp.key, t: neT, v: { pos: V(a.x + 0.55, a.y + 0.4, a.z + 0.7), look: V(a.x, a.y + 0.1, a.z) } }); }
       for (const k of ['green', 'station', 'quarry', 'stonyCreekDock', 'branfordPoint']) if (LM[k]) { const a = BR.P(LM[k].lat, LM[k].lon), y = BR.groundAt(a.x, a.z); list.push({ name: 'bl-' + k, t: brT, v: { pos: V(a.x + 0.3, y + 0.22, a.z + 0.38), look: V(a.x, y + 0.02, a.z) } }); }
-      for (const [id, rg] of BR.rigs) if (/joe buck/i.test(rg.g.userData.team.name)) { const a = rg.at; list.push({ name: 'zz-blimp', t: brT, v: { pos: V(a.x + 0.34, a.y + 0.42, a.z + 0.4), look: V(a.x, a.y + 0.32, a.z) } }); }
-      (NE.lighthouses || []).forEach((c, k) => { const y = NE.groundAt(c.x, c.z); list.push({ name: 'zz-lighthouse-' + k, t: neT, v: { pos: V(c.x + 0.42, y + 0.32, c.z + 0.5), look: V(c.x, y + 0.17, c.z) } }); });
+      for (const [id, rg] of BR.rigs) if (/joe buck/i.test(rg.g.userData.team.name)) { const a = rg.at; list.push({ name: 'zz-blimp', t: brT, v: { pos: V(a.x + 0.5, a.y + 0.36, a.z + 0.62), look: V(a.x, a.y + 0.33, a.z) } }); }
+      (NE.lighthouses || []).forEach((c, k) => { const y = NE.groundAt(c.x, c.z); list.push({ name: 'zz-lighthouse-' + k, t: neT, v: { pos: V(c.x + 0.45, y + 0.2, c.z + 0.6), look: V(c.x + 0.02, y + 0.17, c.z) } }); });
       const only = opts.gallery.only ? new RegExp(opts.gallery.only, 'i') : null, sel = only ? list.filter((x) => only.test(x.name)) : list;
       for (let i = 0; i < sel.length; i++) { galleryView = sel[i].v; curScene = null; frame(sel[i].t, 1000 / 30, 4); await opts.gallery.onFrame(cv, i, sel[i].name); }
       galleryView = null;
