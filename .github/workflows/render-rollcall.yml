@@ -26,6 +26,59 @@ env:
   PER_RUNNER: 3
 
 jobs:
+  # A quick early look, while the full render runs: three frames (300, 900, 1200) through the same render path,
+  # compared pixel by pixel with the same frames from the reference render (scripts/reference/), with side-by-side
+  # images. The result is on the run's summary page in ~15-20 minutes; the images are the "check" artifact.
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install the renderer (Playwright Chromium + ffmpeg)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          npm install --no-save --no-package-lock playwright@1.48.2
+          npx playwright install --with-deps chromium
+
+      - name: Render frames 300, 900 and 1200
+        run: |
+          FLAG=""; [ "${{ inputs.version }}" = night ] && FLAG="--night"
+          mkdir -p check
+          for f in 300 900 1200; do
+            CINE_SUBFRAMES=6 CINE_LOD=3 CINE_SHARD=$f/100000 node scripts/render-cinematics.js --rollcall $FLAG --preview --out=$PWD/check > check/log-$f.txt 2>&1 &
+            sleep 20
+          done
+          wait
+          ls check
+
+      - name: Compare with the reference render
+        run: |
+          V=${{ inputs.version }}
+          echo "## Early check: ${V} film, frames rendered here vs. the reference render" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          for f in 0300 0900 1200; do
+            new=check/$f.jpg; ref=scripts/reference/$V-$f.jpg
+            if [ ! -f "$new" ]; then echo "- frame $f: **did not render** (see the check job's log)" >> $GITHUB_STEP_SUMMARY; continue; fi
+            if [ ! -f "$ref" ]; then echo "- frame $f: rendered (no reference to compare for $V; see the images)" >> $GITHUB_STEP_SUMMARY; cp "$new" check/side-$f.jpg; continue; fi
+            psnr=$(ffmpeg -i "$new" -i "$ref" -lavfi psnr -f null - 2>&1 | grep -o 'average:[0-9.inf]*' | cut -d: -f2)
+            ffmpeg -y -loglevel error -i "$ref" -i "$new" -filter_complex "[0]scale=960:-1[a];[1]scale=960:-1[b];[a][b]hstack" check/side-$f.jpg
+            verdict="looks the same"; awk "BEGIN{exit !($psnr < 32)}" && verdict="**DIFFERENT — look at the images before merging**"
+            echo "- frame $f (at $((10#$f / 30)) s): match ${psnr} dB — ${verdict}" >> $GITHUB_STEP_SUMMARY
+          done
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "(35 dB and up: the same picture. Side-by-side images, reference on the left: the **check** artifact below.)" >> $GITHUB_STEP_SUMMARY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: check
+          path: check/side-*.jpg
+          retention-days: 7
+
   render:
     runs-on: ubuntu-latest
     timeout-minutes: 350
