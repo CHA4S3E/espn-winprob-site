@@ -479,7 +479,10 @@
     // Gamecast: one live NFL game on a field -- down & distance, the ball's spot, the first-down line,
     // the last play as an arrow, and the drive so far. Away team's end zone on the left, home's on the right.
     gamecast(L) {
-      const live = D.nfl.games.filter((x) => x.state === 'in' && x.situation && x.situation.spot !== undefined);
+      // only a game with a play to draw: someone has the ball at a known spot. At halftime, the end of a quarter
+      // or a break the feed keeps a stale down & distance with no ball and no spot -- skip those games
+      const atBreak = (x) => /half|end of|end \d|delayed|^end/i.test(String(x.detail || '')) || /^end (quarter|half|game)/i.test(String(x.situation.last || ''));
+      const live = D.nfl.games.filter((x) => x.state === 'in' && x.situation && x.situation.poss && x.situation.spot && !atBreak(x));
       if (!live.length) return null;
       const starters = new Map();
       for (const LL of leagues) for (const ps of LL.lineups.values()) for (const p of ps) if (!p.bench && p.tm) starters.set(p.tm, (starters.get(p.tm) || 0) + 1);
