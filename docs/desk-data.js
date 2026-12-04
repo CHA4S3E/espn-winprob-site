@@ -516,7 +516,9 @@
         const side = (ha) => { const t = (c.competitors || []).find((x) => x.homeAway === ha) || {}; return { abbr: t.team && t.team.abbreviation, name: t.team && t.team.shortDisplayName, score: Number(t.score || 0), color: t.team && t.team.color ? '#' + t.team.color : '#666', logo: t.team && t.team.logo, tid: t.team && t.team.id }; };
         // Live situation (only while a game is on): who has the ball, down & distance, red zone.
         const sit = c.situation || null, hs = side('home'), as = side('away');
-        const situation = sit && e.status && e.status.type && e.status.type.state === 'in' ? {
+        // (none at halftime, the end of a quarter or a delay: the feed keeps a stale down & distance with no ball then)
+        const st = e.status && e.status.type, brk = st && (/HALFTIME|END_PERIOD|DELAY/.test(String(st.name || '')) || /half|end of/i.test(String(st.shortDetail || '')));
+        const situation = sit && st && st.state === 'in' && !brk ? {
           poss: sit.possession ? (String(sit.possession) === String(hs.tid) ? 'home' : String(sit.possession) === String(as.tid) ? 'away' : null) : null,
           dd: sit.shortDownDistanceText || sit.downDistanceText || '', spot: sit.possessionText || '', red: !!sit.isRedZone,
           last: sit.lastPlay && sit.lastPlay.text ? String(sit.lastPlay.text).slice(0, 140) : '',
