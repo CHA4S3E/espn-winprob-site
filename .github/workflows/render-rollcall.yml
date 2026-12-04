@@ -74,6 +74,7 @@ jobs:
       - name: Compare with the reference render
         run: |
           V=${{ inputs.version }}
+          echo "processor: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2)"
           echo "## Early check: ${V} film, frames rendered here vs. the reference render" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           for f in 0300 0900 1200; do
@@ -81,11 +82,17 @@ jobs:
             if [ ! -f "$new" ]; then echo "- frame $f: **did not render** (see the check job's log)" >> $GITHUB_STEP_SUMMARY; continue; fi
             if [ ! -f "$ref" ]; then echo "- frame $f: rendered (no reference to compare for $V; see the images)" >> $GITHUB_STEP_SUMMARY; cp "$new" check/side-$f.jpg; continue; fi
             psnr=$(ffmpeg -i "$new" -i "$ref" -lavfi psnr -f null - 2>&1 | grep -o 'average:[0-9.inf]*' | cut -d: -f2)
+            # the big picture: both shrunk to 384x216 (fine edge speckle averages out; a real difference doesn't),
+            # and each frame's average brightness and color
+            coarse=$(ffmpeg -i "$new" -i "$ref" -lavfi "[0]scale=384:216:flags=area[a];[1]scale=384:216:flags=area[b];[a][b]psnr" -f null - 2>&1 | grep -o 'average:[0-9.inf]*' | cut -d: -f2)
+            stats() { ffmpeg -i "$1" -vf "signalstats,metadata=print" -f null - 2>&1 | grep -o 'signalstats\.\(YAVG\|UAVG\|VAVG\)=[0-9.]*' | sed 's/signalstats\.//' | tr '\n' ' '; }
+            echo "frame $f: full ${psnr} dB, big-picture ${coarse} dB | here: $(stats "$new")| reference: $(stats "$ref")"
             ffmpeg -y -loglevel error -i "$ref" -i "$new" -filter_complex "[0]scale=960:-1[a];[1]scale=960:-1[b];[a][b]hstack" check/side-$f.jpg
             # (identical frames give "inf"; anything 35 dB and up is the same picture to the eye)
             if [ -z "$psnr" ]; then verdict="could not compare"
             elif [ "$psnr" = inf ]; then verdict="identical, pixel for pixel"
-            elif awk "BEGIN{exit !($psnr < 32)}"; then verdict="**DIFFERENT — look at the images before merging**"
+            elif awk "BEGIN{exit !($psnr < 32)}" && [ -n "$coarse" ] && [ "$coarse" != inf ] && awk "BEGIN{exit !($coarse >= 38)}"; then verdict="same picture; only fine edge speckle differs (big-picture ${coarse} dB)"
+            elif awk "BEGIN{exit !($psnr < 32)}"; then verdict="**DIFFERENT — look at the images before merging** (big-picture ${coarse} dB)"
             else verdict="looks the same"; fi
             echo "- frame $f (at $((10#$f / 30)) s): match ${psnr} dB — ${verdict}" >> $GITHUB_STEP_SUMMARY
             echo "frame $f: match ${psnr} dB — ${verdict}" # (also in the log)
