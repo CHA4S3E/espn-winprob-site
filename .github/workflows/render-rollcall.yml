@@ -74,8 +74,13 @@ jobs:
             if [ ! -f "$ref" ]; then echo "- frame $f: rendered (no reference to compare for $V; see the images)" >> $GITHUB_STEP_SUMMARY; cp "$new" check/side-$f.jpg; continue; fi
             psnr=$(ffmpeg -i "$new" -i "$ref" -lavfi psnr -f null - 2>&1 | grep -o 'average:[0-9.inf]*' | cut -d: -f2)
             ffmpeg -y -loglevel error -i "$ref" -i "$new" -filter_complex "[0]scale=960:-1[a];[1]scale=960:-1[b];[a][b]hstack" check/side-$f.jpg
-            verdict="looks the same"; awk "BEGIN{exit !($psnr < 32)}" && verdict="**DIFFERENT — look at the images before merging**"
+            # (identical frames give "inf"; anything 35 dB and up is the same picture to the eye)
+            if [ -z "$psnr" ]; then verdict="could not compare"
+            elif [ "$psnr" = inf ]; then verdict="identical, pixel for pixel"
+            elif awk "BEGIN{exit !($psnr < 32)}"; then verdict="**DIFFERENT — look at the images before merging**"
+            else verdict="looks the same"; fi
             echo "- frame $f (at $((10#$f / 30)) s): match ${psnr} dB — ${verdict}" >> $GITHUB_STEP_SUMMARY
+            echo "frame $f: match ${psnr} dB — ${verdict}" # (also in the log)
           done
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "(35 dB and up: the same picture. Side-by-side images, reference on the left: the **check** artifact below.)" >> $GITHUB_STEP_SUMMARY
