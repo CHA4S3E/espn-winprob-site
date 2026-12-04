@@ -19,7 +19,7 @@
   let leagues = [], cur = null, lock = 'auto';
   let segPlan = [], segIdx = 0, segTimer = null, segStarted = 0, segDur = 0, currentSeg = null, spotlightTurn = 0;
   const focusTurn = new Map();
-  let busy = false, lastBreakingAt = 0, mode = 'studio', whipTurn = 0, cdTimer = 0; let gcTurn = 0;
+  let busy = false, lastBreakingAt = 0, mode = 'studio', whipTurn = 0, cdTimer = 0; let gcTurn = 0; const gcSeenPlay = new Map(), ptsSeen = new Map(), ptsDelta = new Map(); // (fantasy points seen per player, and each one's latest change)
   const breakingQ = [], alertQ = [];
   const rundown = new Map(); // league id -> [{head, body, ts, priority}]
   const tickerHeads = [];
@@ -476,20 +476,22 @@
         : (voice(L) === 'pro' ? 'No NFL games live at the moment. Here’s the slate.' : 'No real football on right now. Here’s what’s coming up!');
       return { key: 'nfl', title: Lines.segmentTitle('nfl', voice(L)), html, dur: 15000, line };
     },
-    // Gamecast: one live NFL game on a field -- down & distance, the ball's spot, the first-down line,
-    // the last play as an arrow, and the drive so far. Away team's end zone on the left, home's on the right.
-    gamecast(L) {
-      // only a game with a play to draw: someone has the ball at a known spot. At halftime, the end of a quarter
-      // or a break the feed keeps a stale down & distance with no ball and no spot -- skip those games
+    // Gamecast: one live NFL game on a field, told through the fantasy leagues -- down & distance, the ball's
+    // spot, the first-down line, the last play drawn (and animated) as an arrow, and every fantasy starter in
+    // the game with whose team he's on, his live points and what the last play just did for him.
+    // Away team's end zone on the left, home's on the right.
+    gamecast(L, keepId) {
+      // only a game with a play to draw: someone has the ball at a known spot (not at halftime / a quarter break)
       const atBreak = (x) => /half|end of|end \d|delayed|^end/i.test(String(x.detail || '')) || /^end (quarter|half|game)/i.test(String(x.situation.last || ''));
       const live = D.nfl.games.filter((x) => x.state === 'in' && x.situation && x.situation.poss && x.situation.spot && !atBreak(x));
       if (!live.length) return null;
-      const starters = new Map();
-      for (const LL of leagues) for (const ps of LL.lineups.values()) for (const p of ps) if (!p.bench && p.tm) starters.set(p.tm, (starters.get(p.tm) || 0) + 1);
-      const n = (x) => (starters.get(x.home.abbr) || 0) + (starters.get(x.away.abbr) || 0);
-      // red zone first, then the games with the most fantasy starters; rotate through the rest
-      const ranked = live.slice().sort((a, b) => (b.situation.red - a.situation.red) || n(b) - n(a));
-      const g = ranked[gcTurn++ % ranked.length], s = g.situation, H = g.home, A = g.away;
+      // every fantasy starter in a game, from both leagues
+      const inGame = (x) => { const out = []; for (const LL of leagues) for (const [tid, ps] of LL.lineups) for (const p of ps) if (!p.bench && p.tm && (p.tm === x.home.abbr || p.tm === x.away.abbr)) out.push({ p, L: LL, tid }); return out; };
+      // refreshing in place keeps the same game; otherwise red zone first, then the most fantasy starters, rotating
+      const kept = keepId && live.find((x) => x.id === keepId);
+      const ranked = live.slice().sort((a, b) => (b.situation.red - a.situation.red) || inGame(b).length - inGame(a).length);
+      const g = kept || ranked[gcTurn++ % ranked.length], s = g.situation, H = g.home, A = g.away;
+      const fan = inGame(g);
       // the ball's spot on a 0..100 field (0 = the away goal line on the left, 100 = the home goal line on the right)
       const m = /^([A-Z]{2,4})\s+(\d{1,2})$/.exec(String(s.spot || '').trim());
       let x = 50; if (m) { const yd = Number(m[2]); x = m[1] === H.abbr ? 100 - yd : m[1] === A.abbr ? yd : 50; }
@@ -497,35 +499,59 @@
       const goalTo = dir < 0 ? 0 : 100, toGo = /goal/i.test(s.dd || '') ? Math.abs(goalTo - x) : s.dist;
       const fd = dir && toGo ? Math.max(0, Math.min(100, x + dir * toGo)) : null;
       const from = dir && s.gain != null && s.lastTeam === s.poss ? Math.max(0, Math.min(100, x - dir * s.gain)) : null;
-      const offense = s.poss === 'home' ? H : s.poss === 'away' ? A : null;
-      // field drawing: 1200 x 200; end zones 100 wide, 10 px a yard
-      const X = (yd) => 100 + yd * 10;
+      const offense = s.poss === 'home' ? H : A;
+      // the last play's fantasy players: ESPN writes "P.Mahomes" -- match first initial + last name
+      const SUF = /^(jr\.?|sr\.?|ii|iii|iv|v)$/i;
+      const tag = (n) => { const w = String(n || '').split(/\s+/).filter((t) => t && !SUF.test(t)); return w.length > 1 ? w[0][0] + '.' + w[w.length - 1] : null; };
+      const inLast = (p) => { const t = tag(p.n); return !!(t && s.last && s.last.toLowerCase().includes(t.toLowerCase())); };
+      // a new play animates; the same play on a 30-second refresh just redraws in place
+      const animate = gcSeenPlay.get(g.id) !== s.last; gcSeenPlay.set(g.id, s.last);
+      // field drawing: 1200 x 150; end zones 100 wide, 10 px a yard
+      const X = (yd) => 100 + yd * 10, FH = 150;
       let lines = '';
-      for (let yd = 5; yd < 100; yd += 5) lines += `<line x1="${X(yd)}" y1="0" x2="${X(yd)}" y2="200" stroke="rgba(255,255,255,${yd % 10 ? 0.25 : 0.55})" stroke-width="${yd % 10 ? 1.5 : 2.5}"/>`;
-      let nums = ''; for (let yd = 10; yd < 100; yd += 10) nums += `<text x="${X(yd)}" y="186" text-anchor="middle" class="gc-num">${yd <= 50 ? yd : 100 - yd}</text>`;
-      let stripes = ''; for (let k = 0; k < 10; k++) stripes += `<rect x="${X(k * 10)}" y="0" width="100" height="200" fill="${k % 2 ? '#2f8a3a' : '#35963f'}"/>`;
-      const ez = (t, x0, flip) => `<rect x="${x0}" y="0" width="100" height="200" fill="${esc(t.color)}"/><text x="${x0 + 50}" y="100" text-anchor="middle" dominant-baseline="middle" class="gc-ez" transform="rotate(${flip ? 90 : -90} ${x0 + 50} 100)">${esc(t.abbr)}</text>`;
-      const arrow = from != null && Math.abs(X(x) - X(from)) > 6 ? `<line x1="${X(from)}" y1="112" x2="${X(x) - dir * 14}" y2="112" stroke="#111" stroke-width="5"/><polygon points="${X(x)},112 ${X(x) - dir * 18},102 ${X(x) - dir * 18},122" fill="#111"/><circle cx="${X(from)}" cy="112" r="8" fill="#111"/>` : '';
-      const svg = `<svg class="gc-field" viewBox="0 0 1200 200" preserveAspectRatio="none">${stripes}${lines}${nums}${ez(A, 0, false)}${ez(H, 1100, true)}
-        <line x1="${X(x)}" y1="0" x2="${X(x)}" y2="200" stroke="#3b82f6" stroke-width="5"/>
-        ${fd != null && fd > 0 && fd < 100 ? `<line x1="${X(fd)}" y1="0" x2="${X(fd)}" y2="200" stroke="#facc15" stroke-width="5"/>` : ''}${arrow}</svg>`;
-      const pin = offense ? `<div class="gc-pin" style="left:${(X(x) / 1200 * 100).toFixed(2)}%">${offense.logo ? `<img src="${esc(offense.logo)}" alt="">` : `<b>${esc(offense.abbr)}</b>`}</div>` : '';
-      const downTxt = s.dd || (s.down ? `${['', '1st', '2nd', '3rd', '4th'][s.down] || s.down + 'th'} & ${s.dist}` : '—');
-      const drive = s.drive ? s.drive.split(',').slice(0, 2).join(',') : '—';
+      for (let yd = 5; yd < 100; yd += 5) lines += `<line x1="${X(yd)}" y1="0" x2="${X(yd)}" y2="${FH}" stroke="rgba(255,255,255,${yd % 10 ? 0.25 : 0.55})" stroke-width="${yd % 10 ? 1.5 : 2.5}"/>`;
+      let nums = ''; for (let yd = 10; yd < 100; yd += 10) nums += `<text x="${X(yd)}" y="${FH - 12}" text-anchor="middle" class="gc-num">${yd <= 50 ? yd : 100 - yd}</text>`;
+      let stripes = ''; for (let k = 0; k < 10; k++) stripes += `<rect x="${X(k * 10)}" y="0" width="100" height="${FH}" fill="${k % 2 ? '#2f8a3a' : '#35963f'}"/>`;
+      const ez = (t, x0, flip) => `<rect x="${x0}" y="0" width="100" height="${FH}" fill="${esc(t.color)}"/><text x="${x0 + 50}" y="${FH / 2}" text-anchor="middle" dominant-baseline="middle" class="gc-ez" transform="rotate(${flip ? 90 : -90} ${x0 + 50} ${FH / 2})">${esc(t.abbr)}</text>`;
+      const ay = FH * 0.55, len = from != null ? Math.abs(X(x) - X(from)) : 0;
+      const arrow = from != null && len > 6 ? `<g class="gc-play${animate ? ' anim' : ''}"><line x1="${X(from)}" y1="${ay}" x2="${X(x) - dir * 14}" y2="${ay}" stroke="#111" stroke-width="5" style="--len:${len}"/><polygon class="gc-head" points="${X(x)},${ay} ${X(x) - dir * 18},${ay - 10} ${X(x) - dir * 18},${ay + 10}" fill="#111"/><circle cx="${X(from)}" cy="${ay}" r="8" fill="#111"/></g>` : '';
+      const svg = `<svg class="gc-field" viewBox="0 0 1200 ${FH}" preserveAspectRatio="none">${stripes}${lines}${nums}${ez(A, 0, false)}${ez(H, 1100, true)}
+        <line class="gc-los" x1="${X(x)}" y1="0" x2="${X(x)}" y2="${FH}" stroke="#3b82f6" stroke-width="5"/>
+        ${fd != null && fd > 0 && fd < 100 ? `<line class="gc-fd${animate ? ' anim' : ''}" x1="${X(fd)}" y1="0" x2="${X(fd)}" y2="${FH}" stroke="#facc15" stroke-width="5"/>` : ''}${arrow}</svg>`;
+      const pct = (yd) => (X(yd) / 1200 * 100).toFixed(2) + '%';
+      const pinStart = animate && from != null ? from : x;
+      const pin = `<div class="gc-pin${animate && from != null ? ' anim' : ''}" id="gcPin" data-to="${pct(x)}" style="left:${pct(pinStart)}">${offense.logo ? `<img src="${esc(offense.logo)}" alt="">` : `<b>${esc(offense.abbr)}</b>`}</div>`;
+      const downTxt = s.dd || (s.down ? `${['', '1st', '2nd', '3rd', '4th'][s.down] || s.down + 'th'} & ${s.dist}` : '');
+      const drive = s.drive ? s.drive.split(',').slice(0, 2).join(',') : '';
       const hwp = s.homeWp != null ? Math.round(s.homeWp * (s.homeWp <= 1 ? 100 : 1)) : null;
       const team = (t, side) => `<div class="gc-tm ${side}">${t.logo ? `<img src="${esc(t.logo)}" alt="">` : ''}<span class="gc-ab">${esc(t.abbr)}${offense === t ? ' <i class="poss">●</i>' : ''}</span><span class="gc-sc">${t.score}</span></div>`;
+      // the fantasy side: each NFL team's fantasy starters, the ones in the last play first, then by points
+      const now = Date.now(), recent = (f) => { const d = ptsDelta.get(f.L.id + ':' + f.p.id); return d && now - d.t < 4 * 60 * 1000 && Math.abs(d.d) >= 0.05 ? d.d : 0; };
+      const col = (t) => fan.filter((f) => f.p.tm === t.abbr).sort((a, b) => (inLast(b.p) - inLast(a.p)) || b.p.pts - a.p.pts).slice(0, 4);
+      const chip = (f) => { const ft = T(f.L, f.tid), d = recent(f), hit = inLast(f.p);
+        return `<div class="gc-fp${hit ? ' hit' : ''}">${headshot(f.p.id, f.p.tm, 'hs-sm')}<span class="gc-fn"><b>${esc(f.p.n)}</b><em>${esc(f.p.pos)} · <span style="color:${esc(ft.color)}">${esc(ft.name)}</span>${leagues.length > 1 ? ' · ' + esc(f.L.name) : ''}</em></span>${d ? `<span class="gc-d ${d > 0 ? 'up' : 'dn'}">${d > 0 ? '+' : ''}${fmt(d)}</span>` : ''}<b class="gc-pts">${fmt(f.p.pts)}</b></div>`; };
+      const colHtml = (t) => { const c = col(t); return `<div class="gc-fc"><h5>${esc(t.abbr)}${offense === t ? ' <span>on offense</span>' : ''}</h5>${c.length ? c.map(chip).join('') : '<div class="gc-none">No fantasy starters</div>'}</div>`; };
+      const hits = fan.filter((f) => inLast(f.p));
       const html = `<div class="gc">
-        <div class="gc-top">${team(A, 'a')}<div class="gc-clock"><b>${esc(g.detail || '')}</b>${s.red ? '<em>RED ZONE</em>' : ''}${n(g) ? `<span>${n(g)} fantasy starter${n(g) === 1 ? '' : 's'} in this game</span>` : ''}</div>${team(H, 'h')}</div>
-        <div class="gc-stats"><div><small>Down</small><b>${esc(downTxt)}</b></div><div><small>Ball on</small><b>${esc(s.spot || '—')}</b></div><div><small>Drive</small><b>${esc(drive)}</b></div></div>
+        <div class="gc-top">${team(A, 'a')}<div class="gc-clock"><b>${esc(g.detail || '')}</b>${s.red ? '<em>RED ZONE</em>' : ''}${fan.length ? `<span>${fan.length} fantasy starter${fan.length === 1 ? '' : 's'} in this game</span>` : ''}</div>${team(H, 'h')}</div>
+        <div class="gc-stats"><div><small>Down</small><b>${esc(downTxt || '—')}</b></div><div><small>Ball on</small><b>${esc(s.spot)}</b></div><div><small>Drive</small><b>${esc(drive || '—')}</b></div></div>
         <div class="gc-wrap">${pin}${svg}</div>
-        ${s.last ? `<div class="gc-last"><small>Last play</small><span>${esc(s.last)}</span></div>` : ''}
-        ${hwp != null ? `<div class="gc-wp"><span style="width:${100 - hwp}%;background:${esc(A.color)}">${100 - hwp}%</span><span style="width:${hwp}%;background:${esc(H.color)}">${hwp}%</span></div>` : ''}
+        ${s.last ? `<div class="gc-last${animate ? ' anim' : ''}"><small>Last play</small><span>${esc(s.last)}</span></div>` : ''}
+        ${fan.length ? `<div class="gc-fan">${colHtml(A)}${colHtml(H)}</div>` : ''}
+        ${hwp != null ? `<div class="gc-wp"><span style="width:${100 - hwp}%;background:${esc(A.color)}">${A.abbr} ${100 - hwp}%</span><span style="width:${hwp}%;background:${esc(H.color)}">${hwp}% ${H.abbr}</span></div>` : ''}
       </div>`;
-      const who = offense ? offense.name : 'The offense';
-      const line = voice(L) === 'pro'
-        ? (s.red ? `${who} are in the red zone: ${downTxt} at the ${s.spot}.` : `${A.name} ${A.score}, ${H.name} ${H.score}. ${who} with the ball, ${downTxt} at the ${s.spot}.`)
-        : (s.red ? `Red zone alert! ${who} are knocking on the door.` : `${who} have the ball — ${downTxt} at the ${s.spot}. Let’s go!`);
-      return { key: 'gamecast', title: Lines.segmentTitle('gamecast', voice(L)), html, dur: 15000, line };
+      // the anchor talks fantasy first: who the last play just paid (or cost), then the red zone, then the situation
+      const pro = voice(L) === 'pro', who = offense.name, last = (n) => String(n).split(/\s+/).filter((t) => !SUF.test(t)).pop();
+      const hit = hits.map((f) => ({ f, d: recent(f) })).sort((a, b) => Math.abs(b.d) - Math.abs(a.d))[0];
+      const owners = (f) => [...new Set(fan.filter((o) => o.p.id === f.p.id).map((o) => T(o.L, o.tid).name))].join(' and ');
+      const line = hit && hit.d >= 0.1
+        ? (pro ? `${last(hit.f.p.n)} just added ${fmt(hit.d)} for ${owners(hit.f)}. ${downTxt} at the ${s.spot}.` : `Cha-ching! ${last(hit.f.p.n)} just put up ${fmt(hit.d)} for ${owners(hit.f)}!`)
+        : hit && hit.d <= -0.1
+        ? (pro ? `That one hurt: ${last(hit.f.p.n)} loses ${fmt(-hit.d)} for ${owners(hit.f)}.` : `Ouch! ${last(hit.f.p.n)} just cost ${owners(hit.f)} ${fmt(-hit.d)}.`)
+        : s.red ? (pro ? `${who} are in the red zone, ${downTxt} at the ${s.spot}${fan.some((f) => f.p.tm === offense.abbr) ? ` -- ${fan.filter((f) => f.p.tm === offense.abbr).length} fantasy starters on this offense` : ''}.` : `Red zone alert! ${who} are knocking on the door.`)
+        : (pro ? `${A.name} ${A.score}, ${H.name} ${H.score}. ${who} with the ball, ${downTxt} at the ${s.spot}.` : `${who} have the ball — ${downTxt} at the ${s.spot}. Let’s go!`);
+      return { key: 'gamecast', gameId: g.id, title: Lines.segmentTitle('gamecast', voice(L)), html, dur: 16000, line,
+        after() { const pinEl = $('gcPin'); if (pinEl && pinEl.classList.contains('anim')) setTimeout(() => { pinEl.style.left = pinEl.dataset.to; }, 450); } };
     },
     // ---- season analysis (desk-analytics.js) ----
     drama(L) {
@@ -2084,6 +2110,7 @@
     await Promise.all([D.refreshNfl(), ...leagues.map((L) => D.refreshLeague(L).catch((e) => { ok = false; console.warn('refresh failed', L.slug, e); }))]);
     if (window.DeskFx) DeskFx.refreshResult(ok);
     D.refreshNews().catch(() => {});
+    for (const LL of leagues) for (const ps of LL.lineups.values()) for (const p of ps) { const k = LL.id + ':' + p.id, v = Number(p.pts) || 0, was = ptsSeen.get(k); if (was != null && Math.abs(v - was) >= 0.05) ptsDelta.set(k, { d: v - was, t: Date.now() }); ptsSeen.set(k, v); }
     checkMode(true);
     if (recordsReady) checkRecords(false);
     if (playoffsReady) checkPlayoffs(false);
@@ -2104,7 +2131,7 @@
       if (c.key === 'champLive') s = SEGMENTS.champLive(cur);
       else if (c.key === 'swing') s = SEGMENTS.swing(cur, m); // same game, fresh numbers (it used to turn into a plain spotlight)
       else { s = SEGMENTS.spotlight(cur, m); if (s) s.key = c.key; }
-    } else s = c.key === 'need' ? SEGMENTS.need(cur, c.needIds) : c.key === 'focus' ? SEGMENTS.focus(cur, c.teamId) : c.key === 'pstar' ? SEGMENTS.pstar(cur, c.pid) : SEGMENTS[c.key](cur);
+    } else s = c.key === 'need' ? SEGMENTS.need(cur, c.needIds) : c.key === 'gamecast' ? SEGMENTS.gamecast(cur, c.gameId) : c.key === 'focus' ? SEGMENTS.focus(cur, c.teamId) : c.key === 'pstar' ? SEGMENTS.pstar(cur, c.pid) : SEGMENTS[c.key](cur);
     return s;
   }
   function refreshSegment() {
