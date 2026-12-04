@@ -5,9 +5,11 @@ name: Render the roll-call cinematic
 # entry and opens a pull request with the finished video.
 #
 # On one machine the film takes a day or more (software WebGL, every frame several motion-blur sub-frames);
-# here it is 24 runners x 3 render workers = 72 slices, each a few dozen frames.
+# here it is 48 runners x 3 render workers = 144 slices of ~16 frames, each runner done in about 3 hours.
 #
-# Run it by hand from the Actions tab: "Run workflow", pick day or night.
+# Run it by hand from the Actions tab: "Run workflow", pick day or night. If a run didn't finish (a runner hit
+# GitHub's 6-hour limit), run it again with that run's id in "Pick up from run": every frame already rendered
+# there is kept and only the missing ones are rendered. (The run id is the number in the run page's URL.)
 on:
   workflow_dispatch:
     inputs:
@@ -16,13 +18,18 @@ on:
         type: choice
         options: [day, night]
         default: day
+      resume_run:
+        description: 'Pick up from run (id of an earlier run of this workflow; blank = start fresh)'
+        type: string
+        default: ''
 
 permissions:
   contents: write
   pull-requests: write
+  actions: read
 
 env:
-  RUNNERS: 24
+  RUNNERS: 48
   PER_RUNNER: 3
 
 jobs:
@@ -81,12 +88,13 @@ jobs:
 
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 355
     strategy:
       fail-fast: false
-      max-parallel: 20
+      max-parallel: 17 # (GitHub runs 20 jobs at once on a free account: leave room for the poller and the check)
       matrix:
-        runner: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
+        runner: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
+                 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]
     steps:
       - uses: actions/checkout@v4
 
@@ -99,7 +107,33 @@ jobs:
           npm install --no-save --no-package-lock playwright@1.48.2
           npx playwright install --with-deps chromium
 
+      - name: Frames already rendered by an earlier run
+        if: inputs.resume_run != ''
+        uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          path: earlier
+          merge-multiple: true
+          run-id: ${{ inputs.resume_run }}
+          github-token: ${{ github.token }}
+
+      - name: Keep this runner's share of them
+        run: |
+          # (frame f belongs to slice f % N; this runner owns slices runner*PER_RUNNER .. +PER_RUNNER-1. Keeping
+          # exactly those means this run's artifacts alone hold every frame rendered so far, so runs can chain)
+          N=$((RUNNERS * PER_RUNNER)); lo=$(( ${{ matrix.runner }} * PER_RUNNER )); hi=$(( lo + PER_RUNNER - 1 ))
+          mkdir -p frames
+          if [ -d earlier ]; then
+            for f in earlier/[0-9][0-9][0-9][0-9].jpg; do [ -e "$f" ] || continue
+              n=$((10#$(basename "$f" .jpg))); s=$(( n % N ))
+              if [ $s -ge $lo ] && [ $s -le $hi ] && [ $(stat -c %s "$f") -gt 10000 ]; then mv "$f" frames/; fi
+            done
+            cp earlier/res-*.json frames/ 2>/dev/null || true; rm -rf earlier
+          fi
+          echo "kept $(ls frames | grep -c '\.jpg$') frames from the earlier run"
+
       - name: Render this runner's slices
+        timeout-minutes: 330 # (stops before the job's limit, so the frames so far are still saved below)
         run: |
           N=$((RUNNERS * PER_RUNNER)); FLAG=""; [ "${{ inputs.version }}" = night ] && FLAG="--night"
           mkdir -p frames
@@ -117,6 +151,7 @@ jobs:
           ls frames | grep -c '\.jpg$'
 
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: frames-${{ matrix.runner }}
           path: frames/
@@ -124,6 +159,7 @@ jobs:
 
   assemble:
     needs: render
+    if: ${{ !cancelled() }} # (also when some runners ran out of time: it then lists what's missing)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -146,7 +182,13 @@ jobs:
           have=$(ls frames | grep -c '^[0-9]\{4\}\.jpg$')
           echo "frames: $have of $want"
           missing=$(node -e "const fs=require('fs');const m=[];for(let i=0;i<$want;i++){const f='frames/'+String(i).padStart(4,'0')+'.jpg';if(!fs.existsSync(f)||fs.statSync(f).size<10000)m.push(i)}console.log(m.join(' '))")
-          if [ -n "$missing" ]; then echo "missing frames: $missing"; exit 1; fi
+          if [ -n "$missing" ]; then
+            cnt=$(echo $missing | wc -w)
+            echo "missing frames: $missing"
+            { echo "## Not finished: $cnt of $want frames still to render"; echo "";
+              echo "Run the workflow again with **Pick up from run** = \`${{ github.run_id }}\` (same film): it keeps the $have frames rendered here and renders only the missing ones."; } >> $GITHUB_STEP_SUMMARY
+            exit 1
+          fi
 
       - name: Encode with the soundtrack
         run: |
