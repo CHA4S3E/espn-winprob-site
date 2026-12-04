@@ -1,0 +1,131 @@
+name: Render the roll-call cinematic
+
+# Renders the full-quality world roll call (the kickoff film), split across many runners at once, then
+# stitches the frames, adds the soundtrack (scripts/audio/rollcall-{day,night}.m4a), updates the manifest
+# entry and opens a pull request with the finished video.
+#
+# On one machine the film takes a day or more (software WebGL, every frame several motion-blur sub-frames);
+# here it is 24 runners x 3 render workers = 72 slices, each a few dozen frames.
+#
+# Run it by hand from the Actions tab: "Run workflow", pick day or night.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Which film'
+        type: choice
+        options: [day, night]
+        default: day
+
+permissions:
+  contents: write
+  pull-requests: write
+
+env:
+  RUNNERS: 24
+  PER_RUNNER: 3
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        runner: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install the renderer (Playwright Chromium)
+        run: |
+          npm install --no-save --no-package-lock playwright@1.48.2
+          npx playwright install --with-deps chromium
+
+      - name: Render this runner's slices
+        run: |
+          N=$((RUNNERS * PER_RUNNER)); FLAG=""; [ "${{ inputs.version }}" = night ] && FLAG="--night"
+          mkdir -p frames
+          for k in $(seq 0 $((PER_RUNNER - 1))); do
+            i=$(( ${{ matrix.runner }} * PER_RUNNER + k ))
+            # (retries: a slice skips the frames it already has, so a crash only costs the frame in progress)
+            ( for a in 1 2 3 4 5; do
+                CINE_SUBFRAMES=6 CINE_LOD=3 CINE_SHARD=$i/$N node scripts/render-cinematics.js --rollcall $FLAG --preview --out=$PWD/frames >> log-$i.txt 2>&1 && break
+                echo "slice $i attempt $a failed" >> log-$i.txt; sleep 5
+              done ) &
+            sleep 20
+          done
+          wait
+          tail -n 3 log-*.txt
+          ls frames | grep -c '\.jpg$'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-${{ matrix.runner }}
+          path: frames/
+          retention-days: 3
+
+  assemble:
+    needs: render
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          path: frames
+          merge-multiple: true
+
+      - name: Check every frame is there
+        run: |
+          total=$(node -e "console.log(require('./frames/res-0.json').total)")
+          fps=$(node -e "console.log(require('./frames/res-0.json').fps)")
+          want=$(node -e "console.log(Math.round($total * $fps))")
+          have=$(ls frames | grep -c '^[0-9]\{4\}\.jpg$')
+          echo "frames: $have of $want"
+          missing=$(node -e "const fs=require('fs');const m=[];for(let i=0;i<$want;i++){const f='frames/'+String(i).padStart(4,'0')+'.jpg';if(!fs.existsSync(f)||fs.statSync(f).size<10000)m.push(i)}console.log(m.join(' '))")
+          if [ -n "$missing" ]; then echo "missing frames: $missing"; exit 1; fi
+
+      - name: Encode with the soundtrack
+        run: |
+          V=${{ inputs.version }}; FILE=docs/cinematics/rollcall.mp4; [ $V = night ] && FILE=docs/cinematics/rollcall-night.mp4
+          enc() { ffmpeg -y -loglevel error -framerate 30 -i frames/%04d.jpg -i scripts/audio/rollcall-$V.m4a -map 0:v -map 1:a \
+            -c:v libx264 -preset slow -tune film -crf $1 -pix_fmt yuv420p -c:a copy -shortest -movflags +faststart "$FILE"; }
+          enc 23
+          # (GitHub refuses files over 100 MB)
+          if [ $(stat -c %s "$FILE") -gt 95000000 ]; then enc 26; fi
+          ls -la "$FILE"
+
+      - name: Update the manifest
+        run: |
+          node -e "
+            const fs = require('fs'), r = require('./frames/res-0.json'), night = '${{ inputs.version }}' === 'night';
+            const p = 'docs/cinematics/manifest.json', m = JSON.parse(fs.readFileSync(p, 'utf8'));
+            m[night ? 'rollcallNight' : 'rollcall'] = { file: night ? 'cinematics/rollcall-night.mp4' : 'cinematics/rollcall.mp4', kind: 'world', night, stamp: r.stamp, bpm: 104, trackEnd: r.trackEnd, total: r.total, slots: r.slots, music: true, musicGain: 0.38 };
+            fs.writeFileSync(p, JSON.stringify(m, null, 1));
+          "
+
+      - name: Open a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=${{ inputs.version }}
+          branch="auto/rollcall-$V-$(date +%Y%m%d-%H%M)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add docs/cinematics
+          git commit -m "Roll call ($V): full-quality render with its soundtrack"
+          git push -u origin "$branch"
+          gh pr create --base main --head "$branch" \
+            --title "Roll-call cinematic ($V): final render" \
+            --body "The full-quality $V roll call, rendered across many runners by the render-rollcall workflow, with its soundtrack. Merging puts it on the desk."

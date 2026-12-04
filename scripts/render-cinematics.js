@@ -227,6 +227,9 @@ const PAGE = `<!doctype html><meta charset="utf-8">
         const geo = await (await fetch('cinematics/world-geo.json')).json();
         return DeskWorld.render(document.getElementById('host'), { geo, branford: world.branford, northeast: world.northeast, landmarks, night, lodScale: lod, cull: !!cull, subframes: sub, record: { fps, shard: [shI, shN], skip, onFrame: (cv, i) => window.savePv(i, cv.toDataURL('image/jpeg', 0.92)) } });
       }, { world, fps, sub, landmarks: spotsCfg.landmarks || {}, night: NIGHT, shI, shN, lod: Number(process.env.CINE_LOD) || 1, cull: !!process.env.CINE_CULL, skip: fs.readdirSync(out).filter((f) => /^\d{4}\.jpg$/.test(f) && fs.statSync(path.join(out, f)).size > 10000).map((f) => Number(f.slice(0, 4))) });
+      // the film's timing (and the stamp the weekly re-record checks), so a sharded render can be assembled and
+      // published elsewhere (the render-rollcall workflow) with a correct manifest entry
+      fs.writeFileSync(path.join(out, `res-${shI}.json`), JSON.stringify({ trackEnd: res.trackEnd, total: res.total, slots: res.slots, stamp: rcStampAll, night: NIGHT, fps }));
       if (shN > 1) { console.log(`preview shard ${shI}/${shN} done | ${((Date.now() - t0) / 60000).toFixed(0)} min`); return; }
       const file = path.join(out, (NIGHT ? 'preview-night' : 'preview-day') + '.mp4');
       execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', path.join(out, '%04d.jpg'), '-vf', 'scale=1920:1080:flags=lanczos', '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', file]);
