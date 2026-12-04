@@ -18,6 +18,10 @@ on:
         type: choice
         options: [day, night]
         default: day
+      check_only:
+        description: 'Only the 15-minute check (renders 3 frames and compares them); no full render'
+        type: boolean
+        default: false
       resume_run:
         description: 'Pick up from run (id of an earlier run of this workflow; blank = start fresh)'
         type: string
@@ -46,10 +50,14 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install the renderer (Playwright Chromium + ffmpeg)
+      # The same browser build and fonts as the machine the reference frames came from: an older Chromium
+      # and missing fonts (Inter for sans-serif and the emblems' lettering) drew the emblems and signs differently
+      - name: Install the renderer (Playwright Chromium, fonts, ffmpeg)
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
-          npm install --no-save --no-package-lock playwright@1.48.2
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-inter fonts-liberation fonts-liberation2 fonts-noto-color-emoji fonts-dejavu-core
+          sudo cp scripts/fonts/56-prefer-inter.conf /etc/fonts/conf.d/ && fc-cache -f >/dev/null
+          echo "sans-serif -> $(fc-match sans-serif)"; echo "Arial -> $(fc-match Arial)"
+          npm install --no-save --no-package-lock playwright@1.63.0
           npx playwright install --with-deps chromium
 
       - name: Render frames 300, 900 and 1200
@@ -74,8 +82,13 @@ jobs:
             if [ ! -f "$ref" ]; then echo "- frame $f: rendered (no reference to compare for $V; see the images)" >> $GITHUB_STEP_SUMMARY; cp "$new" check/side-$f.jpg; continue; fi
             psnr=$(ffmpeg -i "$new" -i "$ref" -lavfi psnr -f null - 2>&1 | grep -o 'average:[0-9.inf]*' | cut -d: -f2)
             ffmpeg -y -loglevel error -i "$ref" -i "$new" -filter_complex "[0]scale=960:-1[a];[1]scale=960:-1[b];[a][b]hstack" check/side-$f.jpg
-            verdict="looks the same"; awk "BEGIN{exit !($psnr < 32)}" && verdict="**DIFFERENT — look at the images before merging**"
+            # (identical frames give "inf"; anything 35 dB and up is the same picture to the eye)
+            if [ -z "$psnr" ]; then verdict="could not compare"
+            elif [ "$psnr" = inf ]; then verdict="identical, pixel for pixel"
+            elif awk "BEGIN{exit !($psnr < 32)}"; then verdict="**DIFFERENT — look at the images before merging**"
+            else verdict="looks the same"; fi
             echo "- frame $f (at $((10#$f / 30)) s): match ${psnr} dB — ${verdict}" >> $GITHUB_STEP_SUMMARY
+            echo "frame $f: match ${psnr} dB — ${verdict}" # (also in the log)
           done
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "(35 dB and up: the same picture. Side-by-side images, reference on the left: the **check** artifact below.)" >> $GITHUB_STEP_SUMMARY
@@ -87,6 +100,7 @@ jobs:
           retention-days: 7
 
   render:
+    if: ${{ !inputs.check_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 355
     strategy:
@@ -102,9 +116,14 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install the renderer (Playwright Chromium)
+      # The same browser build and fonts as the machine the reference frames came from: an older Chromium
+      # and missing fonts (Inter for sans-serif and the emblems' lettering) drew the emblems and signs differently
+      - name: Install the renderer (Playwright Chromium, fonts, ffmpeg)
         run: |
-          npm install --no-save --no-package-lock playwright@1.48.2
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-inter fonts-liberation fonts-liberation2 fonts-noto-color-emoji fonts-dejavu-core
+          sudo cp scripts/fonts/56-prefer-inter.conf /etc/fonts/conf.d/ && fc-cache -f >/dev/null
+          echo "sans-serif -> $(fc-match sans-serif)"; echo "Arial -> $(fc-match Arial)"
+          npm install --no-save --no-package-lock playwright@1.63.0
           npx playwright install --with-deps chromium
 
       - name: Frames already rendered by an earlier run
@@ -159,7 +178,7 @@ jobs:
 
   assemble:
     needs: render
-    if: ${{ !cancelled() }} # (also when some runners ran out of time: it then lists what's missing)
+    if: ${{ !cancelled() && !inputs.check_only }} # (also when some runners ran out of time: it then lists what's missing)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
