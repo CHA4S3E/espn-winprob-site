@@ -1,0 +1,5 @@
+4
+model name	: Intel(R) Xeon(R) Processor @ 2.30GHz
+13
+Inter-Regular.otf: "Inter" "Regular"
+LiberationSans-Regular.ttf: "Liberation Sans" "Regular"
