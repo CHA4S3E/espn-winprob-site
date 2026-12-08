@@ -329,6 +329,67 @@ body.ui #controls, #controls:focus-within { opacity: 1; }
 .gc-fd.anim { opacity: 0; animation: gcFade .5s 1.6s forwards; }
 .gc-last.anim span { animation: gcIn .6s 1.5s both; }
 @keyframes gcDraw { to { stroke-dashoffset: 0; } } @keyframes gcFade { to { opacity: 1; } } @keyframes gcIn { from { opacity: 0; transform: translateY(6px); } }
+
+/* ---- big moments: touchdown takeover + lead-change flip ---- */
+#bigFx { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; z-index: 21; display: none; overflow: visible; pointer-events: none; color: #fff; perspective: 1600px; }
+#frame.shake { animation: shake .6s cubic-bezier(.36,.07,.19,.97) both; }
+@keyframes shake { 10%, 90% { transform: translate(-3px, 2px); } 20%, 80% { transform: translate(7px, -4px); } 30%, 50%, 70% { transform: translate(-12px, 5px); } 40%, 60% { transform: translate(12px, -5px); } }
+/* touchdown */
+#bigFx.td .td-slab { position: absolute; inset: -60% -70%; background: linear-gradient(115deg, var(--c2) 0%, var(--c) 45%, var(--c3) 52%, var(--c) 60%, var(--c2) 100%); transform: translateX(-120%) skewX(-18deg); transition: transform .38s cubic-bezier(.7,0,.2,1); }
+#bigFx.td .td-slab.b { inset: 58% -70% -60%; background: #05070d; transform: translateX(120%) skewX(-18deg); transition-delay: .08s; border-top: 10px solid var(--c3); }
+#bigFx.td.go .td-slab { transform: translateX(0) skewX(-18deg); }
+#bigFx.td .td-rays { position: absolute; left: 50%; top: 44%; width: 3000px; height: 3000px; margin: -1500px 0 0 -1500px; opacity: 0; background: repeating-conic-gradient(from 0deg, rgba(255,255,255,.16) 0 6deg, transparent 6deg 18deg); transition: opacity .6s .3s; animation: tdSpin 9s linear infinite; mix-blend-mode: overlay; }
+#bigFx.td.go .td-rays { opacity: 1; }
+@keyframes tdSpin { to { transform: rotate(360deg); } }
+#bigFx.td .td-emb { position: absolute; left: 50px; top: 50px; width: 370px; height: auto; filter: drop-shadow(0 0 40px var(--c3)) drop-shadow(0 20px 30px rgba(0,0,0,.6)); opacity: 0; transform: scale(.4) rotate(-25deg); transition: all .6s cubic-bezier(.2,1.4,.4,1) .25s; }
+#bigFx.td .td-emb.flat { display: grid; place-items: center; font-size: 220px; }
+#bigFx.td.go .td-emb { opacity: 1; transform: none; }
+#bigFx.td .td-spark { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+#bigFx.td .td-word { position: absolute; left: 0; right: 0; top: 330px; text-align: center; font: italic 900 230px/1 'Barlow Condensed', 'Arial Narrow', sans-serif; letter-spacing: -.01em; white-space: nowrap; }
+#bigFx.td .td-word span { display: inline-block; opacity: 0; transform: translateY(-260px) scale(2.4); filter: blur(10px); color: #fff; text-shadow: 0 6px 0 var(--c2), 0 14px 40px rgba(0,0,0,.55), 0 0 60px var(--c3); }
+#bigFx.td.go .td-word span { animation: tdDrop .42s cubic-bezier(.2,1.5,.5,1) both; animation-delay: calc(.15s + var(--i) * .07s); }
+@keyframes tdDrop { to { opacity: 1; transform: none; filter: none; } }
+#bigFx.td .td-hs { position: absolute; right: 40px; bottom: 120px; width: 640px; height: auto; transform: translateY(120%); transition: transform .55s cubic-bezier(.2,1,.3,1) .5s; filter: drop-shadow(0 0 30px rgba(0,0,0,.5)); }
+#bigFx.td.go .td-hs { transform: none; }
+#bigFx.td .td-info { position: absolute; left: 120px; bottom: 150px; max-width: 1120px; opacity: 0; transform: translateX(-60px); transition: all .45s ease .95s; }
+#bigFx.td.go .td-info { opacity: 1; transform: none; }
+#bigFx.td .td-info b { display: block; font: italic 800 84px/1 'Barlow Condensed', sans-serif; text-transform: uppercase; letter-spacing: .01em; }
+#bigFx.td .td-info span { display: block; margin-top: 10px; font: 700 32px/1.2 'Inter', sans-serif; color: rgba(255,255,255,.85); }
+#bigFx.td .td-info i { font-style: normal; color: var(--c3); }
+#bigFx.td.out > * { transition: transform .45s cubic-bezier(.7,0,.3,1), opacity .4s !important; transform: translateX(110%) skewX(-18deg) !important; opacity: 0 !important; animation: none !important; }
+/* lead change */
+#bigFx.lf .lf-dim { position: absolute; inset: -1200px; background: radial-gradient(ellipse at 50% 50%, rgba(2,4,12,.55), rgba(2,4,12,.92)); opacity: 0; transition: opacity .4s; }
+#bigFx.lf.go .lf-dim { opacity: 1; }
+#bigFx.lf .lf-k { position: absolute; left: 50%; top: 150px; transform: translate(-50%, -40px); opacity: 0; padding: 10px 34px; background: #e11d2e; font: italic 900 52px/1 'Barlow Condensed', sans-serif; letter-spacing: .08em; clip-path: polygon(3% 0, 100% 0, 97% 100%, 0 100%); transition: all .4s cubic-bezier(.2,1.4,.4,1) .15s; }
+#bigFx.lf.go .lf-k { opacity: 1; transform: translate(-50%, 0); }
+#bigFx.lf .lf-card { position: absolute; left: 50%; top: 250px; width: 1240px; height: 470px; margin-left: -620px; transform-style: preserve-3d; transform: translateY(80px) rotateX(-12deg); opacity: 0; transition: transform .5s cubic-bezier(.2,1.2,.4,1), opacity .35s; }
+#bigFx.lf.go .lf-card { transform: none; opacity: 1; }
+#bigFx.lf.flip .lf-card { transform: rotateX(-180deg); transition: transform .85s cubic-bezier(.5,-0.35,.3,1.35); }
+#bigFx.lf .lf-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; display: flex; align-items: center; gap: 44px; padding: 34px; border-radius: 22px;
+  background: linear-gradient(135deg, var(--c2), #05070d 75%); border: 4px solid var(--c); box-shadow: 0 30px 80px rgba(0,0,0,.6), 0 0 60px color-mix(in srgb, var(--c) 45%, transparent); overflow: hidden; }
+#bigFx.lf .lf-face.back { transform: rotateX(180deg); }
+#bigFx.lf .lf-face.back::before { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 30% 50%, var(--c), transparent 70%); opacity: 0; transform: scale(.2); }
+#bigFx.lf.flip .lf-face.back::before { animation: lfFlood 1.3s ease-out .5s both; }
+@keyframes lfFlood { 0% { opacity: .95; transform: scale(.2); } 100% { opacity: .35; transform: scale(1.6); } }
+#bigFx.lf .lf-media { position: relative; flex: none; width: 640px; height: 360px; border-radius: 14px; overflow: hidden; background: #000; display: grid; place-items: center; }
+#bigFx.lf .lf-media img, #bigFx.lf .lf-media video { width: 100%; height: 100%; object-fit: cover; }
+#bigFx.lf .lf-media .lf-emb { width: 300px; height: 300px; object-fit: contain; background: transparent; }
+#bigFx.lf .lf-media .lf-emb.flat { display: grid; place-items: center; font-size: 160px; }
+#bigFx.lf.flip .lf-emb.spin { animation: lfSpin 1.2s cubic-bezier(.2,.8,.3,1) .45s both; }
+@keyframes lfSpin { from { transform: rotateY(-540deg) scale(.3); opacity: 0; } to { transform: none; opacity: 1; } }
+#bigFx.lf .lf-txt { position: relative; min-width: 0; }
+#bigFx.lf .lf-txt small { font: 800 22px/1 'Inter', sans-serif; letter-spacing: .16em; color: var(--c); filter: brightness(1.4); }
+#bigFx.lf .lf-txt b { display: block; margin: 12px 0 6px; font: italic 800 60px/1 'Barlow Condensed', sans-serif; text-transform: uppercase; overflow-wrap: anywhere; }
+#bigFx.lf .lf-sc { font: 800 120px/1 'Barlow Condensed', sans-serif; }
+#bigFx.lf .lf-txt span { font: 700 28px 'Inter', sans-serif; color: rgba(255,255,255,.8); } #bigFx.lf .lf-txt em { font-style: normal; color: #fff; font-weight: 900; }
+#bigFx.lf .lf-vs { position: absolute; left: 0; right: 0; top: 760px; text-align: center; font: 700 30px 'Inter', sans-serif; color: rgba(255,255,255,.75); opacity: 0; transition: opacity .4s .6s; }
+#bigFx.lf.go .lf-vs { opacity: 1; }
+#bigFx.lf .lf-spark { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+#bigFx.lf.out .lf-card { transform: rotateX(-180deg) scale(.85) translateY(-40px); opacity: 0; transition: all .4s ease-in; }
+#bigFx.lf.out .lf-dim, #bigFx.lf.out .lf-k, #bigFx.lf.out .lf-vs { opacity: 0; transition: opacity .4s; }
+/* the matchup's own scoreboard card flips to match */
+.sb.lc-flip { animation: lcFlip .9s cubic-bezier(.5,-0.3,.3,1.3); }
+@keyframes lcFlip { 0% { transform: perspective(900px) rotateX(0); } 50% { transform: perspective(900px) rotateX(90deg); box-shadow: 0 0 0 4px var(--accent); } 100% { transform: perspective(900px) rotateX(0); } }
 @media (prefers-reduced-motion: reduce) { .gc-pin { transition: none; } .gc-play.anim line, .gc-play.anim .gc-head, .gc-fd.anim, .gc-last.anim span { animation: none; opacity: 1; stroke-dashoffset: 0; } }
 .nfl-ic { width: 30px; height: 30px; vertical-align: middle; margin: 0 8px; } .nflw { font-weight: 800; } .lg.nfl { background: #013369; color: #fff; }
 /* ---- the doors (desk.js doors): two team panels close over the screen, then open on the next segment ---- */
@@ -815,6 +876,7 @@ html[data-champ="on"] #tv::after { content: ''; position: absolute; inset: -30%;
   <div id="ticker"><div id="tickerLabel"></div><div id="tickerTrack"><div id="tickerRun"></div></div></div>
   </div>
   <div id="breaking"><div class="bg"></div><div class="stripes"></div><div class="box"><div class="kick"></div><div class="hd"></div><div class="bd"></div><div class="teams"></div><div class="meter"></div></div></div>
+  <div id="bigFx"></div>
   <div id="wipe"><div><div class="w1"></div><div class="w2"></div></div></div>
   <div id="champFx"></div>
   <div id="kickFx"></div>
