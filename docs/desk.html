@@ -320,7 +320,7 @@ body.ui #controls, #controls:focus-within { opacity: 1; }
 .gc-fn { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.15; }
 .gc-fn b, .gc-fn em { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .gc-fn em { font: 600 12.5px var(--font-body); font-style: normal; color: var(--muted); }
 .gc-pts { font: 800 20px var(--font-head); font-variant-numeric: tabular-nums; min-width: 48px; text-align: right; }
-.gc-d { font: 800 13px var(--font-body); padding: 2px 6px; border-radius: 5px; } .gc-d.up { background: #16a34a; color: #fff; } .gc-d.dn { background: #e11d2e; color: #fff; }
+.gc-d { font: 800 13px var(--font-body); padding: 2px 6px; border-radius: 5px; } .gc-d.up { background: #15803d; color: #fff; } .gc-d.dn { background: #e11d2e; color: #fff; }
 .gc-fp.hit { background: color-mix(in srgb, #f2c14e 22%, transparent); box-shadow: inset 3px 0 0 #f2c14e; }
 .gc-none { font: 600 14px var(--font-body); color: var(--muted); padding: 4px 8px; }
 /* last-play animation: the arrow draws in from where the play started, the ball rides it, then the new marks */
@@ -584,7 +584,7 @@ table.rec td { padding: 9px 10px; font-size: 20px; } table.rec td small { font-s
 /* ---- head-to-head line (spotlight) ---- */
 .sit-tag { display: flex; align-items: center; gap: 12px; justify-content: center; margin: -4px 0 10px; font: 700 16px var(--font-body); color: var(--fg); }
 .sit-tag b { font: italic 800 18px/1 var(--font-head); letter-spacing: .08em; padding: 5px 12px; border-radius: 6px; background: var(--hot); color: #fff; }
-.sit-tag.comeback b { background: #16a34a; } .sit-tag.upset b { background: #e11d2e; } .sit-tag.momentum b { background: #f59e0b; color: #111; }
+.sit-tag.comeback b { background: #15803d; } .sit-tag.upset b { background: #e11d2e; } .sit-tag.momentum b { background: #f59e0b; color: #111; }
 .sit-tag.close b { background: #7c3aed; } .sit-tag.blowout b { background: #475569; } .sit-tag.rematch b { background: #0e7490; }
 .sit-tag span { color: var(--muted); }
 .h2h { margin-top: 12px; text-align: center; font: 700 17px var(--font-body); color: var(--muted); letter-spacing: .02em; }
@@ -665,6 +665,8 @@ table.rec td { padding: 9px 10px; font-size: 20px; } table.rec td small { font-s
 .tx b { display: block; font: 700 21px/1.25 var(--font-body); } .tx span { font: 600 14px var(--font-body); color: var(--muted); }
 .tx-k { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--good); color: #fff; font: 800 24px var(--font-body); }
 .tx-k.tx-trade { background: var(--accent); }
+.tx .tx-k { color: #062a17; font: 800 26px/1 var(--font-body); } /* (beats ".tx span": the + was muted gray on green) */
+.tx .tx-k.tx-trade { color: #fff; } .tx .tx-k.tx-drop { background: var(--hot); color: #fff; }
 
 /* ---- stat leaders ---- */
 .ld-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }

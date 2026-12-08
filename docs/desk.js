@@ -898,7 +898,7 @@
     transactions(L) {
       const tx = (L.txns || []).slice(0, 7);
       if (!tx.length) return null;
-      const html = `<div class="tx-list">${tx.map((t) => { const d = txnText(L, t); return `<div class="tx"><span class="tx-k tx-${esc(t.kind)}">${t.kind === 'trade' ? '⇄' : '+'}</span>${d.hs}<div><b>${esc(d.text)}</b><span>${esc(t.kind === 'trade' ? 'Trade' : t.kind === 'waiver' ? 'Waiver claim' : 'Free agent')} · ${ago(Date.parse(t.ts))}</span></div></div>`; }).join('')}</div>`;
+      const html = `<div class="tx-list">${tx.map((t) => { const d = txnText(L, t); return `<div class="tx"><span class="tx-k tx-${esc(t.kind)}${t.kind !== 'trade' && !(d.adds || []).length ? ' tx-drop' : ''}">${t.kind === 'trade' ? '⇄' : (d.adds || []).length ? '+' : '−'}</span>${d.hs}<div><b>${esc(d.text)}</b><span>${esc(t.kind === 'trade' ? 'Trade' : t.kind === 'waiver' ? 'Waiver claim' : 'Free agent')} · ${ago(Date.parse(t.ts))}</span></div></div>`; }).join('')}</div>`;
       return { key: 'transactions', title: Lines.segmentTitle('transactions', voice(L)), html, dur: 15000, line: txnText(L, tx[0]).text };
     },
     leaders(L) {
