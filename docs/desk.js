@@ -959,13 +959,16 @@
       return { key: 'form', title: Lines.segmentTitle('form', voice(L)), html, dur: 19000, line };
     },
     mvps(L) {
-      const M2 = window.DeskStats && DeskStats.mvps(L); if (!M2) return null;
+      const AT = window.DeskStats && DeskStats.allTime(L), all = !!AT && Math.random() < 0.5;
+      const M2 = all ? AT : window.DeskStats && DeskStats.mvps(L); if (!M2) return null;
       const pro = voice(L) === 'pro', f1 = (x) => Number(x).toFixed(1), max = Math.max(...M2.list.map((x) => x.share));
       const rows = M2.list.map((x) => { const t = T(L, x.id), p = x.mvp;
         return `<div class="mv-row"><span class="mv-t">${icon(t)}<b style="color:${esc(t.color)}">${esc(t.name)}</b></span><span class="mv-p">${headshot(p.id, p.tm, 'hs-sm')}<b>${esc(p.n)}</b><em>${esc(p.pos || '')} · ${esc(p.tm || '')}</em></span><span class="mv-bar"><i style="width:${(x.share / max * 100).toFixed(1)}%;background:${esc(t.color)}"></i></span><b class="mv-pct">${Math.round(x.share * 100)}%</b><span class="mv-pts">${f1(p.pts)}</span></div>`; }).join('');
-      const wk = M2.weeks.length > 1 ? `Weeks ${M2.weeks[0]}–${M2.weeks[M2.weeks.length - 1]}` : `Week ${M2.weeks[0]}`;
-      const html = `<div class="mv-sub">Each team's top scorer in its starting lineup and his share of the team's points · ${wk}</div><div class="mv-head"><span>Team</span><span>MVP</span><span>Share of team points</span><span></span><span>Pts</span></div>${rows}`;
+      const wk = all ? `All-time, ${AT.years[0]}–${AT.years[AT.years.length - 1]}` : M2.weeks.length > 1 ? `Weeks ${M2.weeks[0]}–${M2.weeks[M2.weeks.length - 1]}` : `Week ${M2.weeks[0]}`;
+      const html = `<div class="mv-sub">Each team's top scorer ${all ? 'ever' : ''} in its starting lineup and his share of the team's points · ${wk}</div><div class="mv-head"><span>Team</span><span>MVP</span><span>Share of team points</span><span></span><span>Pts</span></div>${rows}`;
       const top = M2.list[0];
+      if (all) { const b = M2.list.slice().sort((a, c) => c.mvp.pts - a.mvp.pts)[0];
+        return { key: 'mvps', title: pro ? 'All-time team MVPs' : 'Franchise legends', html, dur: 18000, line: pro ? `${b.mvp.n} has scored ${Math.round(b.mvp.pts)} points for ${T(L, b.id).name} since ${AT.years[0]}, more than any other player for any team.` : `${b.mvp.n} is a ${T(L, b.id).name} legend: ${Math.round(b.mvp.pts)} points since ${AT.years[0]}!` }; }
       const line = pro ? `${top.mvp.n} accounts for ${Math.round(top.share * 100)}% of ${T(L, top.id).name}'s points. No team leans on one player more.` : `${T(L, top.id).name} are basically the ${top.mvp.n} show: ${Math.round(top.share * 100)}% of their points!`;
       return { key: 'mvps', title: Lines.segmentTitle('mvps', voice(L)), html, dur: 18000, line };
     },
@@ -2483,7 +2486,7 @@
     $('loading').remove();
     // Record book + last finished week (for the recap show), in the background.
     if (window.DeskRecords) Promise.all(leagues.map((L) => DeskRecords.load(D.sb, L).catch(() => null))).then(() => { checkRecords(true); recordsReady = true; });
-    if (window.DeskStats) for (const L of leagues) DeskStats.loadHistory(D.sb, L); // (past podiums, for the hall of champions)
+    if (window.DeskStats) for (const L of leagues) { DeskStats.loadHistory(D.sb, L); DeskStats.loadPastLineups(D.sb, L); } // (past podiums for the hall of champions; past lineups for all-time player stats)
     for (const L of leagues) findRecapWeek(L);
     const loadAnalytics = async () => { if (!window.DeskAnalytics) return; for (const L of leagues) { try { await DeskAnalytics.load(D.sb, L); } catch (e) { console.warn('analysis unavailable', L.slug, e); } } };
     setTimeout(loadAnalytics, 6000); setInterval(loadAnalytics, 30 * 60 * 1000);

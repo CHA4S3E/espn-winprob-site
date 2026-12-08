@@ -1,0 +1,39 @@
+name: Backfill News Desk lineups
+
+# One-off: fills the lineups table for past weeks and seasons from ESPN's box
+# scores, so the News Desk's player stats (team MVPs, positions, all-time
+# facts) cover everything. Weeks already saved are left alone. Run once without
+# "apply" (dry run: prints what it would save, per league and season), then
+# again with "apply" checked.
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: 'Save the lineups (leave unchecked for a dry run)'
+        type: boolean
+        default: false
+      from:
+        description: 'First season'
+        default: '2024'
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        working-directory: poller
+        run: npm ci
+
+      - name: Backfill
+        working-directory: poller
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: node tools/backfill-lineups.js --from=${{ inputs.from }} ${{ inputs.apply && '--apply' || '' }}
