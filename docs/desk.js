@@ -2101,7 +2101,12 @@
       ? `${esc([p0.pos, p0.pro].filter(Boolean).join(' · '))}${p0.pos || p0.pro ? ' · ' : ''}${pro2 ? 'for' : 'scores for'} <i>${esc(T(L, scorers[0].teamId).name)}</i>${ptsTxt(scorers[0].pts) ? ` <em>${ptsTxt(scorers[0].pts)}</em>` : ''}`
       : scorers.map((x) => `<i>${esc(T(L, x.teamId).name)}</i>${ptsTxt(x.pts) ? ` <em>${ptsTxt(x.pts)}</em>` : ''}`).join(' &nbsp;·&nbsp; ');
     host.className = 'tdb' + (one ? '' : ' multi');
-    host.innerHTML = `<div class="tdb-bar">
+    // a play for two or three teams: the bar is split between their colors, each seam a band of
+    // alternating diagonal stripes in the two colors
+    const cols = scorers.map((x) => T3(L, x.teamId).color || c);
+    const split = n > 1 ? `background: linear-gradient(100deg, ${cols.map((k, i) => `${shade(k, -0.45)} ${i * 100 / n}%, ${k} ${(i + 0.5) * 100 / n}%, ${shade(k, -0.45)} ${(i + 1) * 100 / n}%`).join(', ')})` : '';
+    const seams = cols.slice(1).map((k, i) => `<i class="tdb-seam" style="left:${(i + 1) * 100 / n}%;--sa:${esc(cols[i])};--sb:${esc(k)}"></i>`).join('');
+    host.innerHTML = `<div class="tdb-bar" style="${split}">${seams}
         <div class="tdb-media"></div>
         <div class="tdb-body"><div class="tdb-word">${[...word].map((ch, i) => `<span style="--i:${i}">${esc(ch)}</span>`).join('')}</div>
           <div class="tdb-info"><b>${players.map((p) => esc(p.name)).join(' <s>→</s> ')}</b><span>${sub}</span>${(also || []).length ? `<small>Also: ${(also || []).map(esc).join(' · ')}</small>` : ''}</div></div>
