@@ -342,14 +342,18 @@ body.ui #controls, #controls:focus-within { opacity: 1; }
 #bigFx.tdb .tdb-bar::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.35) 45%, transparent 60%); transform: translateX(-100%); }
 #bigFx.tdb.go .tdb-bar::after { animation: tdbShine 1.1s ease-out 1s both; }
 @keyframes tdbShine { to { transform: translateX(100%); } }
-#bigFx.tdb .tdb-media { flex: none; width: 360px; }
-#bigFx.tdb .tdb-emb { position: absolute; left: 70px; top: 640px; width: 330px; height: 330px; object-fit: contain; filter: drop-shadow(0 0 30px var(--c3)) drop-shadow(0 16px 22px rgba(0,0,0,.55));
-  opacity: 0; transform: translateY(-420px) rotateY(540deg) scale(.6); transition: transform .7s cubic-bezier(.25,1.45,.45,1) .25s, opacity .2s .25s; }
+#bigFx.tdb .tdb-media { flex: none; width: var(--mw, 360px); }
+/* one emblem per fantasy team the play scored for, standing up out of the left end (staggered in) */
+#bigFx.tdb .tdb-e { position: absolute; left: calc(70px + var(--k) * 200px); top: calc(640px + (var(--n) - 1) * 40px); width: calc(330px - (var(--n) - 1) * 70px); height: calc(330px - (var(--n) - 1) * 70px);
+  opacity: 0; transform: translateY(-420px) rotateY(540deg) scale(.6); transition: transform .7s cubic-bezier(.25,1.45,.45,1), opacity .2s; transition-delay: calc(.25s + var(--k) * .12s); z-index: calc(5 - var(--k)); }
+#bigFx.tdb.go .tdb-e { opacity: 1; transform: none; }
+#bigFx.tdb .tdb-emb { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 0 30px var(--c3)) drop-shadow(0 16px 22px rgba(0,0,0,.55)); }
+#bigFx.tdb.go .tdb-emb { animation: tdbBob 3s ease-in-out 1.2s infinite alternate; }
 #bigFx.tdb .tdb-emb.flat { display: grid; place-items: center; font-size: 200px; }
-#bigFx.tdb.go .tdb-emb { opacity: 1; transform: none; animation: tdbBob 3s ease-in-out 1.2s infinite alternate; }
 @keyframes tdbBob { from { translate: 0 0; } to { translate: 0 -8px; } }
-#bigFx.tdb.out .tdb-emb { transform: translateY(400px) !important; opacity: 0; transition: transform .45s cubic-bezier(.7,0,.3,1), opacity .4s !important; }
-#bigFx.tdb .tdb-body { position: relative; flex: 1; min-width: 0; padding: 22px 300px 0 10px; }
+#bigFx.tdb .tdb-pts { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); padding: 4px 14px; border-radius: 999px; background: #05070d; border: 3px solid var(--tc); color: #fff; font: 900 30px/1 'Barlow Condensed', sans-serif; white-space: nowrap; }
+#bigFx.tdb.out .tdb-e { transform: translateY(400px) !important; opacity: 0; transition: transform .45s cubic-bezier(.7,0,.3,1), opacity .4s !important; }
+#bigFx.tdb .tdb-body { position: relative; flex: 1; min-width: 0; padding: 18px var(--hw, 300px) 0 10px; }
 #bigFx.tdb .tdb-word { font: italic 900 120px/1 'Barlow Condensed', 'Arial Narrow', sans-serif; letter-spacing: .01em; white-space: nowrap; }
 #bigFx.tdb .tdb-word span { display: inline-block; opacity: 0; transform: translateY(-80px) scale(1.8); filter: blur(6px); color: #fff; text-shadow: 0 5px 0 var(--c2), 0 10px 30px rgba(0,0,0,.45); }
 #bigFx.tdb.go .tdb-word span { animation: tdDrop .4s cubic-bezier(.2,1.5,.5,1) both; animation-delay: calc(.75s + var(--i) * .06s); }
@@ -359,9 +363,14 @@ body.ui #controls, #controls:focus-within { opacity: 1; }
 #bigFx.tdb .tdb-info b { font: italic 800 46px/1 'Barlow Condensed', sans-serif; text-transform: uppercase; margin-right: 16px; }
 #bigFx.tdb .tdb-info span { font: 700 25px 'Inter', sans-serif; color: rgba(255,255,255,.9); }
 #bigFx.tdb .tdb-info i { font-style: normal; color: #fff; text-decoration: underline 3px var(--c3); text-underline-offset: 6px; }
+#bigFx.tdb.multi .tdb-word { font-size: 98px; }
+#bigFx.tdb.multi .tdb-info b, #bigFx.tdb.multi .tdb-info span { display: block; overflow: hidden; text-overflow: ellipsis; } #bigFx.tdb.multi .tdb-info span { margin-top: 6px; }
+#bigFx.tdb .tdb-info s { text-decoration: none; opacity: .8; margin: 0 8px; }
+#bigFx.tdb .tdb-info small { display: block; margin-top: 6px; font: 600 19px 'Inter', sans-serif; color: rgba(255,255,255,.8); }
 #bigFx.tdb .tdb-info em { font-style: normal; font-weight: 900; margin-left: 10px; padding: 2px 10px; border-radius: 6px; background: rgba(0,0,0,.35); }
 #bigFx.tdb .tdb-spark { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #bigFx.tdb .tdb-hs { position: absolute; right: 70px; top: 652px; height: 330px; width: auto; filter: drop-shadow(0 10px 24px rgba(0,0,0,.5)); transform: translateY(360px); transition: transform .55s cubic-bezier(.2,1,.3,1) .55s; }
+#bigFx.tdb .tdb-hs.back { right: 300px; height: 280px; top: 702px; filter: drop-shadow(0 10px 24px rgba(0,0,0,.5)) brightness(.85); transition-delay: .45s; }
 #bigFx.tdb.go .tdb-hs { transform: none; }
 #bigFx.tdb.out .tdb-bar, #bigFx.tdb.out .tdb-hs { transform: translateY(360px) !important; transition: transform .45s cubic-bezier(.7,0,.3,1) !important; }
 /* (the full-screen frame shake is only for the lead change now) */

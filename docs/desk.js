@@ -1847,7 +1847,8 @@
     const absorbed = new Map(); // league id|matchup id -> story (lead changes caused by the story)
     for (const group of groups.values()) {
       const impacts = impactsOf(group);
-      if (impacts.length < 2) { group.forEach(publishEvent); continue; }
+      // (a QB and his receiver on the same fantasy team is still one play: one story, not two cut-ins)
+      if (impacts.length < 2 && !(impacts.length === 1 && group.filter((e) => TD_KINDS.has(e.kind)).length > 1)) { group.forEach(publishEvent); continue; }
       const story = makeStory(group, impacts);
       for (const im of impacts) if (im.m) absorbed.set(im.L.id + '|' + im.m.id, story);
       publishStory(story);
@@ -1975,7 +1976,12 @@
     const w = storyWords(st, L);
     if (!w) { busy = false; return; }
     const im0 = st.impacts.find((x) => x.L === L) || st.impacts[0];
-    if (st.type === 'score' && im0 && await tdTakeover({ L: im0.L, teamId: im0.teamId, teams: st.impacts.filter((x) => x.L === L).map((x) => x.team.name), player: st.PL, pid: st.pid != null ? st.pid : (st.pids || []).slice(-1)[0], pro: st.pro, line: w.line })) {
+    // the play's players, passer first; each team in this league with what it gained; the other league as text
+    const plays = []; for (const im of st.impacts) for (const p of im.players) if (!plays.some((q) => q.pid === p.pid)) plays.push(p);
+    plays.sort((a, b) => (a.kind === 'player_pass_td' ? -1 : 0) - (b.kind === 'player_pass_td' ? -1 : 0));
+    const here = st.impacts.filter((x) => x.L === L), there = st.impacts.filter((x) => x.L !== L);
+    if (st.type === 'score' && im0 && await tdTakeover({ L, scorers: here.map((x) => ({ teamId: x.teamId, pts: x.delta })), players: plays, line: w.line,
+      also: there.slice(0, 3).map((x) => `${x.team.name}${x.delta > 0 ? ' +' + fmt(x.delta) : ''} (${x.L.name})`) })) {
       lastBreakingAt = Date.now();
       const flip = st.impacts.find((x) => x.flipped && x.L === cur && x.m);
       if (flip) await playReplay(cur, cur.matchups.find((x) => x.id === flip.m.id) || flip.m);
@@ -2013,7 +2019,7 @@
     stopRecap();
     const L = ev.league;
     if (L && L !== cur && lock === 'auto') { busy = false; await handoff(L); busy = true; }
-    if (TD_FX_KINDS.has(ev.kind) && ev.team && await tdTakeover({ L, teamId: ev.team.id, player: ev.player, pid: ev.pid, pro: ev.pro, pos: ev.pos, line: w.line, pts: ev.delta && Number(ev.delta) > 0 ? ev.delta : null, label: ev.kind === 'player_dst_score' ? (voice(L) === 'pro' ? 'DEFENSIVE SCORE' : 'PICK SIX!') : null })) {
+    if (TD_FX_KINDS.has(ev.kind) && ev.team && await tdTakeover({ L, scorers: [{ teamId: ev.team.id, pts: ev.delta }], players: [{ name: ev.player, pid: ev.pid, pro: ev.pro, pos: ev.pos }], line: w.line, label: ev.kind === 'player_dst_score' ? (voice(L) === 'pro' ? 'DEFENSIVE SCORE' : 'PICK SIX!') : null })) {
       lastBreakingAt = Date.now(); busy = false; return; // (the touchdown banner is the whole story: no breaking card after it)
     }
     const fx = ev.kind === 'lead_change' && ev.matchup && ev.team ? await leadFlip(L, L.matchups.find((x) => x.id === ev.matchup.id) || ev.matchup, ev.team.id, ev.from) : false;
@@ -2056,7 +2062,8 @@
   const reduceMotion = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   let lastTdFx = 0, lastFlipFx = 0;
   const shade = (hex, k) => { if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return hex; const n = parseInt(hex.slice(1), 16); return '#' + [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k).toString(16).padStart(2, '0')).join(''); };
-  const emblemArt = (L, id, cls) => { const t3 = T3(L, id), cut = window.Cine && Cine.ready && Cine.clipOf ? Cine.clipOf(t3, 'cutout') : null; return cut ? `<img class="${cls}" src="${esc(cut)}" alt="">` : `<span class="${cls} flat">${icon(T(L, id))}</span>`; };
+  // (right: the cut-out turned to face right -- for an emblem on the left end of something, looking in at it)
+  const emblemArt = (L, id, cls, right) => { const t3 = T3(L, id), cut = window.Cine && Cine.ready && Cine.clipOf ? (right && Cine.clipOf(t3, 'cutoutL')) || Cine.clipOf(t3, 'cutout') : null; return cut ? `<img class="${cls}" src="${esc(cut)}" alt="">` : `<span class="${cls} flat">${icon(T(L, id))}</span>`; };
   function sparks(cv, x, y, colors, n, w = 1920, h = 1080) {
     const ctx = cv.getContext('2d'); cv.width = w; cv.height = h;
     const ps = Array.from({ length: n }, () => { const a = Math.random() * Math.PI * 2, v = 6 + Math.random() * 22; return { x: x + (Math.random() - 0.5) * 900, y: y + (Math.random() - 0.5) * 120, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 8, life: 0.8 + Math.random() * 0.9, c: colors[Math.floor(Math.random() * colors.length)], w: 2 + Math.random() * 4 }; });
@@ -2072,30 +2079,41 @@
     requestAnimationFrame(step);
   }
   function shake() { const f = $('frame'); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake'); setTimeout(() => f.classList.remove('shake'), 700); }
-  // A touchdown banner across the bottom of the set, in place of the breaking card: the scoring team's
-  // 3D emblem (its transparent cut-out, no backdrop) dropping in and standing up out of the left end,
-  // TOUCHDOWN and the player in the team's color, the player's headshot standing up out of the right
-  // end; the anchor reads the line meanwhile.
-  async function tdTakeover({ L, teamId, teams, player, pid, pro, pos, label, line, pts }) {
-    if (!L || teamId == null || reduceMotion() || Date.now() - lastTdFx < 20000) return false;
+  // A touchdown banner across the bottom of the set, in place of the breaking card -- one per play.
+  // Every fantasy team the play scored for gets its 3D emblem (the transparent cut-out, facing in)
+  // standing up out of the left end with what it gained; TOUCHDOWN and the play ("Allen → Cook") in
+  // the first team's color; the players' headshots standing up out of the right end (the scorer in
+  // front, the passer behind). The anchor reads the line meanwhile.
+  //   scorers: [{ teamId, pts }] in this league, players: [{ name, pid, pro, pos }] passer first,
+  //   also: ['Team +6.0 (Family League)'] -- the same play in the other league, as text
+  async function tdTakeover({ L, scorers, players, also, label, line }) {
+    scorers = (scorers || []).filter((x) => x && x.teamId != null && L && L.teams[x.teamId]).slice(0, 3);
+    if (!L || !scorers.length || reduceMotion() || Date.now() - lastTdFx < 20000) return false;
     lastTdFx = Date.now();
-    const t = T3(L, teamId), c = t.color || '#e11d2e', host = $('bigFx'), pro2 = voice(L) === 'pro';
-    const word = label || 'TOUCHDOWN';
-    const who = (teams && teams.length ? teams : [t.name]);
+    players = (players || []).filter((p) => p && p.name).slice(0, 2);
+    const t = T3(L, scorers[0].teamId), c = t.color || '#e11d2e', host = $('bigFx'), pro2 = voice(L) === 'pro';
+    const word = label || 'TOUCHDOWN', n = scorers.length, one = n === 1 && players.length <= 1;
+    const ptsTxt = (v) => (Number(v) > 0 ? '+' + fmt(v) : '');
     host.style.setProperty('--c', c); host.style.setProperty('--c2', shade(c, -0.6)); host.style.setProperty('--c3', shade(c, 0.5));
-    host.className = 'tdb';
+    host.style.setProperty('--mw', (360 + (n - 1) * 200) + 'px'); host.style.setProperty('--hw', (players.length > 1 ? 500 : 300) + 'px');
+    const p0 = players[0] || {};
+    const sub = one
+      ? `${esc([p0.pos, p0.pro].filter(Boolean).join(' · '))}${p0.pos || p0.pro ? ' · ' : ''}${pro2 ? 'for' : 'scores for'} <i>${esc(T(L, scorers[0].teamId).name)}</i>${ptsTxt(scorers[0].pts) ? ` <em>${ptsTxt(scorers[0].pts)}</em>` : ''}`
+      : scorers.map((x) => `<i>${esc(T(L, x.teamId).name)}</i>${ptsTxt(x.pts) ? ` <em>${ptsTxt(x.pts)}</em>` : ''}`).join(' &nbsp;·&nbsp; ');
+    host.className = 'tdb' + (one ? '' : ' multi');
     host.innerHTML = `<div class="tdb-bar">
         <div class="tdb-media"></div>
         <div class="tdb-body"><div class="tdb-word">${[...word].map((ch, i) => `<span style="--i:${i}">${esc(ch)}</span>`).join('')}</div>
-          <div class="tdb-info"><b>${esc(player || '')}</b><span>${esc([pos, pro].filter(Boolean).join(' · '))}${player && (pos || pro) ? ' · ' : ''}${pro2 ? 'for' : 'scores for'} <i>${who.map(esc).join(', ')}</i>${pts ? ` <em>+${esc(pts)}</em>` : ''}</span></div></div>
+          <div class="tdb-info"><b>${players.map((p) => esc(p.name)).join(' <s>→</s> ')}</b><span>${sub}</span>${(also || []).length ? `<small>Also: ${(also || []).map(esc).join(' · ')}</small>` : ''}</div></div>
         <canvas class="tdb-spark"></canvas>
-      </div>${emblemArt(L, teamId, 'tdb-emb')}${pid != null ? headshot(pid, pro, 'tdb-hs') : ''}`;
+      </div>${scorers.map((x, i) => `<div class="tdb-e" style="--k:${i};--n:${n}">${emblemArt(L, x.teamId, 'tdb-emb', true)}${n > 1 && ptsTxt(x.pts) ? `<b class="tdb-pts" style="--tc:${esc(T3(L, x.teamId).color || c)}">${ptsTxt(x.pts)}</b>` : ''}</div>`).join('')}
+      ${players.slice().reverse().map((p, i, arr) => (p.pid != null ? headshot(p.pid, p.pro, 'tdb-hs' + (arr.length > 1 && i === 0 ? ' back' : '')) : '')).join('')}`;
     host.style.display = 'block';
     requestAnimationFrame(() => host.classList.add('go'));
     M.sting('td');
     if (line) say(line);
-    await sleep(250 + 600 + 60 * word.length);
-    const sc = host.querySelector('.tdb-spark'); sparks(sc, 760, 90, [c, shade(c, 0.5), '#ffffff', '#ffd166'], 70, 1824, 230);
+    await sleep(250 + 600 + 120 * (n - 1) + 60 * word.length);
+    sparks(host.querySelector('.tdb-spark'), 760, 90, [c, shade(c, 0.5), '#ffffff', '#ffd166'], 70, 1824, 230);
     await sleep(5600);
     host.classList.add('out'); await sleep(550);
     host.style.display = 'none'; host.className = ''; host.innerHTML = '';
@@ -2301,7 +2319,7 @@
     D.__emit = onEvent;
     window.__deskDebug = { doors: () => { const m = cur.matchups[0]; return doors(cur, m ? [m.home, m.away] : null, () => { const sg = SEGMENTS.scoreboard(cur); if (sg) showSegment(sg, true); }); }, show: (k) => { const sg = SEGMENTS[k](cur); if (sg) showSegment(sg, true); return !!sg; }, refreshSegment, nextSegment, kickoff: kickoffPreview };
     if (params.get('kickoff')) setTimeout(() => kickoffPreview(params.get('kickoff') === 'prime'), 6000); // for testing from the console
-    window.DeskShow = { segment: (k) => { const seg = SEGMENTS[k] && SEGMENTS[k](cur); if (seg) showSegment(seg, true); return !!seg; }, demo: () => demoEvent(), story: (t) => storyDemo(t), flush: () => flushStories(), commercial: () => commercialBreak(), handoff: (fromAd) => handoff(leagues.find((L) => L !== cur && L.year), { fromAd }), bumper: (i) => logoBumper(cur, cur.matchups[i || 0]), logo3d: (mode, i) => { const m = cur.matchups[i || 0]; const el = $('logo3d'); el.classList.add('show'); return Logo3D.play(el, { mode, teams: [D.team(cur, m.home), D.team(cur, m.away)], ms: 6000 }).then((ok) => { el.classList.remove('show'); return ok; }); }, champIntro: () => { champIntroAt.clear(); return champIntro(cur); }, champFinale: (id) => champFinale(cur, id || (bracketOf(cur) || {}).champion), bracket: () => bracketOf(cur), restudio: () => applyStudio(cur), checkPlayoffs: (q) => checkPlayoffs(q), replay: (i) => playReplay(cur, cur.matchups[i || 0]), td: (i) => { lastTdFx = 0; const m = cur.matchups[i || 0], p = (cur.lineups.get(m.home) || []).find((x) => !x.bench && x.id > 0) || {}; return tdTakeover({ L: cur, teamId: m.home, player: p.n || 'Test Player', pid: p.id, pro: p.tm, pos: p.pos }); }, flip: (i) => { lastFlipFx = 0; const m = cur.matchups[i || 0]; return leadFlip(cur, m, m.wp >= 50 ? m.home : m.away, 62); }, get cur() { return cur; } }; // for testing
+    window.DeskShow = { segment: (k) => { const seg = SEGMENTS[k] && SEGMENTS[k](cur); if (seg) showSegment(seg, true); return !!seg; }, demo: () => demoEvent(), story: (t) => storyDemo(t), flush: () => flushStories(), commercial: () => commercialBreak(), handoff: (fromAd) => handoff(leagues.find((L) => L !== cur && L.year), { fromAd }), bumper: (i) => logoBumper(cur, cur.matchups[i || 0]), logo3d: (mode, i) => { const m = cur.matchups[i || 0]; const el = $('logo3d'); el.classList.add('show'); return Logo3D.play(el, { mode, teams: [D.team(cur, m.home), D.team(cur, m.away)], ms: 6000 }).then((ok) => { el.classList.remove('show'); return ok; }); }, champIntro: () => { champIntroAt.clear(); return champIntro(cur); }, champFinale: (id) => champFinale(cur, id || (bracketOf(cur) || {}).champion), bracket: () => bracketOf(cur), restudio: () => applyStudio(cur), checkPlayoffs: (q) => checkPlayoffs(q), replay: (i) => playReplay(cur, cur.matchups[i || 0]), td: (i, two) => { lastTdFx = 0; const m = cur.matchups[i || 0], ps = (id) => (cur.lineups.get(id) || []).filter((x) => !x.bench && x.id > 0); const a = ps(m.home)[0] || {}, b = ps(m.away)[0] || {}; return tdTakeover({ L: cur, scorers: two ? [{ teamId: m.home, pts: 4.6 }, { teamId: m.away, pts: 7.2 }] : [{ teamId: m.home, pts: 6.8 }], players: two ? [{ name: a.n, pid: a.id, pro: a.tm, pos: a.pos }, { name: b.n, pid: b.id, pro: b.tm, pos: b.pos }] : [{ name: a.n || 'Test Player', pid: a.id, pro: a.tm, pos: a.pos }] }); }, flip: (i) => { lastFlipFx = 0; const m = cur.matchups[i || 0]; return leadFlip(cur, m, m.wp >= 50 ? m.home : m.away, 62); }, get cur() { return cur; } }; // for testing
     try {
       leagues = (await D.init()).filter((L) => L.year);
       await D.refreshNfl();
