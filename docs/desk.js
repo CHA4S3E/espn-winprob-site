@@ -879,10 +879,12 @@
         const tT = T(L, tr), lT = T(L, ld), trS = trailH ? m.hs : m.as, ldS = trailH ? m.as : m.hs;
         const tl = left(tr), ll = left(ld), lHave = ll.reduce((s2, p) => s2 + p.rem, 0), tHave = tl.reduce((s2, p) => s2 + p.rem, 0);
         const need = Math.max(0, ldS + lHave - trS);
-        if (!k) line = tl.length === 1
+        if (!k) line = !tl.length
+          ? `${tT.name} are done, ${fmt(ldS - trS)} behind. ${lT.name} still have ${ll.map((p) => p.n).join(' and ') || 'nobody'}: only negative plays can flip it.`
+          : tl.length === 1
           ? `${tT.name} need ${fmt(need)} from ${tl[0].n}${ll.length ? `, and ${lT.name} still have ${ll.map((p) => p.n).join(' and ')}` : ''}. He’s projected for ${fmt(tl[0].rem)} more.`
           : `${tT.name} trail by ${fmt(ldS - trS)} with ${tl.length} player${tl.length === 1 ? '' : 's'} left; ${lT.name} have ${ll.length}. Projected: ${fmt(tHave)} to ${fmt(lHave)}.`;
-        return `<div class="scn"><div class="scn-h"><span style="color:${esc(tT.color)}">${icon(tT)} ${esc(tT.name)} <b>${fmt(trS)}</b></span><span class="scn-need">needs ${fmt(need)}</span><span style="color:${esc(lT.color)}"><b>${fmt(ldS)}</b> ${esc(lT.name)} ${icon(lT)}</span></div>
+        return `<div class="scn"><div class="scn-h"><span style="color:${esc(tT.color)}">${icon(tT)} ${esc(tT.name)} <b>${fmt(trS)}</b></span><span class="scn-need">${tl.length ? `needs ${fmt(need)}` : `done, ${fmt(ldS - trS)} back`}</span><span style="color:${esc(lT.color)}"><b>${fmt(ldS)}</b> ${esc(lT.name)} ${icon(lT)}</span></div>
           <div class="scn-cols"><div>${tl.map(bar).join('') || '<div class="pl">Nobody left to play</div>'}</div><div>${ll.map(bar).join('') || '<div class="pl">Nobody left to play</div>'}</div></div></div>`;
       }).join('');
       if (!L.lineups.size) return null;
@@ -934,19 +936,24 @@
       const pro = voice(L) === 'pro', f1 = (x) => Number(x).toFixed(1);
       const block = (m) => {
         const h = T(L, m.home), a = T(L, m.away), mo = spreadOf(L, m);
-        const lo = Math.min(m.hs, m.as, m.hx - 3 * mo.sh, m.ax - 3 * mo.sa), hi = Math.max(m.hx + 3 * mo.sh, m.ax + 3 * mo.sa, m.hs + 5, m.as + 5);
+        const lo = Math.min(m.hs, m.as) - 4, hi = Math.max(m.hx + 3 * mo.sh, m.ax + 3 * mo.sa, m.hs + 5, m.as + 5);
         const W = 1060, H = 190, X = (v) => 20 + (v - lo) / (hi - lo) * (W - 40);
-        const curve = (mu, sd) => { const pts = [], peak = 1 / Math.max(0.6, sd); for (let i = 0; i <= 120; i++) { const v = lo + (hi - lo) * i / 120, y = Math.exp(-0.5 * ((v - mu) / Math.max(0.6, sd)) ** 2) * peak; pts.push([X(v), y]); } return pts; };
-        const ch = curve(m.hx, mo.sh), ca = curve(m.ax, mo.sa), top = Math.max(...ch.map((p) => p[1]), ...ca.map((p) => p[1]));
+        // lopsided: above the projection the full spread, below it only down to about what's already banked
+        // (points almost never come off a score), so no curve runs far past its own solid line
+        const curve = (mu, sd, banked) => { const pts = [], sR = Math.max(0.6, sd), sL = Math.max(0.6, Math.min(sR, (mu - banked) / 1.6)), peak = 2 / (sL + sR);
+          for (let i = 0; i <= 160; i++) { const v = lo + (hi - lo) * i / 160, sd2 = v < mu ? sL : sR; pts.push([X(v), v < banked ? 0 : Math.exp(-0.5 * ((v - mu) / sd2) ** 2) * peak]); } return pts; }; // (nothing below what's banked)
+        // a team with nobody left has no curve at all: its score is final (just its solid line)
+        const hDone = mo.rh < 0.05, aDone = mo.ra < 0.05;
+        const ch = curve(m.hx, mo.sh, m.hs), ca = curve(m.ax, mo.sa, m.as), top = Math.max(1e-9, ...(hDone ? [] : ch.map((p) => p[1])), ...(aDone ? [] : ca.map((p) => p[1])));
         const path = (c) => 'M' + c.map(([x, y]) => `${x.toFixed(1)},${(H - 30 - y / top * (H - 50)).toFixed(1)}`).join('L') + `L${X(hi)},${H - 30}L${X(lo)},${H - 30}Z`;
         const tick = (v, col, dash, lab, up) => `<line x1="${X(v)}" x2="${X(v)}" y1="8" y2="${H - 30}" stroke="${col}" stroke-width="3"${dash ? ' stroke-dasharray="7 6"' : ''}/><text x="${X(v)}" y="${up || H - 10}" text-anchor="middle" class="oc-lab" fill="${col}" stroke="var(--panel-2)" stroke-width="5" paint-order="stroke">${lab}</text>`;
         const near = Math.abs(X(m.hs) - X(m.as)) < 80; // (close scores: the second label sits lower)
         let axis = ''; for (let v = Math.ceil(lo / 20) * 20; v <= hi; v += 20) axis += `<text x="${X(v)}" y="${H - 10}" text-anchor="middle" class="oc-ax">${v}</text>`;
-        const r80 = (mu, sd) => `${f1(mu - 1.28 * sd)}–${f1(mu + 1.28 * sd)}`;
+        const r80 = (mu, sd, banked) => `${f1(Math.max(banked, mu - 1.28 * Math.min(sd, Math.max(0.6, (mu - banked) / 1.6))))}–${f1(mu + 1.28 * sd)}`;
         return `<div class="oc"><div class="oc-h"><span style="color:${esc(h.color)}">${icon(h)} ${esc(h.name)} <b>${Math.round(m.wp)}%</b></span><span class="oc-mid">banked ── · projected - - -</span><span style="color:${esc(a.color)}"><b>${Math.round(100 - m.wp)}%</b> ${esc(a.name)} ${icon(a)}</span></div>
-          <svg class="oc-svg" viewBox="0 0 ${W} ${H}">${axis}<path d="${path(ch)}" fill="${esc(h.color)}" opacity=".32"/><path d="${path(ca)}" fill="${esc(a.color)}" opacity=".32"/>
-          ${tick(m.hs, h.color, false, f1(m.hs), 20)}${tick(m.as, a.color, false, f1(m.as), near ? 44 : 20)}${tick(m.hx, h.color, true, '')}${tick(m.ax, a.color, true, '')}</svg>
-          <div class="oc-f"><span>80% range: <b>${r80(m.hx, mo.sh)}</b></span><span>projected ${f1(m.hx)} – ${f1(m.ax)}</span><span>80% range: <b>${r80(m.ax, mo.sa)}</b></span></div></div>`;
+          <svg class="oc-svg" viewBox="0 0 ${W} ${H}">${axis}${hDone ? '' : `<path d="${path(ch)}" fill="${esc(h.color)}" opacity=".32"/>`}${aDone ? '' : `<path d="${path(ca)}" fill="${esc(a.color)}" opacity=".32"/>`}
+          ${tick(m.hs, h.color, false, f1(m.hs), 20)}${tick(m.as, a.color, false, f1(m.as), near ? 44 : 20)}${hDone ? '' : tick(m.hx, h.color, true, '')}${aDone ? '' : tick(m.ax, a.color, true, '')}</svg>
+          <div class="oc-f"><span>${hDone ? `final: <b>${f1(m.hs)}</b> (nobody left)` : `80% range: <b>${r80(m.hx, mo.sh, m.hs)}</b>`}</span><span>projected ${f1(m.hx)} – ${f1(m.ax)}</span><span>${aDone ? `final: <b>${f1(m.as)}</b> (nobody left)` : `80% range: <b>${r80(m.ax, mo.sa, m.as)}</b>`}</span></div></div>`;
       };
       const m0 = open[0], tr = m0.wp < 50 ? m0.home : m0.away, ld = tr === m0.home ? m0.away : m0.home, gap = Math.abs(m0.hx - m0.ax);
       const html = `<div class="oc-sub">Where each team's final score could land, from the players it has left · the overlap is the trailing team's way back</div>${open.map(block).join('')}`;
@@ -1211,8 +1218,9 @@
         const ps = (L.lineups.get(tr) || []).filter((p) => !p.bench && (p.g === 'pre' || p.g === 'in')).map((p) => ({ ...p, left: D.pointsLeft(p) })).sort((a, b) => b.left - a.left).slice(0, 4);
         return { tr, tT, lT, need, have, pct, ldS, trS, html: `<div class="need">
           <div class="need-head"><span style="color:${esc(tT.color)}">${icon(tT)} ${esc(tT.name)}</span><span class="need-pct">${pct}%</span></div>
-          <div class="need-nums"><div><b data-roll="nd${esc(m.id)}">${fmt(need)}</b><small>points needed to catch ${esc(lT.name)}</small></div><div><b data-roll="hv${esc(m.id)}">${fmt(have)}</b><small>projected from who\u2019s left</small></div></div>
-          <div class="wpbar" style="height:12px"><i style="width:${Math.min(100, have / Math.max(need, 0.1) * 100)}%;background:${esc(tT.color)}"></i></div>
+          ${have < 0.05 ? `<div class="need-nums"><div><b data-roll="nd${esc(m.id)}">${fmt(Math.max(0, ldS - trS))}</b><small>behind, nobody left to play</small></div><div><b data-roll="lf${esc(m.id)}">${fmt(Math.max(0, need - Math.max(0, ldS - trS)))}</b><small>still to come for ${esc(lT.name)}: they win unless that goes negative</small></div></div>`
+          : `<div class="need-nums"><div><b data-roll="nd${esc(m.id)}">${fmt(need)}</b><small>points needed to catch ${esc(lT.name)}</small></div><div><b data-roll="hv${esc(m.id)}">${fmt(have)}</b><small>projected from who\u2019s left</small></div></div>
+          <div class="wpbar" style="height:12px"><i style="width:${Math.min(100, have / Math.max(need, 0.1) * 100)}%;background:${esc(tT.color)}"></i></div>`}
           ${ps.length ? `<div class="need-left">${ps.map((p) => `<div class="pl"><span>${headshot(p.id, p.tm, 'hs-sm')}${p.g === 'in' ? '<span class="live">LIVE</span>' : ''}${esc(p.n)}<em>${esc(p.pos)} \u00b7 ${esc(p.tm || '')}</em></span><b>~<span data-roll="pl${esc(String(p.id))}">${fmt(p.left)}</span></b></div>`).join('')}</div>` : ''}
         </div>` };
       };

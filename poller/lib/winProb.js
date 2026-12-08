@@ -153,6 +153,7 @@ function teamExpected(roster, nflStatusMap) {
   let remainingFractionSum = 0; // time-weighted "remaining player-equivalents" -- see computeDynamicStddev
   let varianceTotal = 0, varianceLeft = 0; // the same, weighted by how much each player can swing (position)
   let hasPendingPregamePlayer = false; // see isPlayerPending -- used by the dedupe/hold-steady logic
+  const left = []; // players still to play: { pos, f (share of his game left), mean (points still expected), sd } -- see leaderCollapseChance
   // Starters ruled Out before kickoff: managers almost always swap them, so
   // for the win % the best healthy bench player who can fill that slot (and
   // whose game hasn't started) takes the spot. The stored expected score
@@ -185,6 +186,8 @@ function teamExpected(roster, nflStatusMap) {
     modelExpected += sub ? getStatPoints(sub, STAT_SOURCE_PROJECTED) : playerPts;
     const v = playerVariance(sub || player);
     varianceTotal += v; varianceLeft += v * (sub ? 1 : remainingFraction);
+    const f = sub ? 1 : remainingFraction;
+    if (!done && f > 0) left.push({ pos: POSITION_BY_ID[(sub || player).defaultPositionId] || 'FLEX', f, mean: Math.max(0, getStatPoints(sub || player, STAT_SOURCE_PROJECTED)) * f, sd: Math.sqrt(v * f) });
     actual += getStatPoints(player, STAT_SOURCE_ACTUAL);
     remainingFractionSum += remainingFraction;
     if (done) doneCount++;
@@ -204,6 +207,7 @@ function teamExpected(roster, nflStatusMap) {
     varianceLeft,
     lineupFingerprint: buildLineupFingerprint(roster),
     hasPendingPregamePlayer,
+    left,
   };
 }
 
@@ -354,6 +358,44 @@ function calibratedWinProbability({ homeExpected, awayExpected, homeActual, away
   return Math.max(0, Math.min(100, studentTCdf(t, TAIL_DOF) * 100));
 }
 
+// When one team is finished and the other is ahead (or level), the finished team wins only if the
+// leader LOSES points from here -- by more than its lead. That is a one-sided question the symmetric
+// curve above can't answer: it treats "his last quarter costs 5 points" as about as likely as "his
+// last quarter adds 12", so a finished team half a point behind a leader with one receiver left was
+// shown at 25% (Week 13 2026, All-Star Aces vs Just End The Season) when the real chance is a couple
+// of percent. What can actually take points away:
+//   - a defense still playing: its points fall as the other team scores (modeled as a normal curve
+//     on its remaining points, which can go either way);
+//   - everyone else: a negative play -- an interception or fumble lost (about -2), a missed kick
+//     (-1) -- at a per-game rate scaled by how much of his game is left, and only if the rest of the
+//     team then doesn't score enough to cover it;
+//   - plus a small allowance for stat corrections.
+// `lead` is the leader's current margin (>= 0); `left` is teamExpected's list of its players still
+// to play. Returns the finished team's chance to win, 0-1.
+const NEGATIVE_PLAY = { QB: { rate: 0.18, size: 2 }, RB: { rate: 0.05, size: 2 }, WR: { rate: 0.035, size: 2 }, TE: { rate: 0.035, size: 2 }, K: { rate: 0.1, size: 1 }, FLEX: { rate: 0.04, size: 2 } };
+const STAT_CORRECTION_CHANCE = 0.003;
+function leaderCollapseChance(lead, left) {
+  const d = Math.max(0, lead);
+  if (!left || !left.length) return STAT_CORRECTION_CHANCE * Math.exp(-d / 2);
+  const restMean = left.reduce((t, p) => t + p.mean, 0); // what the leader still expects to add
+  let hold = 1; // chance nothing takes it below
+  for (const p of left) {
+    if (p.pos === 'DST') {
+      // its remaining points: mean p.mean, spread p.sd; the rest of the team's points help cover a drop
+      const others = Math.max(0, restMean - p.mean);
+      hold *= 1 - normalCdf((-d - p.mean - others) / Math.max(1, p.sd));
+      continue;
+    }
+    const np = NEGATIVE_PLAY[p.pos] || NEGATIVE_PLAY.FLEX;
+    if (np.size <= d) continue; // one negative play can't cover this lead
+    // ...and only if everything else the leader adds from here (his own other plays included) comes to less
+    // than what the play cost beyond the lead: what's still to come, as an exponential with its mean
+    const uncovered = 1 - Math.exp(-(np.size - d) / Math.max(0.5, restMean));
+    hold *= 1 - np.rate * p.f * uncovered;
+  }
+  return Math.min(0.5, 1 - hold * (1 - STAT_CORRECTION_CHANCE * Math.exp(-d / 2)));
+}
+
 // The entry point poll.js should actually call.
 //
 // If BOTH teams are locked in, the outcome is a known fact, not a random
@@ -385,6 +427,8 @@ function matchupWinProbability({
   homeAllDone,
   awayAllDone,
   stddev,
+  homeLeft,
+  awayLeft,
 }) {
   if (allDone) {
     if (homeActual > awayActual) return 100;
@@ -400,8 +444,16 @@ function matchupWinProbability({
   // correctly: the finished side adds nothing, the other side's remaining
   // projection only widens its lead, and the spread floor keeps a tiny lead
   // from reading as a sure thing. Never let it favor the team that's behind.
-  if (homeAllDone && !awayAllDone && homeActual < awayActual) return Math.min(50, calibratedWinProbability({ homeExpected: homeActual, awayExpected: Math.max(awayExpected, awayActual), homeActual, awayActual, stddev }));
-  if (awayAllDone && !homeAllDone && awayActual < homeActual) return Math.max(50, calibratedWinProbability({ homeExpected: Math.max(homeExpected, homeActual), awayExpected: awayActual, homeActual, awayActual, stddev }));
+  // With the still-playing side's players (homeLeft / awayLeft), the finished-and-behind case uses the
+  // one-sided model above; without them, the calibrated curve as before.
+  if (homeAllDone && !awayAllDone && homeActual <= awayActual) {
+    if (awayLeft) return 100 * leaderCollapseChance(awayActual - homeActual, awayLeft);
+    if (homeActual < awayActual) return Math.min(50, calibratedWinProbability({ homeExpected: homeActual, awayExpected: Math.max(awayExpected, awayActual), homeActual, awayActual, stddev }));
+  }
+  if (awayAllDone && !homeAllDone && awayActual <= homeActual) {
+    if (homeLeft) return 100 - 100 * leaderCollapseChance(homeActual - awayActual, homeLeft);
+    if (awayActual < homeActual) return Math.max(50, calibratedWinProbability({ homeExpected: Math.max(homeExpected, homeActual), awayExpected: awayActual, homeActual, awayActual, stddev }));
+  }
 
   return calibratedWinProbability({ homeExpected, awayExpected, homeActual, awayActual, stddev });
 }
@@ -434,6 +486,7 @@ module.exports = {
   calibratedWinProbability,
   studentTCdf,
   matchupWinProbability,
+  leaderCollapseChance,
   DEFAULT_STDDEV,
   MIN_STDDEV,
 };
