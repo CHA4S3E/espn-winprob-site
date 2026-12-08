@@ -87,4 +87,29 @@ assert(behind < 1, `finished and 20 behind should be near zero, got ${behind}`);
   assert(wrLeft > kLeft * 1.8, `more uncertainty with the WR1 left (${wrLeft.toFixed(2)} vs ${kLeft.toFixed(2)})`);
 }
 
+// 4) One team finished and the other ahead: the finished team only wins if the leader LOSES points.
+//    Week 13 2026: All-Star Aces finished on 98.0, Just End The Season 98.5 with one WR (~3.8) left was
+//    shown at 25% for the Aces.
+{
+  const W = require('./winProb');
+  const base = { allDone: false, homeAllDone: true, awayAllDone: false, stddev: 6 };
+  const wr = [{ pos: 'WR', f: 0.14, mean: 3.8, sd: 3 }];
+  const p = W.matchupWinProbability(Object.assign({ homeExpected: 98, awayExpected: 102.3, homeActual: 98, awayActual: 98.5, awayLeft: wr }, base));
+  assert(p < 2, `finished half a point behind a WR's last quarter: ${p.toFixed(2)}%`);
+  const mirror = W.matchupWinProbability({ homeExpected: 102.3, awayExpected: 98, homeActual: 98.5, awayActual: 98, allDone: false, homeAllDone: false, awayAllDone: true, stddev: 6, homeLeft: wr });
+  assert(Math.abs(mirror - (100 - p)) < 1e-9, 'the same from the other side');
+  // a defense still playing can genuinely lose points: a real chance, shrinking with the lead
+  const dst = (lead) => W.matchupWinProbability(Object.assign({ homeExpected: 100, awayExpected: 102, homeActual: 100, awayActual: 100 + lead, awayLeft: [{ pos: 'DST', f: 0.5, mean: 2, sd: 4.8 }] }, base));
+  assert(dst(0.04) > 20 && dst(6) < dst(0.04) && dst(6) > 1, `D/ST left: ${dst(0.04).toFixed(1)}% at +0.04, ${dst(6).toFixed(1)}% at +6`);
+  // a QB with his whole game left: his own yards usually cover an interception
+  const qb = W.matchupWinProbability(Object.assign({ homeExpected: 100, awayExpected: 120, homeActual: 100, awayActual: 100.5, awayLeft: [{ pos: 'QB', f: 1, mean: 19, sd: 8 }] }, base));
+  assert(qb > 0.3 && qb < 5, `QB with a full game left: ${qb.toFixed(2)}%`);
+  // without the player list it falls back to the calibrated curve, never favoring the team behind
+  const old = W.matchupWinProbability(Object.assign({ homeExpected: 98, awayExpected: 102.3, homeActual: 98, awayActual: 98.5 }, base));
+  assert(old <= 50, 'fallback never favors the finished team that is behind');
+  // teamExpected lists the players still to play
+  const t = W.teamExpected([{ lineupSlotId: 2, playerPoolEntry: { player: { defaultPositionId: 3, proTeamAbbrev: 'SEA', stats: [{ statSourceId: 0, appliedTotal: 5.7 }, { statSourceId: 1, appliedTotal: 27.2 }] } } }], { SEA: { state: 'in', remainingFraction: 0.14 } });
+  assert(t.left.length === 1 && t.left[0].pos === 'WR' && Math.abs(t.left[0].mean - 27.2 * 0.14) < 1e-9, 'left: the live WR with his remaining projection');
+}
+
 console.log('All winProb tests passed.');

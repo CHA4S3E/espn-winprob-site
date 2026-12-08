@@ -417,12 +417,12 @@ async function pollLeagueWeek(league, year, week, teamIdByEspnId, { plottingOpen
         attachProTeamAbbrev(entry.playerPoolEntry.player);
       }
       const {
-        expected, modelExpected, replacedOut, actual, allDone, totalCount, doneCount, remainingFractionSum, varianceTotal, varianceLeft, lineupFingerprint, hasPendingPregamePlayer,
+        expected, modelExpected, replacedOut, actual, allDone, totalCount, doneCount, remainingFractionSum, varianceTotal, varianceLeft, lineupFingerprint, hasPendingPregamePlayer, left,
       } = teamExpected(side.rosterForCurrentScoringPeriod?.entries, nflStatusMap);
       const teamUuidForLineup = teamIdByEspnId[side.teamId];
       if (teamUuidForLineup) lineupByTeam.set(teamUuidForLineup, buildPlayers(side.rosterForCurrentScoringPeriod?.entries, nflStatusMap));
       const carry = carryByTeam.get(side.teamId) || 0; // multi-week matchups: earlier weeks' points
-      return { side, isHome, expected: expected + carry, modelExpected: modelExpected + carry, replacedOut, allDone, actual: actual + carry, totalCount, doneCount, remainingFractionSum, varianceTotal, varianceLeft, lineupFingerprint, hasPendingPregamePlayer };
+      return { side, isHome, expected: expected + carry, modelExpected: modelExpected + carry, replacedOut, allDone, actual: actual + carry, totalCount, doneCount, remainingFractionSum, varianceTotal, varianceLeft, lineupFingerprint, hasPendingPregamePlayer, left };
     });
 
     // Hold a questionable/Out PREGAME starter's projection drop at its last
@@ -511,6 +511,8 @@ async function pollLeagueWeek(league, year, week, teamIdByEspnId, { plottingOpen
       homeAllDone: homeC.allDone,
       awayAllDone: awayC.allDone,
       stddev: modelStddev,
+      homeLeft: homeC.left,
+      awayLeft: awayC.left,
     });
     for (const c of computed) if (c.replacedOut) console.log(`[${league.slug}] matchup ${matchup.id}: win % counts ${c.replacedOut} Out starter(s) as their best healthy bench replacement`);
     const awayWinProb = 100 - homeWinProb;
