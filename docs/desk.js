@@ -62,9 +62,12 @@
   function legible(hex, dark) {
     if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return hex;
     const k = hex + dark; if (inkCache.has(k)) return inkCache.get(k);
-    // checked against the lightest panels of the dark looks / the darkest cards of the light ones
-    // (team names sit on cards, list rows and the cream casual set, not just the page background)
-    const bgs = dark ? ['#0b0f19', '#1a2a55', '#3c281a'] : ['#ffffff', '#eef2f8', '#f6ead2'], need = 4;
+    // Team colors stay as vivid as the teams chose them; only the ones that nearly vanish get
+    // moved. Black, charcoal and gray teams (Stony Creek, Megatron's Army) read as "no color"
+    // on the night sets even when they clear the ratio, so those go all the way to a bright silver.
+    const n0 = parseInt(hex.slice(1), 16), ch = [n0 >> 16, (n0 >> 8) & 255, n0 & 255];
+    const neutral = Math.max(...ch) - Math.min(...ch) < 40;
+    const bgs = dark ? ['#0b0f19', '#16285a'] : ['#ffffff'], need = dark ? (neutral ? 7 : 3.6) : 2.6;
     const worst = (x) => Math.min(...bgs.map((b) => ratio(x, b)));
     let c = hex.toLowerCase();
     if (worst(c) < need) {
