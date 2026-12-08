@@ -1975,7 +1975,13 @@
     const w = storyWords(st, L);
     if (!w) { busy = false; return; }
     const im0 = st.impacts.find((x) => x.L === L) || st.impacts[0];
-    const fx = st.type === 'score' && im0 ? await tdTakeover({ L: im0.L, teamId: im0.teamId, player: st.PL, pid: st.pid != null ? st.pid : (st.pids || []).slice(-1)[0], pro: st.pro }) : false;
+    if (st.type === 'score' && im0 && await tdTakeover({ L: im0.L, teamId: im0.teamId, teams: st.impacts.filter((x) => x.L === L).map((x) => x.team.name), player: st.PL, pid: st.pid != null ? st.pid : (st.pids || []).slice(-1)[0], pro: st.pro, line: w.line })) {
+      lastBreakingAt = Date.now();
+      const flip = st.impacts.find((x) => x.flipped && x.L === cur && x.m);
+      if (flip) await playReplay(cur, cur.matchups.find((x) => x.id === flip.m.id) || flip.m);
+      busy = false; return;
+    }
+    const fx = false;
     const el = $('breaking'), pro = voice(L) === 'pro';
     el.style.setProperty('--bt', st.impacts[0].team.color || '#e11d2e');
     const what = { score: pro ? 'SCORING PLAY' : 'TOUCHDOWN', play: pro ? 'BREAKING' : 'BIG NEWS', injury: 'INJURY UPDATE', news: pro ? 'NEWS ALERT' : 'BIG NEWS' }[st.type];
@@ -2007,8 +2013,10 @@
     stopRecap();
     const L = ev.league;
     if (L && L !== cur && lock === 'auto') { busy = false; await handoff(L); busy = true; }
-    const fx = TD_FX_KINDS.has(ev.kind) && ev.team ? await tdTakeover({ L, teamId: ev.team.id, player: ev.player, pid: ev.pid, pro: ev.pro, pos: ev.pos, label: ev.kind === 'player_dst_score' ? (voice(L) === 'pro' ? 'DEFENSIVE SCORE' : 'PICK SIX!') : null })
-      : ev.kind === 'lead_change' && ev.matchup && ev.team ? await leadFlip(L, L.matchups.find((x) => x.id === ev.matchup.id) || ev.matchup, ev.team.id, ev.from) : false;
+    if (TD_FX_KINDS.has(ev.kind) && ev.team && await tdTakeover({ L, teamId: ev.team.id, player: ev.player, pid: ev.pid, pro: ev.pro, pos: ev.pos, line: w.line, pts: ev.delta && Number(ev.delta) > 0 ? ev.delta : null, label: ev.kind === 'player_dst_score' ? (voice(L) === 'pro' ? 'DEFENSIVE SCORE' : 'PICK SIX!') : null })) {
+      lastBreakingAt = Date.now(); busy = false; return; // (the touchdown banner is the whole story: no breaking card after it)
+    }
+    const fx = ev.kind === 'lead_change' && ev.matchup && ev.team ? await leadFlip(L, L.matchups.find((x) => x.id === ev.matchup.id) || ev.matchup, ev.team.id, ev.from) : false;
     const el = $('breaking'), m = ev.matchup;
     const tCol = (ev.team && ev.team.color) || '#e11d2e';
     el.style.setProperty('--bt', tCol);
@@ -2049,52 +2057,55 @@
   let lastTdFx = 0, lastFlipFx = 0;
   const shade = (hex, k) => { if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return hex; const n = parseInt(hex.slice(1), 16); return '#' + [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k).toString(16).padStart(2, '0')).join(''); };
   const emblemArt = (L, id, cls) => { const t3 = T3(L, id), cut = window.Cine && Cine.ready && Cine.clipOf ? Cine.clipOf(t3, 'cutout') : null; return cut ? `<img class="${cls}" src="${esc(cut)}" alt="">` : `<span class="${cls} flat">${icon(T(L, id))}</span>`; };
-  function sparks(cv, x, y, colors, n) {
-    const ctx = cv.getContext('2d'); cv.width = 1920; cv.height = 1080;
+  function sparks(cv, x, y, colors, n, w = 1920, h = 1080) {
+    const ctx = cv.getContext('2d'); cv.width = w; cv.height = h;
     const ps = Array.from({ length: n }, () => { const a = Math.random() * Math.PI * 2, v = 6 + Math.random() * 22; return { x: x + (Math.random() - 0.5) * 900, y: y + (Math.random() - 0.5) * 120, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 8, life: 0.8 + Math.random() * 0.9, c: colors[Math.floor(Math.random() * colors.length)], w: 2 + Math.random() * 4 }; });
     let t0 = 0;
     const step = (ts) => {
       if (!cv.isConnected) return; if (!t0) t0 = ts; const dt = 1 / 60, age = (ts - t0) / 1000;
-      ctx.clearRect(0, 0, 1920, 1080); ctx.globalCompositeOperation = 'lighter'; let alive = 0;
+      ctx.clearRect(0, 0, cv.width, cv.height); ctx.globalCompositeOperation = 'lighter'; let alive = 0;
       for (const p of ps) { if (age > p.life) continue; alive++; p.vy += 0.6; p.vx *= 0.985; const ox = p.x, oy = p.y; p.x += p.vx; p.y += p.vy;
         ctx.globalAlpha = Math.max(0, 1 - age / p.life); ctx.strokeStyle = p.c; ctx.lineWidth = p.w; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(ox - p.vx * 1.5, oy - p.vy * 1.5); ctx.lineTo(p.x, p.y); ctx.stroke(); }
-      if (alive) requestAnimationFrame(step); else ctx.clearRect(0, 0, 1920, 1080);
+      if (alive) requestAnimationFrame(step); else ctx.clearRect(0, 0, cv.width, cv.height);
       void dt;
     };
     requestAnimationFrame(step);
   }
   function shake() { const f = $('frame'); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake'); setTimeout(() => f.classList.remove('shake'), 700); }
-  async function tdTakeover({ L, teamId, player, pid, pro, pos, label }) {
+  // A touchdown banner across the bottom of the set, in place of the breaking card: the scoring team's
+  // 3D emblem dropping in (their pre-rendered clip) on the left, TOUCHDOWN and the player in the team's
+  // color, the player's headshot standing up out of the right end; the anchor reads the line meanwhile.
+  async function tdTakeover({ L, teamId, teams, player, pid, pro, pos, label, line, pts }) {
     if (!L || teamId == null || reduceMotion() || Date.now() - lastTdFx < 20000) return false;
     lastTdFx = Date.now();
     const t = T3(L, teamId), c = t.color || '#e11d2e', host = $('bigFx'), pro2 = voice(L) === 'pro';
     const word = label || 'TOUCHDOWN';
-    // The team's pre-rendered drop-in (their 3D emblem slamming down) plays behind it all when
-    // it's ready to go; TOUCHDOWN then lands on the emblem's impact.
     const src = window.Cine && Cine.ready && Cine.clipOf ? Cine.clipOf(t, 'burst') : null;
     let vid = null;
     if (src) {
-      vid = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto', src, className: 'td-vid' });
+      vid = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto', src, className: 'tdb-vid' });
       const ok = await new Promise((res) => { const tm = setTimeout(() => res(vid.readyState >= 3), 1500); vid.addEventListener('canplaythrough', () => { clearTimeout(tm); res(true); }, { once: true }); vid.load(); });
       if (!ok) vid = null;
     }
-    const IMPACT = vid ? 720 : 0;
-    host.style.setProperty('--c', c); host.style.setProperty('--c2', shade(c, -0.55)); host.style.setProperty('--c3', shade(c, 0.45));
-    host.className = 'td' + (vid ? ' clip' : '');
-    host.style.setProperty('--d0', (IMPACT ? IMPACT / 1000 - 0.25 : 0.15) + 's');
-    host.innerHTML = `<div class="td-slab a"></div><div class="td-slab b"></div><div class="td-rays"></div>${emblemArt(L, teamId, 'td-emb')}
-      <canvas class="td-spark"></canvas>
-      <div class="td-word">${[...word].map((ch, i) => `<span style="--i:${i}">${esc(ch)}</span>`).join('')}</div>
-      ${pid != null ? headshot(pid, pro, 'td-hs') : ''}
-      <div class="td-info"><b>${esc(player || '')}</b><span>${esc([pos, pro].filter(Boolean).join(' · '))}${player ? ' · ' : ''}${pro2 ? 'for' : 'scores for'} <i>${esc(t.name)}</i></span></div>`;
-    if (vid) { host.prepend(vid); vid.currentTime = 0; vid.play().catch(() => {}); }
+    const who = (teams && teams.length ? teams : [t.name]);
+    host.style.setProperty('--c', c); host.style.setProperty('--c2', shade(c, -0.6)); host.style.setProperty('--c3', shade(c, 0.5));
+    host.className = 'tdb';
+    host.innerHTML = `<div class="tdb-bar">
+        <div class="tdb-media">${vid ? '' : emblemArt(L, teamId, 'tdb-emb')}</div>
+        <div class="tdb-body"><div class="tdb-word">${[...word].map((ch, i) => `<span style="--i:${i}">${esc(ch)}</span>`).join('')}</div>
+          <div class="tdb-info"><b>${esc(player || '')}</b><span>${esc([pos, pro].filter(Boolean).join(' · '))}${player && (pos || pro) ? ' · ' : ''}${pro2 ? 'for' : 'scores for'} <i>${who.map(esc).join(', ')}</i>${pts ? ` <em>+${esc(pts)}</em>` : ''}</span></div></div>
+        <canvas class="tdb-spark"></canvas>
+      </div>${pid != null ? headshot(pid, pro, 'tdb-hs') : ''}`;
+    if (vid) { host.querySelector('.tdb-media').appendChild(vid); vid.currentTime = 0; }
     host.style.display = 'block';
     requestAnimationFrame(() => host.classList.add('go'));
+    if (vid) setTimeout(() => vid.play().catch(() => {}), 250);
     M.sting('td');
-    await sleep(IMPACT ? IMPACT + 70 * word.length : 150 + 70 * word.length + 350);
-    shake(); sparks(host.querySelector('.td-spark'), 960, 470, [c, shade(c, 0.5), '#ffffff', '#ffd166'], 170);
-    await sleep(2500);
-    host.classList.add('out'); await sleep(520);
+    if (line) say(line);
+    await sleep(250 + (vid ? 720 : 300) + 60 * word.length);
+    const sc = host.querySelector('.tdb-spark'); sparks(sc, 760, 90, [c, shade(c, 0.5), '#ffffff', '#ffd166'], 70, 1824, 230);
+    await sleep(5600);
+    host.classList.add('out'); await sleep(550);
     host.style.display = 'none'; host.className = ''; host.innerHTML = '';
     return true;
   }
