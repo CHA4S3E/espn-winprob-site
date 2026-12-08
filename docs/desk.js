@@ -926,8 +926,10 @@
     // Range of outcomes: each side's final score as a bell curve around its projection, spread so the
     // two curves reproduce the live win % (the part of the trailing side's curve past the leader's is
     // its way back). Points already banked are a solid line, the projection dashed.
-    outcomes(L) {
-      const open = L.matchups.filter((m) => inPlay(L, m) && m.wp > 3 && m.wp < 97).sort((a, b) => Math.abs(a.wp - 50) - Math.abs(b.wp - 50)).slice(0, 2);
+    outcomes(L, keep) {
+      const live = L.matchups.filter((m) => inPlay(L, m) && m.wp > 3 && m.wp < 97);
+      const kept = keep ? keep.map((id) => live.find((m) => m.id === id)).filter(Boolean) : [];
+      const open = kept.length ? kept : live.sort((a, b) => Math.abs(a.wp - 50) - Math.abs(b.wp - 50)).slice(0, 2); // (a refresh keeps the same games)
       if (!open.length) return null;
       const pro = voice(L) === 'pro', f1 = (x) => Number(x).toFixed(1);
       const block = (m) => {
@@ -950,12 +952,14 @@
       const html = `<div class="oc-sub">Where each team's final score could land, from the players it has left · the overlap is the trailing team's way back</div>${open.map(block).join('')}`;
       const line = pro ? `${T(L, ld).name} project to win by ${fmt(gap)}, but there's real overlap: ${T(L, tr).name} still win this ${Math.round(Math.min(m0.wp, 100 - m0.wp))}% of the time.`
         : `${T(L, tr).name} are behind, but look at that overlap: ${Math.round(Math.min(m0.wp, 100 - m0.wp))}% is very much alive!`;
-      return { key: 'outcomes', title: Lines.segmentTitle('outcomes', voice(L)), html, dur: 18000, line };
+      return { key: 'outcomes', pinIds: open.map((m) => m.id), title: Lines.segmentTitle('outcomes', voice(L)), html, dur: 18000, line };
     },
     // Who decides it: every player still to play in the closest games, by how far his day moves his
     // team's win %: a good day (projection + about one standard deviation) vs a bad one.
-    leverage(L) {
-      const open = L.matchups.filter((m) => inPlay(L, m) && m.wp > 3 && m.wp < 97);
+    leverage(L, keep, order) {
+      const live = L.matchups.filter((m) => inPlay(L, m) && m.wp > 3 && m.wp < 97);
+      const kept = keep ? live.filter((m) => keep.includes(m.id)) : [];
+      const open = kept.length ? kept : live;
       if (!open.length) return null;
       const rows = [];
       for (const m of open) {
@@ -968,6 +972,7 @@
       }
       if (rows.length < 3) return null;
       rows.sort((a, b) => (b.boom - b.bust) - (a.boom - a.bust));
+      if (order) { const at = (r) => { const i = order.indexOf(r.p.id); return i < 0 ? 99 : i; }; rows.sort((a, b) => at(a) - at(b)); } // (a refresh keeps the rows where they were)
       const top = rows.slice(0, 8), pro = voice(L) === 'pro', X = (v) => (v / 100 * 100).toFixed(2) + '%';
       const row = (r) => { const t = T(L, r.id);
         return `<div class="lv-row"><span class="lv-p">${headshot(r.p.id, r.p.tm, 'hs-sm')}<span><b>${r.p.g === 'in' ? '<i class="live">LIVE</i>' : ''}${esc(r.p.n)}</b><em>${esc(r.p.pos)} · ${esc(r.p.tm || '')} · <span style="color:${esc(t.color)}">${esc(t.name)}</span> · ${fmt(r.rem)} left</em></span></span>
@@ -976,7 +981,7 @@
       const k = top[0];
       const line = pro ? `The player who matters most right now: ${k.p.n}. A big day puts ${T(L, k.id).name} at ${Math.round(k.boom)}%, a quiet one drops them to ${Math.round(k.bust)}%.`
         : `It's all on ${k.p.n}! Big game: ${T(L, k.id).name} go to ${Math.round(k.boom)}%. Dud: ${Math.round(k.bust)}%.`;
-      return { key: 'leverage', title: Lines.segmentTitle('leverage', voice(L)), html, dur: 18000, line };
+      return { key: 'leverage', pinIds: open.map((m) => m.id), pinPids: top.map((r) => r.p.id), title: Lines.segmentTitle('leverage', voice(L)), html, dur: 18000, line };
     },
     // Playoff stakes: for every team still playing this week, its playoff odds if it wins vs if it loses.
     stakes(L) {
@@ -2337,7 +2342,7 @@
     if (ev.kind === 'advance' && L) { const seg = SEGMENTS.bracket(L); if (seg) { showSegment(seg, true); segTimer && clearTimeout(segTimer); segTimer = setTimeout(nextSegment, 12000); } }
     lastBreakingAt = Date.now();
     busy = false;
-    if (currentSeg && SEGMENTS[currentSeg.key] && currentSeg.leagueId === cur.id) { const again = rebuildSegment(currentSeg); if (again) { again.title = currentSeg.title; again.line = currentSeg.line; again.dur = currentSeg.dur; showSegment(again, true); } }
+    if (currentSeg && SEGMENTS[currentSeg.key] && currentSeg.leagueId === cur.id) { const again = NO_REFRESH.has(currentSeg.key) ? Object.assign({}, currentSeg) : rebuildSegment(currentSeg); /* (a still segment comes back exactly as it was) */ if (again) { again.title = currentSeg.title; again.line = currentSeg.line; again.dur = currentSeg.dur; showSegment(again, true); } }
   }
   // ------------------------------------------------------------------ big moments
   // Two full-screen beats that run right before the regular breaking card:
@@ -2392,7 +2397,7 @@
     // its top edge in the other team's color (split between them if there are two others)
     const others = scorers.slice(1).map((x) => T3(L, x.teamId).color || c);
     const accent = others.length ? `<i class="tdb-accent" style="background:${others.length > 1 ? `linear-gradient(90deg, ${esc(others[0])} 0 50%, ${esc(others[1])} 50% 100%)` : esc(others[0])}"></i>` : '';
-    host.innerHTML = `<div class="tdb-bar">${accent}
+    host.innerHTML = `<div class="tdb-glow"></div><div class="tdb-bar">${accent}
         <div class="tdb-media"></div>
         <div class="tdb-body"><div class="tdb-word">${[...word].map((ch, i) => (ch === ' ' ? '<span class="sp"></span>' : `<span style="--i:${i}">${esc(ch)}</span>`)).join('')}</div>
           <div class="tdb-info"><b>${players.map((p) => esc(p.name)).join(' <s>→</s> ')}</b><span>${sub}</span>${(also || []).length ? `<small>Also: ${(also || []).map(esc).join(' · ')}</small>` : ''}</div></div>
@@ -2400,12 +2405,12 @@
       </div>${scorers.map((x, i) => `<div class="tdb-e" style="--k:${i};--n:${n}">${emblemArt(L, x.teamId, 'tdb-emb', true)}${n > 1 && ptsTxt(x.pts) ? `<b class="tdb-pts" style="--tc:${esc(T3(L, x.teamId).color || c)}">${ptsTxt(x.pts)}</b>` : ''}</div>`).join('')}
       ${players.slice().reverse().map((p, i, arr) => (p.pid != null ? headshot(p.pid, p.pro, 'tdb-hs' + (arr.length > 1 && i === 0 ? ' back' : '')) : '')).join('')}`;
     host.style.display = 'block';
-    requestAnimationFrame(() => host.classList.add('go'));
+    requestAnimationFrame(() => { void host.offsetWidth; host.classList.add('go'); }); // (layout first, so the transitions have a start)
     M.sting('td');
     if (line) say(line);
-    await sleep(250 + 600 + 120 * (n - 1) + 60 * word.length);
+    await sleep(250 + 900 + 120 * (n - 1) + 60 * word.length);
     sparks(host.querySelector('.tdb-spark'), 760, 90, [c, shade(c, 0.5), '#ffffff', '#ffd166'], 70, 1824, 230);
-    await sleep(5600);
+    await sleep(9000); // (up about 11 s in all)
     host.classList.add('out'); await sleep(550);
     host.style.display = 'none'; host.className = ''; host.innerHTML = '';
     return true;
@@ -2425,7 +2430,7 @@
       <div class="lf-vs">${esc(T(L, m.home).name)} ${fmt(m.hs)} – ${fmt(m.as)} ${esc(T(L, m.away).name)}</div>`;
     host.style.display = 'block';
     const v = host.querySelector('video'); if (v) { try { v.load(); } catch (e) { /* fine */ } }
-    requestAnimationFrame(() => host.classList.add('go'));
+    requestAnimationFrame(() => { void host.offsetWidth; host.classList.add('go'); }); // (layout first, so the transitions have a start)
     await sleep(1500);
     host.classList.add('flip'); M.sting('lead');
     if (v) { v.currentTime = 0; v.play().catch(() => {}); }
@@ -2582,12 +2587,16 @@
       if (c.key === 'champLive') s = SEGMENTS.champLive(cur);
       else if (c.key === 'swing') s = SEGMENTS.swing(cur, m); // same game, fresh numbers (it used to turn into a plain spotlight)
       else { s = SEGMENTS.spotlight(cur, m); if (s) s.key = c.key; }
-    } else s = c.key === 'need' ? SEGMENTS.need(cur, c.needIds) : c.key === 'gamecast' ? SEGMENTS.gamecast(cur, c.gameId) : c.key === 'focus' ? SEGMENTS.focus(cur, c.teamId) : c.key === 'pstar' ? SEGMENTS.pstar(cur, c.pid) : SEGMENTS[c.key](cur);
+    } else s = c.key === 'outcomes' || c.key === 'leverage' ? SEGMENTS[c.key](cur, c.pinIds, c.pinPids) : c.key === 'need' ? SEGMENTS.need(cur, c.needIds) : c.key === 'gamecast' ? SEGMENTS.gamecast(cur, c.gameId) : c.key === 'focus' ? SEGMENTS.focus(cur, c.teamId) : c.key === 'pstar' ? SEGMENTS.pstar(cur, c.pid) : SEGMENTS[c.key](cur);
     return s;
   }
+  // Segments that don't change while they're up (season stats, history, facts, pregame breakdowns): never
+  // rebuilt mid-segment -- some pick their content at random, and one is tied to a matchup, so a rebuild
+  // would swap what's on screen halfway through.
+  const NO_REFRESH = new Set(['recap', 'records', 'power', 'swap', 'form', 'mvps', 'positions', 'history', 'hall', 'dyk', 'breakdown', 'stakes', 'leaders', 'drama', 'comebacks', 'timing', 'lineupiq', 'projections', 'moves', 'reportcards', 'transactions', 'news']);
   function refreshSegment() {
     const c = currentSeg;
-    if (!c || busy || c.leagueId !== cur.id || c.key === 'recap' || c.key === 'records' || !SEGMENTS[c.key]) return;
+    if (!c || busy || c.leagueId !== cur.id || NO_REFRESH.has(c.key) || !SEGMENTS[c.key]) return;
     const s = rebuildSegment(c);
     if (!s) return;
     s.title = c.title; s.line = c.line; s.dur = c.dur;
