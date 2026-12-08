@@ -1504,7 +1504,7 @@
     const starters = leagues.reduce((n, L) => { const on = new Set(s.games.flatMap((g) => [g.home.abbr, g.away.abbr])); for (const ps of L.lineups.values()) for (const x of ps) if (!x.bench && on.has(x.tm)) n++; return n; }, 0);
     const top = s.games[0];
     const nflPair = (g, big) => `<span class="kf-g${big ? ' big' : ''}">${g.away.logo ? `<img src="${esc(g.away.logo)}" alt="">` : ''}<b>${esc(g.away.abbr)}</b><i>@</i><b>${esc(g.home.abbr)}</b>${g.home.logo ? `<img src="${esc(g.home.logo)}" alt="">` : ''}</span>`;
-    fx.innerHTML = `${prime ? (rc.night ? '' : '<div class="kf-grade"></div>') + '<div class="kf-search l"></div><div class="kf-search r"></div>' : ''}<div class="kf-ov" id="kfOv"></div><div class="kf-final kf-rc" id="kfFinal" hidden>
+    fx.innerHTML = `${prime && !rc.night ? '<div class="kf-grade"></div>' : ''}<div class="kf-ov" id="kfOv"></div><div class="kf-final kf-rc" id="kfFinal" hidden>
         <div class="kf-k">${prime ? `${esc(day)} NIGHT` : `${esc(day)} · ${esc(time)}`} · Week ${cur.week || ''}</div>
         <div class="kf-title">${prime ? 'PRIME TIME' : 'KICKOFF'}</div>
         <div class="kf-bottom"><div class="kf-games">${prime ? nflPair(top, true) : s.games.slice(0, 9).map((g) => nflPair(g)).join('')}</div>
@@ -1524,7 +1524,8 @@
     await new Promise((resolve) => {
       const tick = () => {
         const t = v.currentTime;
-        // whichever slot is centered right now (its name stays up while it passes the camera)
+        // whichever slot is centered right now: the league title cards show over the film (the searchlights and
+        // a name bar for every team read as clutter over the world, so they're gone)
         let act = null;
         for (const x of rc.slots) { const half = x.half || (x.kind === 'gap' ? beat * 2 : beat * 0.9); if (Math.abs(t - x.at) < half) { act = x; break; } }
         const key = act ? act.kind + (act.id || act.league) : null;
@@ -1533,7 +1534,7 @@
           const L = act && byLeague.get(act.league);
           if (!act || !L) ov.innerHTML = '';
           else if (act.kind === 'gap') ov.innerHTML = `<div class="kf-lg glide"><small>${prime ? 'Tonight' : 'Week ' + (L.week || '')}</small><b>${esc(L.name)}</b><em>${Object.keys(L.teams).length} teams</em></div>`;
-          else { const tm = T(L, act.id); ov.innerHTML = `<div class="kc-bar glide" style="--c:${esc(tm.color)}"><b>${esc(tm.name)}</b><small>${esc(L.name)}</small></div>`; }
+          else ov.innerHTML = ''; // (no name bars over the film: the emblems carry it)
         }
         if (!stung && t >= stingAt) { stung = true; M.sting(prime ? 'primetime' : 'kickoff'); }
         if (!finale && t >= rc.trackEnd) { finale = true; ov.innerHTML = ''; $('kfFinal').hidden = false; fx.classList.add('go');
