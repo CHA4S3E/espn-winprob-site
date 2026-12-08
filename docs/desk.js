@@ -905,6 +905,122 @@
       const html = `<div class="tx-list">${tx.map((t) => { const d = txnText(L, t); return `<div class="tx"><span class="tx-k tx-${esc(t.kind)}${t.kind !== 'trade' && !(d.adds || []).length ? ' tx-drop' : ''}">${t.kind === 'trade' ? '⇄' : (d.adds || []).length ? '+' : '−'}</span>${d.hs}<div><b>${esc(d.text)}</b><span>${esc(t.kind === 'trade' ? 'Trade' : t.kind === 'waiver' ? 'Waiver claim' : 'Free agent')} · ${ago(Date.parse(t.ts))}</span></div></div>`; }).join('')}</div>`;
       return { key: 'transactions', title: Lines.segmentTitle('transactions', voice(L)), html, dur: 15000, line: txnText(L, tx[0]).text };
     },
+    // ---- season stats and league history (desk-stats.js)
+    power(L) {
+      const P = window.DeskStats && DeskStats.power(L); if (!P) return null;
+      const pro = voice(L) === 'pro', f1 = (x) => Number(x).toFixed(1);
+      const take = (x) => { const g = x.w + x.l + x.t, luck = x.w - g * (x.apw / Math.max(1, x.apw + x.apl));
+        if (x.streak && x.streak.n >= 3) return x.streak.kind === 'W' ? `Won ${x.streak.n} straight` : x.streak.kind === 'L' ? `Lost ${x.streak.n} straight` : 'Tied up';
+        if (x.move >= 2) return `Up ${x.move} after a ${f1(x.lastScore)} week`;
+        if (x.move <= -2) return `Down ${-x.move} after a ${f1(x.lastScore)} week`;
+        if (x.last3 - x.avg >= 12) return `Heating up: ${f1(x.last3)} the last 3`;
+        if (x.last3 - x.avg <= -12) return `Cooling off: ${f1(x.last3)} the last 3`;
+        if (luck >= 1.5) return pro ? 'Record is ahead of the scoring' : 'Living a little lucky';
+        if (luck <= -1.5) return pro ? 'Better than the record says' : 'Deserves a better record';
+        return `${f1(x.avg)} a week`; };
+      const spark = (h) => { if (!h || h.length < 2) return ''; const n = P.list.length, W = 96, Hh = 34, X = (i) => 3 + i * (W - 6) / (h.length - 1), Y = (r) => 3 + (r - 1) * (Hh - 6) / Math.max(1, n - 1);
+        return `<svg class="pr-spark" viewBox="0 0 ${W} ${Hh}"><polyline points="${h.map((r, i) => `${X(i).toFixed(1)},${Y(r).toFixed(1)}`).join(' ')}" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><circle cx="${X(h.length - 1)}" cy="${Y(h[h.length - 1])}" r="3.5" fill="currentColor"/></svg>`; };
+      const row = (x) => { const t = T(L, x.id), mv = x.move > 0 ? `<i class="pr-mv up">▲${x.move}</i>` : x.move < 0 ? `<i class="pr-mv dn">▼${-x.move}</i>` : '<i class="pr-mv">–</i>';
+        return `<div class="pr-row"><b class="pr-rk">${x.rank}</b>${mv}<span class="pr-t">${icon(t)}<span><b style="color:${esc(t.color)}">${esc(t.name)}</b><em>${x.w}-${x.l}${x.t ? '-' + x.t : ''} · ${esc(take(x))}</em></span></span><span class="pr-h" style="color:${esc(t.color)}">${spark(x.hist)}</span></div>`; };
+      const half = Math.ceil(P.list.length / 2);
+      const html = `<div class="pr-sub">Through Week ${P.week} · record, all-play, scoring and the last three weeks · <span class="pr-key">rank, last ${Math.min(6, P.list[0].hist.length)} weeks</span></div><div class="pr-cols"><div>${P.list.slice(0, half).map(row).join('')}</div><div>${P.list.slice(half).map(row).join('')}</div></div>`;
+      const top = P.list[0], up = P.list.slice().sort((a, b) => b.move - a.move)[0], dn = P.list.slice().sort((a, b) => a.move - b.move)[0];
+      const line = pro ? `${T(L, top.id).name} hold the top spot in our power rankings.${up.move >= 2 ? ` Biggest riser: ${T(L, up.id).name}, up ${up.move}.` : ''}${dn.move <= -2 ? ` ${T(L, dn.id).name} slide ${-dn.move}.` : ''}`
+        : `Power rankings! ${T(L, top.id).name} are No. 1.${up.move >= 2 ? ` ${T(L, up.id).name} shot up ${up.move} spots!` : ''}${dn.move <= -2 ? ` ${T(L, dn.id).name}, not so much.` : ''}`;
+      return { key: 'power', title: Lines.segmentTitle('power', voice(L)), html, dur: 22000, line };
+    },
+    swap(L) {
+      const X = window.DeskStats && DeskStats.swap(L); if (!X || X.ids.length > 14) return null;
+      const pro = voice(L) === 'pro', ids = X.ids.slice().sort((a, b) => X.grid[b][b].w - X.grid[a][a].w);
+      const cell = (a, b) => { const g = X.grid[a][b], real = X.grid[a][a], d = g.w - real.w, me = a === b;
+        const bg = me ? 'transparent' : d > 0 ? `rgba(22,163,74,${Math.min(0.85, 0.18 + d * 0.16)})` : d < 0 ? `rgba(225,29,46,${Math.min(0.85, 0.18 - d * 0.16)})` : 'var(--panel-2)';
+        return `<td class="${me ? 'me' : ''}" style="background:${bg}">${g.w}-${g.l}</td>`; };
+      const head = ids.map((b) => `<th title="${esc(T(L, b).name)}">${icon(T(L, b))}</th>`).join('');
+      const rows = ids.map((a) => { const t = T(L, a); return `<tr><th class="sw-rh">${icon(t)}<span style="color:${esc(t.color)}">${esc(t.name)}</span></th>${ids.map((b) => cell(a, b)).join('')}</tr>`; }).join('');
+      const html = `<div class="sw-sub">Each row: that team's record if it had played the schedule of the team in each column · <b class="sw-me">outlined</b> = real record · <span class="g">green</span> better, <span class="r">red</span> worse</div><table class="sw"><thead><tr><th class="sw-rh"></th>${head}</tr></thead><tbody>${rows}</tbody></table>`;
+      const B = X.best, W2 = X.worst, n = (id) => T(L, id).name;
+      const line = pro ? `With ${n(B.b)}'s schedule, ${n(B.a)} would be ${B.rec.w}-${B.rec.l} instead of ${B.real.w}-${B.real.l}. ${n(X.hardest.id)} have had the toughest slate of all.`
+        : `${n(B.a)} would be ${B.rec.w}-${B.rec.l} with ${n(B.b)}'s schedule! And ${n(W2.a)} would drop to ${W2.rec.w}-${W2.rec.l} with ${n(W2.b)}'s. Schedules matter!`;
+      return { key: 'swap', title: Lines.segmentTitle('swap', voice(L)), html, dur: 22000, line };
+    },
+    form(L) {
+      const F = window.DeskStats && DeskStats.form(L); if (!F) return null;
+      const pro = voice(L) === 'pro', f1 = (x) => Number(x).toFixed(1);
+      const all = F.hot.concat(F.cold).flatMap((x) => x.line.map((p) => p.s)), hi = Math.max(...all), lo = Math.min(...all, F.lgAvg) * 0.85;
+      const chart = (x) => { const W = 360, H = 86, n = x.line.length, bw = Math.max(6, (W - 4) / n - 4), Y = (v) => H - 4 - (v - lo) / (hi - lo) * (H - 10);
+        return `<svg class="fm-chart" viewBox="0 0 ${W} ${H}">${x.line.map((p, i) => { const xx = 2 + i * (W - 4) / n, y = Y(p.s); return `<rect x="${xx.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${(H - 4 - y).toFixed(1)}" rx="2" fill="${p.r === 'W' ? 'var(--good)' : p.r === 'L' ? 'var(--hot)' : 'var(--muted)'}" opacity="${i >= n - 3 ? 1 : 0.45}"/>`; }).join('')}
+          <line x1="0" x2="${W}" y1="${Y(x.avg).toFixed(1)}" y2="${Y(x.avg).toFixed(1)}" stroke="currentColor" stroke-width="2" stroke-dasharray="6 5" opacity=".7"/></svg>`; };
+      const card = (x, hot) => { const t = T(L, x.id), st = x.streak && x.streak.n >= 2 ? `<i class="fm-st ${x.streak.kind}">${x.streak.kind}${x.streak.n}</i>` : '';
+        return `<div class="fm-card" style="--c:${esc(t.color)}"><div class="fm-top">${icon(t)}<b style="color:${esc(t.color)}">${esc(t.name)}</b>${st}<span class="fm-d ${hot ? 'up' : 'dn'}">${x.delta >= 0 ? '+' : ''}${f1(x.delta)}</span></div><div class="fm-k">last 3: <b>${f1(x.last3)}</b> · season: ${f1(x.avg)}</div>${chart(x)}</div>`; };
+      const html = `<div class="fm-cols"><div><h4>${pro ? 'Heating up' : 'On fire 🔥'}</h4>${F.hot.map((x) => card(x, true)).join('')}</div><div><h4>${pro ? 'Cooling off' : 'Ice cold 🧊'}</h4>${F.cold.map((x) => card(x, false)).join('')}</div></div><div class="fm-key">Weekly scores (last three solid) · <span class="g">win</span> <span class="r">loss</span> · dashed: season average</div>`;
+      const h = F.hot[0], c = F.cold[0];
+      const line = pro ? `${T(L, h.id).name} are the hottest team going: ${f1(h.last3)} a week over the last three, ${f1(h.delta)} above their season pace. ${T(L, c.id).name} have cooled the most.`
+        : `${T(L, h.id).name} are cooking: ${f1(h.last3)} a week lately! ${T(L, c.id).name}... somebody check on them.`;
+      return { key: 'form', title: Lines.segmentTitle('form', voice(L)), html, dur: 19000, line };
+    },
+    mvps(L) {
+      const M2 = window.DeskStats && DeskStats.mvps(L); if (!M2) return null;
+      const pro = voice(L) === 'pro', f1 = (x) => Number(x).toFixed(1), max = Math.max(...M2.list.map((x) => x.share));
+      const rows = M2.list.map((x) => { const t = T(L, x.id), p = x.mvp;
+        return `<div class="mv-row"><span class="mv-t">${icon(t)}<b style="color:${esc(t.color)}">${esc(t.name)}</b></span><span class="mv-p">${headshot(p.id, p.tm, 'hs-sm')}<b>${esc(p.n)}</b><em>${esc(p.pos || '')} · ${esc(p.tm || '')}</em></span><span class="mv-bar"><i style="width:${(x.share / max * 100).toFixed(1)}%;background:${esc(t.color)}"></i></span><b class="mv-pct">${Math.round(x.share * 100)}%</b><span class="mv-pts">${f1(p.pts)}</span></div>`; }).join('');
+      const wk = M2.weeks.length > 1 ? `Weeks ${M2.weeks[0]}–${M2.weeks[M2.weeks.length - 1]}` : `Week ${M2.weeks[0]}`;
+      const html = `<div class="mv-sub">Each team's top scorer in its starting lineup and his share of the team's points · ${wk}</div><div class="mv-head"><span>Team</span><span>MVP</span><span>Share of team points</span><span></span><span>Pts</span></div>${rows}`;
+      const top = M2.list[0];
+      const line = pro ? `${top.mvp.n} accounts for ${Math.round(top.share * 100)}% of ${T(L, top.id).name}'s points. No team leans on one player more.` : `${T(L, top.id).name} are basically the ${top.mvp.n} show: ${Math.round(top.share * 100)}% of their points!`;
+      return { key: 'mvps', title: Lines.segmentTitle('mvps', voice(L)), html, dur: 18000, line };
+    },
+    positions(L) {
+      const P = window.DeskStats && DeskStats.positions(L); if (!P) return null;
+      const pro = voice(L) === 'pro', f1 = (x) => Number(x).toFixed(1), PC = { QB: '#e4572e', RB: '#2a9d8f', WR: '#3a86ff', TE: '#f4a261', K: '#8d99ae', 'D/ST': '#6d597a' };
+      const max = Math.max(...P.list.map((x) => x.total));
+      const bars = P.list.map((x) => { const t = T(L, x.id); return `<div class="ps-row"><span class="ps-t">${icon(t)}<b style="color:${esc(t.color)}">${esc(t.name)}</b></span><span class="ps-bar">${P.POS.map((k) => (x.pos[k] > 0 ? `<i style="width:${(x.pos[k] / max * 100).toFixed(2)}%;background:${PC[k]}" title="${k} ${f1(x.pos[k])}"></i>` : '')).join('')}</span><b>${Math.round(x.total)}</b></div>`; }).join('');
+      const legend = P.POS.map((k) => `<span><i style="background:${PC[k]}"></i>${k}</span>`).join('');
+      const lead = P.leaders.map((x) => { const t = T(L, x.id); return `<div class="ps-ld"><i style="background:${PC[x.pos]};color:${x.pos === 'TE' || x.pos === 'K' ? '#111' : '#fff'}">${x.pos}</i>${icon(t)}<b style="color:${esc(t.color)}">${esc(t.name)}</b><span>${f1(x.pts)}</span></div>`; }).join('');
+      const wk = P.weeks.length > 1 ? `Weeks ${P.weeks[0]}–${P.weeks[P.weeks.length - 1]}` : `Week ${P.weeks[0]}`;
+      const html = `<div class="ps-sub">Starting-lineup points by position · ${wk}</div><div class="ps-grid"><div><div class="ps-legend">${legend}</div>${bars}</div><div><h4>${pro ? 'Best at each spot' : 'Who owns each spot'}</h4>${lead}</div></div>`;
+      const q = P.leaders[0], r = P.leaders[1];
+      const line = pro ? `${T(L, q.id).name} get the most from the quarterback spot, ${T(L, r.id).name} the most from their running backs.` : `Best QB room: ${T(L, q.id).name}. Best running backs: ${T(L, r.id).name}.`;
+      return { key: 'positions', title: Lines.segmentTitle('positions', voice(L)), html, dur: 18000, line };
+    },
+    history(L) {
+      const H = window.DeskStats && DeskStats.thisWeek(L); if (!H) return null;
+      const pro = voice(L) === 'pro', n = (k) => DeskStats.nameOf(L, k), f1 = (x) => Number(x).toFixed(1);
+      const card = (y) => `<div class="hi-card"><div class="hi-yr">${y.year}<small>Week ${H.week}</small></div>
+        ${y.high ? `<div class="hi-it"><small>Top score</small><b>${esc(n(y.high.k))}</b><span>${f1(y.high.s)}</span></div>` : ''}
+        ${y.blow ? `<div class="hi-it"><small>Biggest blowout</small><b>${esc(n(y.blow.k))}</b><span>by ${f1(y.blow.s - y.blow.os)} over ${esc(n(y.blow.o))}</span></div>` : ''}
+        ${y.close ? `<div class="hi-it"><small>Closest game</small><b>${esc(n(y.close.k))}</b><span>${f1(y.close.s)}–${f1(y.close.os)} over ${esc(n(y.close.o))}</span></div>` : ''}
+        ${y.low ? `<div class="hi-it"><small>${pro ? 'Lowest score' : 'Rough day'}</small><b>${esc(n(y.low.k))}</b><span>${f1(y.low.s)}</span></div>` : ''}
+        ${y.champ ? `<div class="hi-ch">🏆 Went on to win it all: <b>${esc(n(y.champ))}</b></div>` : ''}</div>`;
+      const html = `<div class="hi-grid" style="--n:${H.years.length}">${H.years.map(card).join('')}</div>`;
+      const y0 = H.years[0];
+      const line = pro ? `Week ${H.week}, ${y0.year}: ${n(y0.high.k)} put up ${f1(y0.high.s)}, the best score of the week${y0.champ ? `, and ${n(y0.champ)} went on to win the title` : ''}.`
+        : `Flashback! Week ${H.week} of ${y0.year}: ${n(y0.high.k)} dropped ${f1(y0.high.s)}${y0.champ ? `, and ${n(y0.champ)} ended up champs` : ''}.`;
+      return { key: 'history', title: Lines.segmentTitle('history', voice(L), { W: H.week }), html, dur: 18000, line };
+    },
+    hall(L) {
+      const H = window.DeskStats && DeskStats.hall(L); if (!H) return null;
+      const pro = voice(L) === 'pro', n = (k) => DeskStats.nameOf(L, k);
+      const medal = ['🥇', '🥈', '🥉'];
+      const yr = (y) => `<div class="ha-yr"><b>${y.year}</b>${y.podium.map((k, i) => { const live = L.teams[k]; const t = live ? T(L, k) : null; return `<div class="ha-p p${i + 1}"><i>${medal[i]}</i>${t ? icon(t) : ''}<span${t ? ` style="color:${esc(t.color)}"` : ''}>${esc(n(k))}</span>${i === 0 && H.titles.get(k) > 1 ? `<em>${H.titles.get(k)}× champ</em>` : ''}</div>`; }).join('')}</div>`;
+      const maxPl = Math.max(...H.years.map((y) => y.places.length));
+      const fin = H.finishes.slice(0, 12).map((x) => { const t = T(L, x.id); return `<div class="ha-f"><span>${icon(t)}<b style="color:${esc(t.color)}">${esc(t.name)}</b></span><span class="ha-dots">${x.f.map((f) => `<i class="${f.place === 1 ? 'g' : f.place <= 3 ? 's' : ''}" style="left:${((f.place - 1) / Math.max(1, maxPl - 1) * 100).toFixed(1)}%" title="${f.year}: ${f.place}">${f.place}</i>`).join('')}</span><b>${x.avg.toFixed(1)}</b></div>`; }).join('');
+      const html = `<div class="ha-grid"><div><h4>${pro ? 'Champions' : 'The winners'}</h4>${H.years.slice().reverse().map(yr).join('')}${H.never.length ? `<div class="ha-never"><small>${pro ? 'Still chasing a first title' : 'Never won it (yet)'}</small>${H.never.filter((id) => L.teams[id]).map((id) => esc(T(L, id).name)).join(' · ')}</div>` : ''}</div>
+        <div><h4>${pro ? 'Finishes' : 'Where everyone ended up'} <small>1st ← → last · average</small></h4>${fin}</div></div>`;
+      const last = H.years[H.years.length - 1];
+      const line = pro ? `${n(last.podium[0])} are the defending ${L.name} champions. ${H.never.filter((id) => L.teams[id]).length} current teams are still chasing their first title.` : `Reigning champs: ${n(last.podium[0])}! Everybody else wants that trophy.`;
+      return { key: 'hall', title: Lines.segmentTitle('hall', voice(L)), html, dur: 18000, line };
+    },
+    dyk(L) {
+      const all = window.DeskStats ? DeskStats.facts(L) : []; if (all.length < 3) return null;
+      const fresh = all.filter((f) => !dykSeen.has(f.text)), pool = fresh.length >= 3 ? fresh : (dykSeen.clear(), all);
+      const pick = []; const bag = pool.slice(); while (pick.length < 3 && bag.length) pick.push(bag.splice(Math.floor(Math.random() * bag.length), 1)[0]);
+      const col = (f) => { const id = (f.ids || []).find((x) => L.teams[x]); return id ? T(L, id).color : 'var(--accent)'; };
+      const ico = (f) => { const id = (f.ids || []).find((x) => L.teams[x]); return id ? icon(T(L, id)) : ''; };
+      const [a, b, c] = pick;
+      const html = `<div class="dk-main" style="--c:${esc(col(a))}"><div class="dk-big">${esc(a.big)}</div><div class="dk-txt">${ico(a)}<span>${esc(a.text)}</span></div></div>
+        <div class="dk-more">${[b, c].filter(Boolean).map((f) => `<div class="dk-s" style="--c:${esc(col(f))}"><b>${esc(f.big)}</b><span>${esc(f.text)}</span></div>`).join('')}</div>`;
+      return { key: 'dyk', title: Lines.segmentTitle('dyk', voice(L)), html, dur: 15000, line: (voice(L) === 'pro' ? 'Did you know? ' : 'Fun fact! ') + a.text, after() { pick.forEach((f) => dykSeen.add(f.text)); } }; // (marked seen once on air: planFor also builds segments just to test them)
+    },
     leaders(L) {
       const st = leadersFor(L); if (!st) return null;
       const card = (k, id, big, sub) => { if (!id) return ''; const t = T(L, id); return `<div class="ld" style="--c:${esc(t.color)}"><small>${esc(k)}</small><div class="pb-row">${icon(t)}<b>${esc(t.name)}</b></div><div class="ld-big">${esc(big)}</div><span>${esc(sub)}</span></div>`; };
@@ -1111,12 +1227,34 @@
     else if (ph === 'champion') plan = ['champion', 'bracket', 'recap', 'leaders', 'records', 'champion', 'standings'];
     else if (ph === 'playoffs' || ph === 'between') plan = live ? plan.filter((k) => !['clinch', 'standings'].includes(k)).concat(['bracket']) : ['bracket'].concat(plan.filter((k) => !['clinch', 'standings'].includes(k)), ['bracket']);
     else if (ph === 'projected' && L.regEnd - L.week <= 2 && !live) { const i = plan.indexOf('standings'); plan.splice(i >= 0 ? i + 1 : 2, 0, 'bracket'); }
-    return plan.filter((k) => (k === 'recap' ? !!(window.RecapVideo && L.recapWeek) : SEGMENTS[k](L) !== null));
+    // the newer stat and history segments, mixed into every show (a couple during live games)
+    const EXTRA = { pregame: ['power', 'history', 'dyk', 'form', 'hall', 'dyk'], between: ['power', 'swap', 'form', 'mvps', 'positions', 'dyk', 'history', 'hall', 'dyk'],
+      awards: ['power', 'swap', 'form', 'mvps', 'positions', 'dyk', 'hall'], prime: ['dyk', 'form'], whip: ['dyk'], showdown: ['dyk'] };
+    plan = plan.concat(EXTRA[mode] || ['power', 'swap', 'form', 'mvps', 'positions', 'dyk', 'history', 'hall', 'dyk']);
+    plan = plan.filter((k) => (k === 'recap' ? !!(window.RecapVideo && L.recapWeek) : SEGMENTS[k](L) !== null));
+    return varied(plan);
+  }
+  // Same segments, never the same order twice: the first stays (it sets up the show), the rest are
+  // shuffled so the same segment never comes back within three of itself, and the block doesn't open
+  // on what the last one ended with.
+  let lastPlanTail = [];
+  function varied(plan) {
+    if (plan.length < 3) return plan;
+    const head = plan[0], bag = plan.slice(1), out = [head];
+    for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
+    while (bag.length) {
+      const recent = out.slice(-3).concat(out.length < 3 ? lastPlanTail : []);
+      let k = bag.findIndex((x) => !recent.includes(x)); if (k < 0) k = 0;
+      out.push(bag.splice(k, 1)[0]);
+    }
+    lastPlanTail = out.slice(-3);
+    return out;
   }
 
   function stopRecap() { if (recapPlayer) { recapPlayer.stop(); recapPlayer = null; } }
   // Scores that changed since the last draw roll up to the new number (with a
   // quick flash in the team's color) instead of just swapping.
+  const dykSeen = new Set(); // "did you know?" facts already on air this session
   const shownScores = new Map(); // 'leagueId:matchup side' -> last score on screen
   function rollScores(body, prev) {
     const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -2345,6 +2483,7 @@
     $('loading').remove();
     // Record book + last finished week (for the recap show), in the background.
     if (window.DeskRecords) Promise.all(leagues.map((L) => DeskRecords.load(D.sb, L).catch(() => null))).then(() => { checkRecords(true); recordsReady = true; });
+    if (window.DeskStats) for (const L of leagues) DeskStats.loadHistory(D.sb, L); // (past podiums, for the hall of champions)
     for (const L of leagues) findRecapWeek(L);
     const loadAnalytics = async () => { if (!window.DeskAnalytics) return; for (const L of leagues) { try { await DeskAnalytics.load(D.sb, L); } catch (e) { console.warn('analysis unavailable', L.slug, e); } } };
     setTimeout(loadAnalytics, 6000); setInterval(loadAnalytics, 30 * 60 * 1000);

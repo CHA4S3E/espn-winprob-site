@@ -502,6 +502,14 @@
 
   // Segment intros and handoffs (no live numbers needed beyond names).
   const SEGMENTS = {
+    power: { pro: ['Power rankings', 'The power poll', 'Who’s really the best', 'Pecking order'], casual: ['Power rankings!', 'Who’s actually good', 'The pecking order', 'Ranking everybody'] },
+    swap: { pro: ['Schedule swap', 'Trading schedules', 'Strength of schedule', 'The schedule matters'], casual: ['What if you had their schedule?', 'Swap schedules!', 'Blame the schedule'] },
+    form: { pro: ['Hot and cold', 'Current form', 'Trending', 'Who’s rolling'], casual: ['Who’s hot, who’s not', 'On fire / ice cold', 'Vibe check'] },
+    mvps: { pro: ['Team MVPs', 'Carrying the load', 'Most valuable', 'One-man shows'], casual: ['Who’s carrying everybody', 'Team MVPs', 'The real stars'] },
+    positions: { pro: ['Position by position', 'Where the points come from', 'Roster strength', 'Positional breakdown'], casual: ['Who’s got the best QBs', 'Position battles', 'Where the points come from'] },
+    history: { pro: ['This week in history', 'From the archives', 'Week {W}, years past', 'Flashback'], casual: ['Flashback!', 'Remember this week?', 'Throwback'] },
+    hall: { pro: ['Hall of champions', 'Title history', 'The trophy case', 'Past champions'], casual: ['The trophy case', 'Who’s won it all', 'Hall of fame'] },
+    dyk: { pro: ['Did you know?', 'By the numbers', 'Stat of the day', 'Notebook'], casual: ['Fun fact!', 'Did you know?', 'Random stat time', 'Huh, interesting'] },
     spotlight: { pro: ['Our featured matchup', 'Game of the moment', 'Spotlight game', 'The marquee matchup', 'Center stage', 'Main event'], casual: ['The big game', 'Everybody’s watching this one', 'Game of the day', 'The one that matters', 'Featured fight', 'The good one'] },
     scoreboard: { pro: ['Around the league', 'League scoreboard', 'Every matchup, right now', 'The full board', 'Scores across {L}'], casual: ['Everybody’s scores', 'How everyone’s doing', 'The whole family', 'Scoreboard time', 'Who’s up, who’s down'] },
     standings: { pro: ['If the season ended now', 'Playoff picture', 'Standings impact', 'Race to the postseason', 'The playoff line'], casual: ['Who’s making the playoffs', 'If it ended right now', 'The standings', 'Playoff peek', 'Bragging rights board'] },

@@ -273,5 +273,5 @@
     return { week: wk.week, cards };
   }
 
-  window.DeskAnalytics = { load, ready: (L) => !!(state.get(L.id) || {}).ready, drama, comebacks, timing, lineupIQ, projections, moves, reportCards, WINDOW_NAME, _cache: () => cache };
+  window.DeskAnalytics = { load, ready: (L) => !!(state.get(L.id) || {}).ready, lineups: (L) => ((state.get(L.id) || {}).lineups || []), drama, comebacks, timing, lineupIQ, projections, moves, reportCards, WINDOW_NAME, _cache: () => cache };
 })();
