@@ -342,9 +342,6 @@ body.ui #controls, #controls:focus-within { opacity: 1; }
 #bigFx.tdb .tdb-bar::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.35) 45%, transparent 60%); transform: translateX(-100%); }
 #bigFx.tdb.go .tdb-bar::after { animation: tdbShine 1.1s ease-out 1s both; }
 @keyframes tdbShine { to { transform: translateX(100%); } }
-#bigFx.tdb .tdb-seam { position: absolute; top: 0; bottom: 0; width: 150px; margin-left: -75px; background: repeating-linear-gradient(100deg, var(--sa) 0 13px, var(--sb) 13px 26px);
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 28%, #000 72%, transparent); mask-image: linear-gradient(90deg, transparent, #000 28%, #000 72%, transparent); }
-#bigFx.tdb .tdb-body, #bigFx.tdb .tdb-media { z-index: 1; }
 #bigFx.tdb .tdb-media { flex: none; width: var(--mw, 360px); }
 /* one emblem per fantasy team the play scored for, standing up out of the left end (staggered in) */
 #bigFx.tdb .tdb-e { position: absolute; left: calc(70px + var(--k) * 200px); top: calc(640px + (var(--n) - 1) * 40px); width: calc(330px - (var(--n) - 1) * 70px); height: calc(330px - (var(--n) - 1) * 70px);
