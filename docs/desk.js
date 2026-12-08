@@ -1004,18 +1004,20 @@
       const ms = L.matchups.filter((m) => m.series && m.series.length >= 3);
       if (ms.length < 2) return null;
       const pro = voice(L) === 'pro', W = 340, Hh = 110;
-      const lc = (m) => { let n = 0, s = Math.sign(m.series[0].wp - 50); for (const p of m.series) { const k = Math.sign(p.wp - 50); if (k && s && k !== s) n++; if (k) s = k; } return n; };
-      const card = (m) => { const h = T(L, m.home), a = T(L, m.away), sr = m.series, t0 = sr[0].t, t1 = sr[sr.length - 1].t || t0 + 1, X = (t) => 4 + (t - t0) / Math.max(1, t1 - t0) * (W - 8), Y = (v) => 4 + (100 - v) / 100 * (Hh - 8);
-        const pts = sr.map((p) => `${X(p.t).toFixed(1)},${Y(p.wp).toFixed(1)}`).join(' '), mv = sr.reduce((s2, p, i) => (i ? s2 + Math.abs(p.wp - sr[i - 1].wp) : 0), 0);
+      // lead changes the way the desk's alerts count them: a flip only once the new leader clears 55% (wobbles around 50 don't count)
+      const lc = (m) => { let n = 0, side = 0; for (const p of m.series) { const k = p.wp >= 55 ? 1 : p.wp <= 45 ? -1 : 0; if (k && side && k !== side) n++; if (k) side = k; } return n; };
+      // drawn with WPChart, exactly like the Matchups page and the featured-matchup chart (one step per update)
+      const card = (m, i) => { const h = T(L, m.home), a = T(L, m.away), sr = m.series, mv = sr.reduce((s2, p, k) => (k ? s2 + Math.abs(p.wp - sr[k - 1].wp) : 0), 0);
         const lead = m.wp >= 50 ? h : a;
         return `<div class="wa-c"><div class="wa-h"><span style="color:${esc(h.color)}">${esc(h.name)}</span><b>${fmt(m.hs)}–${fmt(m.as)}</b><span style="color:${esc(a.color)}">${esc(a.name)}</span></div>
-          <svg viewBox="0 0 ${W} ${Hh}" class="wa-svg"><defs><clipPath id="wa${esc(String(m.id))}t"><rect x="0" y="0" width="${W}" height="${Y(50)}"/></clipPath><clipPath id="wa${esc(String(m.id))}b"><rect x="0" y="${Y(50)}" width="${W}" height="${Hh}"/></clipPath></defs>
-            <line x1="0" x2="${W}" y1="${Y(50)}" y2="${Y(50)}" class="wa-50"/><polyline points="${pts}" fill="none" stroke="${esc(h.color)}" stroke-width="3" clip-path="url(#wa${esc(String(m.id))}t)"/><polyline points="${pts}" fill="none" stroke="${esc(a.color)}" stroke-width="3" clip-path="url(#wa${esc(String(m.id))}b)"/></svg>
+          <canvas class="wa-cv" data-i="${i}"></canvas>
           <div class="wa-f"><span>${m.done ? 'Final' : `${esc(lead.name)} ${Math.round(Math.max(m.wp, 100 - m.wp))}%`}</span><span>${lc(m)} lead change${lc(m) === 1 ? '' : 's'} · ${Math.round(mv)} pts of swing</span></div></div>`; };
-      const html = `<div class="wa-sub">Win probability through the week for every matchup · above the middle line the left team leads, below it the right team</div><div class="wa-grid">${ms.slice(0, 6).map(card).join('')}</div>`;
+      const shown = ms.slice(0, 6);
+      const html = `<div class="wa-sub">Win probability through the week for every matchup · top half: the left team leads, bottom half: the right team</div><div class="wa-grid">${shown.map(card).join('')}</div>`;
       const wild = ms.slice().sort((a, b) => lc(b) - lc(a))[0];
       const line = pro ? `Every game on one screen. The wildest: ${T(L, wild.home).name} and ${T(L, wild.away).name}, with ${lc(wild)} lead change${lc(wild) === 1 ? '' : 's'}.` : `All the games at once! ${T(L, wild.home).name} vs ${T(L, wild.away).name} has been the rollercoaster.`;
-      return { key: 'wpall', title: Lines.segmentTitle('wpall', voice(L)), html, dur: 16000, line };
+      return { key: 'wpall', title: Lines.segmentTitle('wpall', voice(L)), html, dur: 16000, line,
+        after() { document.querySelectorAll('#segBody .wa-cv').forEach((cv) => { const m = shown[Number(cv.dataset.i)]; if (m) drawChart(cv, m, T(L, m.home), T(L, m.away), { font: 12, lineWidth: 2.5 }); }); } };
     },
     // Matchup breakdown (before games): position by position, whose starters project for more.
     breakdown(L) {
@@ -1268,13 +1270,13 @@
     svg.innerHTML = `<path d="${d}" />`;
   }
 
-  function drawChart(cv, m, h, a) {
+  function drawChart(cv, m, h, a, o) {
     if (!cv) return;
     const W = cv.clientWidth, H = cv.clientHeight, dpr = 2;
     cv.width = W * dpr; cv.height = H * dpr;
     const x = cv.getContext('2d'); x.scale(dpr, dpr);
     const vals = m.series.length > 1 ? m.series.map((p) => p.wp) : [m.pre, m.wp];
-    WPChart.draw(x, { x: 0, y: 0, w: W, h: H }, vals, h.color, a.color, { dark: isDark(), lineWidth: 3.5, font: 15 });
+    WPChart.draw(x, { x: 0, y: 0, w: W, h: H }, vals, h.color, a.color, { dark: isDark(), lineWidth: (o && o.lineWidth) || 3.5, font: (o && o.font) || 15 });
   }
 
   // All-time head-to-head from the record book's game list (past seasons + this one).
