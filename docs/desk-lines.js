@@ -502,6 +502,12 @@
 
   // Segment intros and handoffs (no live numbers needed beyond names).
   const SEGMENTS = {
+    outcomes: { pro: ['Range of outcomes', 'Where this could land', 'The distribution', 'Outcome curves'], casual: ['How this could end', 'Every way it could go', 'Still possible?'] },
+    leverage: { pro: ['Who decides it', 'The swing players', 'Leverage index', 'Players who matter most'], casual: ['It’s all on these guys', 'Who matters most', 'Pressure players'] },
+    stakes: { pro: ['Playoff stakes', 'What this week is worth', 'Win and in?', 'The stakes'], casual: ['How big is this game?', 'What’s on the line', 'Must-win check'] },
+    wpall: { pro: ['Every game, one screen', 'Win probability board', 'The week in charts', 'All the swings'], casual: ['All the games at once', 'The rollercoaster board', 'Every chart'] },
+    breakdown: { pro: ['Matchup breakdown', 'Position by position', 'Tale of the tape', 'Where it’s won'], casual: ['Who’s got the edge?', 'Spot by spot', 'Breaking it down'] },
+    benchwatch: { pro: ['Bench watch', 'Points left on the bench', 'Lineup decisions', 'Start/sit review'], casual: ['Bench regrets', 'Should’ve started him', 'Oops, wrong guy'] },
     power: { pro: ['Power rankings', 'The power poll', 'Who’s really the best', 'Pecking order'], casual: ['Power rankings!', 'Who’s actually good', 'The pecking order', 'Ranking everybody'] },
     swap: { pro: ['Schedule swap', 'Trading schedules', 'Strength of schedule', 'The schedule matters'], casual: ['What if you had their schedule?', 'Swap schedules!', 'Blame the schedule'] },
     form: { pro: ['Hot and cold', 'Current form', 'Trending', 'Who’s rolling'], casual: ['Who’s hot, who’s not', 'On fire / ice cold', 'Vibe check'] },

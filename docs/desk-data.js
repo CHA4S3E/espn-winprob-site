@@ -285,6 +285,8 @@
     };
     const live = run(false), pre = run(true);
     const odds = new Map(ids.map((id) => [id, { now: live.get(id), pre: pre.get(id) }]));
+    // the stakes of this week's games: each team still playing, its odds if it wins and if it loses
+    for (const m of L.matchups) { if (m.done) continue; for (const id of [m.home, m.away]) { const o = odds.get(id); if (!o) continue; o.ifWin = run(false, { id, win: true }, 600).get(id); o.ifLose = run(false, { id, win: false }, 600).get(id); } }
     // Clinch / elimination watch (last 3 weeks of the regular season), by the
     // math, not the simulation: count what every team can still reach.
     //   clinched        -- even losing out, fewer than P other teams could finish with as many wins
