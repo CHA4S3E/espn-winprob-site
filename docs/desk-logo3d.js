@@ -819,20 +819,6 @@
       const box = new THREE.Box3().setFromObject(g), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
       const fit = (Math.max(sz.x, sz.y * 16 / 9) * 1.0) / 2 / Math.tan((camera.fov * Math.PI) / 360) / (16 / 9) + sz.z / 2;
       shots.push({ len: 1, caption: 0, cam: (t) => { const e2 = 1 - Math.pow(1 - t, 3); return { pos: V(c.x + lerp(-0.9, 0.3, e2), c.y + lerp(0.35, 0.02, e2), c.z + fit * lerp(1.75, 1.2, e2)), at: V(c.x, c.y, c.z) }; } });
-    } else if (mode === 'burst' && groups[0]) {
-      // Touchdown burst: the emblem drops in from above, spinning, slams down into the upper
-      // middle of the frame (a white flash and a camera jolt on impact) and settles while the
-      // camera eases in. The desk lays TOUCHDOWN and the player's name over the lower part.
-      const g = groups[0]; g.rotation.set(-0.04, 0, 0); g.updateMatrixWorld(true);
-      const box = new THREE.Box3().setFromObject(g), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
-      const fit = (Math.max(sz.x, sz.y * 16 / 9) * 1.0) / 2 / Math.tan((camera.fov * Math.PI) / 360) / (16 / 9) + sz.z / 2;
-      const aimY = c.y - sz.y * 0.36, IMPACT = 0.3;
-      shots.push({ len: 1, caption: 0, cam: (t) => {
-        const k2 = Math.max(0, (t - IMPACT) / (1 - IMPACT)), push = 1 - Math.pow(1 - k2, 2);
-        const jolt = t > IMPACT ? Math.exp(-(t - IMPACT) * 22) : 0, sh = Math.sin((t - IMPACT) * 260) * jolt;
-        return { pos: V(c.x + sh * 0.12, aimY + 0.05 + sh * 0.08 - jolt * 0.1, c.z + fit * lerp(2.0, 1.78, push)), at: V(c.x, aimY, c.z) };
-      } });
-      opts._burst = { c, sz, IMPACT };
     } else if (mode === 'cutout' && groups[0]) {
       // The emblem alone (rendered on black and on white; the renderer turns the pair into a
       // transparent cut-out): turned a little so it reads as 3D, with room to spare.
@@ -885,18 +871,6 @@
           groups[0].rotation.set(-0.04, (1 - back) * 1.6 - 0.12 * u, 0);
           e.key.position.set(-8 + u * 16, 5, 6); e.flare.material.opacity = (T().bloom ? 0.42 : 0.55);
           e.draw(); if (opts.onFrame) opts.onFrame(u, cv); return u;
-        }
-        if (mode === 'burst') {
-          const { c, sz, IMPACT } = opts._burst, g = groups[0];
-          const f = Math.min(1, u / IMPACT), fall = f * f; // accelerating drop
-          const land = u > IMPACT ? (u - IMPACT) / (1 - IMPACT) : 0, squash = u > IMPACT ? Math.exp(-land * 14) * Math.cos(land * 40) * 0.14 : 0;
-          g.position.y = 0.45 + (1 - fall) * sz.y * 1.6;
-          g.rotation.set(-0.04 + (1 - f) * 0.5, (1 - fall) * Math.PI * 4 - 0.1 + 0.08 * Math.sin(s * 1.4), (1 - f) * 0.25);
-          g.scale.set(2.5 * (1 + squash), 2.5 * (1 - squash), 2.5 * (1 + squash));
-          const hit = u > IMPACT ? Math.exp(-(u - IMPACT) * 30) : 0;
-          e.renderer.toneMappingExposure = baseExposure * (1 + 3.2 * hit);
-          e.key.position.set(-8 + u * 16, 5, 6); e.flare.material.opacity = (T().bloom ? 0.42 : 0.55) + 0.4 * hit;
-          void c; e.draw(); if (opts.onFrame) opts.onFrame(u, cv); return u;
         }
         if (mode === 'cutout') {
           const hidden = e.setPieces.map((o) => [o, o.visible]), bg = e.scene.background, fog = e.scene.fog, bs = e.bloom ? e.bloom.strength : 0;
