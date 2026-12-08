@@ -486,7 +486,7 @@
         : (voice(L) === 'pro' ? 'No NFL games live at the moment. Here’s the slate.' : 'No real football on right now. Here’s what’s coming up!');
       return { key: 'nfl', title: Lines.segmentTitle('nfl', voice(L)), html, dur: 15000, line };
     },
-    // Gamecast: one live NFL game on a field, told through the fantasy leagues -- down & distance, the ball's
+    // Gamecast: one live NFL game on a field, told through this studio's league -- down & distance, the ball's
     // spot, the first-down line, the last play drawn (and animated) as an arrow, and every fantasy starter in
     // the game with whose team he's on, his live points and what the last play just did for him.
     // Away team's end zone on the left, home's on the right.
@@ -495,8 +495,8 @@
       const atBreak = (x) => /half|end of|end \d|delayed|^end/i.test(String(x.detail || '')) || /^end (quarter|half|game)/i.test(String(x.situation.last || ''));
       const live = D.nfl.games.filter((x) => x.state === 'in' && x.situation && x.situation.poss && x.situation.spot && !atBreak(x));
       if (!live.length) return null;
-      // every fantasy starter in a game, from both leagues
-      const inGame = (x) => { const out = []; for (const LL of leagues) for (const [tid, ps] of LL.lineups) for (const p of ps) if (!p.bench && p.tm && (p.tm === x.home.abbr || p.tm === x.away.abbr)) out.push({ p, L: LL, tid }); return out; };
+      // every fantasy starter in a game, from this studio's league only (the other league has its own studio)
+      const inGame = (x) => { const out = []; for (const LL of [L]) for (const [tid, ps] of LL.lineups) for (const p of ps) if (!p.bench && p.tm && (p.tm === x.home.abbr || p.tm === x.away.abbr)) out.push({ p, L: LL, tid }); return out; };
       // refreshing in place keeps the same game; otherwise red zone first, then the most fantasy starters, rotating
       const kept = keepId && live.find((x) => x.id === keepId);
       const ranked = live.slice().sort((a, b) => (b.situation.red - a.situation.red) || inGame(b).length - inGame(a).length);
@@ -539,7 +539,7 @@
       const now = Date.now(), recent = (f) => { const d = ptsDelta.get(f.L.id + ':' + f.p.id); return d && now - d.t < 4 * 60 * 1000 && Math.abs(d.d) >= 0.05 ? d.d : 0; };
       const col = (t) => fan.filter((f) => f.p.tm === t.abbr).sort((a, b) => (inLast(b.p) - inLast(a.p)) || b.p.pts - a.p.pts).slice(0, 4);
       const chip = (f) => { const ft = T(f.L, f.tid), d = recent(f), hit = inLast(f.p);
-        return `<div class="gc-fp${hit ? ' hit' : ''}">${headshot(f.p.id, f.p.tm, 'hs-sm')}<span class="gc-fn"><b>${esc(f.p.n)}</b><em>${esc(f.p.pos)} · <span style="color:${esc(ft.color)}">${esc(ft.name)}</span>${leagues.length > 1 ? ' · ' + esc(f.L.name) : ''}</em></span>${d ? `<span class="gc-d ${d > 0 ? 'up' : 'dn'}">${d > 0 ? '+' : ''}${fmt(d)}</span>` : ''}<b class="gc-pts">${fmt(f.p.pts)}</b></div>`; };
+        return `<div class="gc-fp${hit ? ' hit' : ''}">${headshot(f.p.id, f.p.tm, 'hs-sm')}<span class="gc-fn"><b>${esc(f.p.n)}</b><em>${esc(f.p.pos)} · <span style="color:${esc(ft.color)}">${esc(ft.name)}</span></em></span>${d ? `<span class="gc-d ${d > 0 ? 'up' : 'dn'}">${d > 0 ? '+' : ''}${fmt(d)}</span>` : ''}<b class="gc-pts">${fmt(f.p.pts)}</b></div>`; };
       const colHtml = (t) => { const c = col(t); return `<div class="gc-fc"><h5>${esc(t.abbr)}${offense === t ? ' <span>on offense</span>' : ''}</h5>${c.length ? c.map(chip).join('') : '<div class="gc-none">No fantasy starters</div>'}</div>`; };
       const hits = fan.filter((f) => inLast(f.p));
       const html = `<div class="gc">
