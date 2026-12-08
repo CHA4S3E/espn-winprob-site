@@ -2068,17 +2068,29 @@
     lastTdFx = Date.now();
     const t = T3(L, teamId), c = t.color || '#e11d2e', host = $('bigFx'), pro2 = voice(L) === 'pro';
     const word = label || 'TOUCHDOWN';
+    // The team's pre-rendered drop-in (their 3D emblem slamming down) plays behind it all when
+    // it's ready to go; TOUCHDOWN then lands on the emblem's impact.
+    const src = window.Cine && Cine.ready && Cine.clipOf ? Cine.clipOf(t, 'burst') : null;
+    let vid = null;
+    if (src) {
+      vid = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto', src, className: 'td-vid' });
+      const ok = await new Promise((res) => { const tm = setTimeout(() => res(vid.readyState >= 3), 1500); vid.addEventListener('canplaythrough', () => { clearTimeout(tm); res(true); }, { once: true }); vid.load(); });
+      if (!ok) vid = null;
+    }
+    const IMPACT = vid ? 720 : 0;
     host.style.setProperty('--c', c); host.style.setProperty('--c2', shade(c, -0.55)); host.style.setProperty('--c3', shade(c, 0.45));
-    host.className = 'td';
+    host.className = 'td' + (vid ? ' clip' : '');
+    host.style.setProperty('--d0', (IMPACT ? IMPACT / 1000 - 0.25 : 0.15) + 's');
     host.innerHTML = `<div class="td-slab a"></div><div class="td-slab b"></div><div class="td-rays"></div>${emblemArt(L, teamId, 'td-emb')}
       <canvas class="td-spark"></canvas>
       <div class="td-word">${[...word].map((ch, i) => `<span style="--i:${i}">${esc(ch)}</span>`).join('')}</div>
       ${pid != null ? headshot(pid, pro, 'td-hs') : ''}
       <div class="td-info"><b>${esc(player || '')}</b><span>${esc([pos, pro].filter(Boolean).join(' · '))}${player ? ' · ' : ''}${pro2 ? 'for' : 'scores for'} <i>${esc(t.name)}</i></span></div>`;
+    if (vid) { host.prepend(vid); vid.currentTime = 0; vid.play().catch(() => {}); }
     host.style.display = 'block';
     requestAnimationFrame(() => host.classList.add('go'));
     M.sting('td');
-    await sleep(150 + 70 * word.length + 350);
+    await sleep(IMPACT ? IMPACT + 70 * word.length : 150 + 70 * word.length + 350);
     shake(); sparks(host.querySelector('.td-spark'), 960, 470, [c, shade(c, 0.5), '#ffffff', '#ffd166'], 170);
     await sleep(2500);
     host.classList.add('out'); await sleep(520);

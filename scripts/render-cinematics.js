@@ -13,6 +13,7 @@
 //                cleanly where the two walls join)
 //   champion  -- gold rim: macro sweep, low hero angle, wide
 //   roll      -- the emblem spinning in to face the camera (one cut of the kickoff roll call)
+//   burst     -- the emblem dropping in and slamming down (the touchdown takeover)
 //   tile      -- a square still of the emblem, straight on and centered, for the kickoff roll call and logo wall
 //
 // Usage (needs Playwright's Chromium and ffmpeg):
@@ -22,6 +23,7 @@
 //   node scripts/render-cinematics.js --tiles           just the emblem stills
 //   node scripts/render-cinematics.js --cutouts         just the transparent emblem cut-outs (door transitions)
 //   node scripts/render-cinematics.js --roll            just the roll-call clips
+//   node scripts/render-cinematics.js --burst           just the touchdown drop-in clips
 //   node scripts/render-cinematics.js --rollcall        just the one-shot kickoff roll call
 const fs = require('fs');
 const path = require('path');
@@ -35,12 +37,13 @@ const OUT = path.join(DOCS, 'cinematics');
 const SIZE = [1280, 720], RENDER = (process.env.CINE_RENDER || '1920x1080').split('x').map(Number), FPS = Number(process.env.CINE_FPS) || 24; // rendered at 1080p and scaled down: every edge smoothed twice
 // The world roll call runs smoother (30 fps, each frame several motion-blurred sub-frames -- see desk-world.js).
 const WORLD_FPS = Number(process.env.CINE_WORLD_FPS) || 30, WORLD_SUB = Number(process.env.CINE_SUBFRAMES) || 4;
-const CLIPS = { closeup: 2600, wide: 3800, champion: 6000, roll: 1400 };
+const CLIPS = { closeup: 2600, wide: 3800, champion: 6000, roll: 1400, burst: 2400 };
 const ALL = process.argv.includes('--all');
 const ONLY = (process.argv.find((a) => a.startsWith('--team=')) || '').slice(7);
 const TILES = process.argv.includes('--tiles');
 const CUTOUTS = process.argv.includes('--cutouts'); // only (re)make the transparent emblem cut-outs (door transitions) // only re-make the emblem stills, keep the clips
-const ROLL = process.argv.includes('--roll'); // only (re)make the roll-call spin-in clips
+const ROLL = process.argv.includes('--roll') || process.argv.includes('--burst'); // only (re)make one per-team clip kind (--roll: spin-in, --burst: touchdown drop-in)
+const ONE_KIND = process.argv.includes('--burst') ? 'burst' : 'roll';
 const ROLLCALL = process.argv.includes('--rollcall');
 const KEYFRAMES = (process.argv.find((a) => a.startsWith('--keyframes=')) || '').slice(12); // e.g. --keyframes=2,9,20 --out=/tmp/k : stills only
 const KF_OUT = (process.argv.find((a) => a.startsWith('--out=')) || '').slice(6);
@@ -138,7 +141,7 @@ const PAGE = `<!doctype html><meta charset="utf-8">
       const id8 = t.id.slice(0, 8), stamp = (/[?&]t=(\d+)/.exec(t.logoUrl) || [])[1] || t.logoUrl || t.emoji;
       const have = manifest.teams[t.id];
       if (ONLY && id8 !== ONLY) continue;
-      const kinds = ROLL ? ['roll'] : Object.keys(CLIPS);
+      const kinds = ROLL ? [ONE_KIND] : Object.keys(CLIPS);
       if (ROLL && (!have || have.stamp !== stamp)) continue;
       if (CUTOUTS) { if (!have || have.stamp !== stamp) continue; have.cutout = await renderCutout(t, id8); have.cutoutL = await renderCutout(t, id8, 0.2, '-l'); console.log(`cutout: ${t.name}`); fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 1)); continue; }
       if (TILES) { if (!have || have.stamp !== stamp) continue; have.tile = await renderTile(t, id8); console.log(`tile: ${t.name}`); fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 1)); continue; }

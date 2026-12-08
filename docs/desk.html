@@ -347,7 +347,7 @@ body.ui #controls, #controls:focus-within { opacity: 1; }
 #bigFx.td .td-spark { position: absolute; inset: 0; width: 1920px; height: 1080px; }
 #bigFx.td .td-word { position: absolute; left: 0; right: 0; top: 330px; text-align: center; font: italic 900 230px/1 'Barlow Condensed', 'Arial Narrow', sans-serif; letter-spacing: -.01em; white-space: nowrap; }
 #bigFx.td .td-word span { display: inline-block; opacity: 0; transform: translateY(-260px) scale(2.4); filter: blur(10px); color: #fff; text-shadow: 0 6px 0 var(--c2), 0 14px 40px rgba(0,0,0,.55), 0 0 60px var(--c3); }
-#bigFx.td.go .td-word span { animation: tdDrop .42s cubic-bezier(.2,1.5,.5,1) both; animation-delay: calc(.15s + var(--i) * .07s); }
+#bigFx.td.go .td-word span { animation: tdDrop .42s cubic-bezier(.2,1.5,.5,1) both; animation-delay: calc(var(--d0, .15s) + var(--i) * .07s); }
 @keyframes tdDrop { to { opacity: 1; transform: none; filter: none; } }
 #bigFx.td .td-hs { position: absolute; right: 40px; bottom: 120px; width: 640px; height: auto; transform: translateY(120%); transition: transform .55s cubic-bezier(.2,1,.3,1) .5s; filter: drop-shadow(0 0 30px rgba(0,0,0,.5)); }
 #bigFx.td.go .td-hs { transform: none; }
@@ -357,6 +357,16 @@ body.ui #controls, #controls:focus-within { opacity: 1; }
 #bigFx.td .td-info span { display: block; margin-top: 10px; font: 700 32px/1.2 'Inter', sans-serif; color: rgba(255,255,255,.85); }
 #bigFx.td .td-info i { font-style: normal; color: var(--c3); }
 #bigFx.td.out > * { transition: transform .45s cubic-bezier(.7,0,.3,1), opacity .4s !important; transform: translateX(110%) skewX(-18deg) !important; opacity: 0 !important; animation: none !important; }
+
+/* with the team's drop-in clip: the video is the backdrop, TOUCHDOWN sits under the emblem */
+#bigFx.td .td-vid { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+#bigFx.td.clip .td-slab.a, #bigFx.td.clip .td-emb { display: none; }
+#bigFx.td.clip .td-rays { opacity: 0 !important; }
+#bigFx.td.clip .td-slab.b { inset: 74% -70% -60%; background: linear-gradient(180deg, rgba(5,7,13,.92), #05070d 40%); }
+#bigFx.td.clip .td-word { top: 560px; }
+#bigFx.td.clip .td-info { bottom: 40px; }
+#bigFx.td.clip .td-info b { font-size: 70px; }
+#bigFx.td.out .td-vid { transform: none !important; opacity: 0 !important; transition: opacity .45s !important; }
 /* lead change */
 #bigFx.lf .lf-dim { position: absolute; inset: -1200px; background: radial-gradient(ellipse at 50% 50%, rgba(2,4,12,.55), rgba(2,4,12,.92)); opacity: 0; transition: opacity .4s; }
 #bigFx.lf.go .lf-dim { opacity: 1; }
