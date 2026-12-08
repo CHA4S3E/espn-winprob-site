@@ -2073,36 +2073,28 @@
   }
   function shake() { const f = $('frame'); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake'); setTimeout(() => f.classList.remove('shake'), 700); }
   // A touchdown banner across the bottom of the set, in place of the breaking card: the scoring team's
-  // 3D emblem dropping in (their pre-rendered clip) on the left, TOUCHDOWN and the player in the team's
-  // color, the player's headshot standing up out of the right end; the anchor reads the line meanwhile.
+  // 3D emblem (its transparent cut-out, no backdrop) dropping in and standing up out of the left end,
+  // TOUCHDOWN and the player in the team's color, the player's headshot standing up out of the right
+  // end; the anchor reads the line meanwhile.
   async function tdTakeover({ L, teamId, teams, player, pid, pro, pos, label, line, pts }) {
     if (!L || teamId == null || reduceMotion() || Date.now() - lastTdFx < 20000) return false;
     lastTdFx = Date.now();
     const t = T3(L, teamId), c = t.color || '#e11d2e', host = $('bigFx'), pro2 = voice(L) === 'pro';
     const word = label || 'TOUCHDOWN';
-    const src = window.Cine && Cine.ready && Cine.clipOf ? Cine.clipOf(t, 'burst') : null;
-    let vid = null;
-    if (src) {
-      vid = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto', src, className: 'tdb-vid' });
-      const ok = await new Promise((res) => { const tm = setTimeout(() => res(vid.readyState >= 3), 1500); vid.addEventListener('canplaythrough', () => { clearTimeout(tm); res(true); }, { once: true }); vid.load(); });
-      if (!ok) vid = null;
-    }
     const who = (teams && teams.length ? teams : [t.name]);
     host.style.setProperty('--c', c); host.style.setProperty('--c2', shade(c, -0.6)); host.style.setProperty('--c3', shade(c, 0.5));
     host.className = 'tdb';
     host.innerHTML = `<div class="tdb-bar">
-        <div class="tdb-media">${vid ? '' : emblemArt(L, teamId, 'tdb-emb')}</div>
+        <div class="tdb-media"></div>
         <div class="tdb-body"><div class="tdb-word">${[...word].map((ch, i) => `<span style="--i:${i}">${esc(ch)}</span>`).join('')}</div>
           <div class="tdb-info"><b>${esc(player || '')}</b><span>${esc([pos, pro].filter(Boolean).join(' · '))}${player && (pos || pro) ? ' · ' : ''}${pro2 ? 'for' : 'scores for'} <i>${who.map(esc).join(', ')}</i>${pts ? ` <em>+${esc(pts)}</em>` : ''}</span></div></div>
         <canvas class="tdb-spark"></canvas>
-      </div>${pid != null ? headshot(pid, pro, 'tdb-hs') : ''}`;
-    if (vid) { host.querySelector('.tdb-media').appendChild(vid); vid.currentTime = 0; }
+      </div>${emblemArt(L, teamId, 'tdb-emb')}${pid != null ? headshot(pid, pro, 'tdb-hs') : ''}`;
     host.style.display = 'block';
     requestAnimationFrame(() => host.classList.add('go'));
-    if (vid) setTimeout(() => vid.play().catch(() => {}), 250);
     M.sting('td');
     if (line) say(line);
-    await sleep(250 + (vid ? 720 : 300) + 60 * word.length);
+    await sleep(250 + 600 + 60 * word.length);
     const sc = host.querySelector('.tdb-spark'); sparks(sc, 760, 90, [c, shade(c, 0.5), '#ffffff', '#ffd166'], 70, 1824, 230);
     await sleep(5600);
     host.classList.add('out'); await sleep(550);
