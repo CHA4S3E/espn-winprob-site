@@ -2101,7 +2101,11 @@
       ? `${esc([p0.pos, p0.pro].filter(Boolean).join(' · '))}${p0.pos || p0.pro ? ' · ' : ''}${pro2 ? 'for' : 'scores for'} <i>${esc(T(L, scorers[0].teamId).name)}</i>${ptsTxt(scorers[0].pts) ? ` <em>${ptsTxt(scorers[0].pts)}</em>` : ''}`
       : scorers.map((x) => `<i>${esc(T(L, x.teamId).name)}</i>${ptsTxt(x.pts) ? ` <em>${ptsTxt(x.pts)}</em>` : ''}`).join(' &nbsp;·&nbsp; ');
     host.className = 'tdb' + (one ? '' : ' multi');
-    host.innerHTML = `<div class="tdb-bar">
+    // a play for more than one team: the bar is the first team's color, with an accent stripe along
+    // its top edge in the other team's color (split between them if there are two others)
+    const others = scorers.slice(1).map((x) => T3(L, x.teamId).color || c);
+    const accent = others.length ? `<i class="tdb-accent" style="background:${others.length > 1 ? `linear-gradient(90deg, ${esc(others[0])} 0 50%, ${esc(others[1])} 50% 100%)` : esc(others[0])}"></i>` : '';
+    host.innerHTML = `<div class="tdb-bar">${accent}
         <div class="tdb-media"></div>
         <div class="tdb-body"><div class="tdb-word">${[...word].map((ch, i) => `<span style="--i:${i}">${esc(ch)}</span>`).join('')}</div>
           <div class="tdb-info"><b>${players.map((p) => esc(p.name)).join(' <s>→</s> ')}</b><span>${sub}</span>${(also || []).length ? `<small>Also: ${(also || []).map(esc).join(' · ')}</small>` : ''}</div></div>
