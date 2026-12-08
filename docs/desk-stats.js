@@ -140,6 +140,28 @@
     return { weeks: s.weeks, POS, list: list.sort((a, b) => b.total - a.total), leaders };
   }
 
+  // past seasons' saved lineups (filled in by the poller's backfill tool), for all-time player stats
+  const pastLu = new Map(); // league id -> rows
+  async function loadPastLineups(sb, L) {
+    const out = [];
+    try { for (let from = 0; ; from += 500) { const { data, error } = await sb.from('lineups').select('team_id, year, week, players').eq('league_id', L.id).lt('year', L.year).range(from, from + 499); if (error) throw error; out.push(...(data || [])); if (!data || data.length < 500) break; } } catch (e) { /* none yet */ }
+    pastLu.set(L.id, out);
+  }
+  // every saved week, every season: per current team, each player's started points, and the best single games
+  function allTime(L) {
+    const rows = (pastLu.get(L.id) || []).concat(lineupsOf(L).map((r) => Object.assign({ year: L.year }, r)));
+    const years = [...new Set(rows.map((r) => r.year))].sort((a, b) => a - b);
+    if (years.length < 2) return null;
+    return memo(L, 'allTime', rows.length + '|' + years.join(','), () => {
+      const teams = new Map(); const games = [];
+      for (const r of rows) { if (!L.teams[r.team_id]) continue; const T = teams.get(r.team_id) || { id: r.team_id, total: 0, players: new Map(), weeks: 0 }; teams.set(r.team_id, T); T.weeks++;
+        for (const p of r.players || []) { if (p.bench) continue; const v = Number(p.pts) || 0; T.total += v; const q = T.players.get(p.id) || { id: p.id, n: p.n, pos: p.pos, tm: p.tm, pts: 0, games: 0 }; q.pts += v; q.games++; q.n = p.n; T.players.set(p.id, q); games.push({ id: r.team_id, year: r.year, week: r.week, p, v }); } }
+      const list = [...teams.values()].filter((t) => t.total > 0).map((t) => { const top = [...t.players.values()].sort((a, b) => b.pts - a.pts); return { id: t.id, total: t.total, mvp: top[0], second: top[1], share: top[0] ? top[0].pts / t.total : 0 }; });
+      const bestGame = new Map(); for (const g of games) { const b = bestGame.get(g.id); if (!b || g.v > b.v) bestGame.set(g.id, g); }
+      return { years, list: list.sort((a, b) => b.mvp.pts - a.mvp.pts), bestGame, topGames: games.sort((a, b) => b.v - a.v).slice(0, 10) };
+    });
+  }
+
   // ---------------------------------------------------------------- past seasons
   const podiums = new Map(); // league id -> [{ year, place, key }]
   async function loadHistory(sb, L) {
@@ -209,10 +231,17 @@
     const fm = form(L); if (fm && fm.longest && fm.longest.streak && fm.longest.streak.n >= 3) out.push({ big: `${fm.longest.streak.kind}${fm.longest.streak.n}`, text: `${name(fm.longest.id)} have ${fm.longest.streak.kind === 'W' ? 'won' : 'lost'} ${fm.longest.streak.n} straight, the longest active streak in the league.`, ids: [fm.longest.id] });
     if (S && S.weeks.length >= 3) { const all = [...S.teams.values()].flatMap((t) => [...t.score.entries()].map(([w, s]) => ({ id: t.id, w, s }))); const hi = all.sort((a, c) => c.s - a.s)[0]; if (hi) out.push({ big: f1(hi.s), text: `The highest score this season is ${f1(hi.s)}, by ${name(hi.id)} in Week ${hi.w}.`, ids: [hi.id] }); }
     const mv = mvps(L); if (mv && mv.list[0] && mv.list[0].mvp) { const x = mv.list[0]; out.push({ big: `${Math.round(x.share * 100)}%`, text: `${x.mvp.n} has scored ${Math.round(x.share * 100)}% of ${name(x.id)}'s points since Week ${mv.weeks[0]}. That's a lot of eggs in one basket.`, ids: [x.id] }); }
+    const at = allTime(L);
+    if (at) {
+      const span = `since ${at.years[0]}`;
+      for (const x of at.list) { if (!x.mvp || x.mvp.games < 6) continue; out.push({ big: f1(x.mvp.pts), text: `${x.mvp.n} is ${name(x.id)}'s all-time leading scorer: ${f1(x.mvp.pts)} points in ${x.mvp.games} starts ${span}.`, ids: [x.id] }); }
+      for (const [id, g] of at.bestGame) if (g.v >= 35) out.push({ big: f1(g.v), text: `The best single game in ${name(id)} history: ${g.p.n} with ${f1(g.v)} in Week ${g.week}, ${g.year}.`, ids: [id] });
+      const g0 = at.topGames[0]; if (g0) out.push({ big: f1(g0.v), text: `The biggest game anyone's had ${span}: ${g0.p.n}, ${f1(g0.v)} points for ${name(g0.id)} in Week ${g0.week}, ${g0.year}.`, ids: [g0.id] });
+    }
     const h = hall(L); if (h && h.years.length) { const rep = [...h.titles.entries()].find(([, n]) => n >= 2); if (rep) out.push({ big: `${rep[1]}×`, text: `${name(rep[0])} have won ${rep[1]} titles. Nobody else has more than one.`, ids: [rep[0]] });
       const last = h.years[h.years.length - 1]; if (last.podium[0]) { const c = last.podium[0]; const nowRank = pw && pw.list.find((x) => x.id === c); out.push({ big: String(last.year), text: `Defending champs ${name(c)}${nowRank ? ` sit No. ${nowRank.rank} in the power rankings this year` : ` won it all in ${last.year}`}.`, ids: [c] }); } }
     return out;
   }
 
-  window.DeskStats = { season, power, swap, form, mvps, positions, loadHistory, thisWeek, hall, facts, nameOf, POS };
+  window.DeskStats = { season, power, swap, form, mvps, positions, allTime, loadPastLineups, loadHistory, thisWeek, hall, facts, nameOf, POS };
 })();
