@@ -62,13 +62,16 @@
   function legible(hex, dark) {
     if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return hex;
     const k = hex + dark; if (inkCache.has(k)) return inkCache.get(k);
-    const bg = dark ? '#0b0f19' : '#ffffff', need = dark ? 3.6 : 2.6;
+    // checked against the lightest panels of the dark looks / the darkest cards of the light ones
+    // (team names sit on cards, list rows and the cream casual set, not just the page background)
+    const bgs = dark ? ['#0b0f19', '#1a2a55', '#3c281a'] : ['#ffffff', '#eef2f8', '#f6ead2'], need = 4;
+    const worst = (x) => Math.min(...bgs.map((b) => ratio(x, b)));
     let c = hex.toLowerCase();
-    if (ratio(c, bg) < need) {
+    if (worst(c) < need) {
       const n = parseInt(c.slice(1), 16); let r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
       const mx = Math.max(r, g, b), mn = Math.min(r, g, b); let h = 0, sat = 0, l = (mx + mn) / 2;
       if (mx !== mn) { const d = mx - mn; sat = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn); h = (mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) / 6; }
-      for (let i = 0; i < 30 && ratio(c, bg) < need; i++) { l = Math.max(0, Math.min(1, l + (dark ? 0.025 : -0.025))); c = hslHex(h, sat, l); }
+      for (let i = 0; i < 40 && worst(c) < need; i++) { l = Math.max(0, Math.min(1, l + (dark ? 0.025 : -0.025))); c = hslHex(h, sat, l); }
     }
     inkCache.set(k, c); return c;
   }
@@ -178,6 +181,9 @@
     $('rundownList').innerHTML = list.length ? list.map((r, i) => `<div class="rd p${r.priority}${r.fresh && i === 0 ? ' new' : ''}"><i class="dot"${r.color ? ` style="background:${esc(r.color)}"` : ''}></i><div><b>${esc(r.head)}</b><span>${esc(r.body)}</span></div><time>${ago(r.ts)}</time></div>`).join('')
       : `<div class="rd"><i class="dot"></i><div><b>${voice(cur) === 'pro' ? 'QUIET ON THE WIRE' : 'NOTHING YET'}</b><span>${voice(cur) === 'pro' ? 'Headlines appear here as games move.' : 'We’ll holler when something happens.'}</span></div><time></time></div>`;
     list.forEach((r) => { r.fresh = false; });
+    // only whole items: drop the last ones that would be cut off at the bottom of the card
+    const box = $('rundown').getBoundingClientRect(), items = [...$('rundownList').children];
+    if (box.height > 0) for (let i = items.length - 1; i > 0 && items[i].getBoundingClientRect().bottom > box.bottom - 2; i--) items[i].remove();
     const other = leagues.find((L) => L !== cur && L.matchups.length);
     $('otherStudio').hidden = !other;
     if (other) {
@@ -337,7 +343,7 @@
       const html = `<div class="grid-sb">${L.matchups.map((m) => {
         const h = T(L, m.home), a = T(L, m.away), hl = leftToPlay(L, m.home), al = leftToPlay(L, m.away);
         const st = m.done ? '<span class="st-final">FINAL</span>' : begun(L, m) ? '<span class="st-live">LIVE</span>' : '<span class="st-final">UPCOMING</span>';
-        const left = hl != null ? `${hl + al} players left` : `${Math.round(Math.max(m.wp, 100 - m.wp))}% ${m.wp >= 50 ? esc(h.name) : esc(a.name)}`;
+        const left = hl != null ? `${hl + al} player${hl + al === 1 ? '' : 's'} left` : `${Math.round(Math.max(m.wp, 100 - m.wp))}% ${m.wp >= 50 ? esc(h.name) : esc(a.name)}`;
         return `<div class="sb">
           <div class="row ${m.hs >= m.as ? 'lead' : ''}" style="--c:${esc(h.color)}">${icon(h)}<span class="n">${esc(h.name)}</span><span class="s" data-roll="${esc(m.id)}h">${fmt(m.hs)}</span></div>
           <div class="row ${m.as > m.hs ? 'lead' : ''}" style="--c:${esc(a.color)}">${icon(a)}<span class="n">${esc(a.name)}</span><span class="s" data-roll="${esc(m.id)}a">${fmt(m.as)}</span></div>
@@ -1152,7 +1158,40 @@
     }
     if (animate) { body.classList.remove('seg-in'); void body.offsetWidth; body.classList.add('seg-in'); sweep(); say(seg.line); }
     // On a refresh, draw charts right away so the old one never blinks out for a frame.
+    fitSegment(body);
     if (seg.after) { if (animate) requestAnimationFrame(seg.after); else seg.after(); }
+  }
+
+  // Nothing on the stage gets cut off at the bottom: when a segment's content is taller than
+  // the stage (a long team name wrapping, an extra situation tag, a big league), first shrink
+  // its chart, then drop the last rows of its longest list, and only then scale it down a bit.
+  function fitSegment(body) {
+    body.style.zoom = '';
+    // names that would end in "..." get a little smaller first (down to 78%), so a long
+    // team name reads in full wherever it can
+    for (const el of body.querySelectorAll('*')) {
+      if (el.children.length > 3 || !el.textContent.trim() || el.scrollWidth <= el.clientWidth + 1) continue;
+      const cs = getComputedStyle(el); if (cs.textOverflow !== 'ellipsis') continue;
+      const fs0 = parseFloat(cs.fontSize);
+      for (let f = fs0 - 1; f >= fs0 * 0.78 && el.scrollWidth > el.clientWidth + 1; f--) el.style.fontSize = f + 'px';
+    }
+    const over = () => body.scrollHeight - body.clientHeight;
+    if (over() <= 1) return;
+    for (const c of body.querySelectorAll('canvas.chart')) {
+      if (over() <= 1) break;
+      const h = c.offsetHeight, nh = Math.max(110, h - over() - 2);
+      if (nh < h) c.style.height = nh + 'px';
+    }
+    const ROW = '.pl, .prow, .an-row, .cl, .iq, .tm-row, .rec-row, tbody > tr, .scn, .gc-fp';
+    for (let guard = 0; guard < 40 && over() > 1; guard++) {
+      const lists = new Map();
+      body.querySelectorAll(ROW).forEach((r) => { const p = r.parentElement; lists.set(p, (lists.get(p) || 0) + 1); });
+      let best = null, n = 2; // never empty a list below two rows
+      for (const [p, k] of lists) if (k > n) { best = p; n = k; }
+      if (!best) break;
+      const rows = [...best.children].filter((r) => r.matches(ROW)); rows[rows.length - 1].remove();
+    }
+    if (over() > 1) body.style.zoom = String(Math.max(0.78, (body.clientHeight - 2) / body.scrollHeight));
   }
 
   async function nextSegment() {
