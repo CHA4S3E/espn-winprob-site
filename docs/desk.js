@@ -1686,12 +1686,24 @@
     const t0 = pre[0].date;
     return { at: t0, games: pre.filter((g) => g.date - t0 < 30 * 60 * 1000), prime: isPrime(t0) };
   }
+  // The window already underway (its first kickoff in the last 3 hours, games still going): when the desk is
+  // opened after kickoff -- or was busy for the whole start of it -- the roll call still plays, once.
+  function lastSlate() {
+    const now = Date.now(), started = D.nfl.games.filter((g) => (g.state === 'in' || g.state === 'post') && g.date <= now && now - g.date < 3 * 3600000);
+    if (!started.length) return null;
+    const latest = Math.max(...started.map((g) => g.date)), win = started.filter((g) => latest - g.date < 30 * 60 * 1000);
+    if (!win.some((g) => g.state === 'in')) return null; // that window's games are over
+    const at = Math.min(...win.map((g) => g.date));
+    return { at, games: win, prime: isPrime(at), late: true };
+  }
+  let deskStart = 0; // when the desk finished loading (the catch-up roll call waits a few seconds after it)
   const shownKey = 'deskKickoffShown';
   const wasShown = (at) => { try { return (JSON.parse(localStorage.getItem(shownKey) || '[]')).includes(at); } catch (e) { return false; } };
   const markShown = (at) => { try { const l = JSON.parse(localStorage.getItem(shownKey) || '[]').filter((x) => Date.now() - x < 7 * 86400000); l.push(at); localStorage.setItem(shownKey, JSON.stringify(l)); } catch (e) { /* private mode */ } };
   let kickRunning = false;
   function tickKickoff() {
     const el = $('kickCd'); if (!el) return;
+    if (!kickRunning && !busy && deskStart && Date.now() - deskStart > 12000) { const ls = lastSlate(); if (ls && !wasShown(ls.at)) { kickoffShow(ls, false); return; } }
     const s = nextSlate(), now = Date.now();
     if (!s || s.at - now > 48 * 3600000) { el.hidden = true; return; }
     const ms = Math.max(0, s.at - now), h = Math.floor(ms / 3600000), mm = Math.floor(ms / 60000) % 60, ss = Math.floor(ms / 1000) % 60;
@@ -1791,7 +1803,7 @@
     void fx.offsetWidth; fx.classList.add('go');
     M.sting(prime ? 'primetime' : 'kickoff'); // its big hit lands with the title (CSS: 1.95s, prime 4.9s)
     say(prime ? `Under the lights: ${top.away.name || top.away.abbr} at ${top.home.name || top.home.abbr}. ${starters ? `${starters} starters from both leagues in this one.` : ''}`
-      : `And we’re underway! ${s.games.length} games kicking off${starters ? `, ${starters} of our starters on the field` : ''}.`);
+      : s.late ? `We’re live! ${s.games.length} game${s.games.length === 1 ? '' : 's'} underway${starters ? `, ${starters} of our starters on the field` : ''}.` : `And we’re underway! ${s.games.length} games kicking off${starters ? `, ${starters} of our starters on the field` : ''}.`);
     await sleep(prime ? 13000 : 11000); // hold on everyone, the title and the games
     fx.classList.add('out'); await sleep(800); fx.className = ''; fx.innerHTML = '';
     for (const v of vids.values()) { v.removeAttribute('src'); v.load(); }
@@ -1841,7 +1853,7 @@
         if (!stung && t >= stingAt) { stung = true; M.sting(prime ? 'primetime' : 'kickoff'); }
         if (!finale && t >= rc.trackEnd) { finale = true; ov.innerHTML = ''; $('kfFinal').hidden = false; fx.classList.add('go');
           say(prime ? `Under the lights: ${top.away.name || top.away.abbr} at ${top.home.name || top.home.abbr}.${starters ? ` ${starters} starters from both leagues in this one.` : ''}`
-            : `And we’re underway! ${s.games.length} games kicking off${starters ? `, ${starters} of our starters on the field` : ''}.`); }
+            : s.late ? `We’re live! ${s.games.length} game${s.games.length === 1 ? '' : 's'} underway${starters ? `, ${starters} of our starters on the field` : ''}.` : `And we’re underway! ${s.games.length} games kicking off${starters ? `, ${starters} of our starters on the field` : ''}.`); }
         if (v.ended || t >= rc.total - 0.05) return resolve();
         requestAnimationFrame(tick);
       };
@@ -2649,6 +2661,7 @@
     D.refreshNews().catch(() => {});
     applyStudio(busiest);
     $('loading').remove();
+    deskStart = Date.now();
     // Record book + last finished week (for the recap show), in the background.
     if (window.DeskRecords) Promise.all(leagues.map((L) => DeskRecords.load(D.sb, L).catch(() => null))).then(() => { checkRecords(true); recordsReady = true; });
     if (window.DeskStats) for (const L of leagues) { DeskStats.loadHistory(D.sb, L); DeskStats.loadPastLineups(D.sb, L); } // (past podiums for the hall of champions; past lineups for all-time player stats)
