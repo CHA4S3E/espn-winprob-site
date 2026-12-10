@@ -27,10 +27,11 @@
     try {
       [legacy, legacyTeams] = await Promise.all([
         fetchAll(sb, (a, b) => sb.from('legacy_matchups').select('year, week, home_legacy_team_id, away_legacy_team_id, home_live_team_id, away_live_team_id, home_score, away_score').eq('league_id', L.id).range(a, b)),
-        sb.from('legacy_teams').select('id, name').eq('league_id', L.id).then((r) => r.data || []),
+        sb.from('legacy_teams').select('id, name, color, logo_url, emoji').eq('league_id', L.id).then((r) => r.data || []),
       ]);
     } catch (e) { legacy = []; }
-    for (const t of legacyTeams) names['legacy:' + t.id] = t.name;
+    const legacyLook = {}; // teams no longer in the league: their saved colors and logos (Settings page)
+    for (const t of legacyTeams) { names['legacy:' + t.id] = t.name; legacyLook['legacy:' + t.id] = { name: t.name, color: t.color || null, logoUrl: t.logo_url || null, emoji: t.emoji || null }; }
     const games = [];
     for (const g of legacy) {
       const a = g.home_live_team_id || (g.home_legacy_team_id && 'legacy:' + g.home_legacy_team_id);
@@ -54,7 +55,7 @@
       games.push({ year: h.year, week: h.week, a: h.team_id, b: a.team_id, sa: Number(h.actual_score), sb: Number(a.actual_score) });
     }
     games.sort((x, y) => x.year - y.year || x.week - y.week);
-    const book = { games, names, records: compute(games, names) };
+    const book = { games, names, legacy: legacyLook, records: compute(games, names) };
     books.set(L.id, book);
     return book;
   }

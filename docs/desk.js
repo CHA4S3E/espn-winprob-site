@@ -82,6 +82,10 @@
   const T3 = (L, id) => Object.assign({}, D.team(L, id), { color: teamColorIn(L, id, true) }); // the 3D stage is always dark
   const T = (L, id) => { const t = D.team(L, id); return Object.assign({}, t, { color: L ? teamColorIn(L, id) : vis(t.color) }); };
   const fmt = (x) => Number(x || 0).toFixed(1);
+  // Any team the record book knows: a current one, or one no longer in the league, with the colors and
+  // logo saved for it on the Settings page (made readable on this look like everyone else's)
+  const anyTeam = (L, key) => { if (L.teams[key]) return T(L, key); const b = window.DeskRecords && DeskRecords.book(L), x = b && b.legacy && b.legacy[key];
+    return { id: key, name: (x && x.name) || (window.DeskStats ? DeskStats.nameOf(L, key) : 'A former team'), color: x && x.color ? vis(x.color) : 'var(--muted)', logoUrl: x && x.logoUrl, emoji: x && x.emoji, former: true }; };
   const nameSize = (s) => (String(s).length > 22 ? 34 : String(s).length > 16 ? 40 : 50);
   function icon(t) {
     if (t.logoUrl) return `<span class="ic"><img src="${esc(t.logoUrl)}" alt=""></span>`;
@@ -1148,12 +1152,13 @@
     history(L) {
       const H = window.DeskStats && DeskStats.thisWeek(L); if (!H) return null;
       const pro = voice(L) === 'pro', n = (k) => DeskStats.nameOf(L, k), f1 = (x) => Number(x).toFixed(1);
+      const tn = (k, big) => { const t = anyTeam(L, k); return big ? `<b style="color:${esc(t.color)}">${icon(t)} ${esc(t.name)}</b>` : `<span style="color:${esc(t.color)}">${esc(t.name)}</span>`; }; // (former teams in their saved colors too)
       const card = (y) => `<div class="hi-card"><div class="hi-yr">${y.year}<small>Week ${H.week}</small></div>
-        ${y.high ? `<div class="hi-it"><small>Top score</small><b>${esc(n(y.high.k))}</b><span>${f1(y.high.s)}</span></div>` : ''}
-        ${y.blow ? `<div class="hi-it"><small>Biggest blowout</small><b>${esc(n(y.blow.k))}</b><span>by ${f1(y.blow.s - y.blow.os)} over ${esc(n(y.blow.o))}</span></div>` : ''}
-        ${y.close ? `<div class="hi-it"><small>Closest game</small><b>${esc(n(y.close.k))}</b><span>${f1(y.close.s)}–${f1(y.close.os)} over ${esc(n(y.close.o))}</span></div>` : ''}
-        ${y.low ? `<div class="hi-it"><small>${pro ? 'Lowest score' : 'Rough day'}</small><b>${esc(n(y.low.k))}</b><span>${f1(y.low.s)}</span></div>` : ''}
-        ${y.champ ? `<div class="hi-ch">🏆 Went on to win it all: <b>${esc(n(y.champ))}</b></div>` : ''}</div>`;
+        ${y.high ? `<div class="hi-it"><small>Top score</small>${tn(y.high.k, true)}<span>${f1(y.high.s)}</span></div>` : ''}
+        ${y.blow ? `<div class="hi-it"><small>Biggest blowout</small>${tn(y.blow.k, true)}<span>by ${f1(y.blow.s - y.blow.os)} over ${tn(y.blow.o)}</span></div>` : ''}
+        ${y.close ? `<div class="hi-it"><small>Closest game</small>${tn(y.close.k, true)}<span>${f1(y.close.s)}–${f1(y.close.os)} over ${tn(y.close.o)}</span></div>` : ''}
+        ${y.low ? `<div class="hi-it"><small>${pro ? 'Lowest score' : 'Rough day'}</small>${tn(y.low.k, true)}<span>${f1(y.low.s)}</span></div>` : ''}
+        ${y.champ ? `<div class="hi-ch">🏆 Went on to win it all: ${tn(y.champ, true)}</div>` : ''}</div>`;
       const html = `<div class="hi-grid" style="--n:${H.years.length}">${H.years.map(card).join('')}</div>`;
       const y0 = H.years[0];
       const line = pro ? `Week ${H.week}, ${y0.year}: ${n(y0.high.k)} put up ${f1(y0.high.s)}, the best score of the week${y0.champ ? `, and ${n(y0.champ)} went on to win the title` : ''}.`
@@ -1164,7 +1169,7 @@
       const H = window.DeskStats && DeskStats.hall(L); if (!H) return null;
       const pro = voice(L) === 'pro', n = (k) => DeskStats.nameOf(L, k);
       const medal = ['🥇', '🥈', '🥉'];
-      const yr = (y) => `<div class="ha-yr"><b>${y.year}</b>${y.podium.map((k, i) => { const live = L.teams[k]; const t = live ? T(L, k) : null; return `<div class="ha-p p${i + 1}"><i>${medal[i]}</i>${t ? icon(t) : ''}<span${t ? ` style="color:${esc(t.color)}"` : ''}>${esc(n(k))}</span>${i === 0 && H.titles.get(k) > 1 ? `<em>${H.titles.get(k)}× champ</em>` : ''}</div>`; }).join('')}</div>`;
+      const yr = (y) => `<div class="ha-yr"><b>${y.year}</b>${y.podium.map((k, i) => { const t = anyTeam(L, k); return `<div class="ha-p p${i + 1}"><i>${medal[i]}</i>${icon(t)}<span style="color:${esc(t.color)}">${esc(t.name)}</span>${i === 0 && H.titles.get(k) > 1 ? `<em>${H.titles.get(k)}× champ</em>` : ''}</div>`; }).join('')}</div>`;
       const maxPl = Math.max(...H.years.map((y) => y.places.length));
       const fin = H.finishes.slice(0, 12).map((x) => { const t = T(L, x.id); return `<div class="ha-f"><span>${icon(t)}<b style="color:${esc(t.color)}">${esc(t.name)}</b></span><span class="ha-dots">${x.f.map((f) => `<i class="${f.place === 1 ? 'g' : f.place <= 3 ? 's' : ''}" style="left:${((f.place - 1) / Math.max(1, maxPl - 1) * 100).toFixed(1)}%" title="${f.year}: ${f.place}">${f.place}</i>`).join('')}</span><b>${x.avg.toFixed(1)}</b></div>`; }).join('');
       const html = `<div class="ha-grid"><div><h4>${pro ? 'Champions' : 'The winners'}</h4>${H.years.slice().reverse().map(yr).join('')}${H.never.length ? `<div class="ha-never"><small>${pro ? 'Still chasing a first title' : 'Never won it (yet)'}</small>${H.never.filter((id) => L.teams[id]).map((id) => esc(T(L, id).name)).join(' · ')}</div>` : ''}</div>
@@ -1177,8 +1182,8 @@
       const all = window.DeskStats ? DeskStats.facts(L) : []; if (all.length < 3) return null;
       const fresh = all.filter((f) => !dykSeen.has(f.text)), pool = fresh.length >= 3 ? fresh : (dykSeen.clear(), all);
       const pick = []; const bag = pool.slice(); while (pick.length < 3 && bag.length) pick.push(bag.splice(Math.floor(Math.random() * bag.length), 1)[0]);
-      const col = (f) => { const id = (f.ids || []).find((x) => L.teams[x]); return id ? T(L, id).color : 'var(--accent)'; };
-      const ico = (f) => { const id = (f.ids || []).find((x) => L.teams[x]); return id ? icon(T(L, id)) : ''; };
+      const col = (f) => { const id = (f.ids || [])[0]; return id ? anyTeam(L, id).color : 'var(--accent)'; };
+      const ico = (f) => { const id = (f.ids || [])[0]; return id ? icon(anyTeam(L, id)) : ''; };
       const [a, b, c] = pick;
       const html = `<div class="dk-main" style="--c:${esc(col(a))}"><div class="dk-big">${esc(a.big)}</div><div class="dk-txt">${ico(a)}<span>${esc(a.text)}</span></div></div>
         <div class="dk-more">${[b, c].filter(Boolean).map((f) => `<div class="dk-s" style="--c:${esc(col(f))}"><b>${esc(f.big)}</b><span>${esc(f.text)}</span></div>`).join('')}</div>`;
@@ -1401,6 +1406,14 @@
   // Same segments, never the same order twice: the first stays (it sets up the show), the rest are
   // shuffled so the same segment never comes back within three of itself, and the block doesn't open
   // on what the last one ended with.
+  // Plan the rest of the current block again (what's already been on stays as it was).
+  function replanRest() {
+    if (!cur || !segPlan) return;
+    const shown = segPlan.slice(0, segIdx), again = new Set(['spotlight', 'whip', 'focus', 'breakdown', 'scenarios', 'need', 'leverage', 'outcomes', 'gamecast', 'scoreboard']); // (live ones can come back)
+    const rest = planFor(cur).filter((k) => !shown.includes(k) || again.has(k));
+    if (rest.length > 1 && rest[0] === shown[shown.length - 1]) rest.push(rest.shift()); // (not the one just on, twice in a row)
+    if (rest.length) segPlan = shown.concat(rest);
+  }
   let lastPlanTail = [];
   function varied(plan) {
     if (plan.length < 3) return plan;
@@ -2639,6 +2652,9 @@
     addEventListener('mousemove', () => { document.body.classList.add('ui'); clearTimeout(hideUi); hideUi = setTimeout(() => document.body.classList.remove('ui'), 2500); });
     D.on(onEvent);
     D.__emit = onEvent;
+    // (for testing: each league's plan for the current show, and which segments it can't show right now)
+    window.__deskNow = () => ({ league: cur && cur.name, idx: segIdx, plan: segPlan });
+    window.__deskPlans = () => leagues.map((L) => ({ league: L.name, mode, plan: planFor(L), empty: Object.keys(SEGMENTS).filter((k) => { try { return k !== 'recap' && !SEGMENTS[k](L); } catch (e) { return true; } }) }));
     window.__deskDebug = { doors: () => { const m = cur.matchups[0]; return doors(cur, m ? [m.home, m.away] : null, () => { const sg = SEGMENTS.scoreboard(cur); if (sg) showSegment(sg, true); }); }, show: (k) => { const sg = SEGMENTS[k](cur); if (sg) showSegment(sg, true); return !!sg; }, refreshSegment, nextSegment, kickoff: kickoffPreview };
     if (params.get('kickoff')) setTimeout(() => kickoffPreview(params.get('kickoff') === 'prime'), 6000); // for testing from the console
     window.DeskShow = { segment: (k) => { const seg = SEGMENTS[k] && SEGMENTS[k](cur); if (seg) showSegment(seg, true); return !!seg; }, demo: () => demoEvent(), story: (t) => storyDemo(t), flush: () => flushStories(), commercial: () => commercialBreak(), handoff: (fromAd) => handoff(leagues.find((L) => L !== cur && L.year), { fromAd }), bumper: (i) => logoBumper(cur, cur.matchups[i || 0]), logo3d: (mode, i) => { const m = cur.matchups[i || 0]; const el = $('logo3d'); el.classList.add('show'); return Logo3D.play(el, { mode, teams: [D.team(cur, m.home), D.team(cur, m.away)], ms: 6000 }).then((ok) => { el.classList.remove('show'); return ok; }); }, champIntro: () => { champIntroAt.clear(); return champIntro(cur); }, champFinale: (id) => champFinale(cur, id || (bracketOf(cur) || {}).champion), bracket: () => bracketOf(cur), restudio: () => applyStudio(cur), checkPlayoffs: (q) => checkPlayoffs(q), replay: (i) => playReplay(cur, cur.matchups[i || 0]), td: (i, two) => { lastTdFx = 0; const m = cur.matchups[i || 0], ps = (id) => (cur.lineups.get(id) || []).filter((x) => !x.bench && x.id > 0); const a = ps(m.home)[0] || {}, b = ps(m.away)[0] || {}; return tdTakeover({ L: cur, scorers: two ? [{ teamId: m.home, pts: 4.6 }, { teamId: m.away, pts: 7.2 }] : [{ teamId: m.home, pts: 6.8 }], players: two ? [{ name: a.n, pid: a.id, pro: a.tm, pos: a.pos }, { name: b.n, pid: b.id, pro: b.tm, pos: b.pos }] : [{ name: a.n || 'Test Player', pid: a.id, pro: a.tm, pos: a.pos }] }); }, flip: (i) => { lastFlipFx = 0; const m = cur.matchups[i || 0]; return leadFlip(cur, m, m.wp >= 50 ? m.home : m.away, 62); }, get cur() { return cur; } }; // for testing
@@ -2663,10 +2679,14 @@
     $('loading').remove();
     deskStart = Date.now();
     // Record book + last finished week (for the recap show), in the background.
-    if (window.DeskRecords) Promise.all(leagues.map((L) => DeskRecords.load(D.sb, L).catch(() => null))).then(() => { checkRecords(true); recordsReady = true; });
-    if (window.DeskStats) for (const L of leagues) { DeskStats.loadHistory(D.sb, L); DeskStats.loadPastLineups(D.sb, L); } // (past podiums for the hall of champions; past lineups for all-time player stats)
+    // The first block is planned the moment the desk opens, before the season analysis, record book and past
+    // seasons have loaded -- so its segments that need them were dropped (the other studio, planned minutes
+    // later, got them all). Each time one of those arrives, the rest of the block is planned again.
+    if (window.DeskRecords) Promise.all(leagues.map((L) => DeskRecords.load(D.sb, L).catch(() => null))).then(() => { checkRecords(true); recordsReady = true; replanRest(); });
+    if (window.DeskStats) Promise.all(leagues.flatMap((L) => [DeskStats.loadHistory(D.sb, L), DeskStats.loadPastLineups(D.sb, L)])).then(replanRest, replanRest); // (past podiums for the hall of champions; past lineups for all-time player stats)
     for (const L of leagues) findRecapWeek(L);
-    const loadAnalytics = async () => { if (!window.DeskAnalytics) return; for (const L of leagues) { try { await DeskAnalytics.load(D.sb, L); } catch (e) { console.warn('analysis unavailable', L.slug, e); } } };
+    let analyticsFirst = true;
+    const loadAnalytics = async () => { if (!window.DeskAnalytics) return; for (const L of leagues) { try { await DeskAnalytics.load(D.sb, L); } catch (e) { console.warn('analysis unavailable', L.slug, e); } if (analyticsFirst && L === cur) replanRest(); } analyticsFirst = false; };
     setTimeout(loadAnalytics, 6000); setInterval(loadAnalytics, 30 * 60 * 1000);
     checkPlayoffs(true);
     // 3D logos: build the renderer and every team's emblem ahead of time, a
