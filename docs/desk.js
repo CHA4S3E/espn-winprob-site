@@ -128,7 +128,11 @@
     const s = Math.min(innerWidth / 1920, innerHeight / 1080);
     const w = innerWidth / s, h = innerHeight / s;
     const tv = $('tv'), fr = $('frame');
-    tv.style.width = w + 'px'; tv.style.height = h + 'px'; tv.style.transform = `scale(${s})`;
+    tv.style.width = w + 'px'; tv.style.height = h + 'px';
+    // Phones shrink the show with zoom, not a transform: under a transform Safari draws every animated layer
+    // at its full 1920-wide size times the screen's 3x density (hundreds of MB -- the tab gets closed);
+    // with zoom the whole layout really is phone-sized
+    if (PHONE) { tv.style.transform = 'none'; tv.style.zoom = String(s); } else tv.style.transform = `scale(${s})`;
     fr.style.left = (w - 1920) / 2 + 'px'; fr.style.top = (h - 1080) / 2 + 'px';
     const bf = $('bigFx'); if (bf) { bf.style.left = fr.style.left; bf.style.top = fr.style.top; } // big moments lay out on the same 1920x1080 grid
     if (window.DeskFx && DeskFx.resize) DeskFx.resize(w, h);
