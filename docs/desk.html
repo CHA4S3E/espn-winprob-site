@@ -281,7 +281,7 @@ table.st .mv-up { color: var(--good); font-weight: 800; } table.st .mv-dn { colo
 #ticker .pct.rz { color: #ff5a67; }
 .empty-seg { display: grid; place-items: center; height: 100%; text-align: center; font: 700 40px var(--font-head); color: var(--muted); }
 
-/* ---- controls (appear on mouse move) ---- */
+/* ---- controls (appear on mouse move, or a tap) ---- */
 #controls { position: fixed; right: 18px; top: 18px; z-index: 50; display: flex; gap: 8px; align-items: center; padding: 8px; border-radius: 12px; background: rgba(0,0,0,.7); color: #fff; font: 600 14px 'Inter', sans-serif; opacity: 0; transition: opacity .3s; }
 body.ui #controls, #controls:focus-within { opacity: 1; }
 #controls button, #controls select { font: inherit; color: #fff; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.25); border-radius: 8px; padding: 7px 12px; cursor: pointer; }
@@ -985,6 +985,22 @@ html[data-champ="on"] #tv::after { content: ''; position: absolute; inset: -30%;
 /* ---- connection banner ---- */
 #netBanner { position: fixed; left: 50%; top: 14px; transform: translate(-50%, -300%); z-index: 80; padding: 10px 22px; border-radius: 999px; background: #c2410c; color: #fff; font: 700 16px 'Inter', sans-serif; transition: transform .4s; }
 #netBanner.show { transform: translate(-50%, 0); }
+
+/* ---- phones held upright: the desk is a widescreen show, so ask for sideways ---- */
+#rotateHint { display: none; position: fixed; inset: 0; z-index: 65; align-items: center; justify-content: center; padding: 24px; background: rgba(3,6,16,.72); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+@media (orientation: portrait) and (max-width: 900px) { body:not(.rh-off) #rotateHint { display: flex; } }
+.rh-card { max-width: 320px; text-align: center; color: #fff; font: 600 16px/1.4 'Inter', system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.rh-card b { font: 800 22px/1.2 'Inter', system-ui, sans-serif; } .rh-card span { opacity: .8; }
+.rh-phone { width: 46px; height: 80px; border: 4px solid #fff; border-radius: 10px; position: relative; margin-bottom: 8px; animation: rhTurn 2.4s ease-in-out infinite; }
+.rh-phone i { position: absolute; left: 50%; bottom: 5px; width: 10px; height: 3px; margin-left: -5px; border-radius: 2px; background: #fff; }
+@keyframes rhTurn { 0%, 25% { transform: rotate(0); } 55%, 90% { transform: rotate(-90deg); } 100% { transform: rotate(0); } }
+.rh-btns { display: flex; gap: 10px; margin-top: 8px; }
+.rh-btns button { font: 700 15px 'Inter', system-ui, sans-serif; padding: 11px 18px; border-radius: 999px; border: 0; cursor: pointer; background: rgba(255,255,255,.15); color: #fff; }
+.rh-btns #rhFull { background: #fff; color: #000; }
+@media (prefers-reduced-motion: reduce) { .rh-phone { animation: none; transform: rotate(-90deg); } }
+/* touch screens: the controls are bigger to tap */
+@media (pointer: coarse) { #controls button, #controls select { padding: 10px 14px; } #controls { gap: 10px; } }
+@media (max-width: 700px) { #controls { left: 10px; right: 10px; top: 10px; flex-wrap: wrap; justify-content: flex-end; } #controls select { max-width: 46vw; } }
 @media (prefers-reduced-motion: reduce) { .seg-in, #breaking .stripes, #live i { animation: none !important; } }
 </style>
 </head>
@@ -1016,6 +1032,12 @@ html[data-champ="on"] #tv::after { content: ''; position: absolute; inset: -30%;
   <div id="logo3d"><div class="l3-text"><div class="l3-k"></div><div class="l3-t"></div></div></div>
 </div>
 <button id="soundGate" type="button" hidden>🔊 Sound on</button>
+<div id="rotateHint" role="dialog" aria-label="Turn your phone sideways"><div class="rh-card">
+  <div class="rh-phone" aria-hidden="true"><i></i></div>
+  <b>Turn your phone sideways</b>
+  <span>The desk is a widescreen TV show.</span>
+  <div class="rh-btns"><button id="rhFull" type="button" hidden>Full screen</button><button id="rhDismiss" type="button">Watch small</button></div>
+</div></div>
 <div id="controls">
   <button id="btnSound" type="button">🔇 Sound</button>
   <input id="vol" type="range" min="0" max="100" value="55" aria-label="Volume">
@@ -1039,6 +1061,6 @@ html[data-champ="on"] #tv::after { content: ''; position: absolute; inset: -30%;
 <script src="desk-logo3d.js?v=23"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=54"></script>
+<script src="desk.js?v=55"></script>
 </body>
 </html>

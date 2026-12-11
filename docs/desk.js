@@ -2649,7 +2649,9 @@
   async function boot() {
     fit(); addEventListener('resize', fit);
     let hideUi = 0;
-    addEventListener('mousemove', () => { document.body.classList.add('ui'); clearTimeout(hideUi); hideUi = setTimeout(() => document.body.classList.remove('ui'), 2500); });
+    const showUi = (ms) => { document.body.classList.add('ui'); clearTimeout(hideUi); hideUi = setTimeout(() => document.body.classList.remove('ui'), ms); };
+    addEventListener('mousemove', () => showUi(2500));
+    addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') showUi(5000); }, { passive: true }); // (phones and tablets: a tap shows them)
     D.on(onEvent);
     D.__emit = onEvent;
     // (for testing: each league's plan for the current show, and which segments it can't show right now)
@@ -2723,7 +2725,15 @@
     $('vol').oninput = (e) => M.setVolume(e.target.value / 100);
     $('studioLock').onchange = async (e) => { lock = e.target.value; if (lock !== 'auto') { const L = leagues.find((x) => x.id === lock); if (L && L !== cur) await handoff(L); } };
     $('btnDemo').onclick = demoEvent;
-    $('btnFull').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+    // Full screen where the browser allows a page to (not iPhone Safari: there the button is hidden), and on
+    // phones that can, locked sideways
+    const canFull = !!(document.documentElement.requestFullscreen && document.fullscreenEnabled !== false);
+    const goFull = async () => { try { if (document.fullscreenElement) return void await document.exitFullscreen(); await document.documentElement.requestFullscreen(); if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* not allowed here */ } };
+    $('btnFull').hidden = !canFull; $('btnFull').onclick = goFull;
+    // Held upright on a phone: a card asking to turn it sideways (full screen from it where possible), or watch small
+    $('rhFull').hidden = !canFull; $('rhFull').onclick = goFull;
+    try { if (sessionStorage.getItem('deskRotateOff') === '1') document.body.classList.add('rh-off'); } catch (e) { /* fine */ }
+    $('rhDismiss').onclick = () => { document.body.classList.add('rh-off'); try { sessionStorage.setItem('deskRotateOff', '1'); } catch (e) { /* fine */ } };
     if (params.get('demo')) setInterval(demoEvent, Number(params.get('demo')) * 1000 || 45000);
     addEventListener('keydown', (e) => { if (e.key === 'd') demoEvent(); if (e.key === 'f') $('btnFull').click(); if (e.key === 'm') $('btnSound').click(); });
   }
