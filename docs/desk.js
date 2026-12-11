@@ -26,6 +26,8 @@
 
   // ------------------------------------------------------------------ helpers
   const shortName = (L) => (L ? L.name.replace(/\s*league\s*$/i, '').trim() : '');
+  // Phones (not tablets or TVs): lighter on memory -- iPhone Safari closes a tab that uses too much
+  const PHONE = (() => { try { return /iPhone|iPod|Android.+Mobile/i.test(navigator.userAgent || '') || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600); } catch (e) { return false; } })();
   const night = () => (params.get('look') === 'night' ? true : params.get('look') === 'day' ? false : D.isNight()); // ?look=day|night to preview
   const voice = (L) => (L ? L.studio : (cur ? cur.studio : 'pro'));
   // Team colors, adjusted so they stay readable on the current look: very dark
@@ -1613,7 +1615,7 @@
     const ids = br && br.final && br.final.a ? [br.final.a, br.final.b]
       : L.matchups.slice().sort((a, b) => drama(b) - drama(a)).slice(0, 2).flatMap((m) => [m.home, m.away]);
     const ts = ids.filter(Boolean).map((id) => T3(L, id));
-    if (window.Cine && Cine.ready) Cine.preload(ts); // set cinematics: start fetching the clips
+    if (window.Cine && Cine.ready && !PHONE) Cine.preload(ts); // set cinematics: start fetching the clips (phones: fetched when played)
     const missing = ts.filter((t) => !(window.Cine && Cine.has('versus', [t])));
     if (missing.length && window.Logo3D && Logo3D.supported() && !Logo3D.preloadAll()) Logo3D.prepare(missing).catch(() => {});
   }
@@ -1737,7 +1739,9 @@
     const fx = $('kickFx'), prime = s.prime, p = etParts(s.at);
     const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     fx.className = 'show' + (prime ? ' prime' : '');
-    // Every team, per league, with its 3D clip and still (fetched now, during the countdown).
+    // Every team, per league, with its 3D clip and still (fetched now, during the countdown) -- the clips
+    // only when there's no roll-call film (they're its fallback, and 22 videos at once is a lot for a phone)
+    const rcAvail = !reduce && window.Cine && Cine.ready && Cine.rollcall ? !!Cine.rollcall(leagues.flatMap((L) => Object.keys(L.teams).map((id) => T3(L, id))), prime) : false;
     const roster = leagues.map((L) => {
       const ids = Object.keys(L.teams); for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
       return { L, teams: ids.map((id) => { const t3 = T3(L, id), t = T(L, id); t.tile = window.Cine && Cine.ready ? Cine.tile(t3) : null; t.roll = window.Cine && Cine.ready ? Cine.clipOf(t3, 'roll') : null; return t; }) };
@@ -1745,12 +1749,12 @@
     const vids = new Map();
     for (const g of roster) for (const t of g.teams) {
       if (t.tile) new Image().src = t.tile;
-      if (t.roll && !reduce) { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.src = t.roll; v.className = 'kc-vid'; v.load(); vids.set(t.id, v); }
+      if (t.roll && !reduce && !rcAvail) { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.src = t.roll; v.className = 'kc-vid'; v.load(); vids.set(t.id, v); }
     }
     // The one-shot roll call clip (every team gliding through the set), when it matches these teams.
     const rc = !reduce && window.Cine && Cine.ready && Cine.rollcall ? Cine.rollcall(leagues.flatMap((L) => Object.keys(L.teams).map((id) => T3(L, id))), prime) : null;
     let rcVid = null;
-    if (rc) { rcVid = document.createElement('video'); rcVid.muted = true; rcVid.playsInline = true; rcVid.setAttribute('playsinline', ''); rcVid.preload = 'auto'; rcVid.src = rc.file; rcVid.className = 'kc-vid'; rcVid.load(); }
+    if (rc) { rcVid = document.createElement('video'); rcVid.muted = true; rcVid.playsInline = true; rcVid.setAttribute('playsinline', ''); rcVid.preload = 'auto'; rcVid.src = (PHONE && rc.fileSmall) || rc.file; /* (phones: the 720p cut, a third the size) */ rcVid.className = 'kc-vid'; rcVid.load(); }
     if (withCount) {
       fx.innerHTML = `<div class="kf-beams"></div><div class="kf-k">${prime ? 'Prime time' : 'Kickoff'} in</div><div class="kf-count" id="kfCount"></div>`;
       for (;;) {
