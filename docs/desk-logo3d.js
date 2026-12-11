@@ -67,6 +67,7 @@
   const lower = (t) => (t === 'full' ? 'lite' : 'off');
   let tierName = (() => {
     if (forced) return forced;
+    if (/iPhone|iPod|Android.+Mobile/i.test(navigator.userAgent || '')) return 'off'; // (phones, whatever an earlier visit remembered)
     const st = readStore();
     if (st.busy) { st.tier = lower(st.tier || defaultTier()); st.busy = false; writeStore(st); console.warn('3D logos: the last attempt did not finish, using', st.tier); }
     return st.tier || defaultTier();
@@ -74,6 +75,9 @@
   function defaultTier() {
     const phone = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || /iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent || '');
     const lowMem = navigator.deviceMemory && navigator.deviceMemory <= 4;
+    // phones: no live 3D at all (the pre-rendered clips and cut-outs stand in) -- WebGL on top of the rest of the
+    // desk is more memory than iPhone Safari allows a tab; tablets and low-memory computers get the lite version
+    if (/iPhone|iPod|Android.+Mobile/i.test(navigator.userAgent || '')) return 'off';
     return phone || lowMem ? 'lite' : 'full';
   }
   function setBusy(on) { if (forced) return; const st = readStore(); st.tier = tierName; st.busy = on; writeStore(st); }

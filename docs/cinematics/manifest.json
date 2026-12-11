@@ -453,7 +453,8 @@
    }
   ],
   "music": true,
-  "musicGain": 0.38
+  "musicGain": 0.38,
+  "fileSmall": "cinematics/rollcall-720.mp4"
  },
  "rollcallNight": {
   "file": "cinematics/rollcall-night.mp4",
@@ -632,6 +633,7 @@
    }
   ],
   "music": true,
-  "musicGain": 0.38
+  "musicGain": 0.38,
+  "fileSmall": "cinematics/rollcall-night-720.mp4"
  }
 }
