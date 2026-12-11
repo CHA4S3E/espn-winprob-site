@@ -1699,19 +1699,20 @@
     const t0 = pre[0].date;
     return { at: t0, games: pre.filter((g) => g.date - t0 < 30 * 60 * 1000), prime: isPrime(t0) };
   }
-  // The window already underway (its first kickoff in the last 3 hours, games still going): when the desk is
-  // opened after kickoff -- or was busy for the whole start of it -- the roll call still plays, once.
+  // The window with a game live right now: when the desk is opened while any NFL game is being played (or
+  // was busy through the start of it), the roll call plays -- once per window on this device. The window is
+  // the latest kickoff among the live games, with everything that kicked off within 30 minutes of it.
   function lastSlate() {
-    const now = Date.now(), started = D.nfl.games.filter((g) => (g.state === 'in' || g.state === 'post') && g.date <= now && now - g.date < 3 * 3600000);
-    if (!started.length) return null;
-    const latest = Math.max(...started.map((g) => g.date)), win = started.filter((g) => latest - g.date < 30 * 60 * 1000);
-    if (!win.some((g) => g.state === 'in')) return null; // that window's games are over
+    const now = Date.now(), live = D.nfl.games.filter((g) => g.state === 'in' && g.date <= now);
+    if (!live.length) return null;
+    const latest = Math.max(...live.map((g) => g.date));
+    const win = D.nfl.games.filter((g) => (g.state === 'in' || g.state === 'post') && Math.abs(latest - g.date) < 30 * 60 * 1000);
     const at = Math.min(...win.map((g) => g.date));
     return { at, games: win, prime: isPrime(at), late: true };
   }
   let deskStart = 0; // when the desk finished loading (the catch-up roll call waits a few seconds after it)
   const shownKey = 'deskKickoffShown';
-  const wasShown = (at) => { try { return (JSON.parse(localStorage.getItem(shownKey) || '[]')).includes(at); } catch (e) { return false; } };
+  const wasShown = (at) => { try { return (JSON.parse(localStorage.getItem(shownKey) || '[]')).some((x) => Math.abs(x - at) < 40 * 60 * 1000); } catch (e) { return false; } }; // (the same window, however its start was worked out)
   const markShown = (at) => { try { const l = JSON.parse(localStorage.getItem(shownKey) || '[]').filter((x) => Date.now() - x < 7 * 86400000); l.push(at); localStorage.setItem(shownKey, JSON.stringify(l)); } catch (e) { /* private mode */ } };
   let kickRunning = false;
   function tickKickoff() {
