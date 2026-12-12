@@ -2760,7 +2760,7 @@
       camera.fov = 2 * Math.atan(Math.tan(18 * D2R) * (1 + curve0) ) / D2R;
       camera.near = Math.max(0.02, Math.min(c.pos.y * 0.35, focus * 0.25)); { const f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion); camNear.fx = f.x; camNear.fy = f.y; camNear.fz = f.z; camNear.min = Infinity; camNear.base = camera.near; camNear.root = S.root; } camera.far = 260; camera.updateProjectionMatrix();
       // camera shake on hard landings
-      for (const k of shakes) { const dt = sTime - k; if (dt > 0 && dt < 0.5) { const a = (1 - dt / 0.5) * 0.012 * (S === NE ? 8 : 1); camera.position.x += Math.sin(dt * 90) * a; camera.position.y += Math.cos(dt * 77) * a; } }
+      for (const k of shakes) { const dt = sTime - k; if (dt > 0 && dt < 0.5) { const a = (1 - dt / 0.5) * 0.012 * (S === NE ? 8 : 1); camera.position.x += Math.sin(dt * 29) * a; camera.position.y += Math.cos(dt * 23) * a; } } // (a slow ~4 Hz rattle: a fast one aliased against 30 fps and strobed)
       for (const [id, rg] of S.rigs) {
         const r2 = rises.get(id), since = r2 ? sTime - r2.t : -1;
         rg.st.g.visible = true; if (rg.st.pop) rg.st.pop(since); // the venue and its props spring up with the arrival

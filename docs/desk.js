@@ -946,23 +946,32 @@
       const pro = voice(L) === 'pro', f1 = (x) => Number(x).toFixed(1);
       const block = (m) => {
         const h = T(L, m.home), a = T(L, m.away), mo = spreadOf(L, m);
-        const lo = Math.min(m.hs, m.as) - 4, hi = Math.max(m.hx + 3 * mo.sh, m.ax + 3 * mo.sa, m.hs + 5, m.as + 5);
-        const W = 1060, H = 190, X = (v) => 20 + (v - lo) / (hi - lo) * (W - 40);
-        // lopsided: above the projection the full spread, below it only down to about what's already banked
-        // (points almost never come off a score), so no curve runs far past its own solid line
-        const curve = (mu, sd, banked) => { const pts = [], sR = Math.max(0.6, sd), sL = Math.max(0.6, Math.min(sR, (mu - banked) / 1.6)), peak = 2 / (sL + sR);
-          for (let i = 0; i <= 160; i++) { const v = lo + (hi - lo) * i / 160, sd2 = v < mu ? sL : sR; pts.push([X(v), v < banked ? 0 : Math.exp(-0.5 * ((v - mu) / sd2) ** 2) * peak]); } return pts; }; // (nothing below what's banked)
         // a team with nobody left has no curve at all: its score is final (just its solid line)
         const hDone = mo.rh < 0.05, aDone = mo.ra < 0.05;
+        // lopsided: above the projection the full spread, below it only down to about what's already banked
+        // (points almost never come off a score), so no curve runs far past its own solid line
+        const sLo = (mu, sd, banked) => Math.max(0.6, Math.min(Math.max(0.6, sd), (mu - banked) / 1.6));
+        // the axis frames the curves (early on, with nothing banked yet, it starts near the low end of the
+        // curves, not at 0, so they aren't squeezed into one corner); a final score always stays on it
+        const ext = [hDone ? m.hs : m.hx - 2.6 * sLo(m.hx, mo.sh, m.hs), aDone ? m.as : m.ax - 2.6 * sLo(m.ax, mo.sa, m.as)];
+        const lo = Math.floor((Math.max(Math.min(m.hs, m.as), Math.min(...ext)) - 4) / 5) * 5, hi = Math.max(m.hx + 3 * mo.sh, m.ax + 3 * mo.sa, m.hs + 5, m.as + 5);
+        const W = 1060, H = 190, X = (v) => 20 + (Math.max(lo, v) - lo) / (hi - lo) * (W - 40);
+        const curve = (mu, sd, banked) => { const pts = [], sR = Math.max(0.6, sd), sL = sLo(mu, sd, banked), peak = 2 / (sL + sR);
+          for (let i = 0; i <= 160; i++) { const v = lo + (hi - lo) * i / 160, sd2 = v < mu ? sL : sR; pts.push([X(v), v < banked ? 0 : Math.exp(-0.5 * ((v - mu) / sd2) ** 2) * peak]); } return pts; }; // (nothing below what's banked)
         const ch = curve(m.hx, mo.sh, m.hs), ca = curve(m.ax, mo.sa, m.as), top = Math.max(1e-9, ...(hDone ? [] : ch.map((p) => p[1])), ...(aDone ? [] : ca.map((p) => p[1])));
         const path = (c) => 'M' + c.map(([x, y]) => `${x.toFixed(1)},${(H - 30 - y / top * (H - 50)).toFixed(1)}`).join('L') + `L${X(hi)},${H - 30}L${X(lo)},${H - 30}Z`;
         const tick = (v, col, dash, lab, up) => `<line x1="${X(v)}" x2="${X(v)}" y1="8" y2="${H - 30}" stroke="${col}" stroke-width="3"${dash ? ' stroke-dasharray="7 6"' : ''}/><text x="${X(v)}" y="${up || H - 10}" text-anchor="middle" class="oc-lab" fill="${col}" stroke="var(--panel-2)" stroke-width="5" paint-order="stroke">${lab}</text>`;
-        const near = Math.abs(X(m.hs) - X(m.as)) < 80; // (close scores: the second label sits lower)
+        // banked lines: below the axis (still early) they'd all pile up on the left edge, so instead they
+        // become one small "banked" note in the corner; with nothing banked at all, there's no note
+        const offH = m.hs < lo || m.hs <= 0, offA = m.as < lo || m.as <= 0, near = !offH && !offA && Math.abs(X(m.hs) - X(m.as)) < 80; // (close scores: the second label sits lower)
+        const offs = [offH && m.hs > 0 ? `<tspan fill="${esc(h.color)}">${f1(m.hs)}</tspan>` : '', offA && m.as > 0 ? `<tspan fill="${esc(a.color)}">${f1(m.as)}</tspan>` : ''].filter(Boolean);
+        const offNote = offs.length ? `<text x="${X(lo) + 4}" y="22" class="oc-lab oc-off" stroke="var(--panel-2)" stroke-width="5" paint-order="stroke">◂ banked ${offs.join(' · ')}</text>` : '';
+        const banked = (offH ? '' : tick(m.hs, h.color, false, f1(m.hs), 20)) + (offA ? '' : tick(m.as, a.color, false, f1(m.as), near ? 44 : 20)) + offNote;
         let axis = ''; for (let v = Math.ceil(lo / 20) * 20; v <= hi; v += 20) axis += `<text x="${X(v)}" y="${H - 10}" text-anchor="middle" class="oc-ax">${v}</text>`;
         const r80 = (mu, sd, banked) => `${f1(Math.max(banked, mu - 1.28 * Math.min(sd, Math.max(0.6, (mu - banked) / 1.6))))}–${f1(mu + 1.28 * sd)}`;
-        return `<div class="oc"><div class="oc-h"><span style="color:${esc(h.color)}">${icon(h)} ${esc(h.name)} <b>${Math.round(m.wp)}%</b></span><span class="oc-mid">banked ── · projected - - -</span><span style="color:${esc(a.color)}"><b>${Math.round(100 - m.wp)}%</b> ${esc(a.name)} ${icon(a)}</span></div>
+        return `<div class="oc"><div class="oc-h"><span style="color:${esc(h.color)}">${icon(h)} ${esc(h.name)} <b>${Math.round(m.wp)}%</b></span><span class="oc-mid">${m.hs > 0 || m.as > 0 ? 'banked ── · ' : ''}projected - - -</span><span style="color:${esc(a.color)}"><b>${Math.round(100 - m.wp)}%</b> ${esc(a.name)} ${icon(a)}</span></div>
           <svg class="oc-svg" viewBox="0 0 ${W} ${H}">${axis}${hDone ? '' : `<path d="${path(ch)}" fill="${esc(h.color)}" opacity=".32"/>`}${aDone ? '' : `<path d="${path(ca)}" fill="${esc(a.color)}" opacity=".32"/>`}
-          ${tick(m.hs, h.color, false, f1(m.hs), 20)}${tick(m.as, a.color, false, f1(m.as), near ? 44 : 20)}${hDone ? '' : tick(m.hx, h.color, true, '')}${aDone ? '' : tick(m.ax, a.color, true, '')}</svg>
+          ${banked}${hDone ? '' : tick(m.hx, h.color, true, '')}${aDone ? '' : tick(m.ax, a.color, true, '')}</svg>
           <div class="oc-f"><span>${hDone ? `final: <b>${f1(m.hs)}</b> (nobody left)` : `80% range: <b>${r80(m.hx, mo.sh, m.hs)}</b>`}</span><span>projected ${f1(m.hx)} – ${f1(m.ax)}</span><span>${aDone ? `final: <b>${f1(m.as)}</b> (nobody left)` : `80% range: <b>${r80(m.ax, mo.sa, m.as)}</b>`}</span></div></div>`;
       };
       const m0 = open[0], tr = m0.wp < 50 ? m0.home : m0.away, ld = tr === m0.home ? m0.away : m0.home, gap = Math.abs(m0.hx - m0.ax);
