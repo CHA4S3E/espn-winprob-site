@@ -163,7 +163,7 @@
         if (takeH) hp = h[i++]; else ap = a[j++];
         const cur = takeH ? hp : ap;
         const wp = cur.is_home ? Number(cur.win_prob) : 100 - Number(cur.win_prob);
-        pts.push({ t: Date.parse(cur.ts), wp, hs: hp ? Number(hp.actual_score) : 0, as: ap ? Number(ap.actual_score) : 0 });
+        pts.push({ t: Date.parse(cur.ts), wp, hs: hp ? Number(hp.actual_score) : 0, as: ap ? Number(ap.actual_score) : 0, hx: hp ? Number(hp.expected_score) : null, ax: ap ? Number(ap.expected_score) : null }); // (projections too: the desk replays how they moved)
       }
       const ph = pre.get(hl.team_id);
       out.push({
