@@ -164,7 +164,7 @@
     $('brandShow').textContent = shortName(L) + ' ' + (mn || showName(L)) + (tag && !champName ? ' \u00b7 ' + tag : '');
     $('tickerLabel').textContent = L.studio === 'pro' ? 'SCORES' : 'THE SCOOP';
     $('anchorTag').innerHTML = L.studio === 'pro' ? 'The<br>Desk' : 'Couch<br>Talk';
-    M.setStyle(L.studio, night() ? 'night' : 'day', root.dataset.champ === 'on');
+    M.setStyle(L.studio, night() ? 'night' : 'day', root.dataset.champ === 'on'); musicMood();
     renderTop(); renderSide();
   }
   function renderTop() {
@@ -2680,7 +2680,7 @@
       ${players.slice().reverse().map((p, i, arr) => (p.pid != null ? headshot(p.pid, p.pro, 'tdb-hs' + (arr.length > 1 && i === 0 ? ' back' : '')) : '')).join('')}`;
     host.style.display = 'block';
     requestAnimationFrame(() => { void host.offsetWidth; host.classList.add('go'); }); // (layout first, so the transitions have a start)
-    M.sting('td');
+    M.sting('td'); if (M.pulse) M.pulse(0.2); // (a touchdown lifts the music for a while)
     if (line) say(line);
     await sleep(250 + 900 + 120 * (n - 1) + 60 * word.length);
     sparks(host.querySelector('.tdb-spark'), 760, 90, [c, shade(c, 0.5), '#ffffff', '#ffd166'], 70, 1824, 230);
@@ -2704,7 +2704,7 @@
     host.style.display = 'block';
     requestAnimationFrame(() => { void host.offsetWidth; host.classList.add('go'); }); // (layout first, so the transitions have a start)
     await sleep(1500);
-    host.classList.add('flip'); M.sting('lead');
+    host.classList.add('flip'); M.sting('lead'); if (M.pulse) M.pulse(0.3);
     await sleep(950); shake(); // (as the badge lands)
     sparks(host.querySelector('.lf-spark') || host.appendChild(Object.assign(document.createElement('canvas'), { className: 'lf-spark' })), 960, 470, [nT.color, shade(nT.color, 0.5), '#ffffff'], 90);
     await sleep(2600);
@@ -2832,6 +2832,17 @@
     }
     playoffsReady = true;
   }
+  // Reactive music: the soundtrack's energy follows the show -- calm with nothing on, building with close
+  // live games and a run of scoring plays, a little lift for the big live shows, softer for the wrap-up.
+  function musicMood() {
+    if (!M || !M.setEnergy || !cur) return;
+    const L = cur, now = Date.now(), live = L.matchups.filter((m) => inPlay(L, m));
+    const close = live.filter((m) => m.wp > 25 && m.wp < 75).length;
+    const plays = (L.events || []).filter((e) => now - Date.parse(e.ts) < 15 * 60000 && /_td$|^dst_score$|^big_play$/.test(e.kind)).length;
+    let e = live.length ? 0.42 + Math.min(0.22, close * 0.06) + Math.min(0.2, plays * 0.04) : 0.3;
+    if (['prime', 'whip', 'showdown'].includes(mode)) e += 0.08; else if (['awards', 'studio'].includes(mode)) e -= 0.08;
+    M.setEnergy(e);
+  }
   async function refreshAll() {
     let ok = true;
     await Promise.all([D.refreshNfl(), ...leagues.map((L) => D.refreshLeague(L).catch((e) => { ok = false; console.warn('refresh failed', L.slug, e); }))]);
@@ -2842,7 +2853,7 @@
     if (recordsReady) checkRecords(false);
     if (playoffsReady) checkPlayoffs(false);
     renderTop(); renderSide();
-    refreshSegment();
+    refreshSegment(); musicMood();
   }
 
   // Refresh the segment on screen with new numbers, keeping exactly what it's
