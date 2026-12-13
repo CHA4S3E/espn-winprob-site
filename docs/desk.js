@@ -101,7 +101,8 @@
   function headshot(id, tm, cls) {
     if (id == null && !tm) return '';
     const src = Number(id) < 0 || id == null ? (tm ? `https://a.espncdn.com/i/teamlogos/nfl/500/${String(tm).toLowerCase()}.png` : '') : `https://a.espncdn.com/i/headshots/nfl/players/full/${id}.png`;
-    return src ? `<img class="${cls || 'hs'}" src="${src}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '';
+    const logo = Number(id) < 0 || id == null; /* (a D/ST: the team logo, fitted whole rather than cropped like a headshot) */
+    return src ? `<img class="${cls || 'hs'}${logo ? ' hs-logo' : ''}" src="${src}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '';
   }
   // Playoff odds as text: only a mathematical clinch/elimination shows as 100% / 0%.
   const oddsText = (o) => o.status === 'clinched' ? '100%' : o.status === 'eliminated' ? '0%' : o.now >= 0.995 ? '>99%' : o.now < 0.005 ? '<1%' : Math.round(o.now * 100) + '%';
