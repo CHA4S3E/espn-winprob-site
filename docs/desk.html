@@ -387,35 +387,35 @@ body.ui #controls, #controls:focus-within { opacity: 1; }
 #bigFx.tdb.out .tdb-bar { animation: none; clip-path: inset(0 0 0 0 round 18px); transform: translateY(330px); transition: transform .45s cubic-bezier(.7,0,.3,1); }
 /* (the full-screen frame shake is only for the lead change now) */
 /* lead change */
-#bigFx.lf .lf-dim { position: absolute; inset: -1200px; background: radial-gradient(ellipse at 50% 50%, rgba(2,4,12,.55), rgba(2,4,12,.92)); opacity: 0; transition: opacity .4s; }
-#bigFx.lf.go .lf-dim { opacity: 1; }
-#bigFx.lf .lf-k { position: absolute; left: 50%; top: 150px; transform: translate(-50%, -40px); opacity: 0; padding: 10px 34px; background: #e11d2e; font: italic 900 52px/1 'Barlow Condensed', sans-serif; letter-spacing: .08em; clip-path: polygon(3% 0, 100% 0, 97% 100%, 0 100%); transition: all .4s cubic-bezier(.2,1.4,.4,1) .15s; }
+/* the two badges, flipped like a coin: no backdrop, just the emblems (plus a soft glow and a shadow), the tag
+   above and a name plate below. The old leader's badge spins over to the new leader's. */
+#bigFx.lf .lf-k { position: absolute; left: 50%; top: 150px; transform: translate(-50%, -40px); opacity: 0; padding: 10px 34px; background: #e11d2e; color: #fff; font: italic 900 52px/1 'Barlow Condensed', sans-serif; letter-spacing: .08em; clip-path: polygon(3% 0, 100% 0, 97% 100%, 0 100%); box-shadow: 0 10px 30px rgba(0,0,0,.35); transition: transform .45s cubic-bezier(.2,1.3,.4,1), opacity .3s; }
 #bigFx.lf.go .lf-k { opacity: 1; transform: translate(-50%, 0); }
-#bigFx.lf .lf-card { position: absolute; left: 50%; top: 250px; width: 1240px; height: 470px; margin-left: -620px; transform-style: preserve-3d; transform: translateY(80px) rotateX(-12deg); opacity: 0; transition: transform .5s cubic-bezier(.2,1.2,.4,1), opacity .35s; }
-#bigFx.lf.go .lf-card { transform: none; opacity: 1; }
-#bigFx.lf.flip .lf-card { transform: rotateX(-180deg); transition: transform .85s cubic-bezier(.5,-0.35,.3,1.35); }
-#bigFx.lf .lf-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; display: flex; align-items: center; gap: 44px; padding: 34px; border-radius: 22px;
-  background: linear-gradient(135deg, var(--c2), #05070d 75%); border: 4px solid var(--c); box-shadow: 0 30px 80px rgba(0,0,0,.6), 0 0 60px color-mix(in srgb, var(--c) 45%, transparent); overflow: hidden; }
-#bigFx.lf .lf-face.back { transform: rotateX(180deg); }
-#bigFx.lf .lf-face.back::before { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 30% 50%, var(--c), transparent 70%); opacity: 0; transform: scale(.2); }
-#bigFx.lf.flip .lf-face.back::before { animation: lfFlood 1.3s ease-out .5s both; }
-@keyframes lfFlood { 0% { opacity: .95; transform: scale(.2); } 100% { opacity: .35; transform: scale(1.6); } }
-#bigFx.lf .lf-media { position: relative; flex: none; width: 640px; height: 360px; border-radius: 14px; overflow: hidden; background: #000; display: grid; place-items: center; }
-#bigFx.lf .lf-media img, #bigFx.lf .lf-media video { width: 100%; height: 100%; object-fit: cover; }
-#bigFx.lf .lf-media .lf-emb { width: 300px; height: 300px; object-fit: contain; background: transparent; }
-#bigFx.lf .lf-media .lf-emb.flat { display: grid; place-items: center; font-size: 160px; }
-#bigFx.lf.flip .lf-emb.spin { animation: lfSpin 1.2s cubic-bezier(.2,.8,.3,1) .45s both; }
-@keyframes lfSpin { from { transform: rotateY(-540deg) scale(.3); opacity: 0; } to { transform: none; opacity: 1; } }
-#bigFx.lf .lf-txt { position: relative; min-width: 0; }
-#bigFx.lf .lf-txt small { font: 800 22px/1 'Inter', sans-serif; letter-spacing: .16em; color: var(--c); filter: brightness(1.4); }
-#bigFx.lf .lf-txt b { display: block; margin: 12px 0 6px; font: italic 800 60px/1 'Barlow Condensed', sans-serif; text-transform: uppercase; overflow-wrap: anywhere; }
-#bigFx.lf .lf-sc { font: 800 120px/1 'Barlow Condensed', sans-serif; }
-#bigFx.lf .lf-txt span { font: 700 28px 'Inter', sans-serif; color: rgba(255,255,255,.8); } #bigFx.lf .lf-txt em { font-style: normal; color: #fff; font-weight: 900; }
-#bigFx.lf .lf-vs { position: absolute; left: 0; right: 0; top: 760px; text-align: center; font: 700 30px 'Inter', sans-serif; color: rgba(255,255,255,.75); opacity: 0; transition: opacity .4s .6s; }
-#bigFx.lf.go .lf-vs { opacity: 1; }
-#bigFx.lf .lf-spark { position: absolute; inset: 0; width: 1920px; height: 1080px; }
-#bigFx.lf.out .lf-card { transform: rotateX(-180deg) scale(.85) translateY(-40px); opacity: 0; transition: all .4s ease-in; }
-#bigFx.lf.out .lf-dim, #bigFx.lf.out .lf-k, #bigFx.lf.out .lf-vs { opacity: 0; transition: opacity .4s; }
+#bigFx.lf .lf-stage { position: absolute; left: 50%; top: 240px; width: 460px; height: 460px; margin-left: -230px; perspective: 1400px; transform: scale(.2) translateY(-120px); opacity: 0; transition: transform .6s cubic-bezier(.2,1.35,.4,1), opacity .3s; }
+#bigFx.lf.go .lf-stage { transform: none; opacity: 1; }
+#bigFx.lf .lf-glow { position: absolute; inset: -150px; border-radius: 50%; background: radial-gradient(circle, var(--g) 0%, transparent 62%); opacity: .55; filter: blur(8px); transition: background .5s; }
+#bigFx.lf .lf-glow.new { --g: var(--cn); opacity: 0; transition: opacity .6s .45s; } #bigFx.lf .lf-glow.old { --g: var(--co); transition: opacity .5s .3s; }
+#bigFx.lf.flip .lf-glow.new { opacity: .7; } #bigFx.lf.flip .lf-glow.old { opacity: 0; }
+#bigFx.lf .lf-shadow { position: absolute; left: 70px; right: 70px; bottom: -36px; height: 40px; border-radius: 50%; background: radial-gradient(ellipse, rgba(0,0,0,.45), transparent 70%); }
+#bigFx.lf.flip .lf-shadow { animation: lfShadow 1.2s cubic-bezier(.3,.7,.3,1) both; }
+@keyframes lfShadow { 0%, 100% { transform: scaleX(1); opacity: 1; } 40% { transform: scaleX(.55); opacity: .5; } }
+#bigFx.lf .lf-coin { position: absolute; inset: 0; transform-style: preserve-3d; }
+#bigFx.lf.flip .lf-coin { animation: lfCoin 1.2s cubic-bezier(.3,.7,.3,1) both; }
+@keyframes lfCoin { 0% { transform: translateY(0) rotateY(0); } 40% { transform: translateY(-110px) rotateY(420deg) scale(1.08); } 78% { transform: translateY(0) rotateY(850deg) scale(1); } 88% { transform: translateY(-14px) rotateY(900deg); } 100% { transform: translateY(0) rotateY(900deg); } } /* (2½ turns: it lands on the back, the new leader's side) */
+#bigFx.lf .lf-face { position: absolute; inset: 0; display: grid; place-items: center; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+#bigFx.lf .lf-face.back { transform: rotateY(180deg); }
+#bigFx.lf .lf-emb { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 18px 26px rgba(0,0,0,.5)); }
+#bigFx.lf .lf-emb.flat { display: grid; place-items: center; font-size: 260px; filter: none; }
+#bigFx.lf .lf-plate { position: absolute; left: 50%; top: 742px; transform: translate(-50%, 20px); opacity: 0; display: grid; justify-items: center; gap: 4px; padding: 14px 40px 16px; border-radius: 18px; background: rgba(8,12,24,.86); border-bottom: 6px solid var(--c); box-shadow: 0 14px 40px rgba(0,0,0,.4); color: #fff; white-space: nowrap; transition: opacity .3s, transform .4s cubic-bezier(.2,1.3,.4,1); }
+#bigFx.lf.go .lf-plate.old { opacity: 1; transform: translate(-50%, 0); transition-delay: .35s; }
+#bigFx.lf.flip .lf-plate.old { opacity: 0; transform: translate(-50%, 12px); transition-delay: .25s; }
+#bigFx.lf.flip .lf-plate.new { opacity: 1; transform: translate(-50%, 0); transition-delay: .85s; }
+#bigFx.lf .lf-plate small { font: 800 18px/1 'Inter', sans-serif; letter-spacing: .16em; color: var(--c); filter: brightness(1.5) saturate(1.2); }
+#bigFx.lf .lf-plate b { font: italic 800 54px/1.05 'Barlow Condensed', sans-serif; text-transform: uppercase; }
+#bigFx.lf .lf-plate span { font: 700 22px 'Inter', sans-serif; color: rgba(255,255,255,.82); } #bigFx.lf .lf-plate em { font-style: normal; color: #fff; font-weight: 900; }
+#bigFx.lf .lf-spark { position: absolute; inset: 0; width: 1920px; height: 1080px; pointer-events: none; }
+#bigFx.lf.out .lf-stage { transform: scale(.6) translateY(-40px); opacity: 0; transition: transform .4s ease-in, opacity .35s; }
+#bigFx.lf.out .lf-k, #bigFx.lf.out .lf-plate { opacity: 0 !important; transition: opacity .3s !important; }
 /* the matchup's own scoreboard card flips to match */
 .sb.lc-flip { animation: lcFlip .9s cubic-bezier(.5,-0.3,.3,1.3); }
 @keyframes lcFlip { 0% { transform: perspective(900px) rotateX(0); } 50% { transform: perspective(900px) rotateX(90deg); box-shadow: 0 0 0 4px var(--accent); } 100% { transform: perspective(900px) rotateX(0); } }
@@ -1105,6 +1105,6 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=62"></script>
+<script src="desk.js?v=64"></script>
 </body>
 </html>
