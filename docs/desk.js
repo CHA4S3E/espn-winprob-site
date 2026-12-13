@@ -2694,22 +2694,19 @@
     lastFlipFx = Date.now();
     const oldId = newId === m.home ? m.away : m.home, nT = T3(L, newId), oT = T3(L, oldId), host = $('bigFx'), pro = voice(L) === 'pro';
     const sc = (id) => fmt(id === m.home ? m.hs : m.as), wpOf = (id) => Math.round(id === m.home ? m.wp : 100 - m.wp);
-    const roll = window.Cine && Cine.ready && Cine.clipOf ? Cine.clipOf(nT, 'roll') : null, tile = window.Cine && Cine.ready ? Cine.tile(oT) : null;
-    const face = (id, t, side, media, sub) => `<div class="lf-face ${side}" style="--c:${esc(t.color)};--c2:${esc(shade(t.color, -0.6))}">
-        <div class="lf-media">${media}</div>
-        <div class="lf-txt"><small>${side === 'front' ? (pro ? 'LED THIS ONE' : 'WAS WINNING') : (pro ? 'NEW LEADER' : 'TAKES OVER')}</small><b>${esc(t.name)}</b><div class="lf-sc">${sc(id)}</div><span>${sub}</span></div></div>`;
+    // just the two badges: the old leader's emblem flips like a coin and lands on the new leader's
+    const other = (id) => (id === m.home ? m.away : m.home), plate = (id, t, cls, label, sub) => `<div class="lf-plate ${cls}" style="--c:${esc(t.color)}"><small>${label}</small><b>${esc(t.name)} ${sc(id)}</b><span>${sub} · ${esc(T(L, other(id)).name)} ${sc(other(id))}</span></div>`; // (the other team's score on the plate's last line)
     host.className = 'lf';
-    host.innerHTML = `<div class="lf-dim"></div><div class="lf-k">${pro ? 'LEAD CHANGE' : 'THE LEAD FLIPS!'}</div>
-      <div class="lf-card">${face(oldId, oT, 'front', tile ? `<img src="${esc(tile)}" alt="">` : emblemArt(L, oldId, 'lf-emb'), `was ${fromPct || ''}${fromPct ? '% ' : ''}to win`)}${face(newId, nT, 'back', roll ? `<video muted playsinline preload="auto" src="${esc(roll)}"></video>` : emblemArt(L, newId, 'lf-emb spin'), `now <em>${wpOf(newId)}%</em> to win`)}</div>
-      <div class="lf-vs">${esc(T(L, m.home).name)} ${fmt(m.hs)} – ${fmt(m.as)} ${esc(T(L, m.away).name)}</div>`;
+    host.innerHTML = `<div class="lf-k">${pro ? 'LEAD CHANGE' : 'THE LEAD FLIPS!'}</div>
+      <div class="lf-stage" style="--co:${esc(oT.color)};--cn:${esc(nT.color)}"><div class="lf-glow old"></div><div class="lf-glow new"></div><div class="lf-shadow"></div>
+        <div class="lf-coin"><div class="lf-face front">${emblemArt(L, oldId, 'lf-emb')}</div><div class="lf-face back">${emblemArt(L, newId, 'lf-emb')}</div></div></div>
+      ${plate(oldId, oT, 'old', pro ? 'LED THIS ONE' : 'WAS WINNING', `was ${fromPct ? fromPct + '% ' : ''}to win`)}${plate(newId, nT, 'new', pro ? 'NEW LEADER' : 'TAKES OVER', `now <em>${wpOf(newId)}%</em> to win`)}`;
     host.style.display = 'block';
-    const v = host.querySelector('video'); if (v) { try { v.load(); } catch (e) { /* fine */ } }
     requestAnimationFrame(() => { void host.offsetWidth; host.classList.add('go'); }); // (layout first, so the transitions have a start)
     await sleep(1500);
     host.classList.add('flip'); M.sting('lead');
-    if (v) { v.currentTime = 0; v.play().catch(() => {}); }
-    await sleep(450); shake();
-    sparks(host.querySelector('.lf-spark') || host.appendChild(Object.assign(document.createElement('canvas'), { className: 'lf-spark' })), 960, 520, [nT.color, shade(nT.color, 0.5), '#ffffff'], 110);
+    await sleep(950); shake(); // (as the badge lands)
+    sparks(host.querySelector('.lf-spark') || host.appendChild(Object.assign(document.createElement('canvas'), { className: 'lf-spark' })), 960, 470, [nT.color, shade(nT.color, 0.5), '#ffffff'], 90);
     await sleep(2600);
     host.classList.add('out'); await sleep(480);
     host.style.display = 'none'; host.className = ''; host.innerHTML = '';
