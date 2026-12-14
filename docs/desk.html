@@ -537,6 +537,15 @@ table.sw td.me { outline: 3px solid var(--accent); outline-offset: -3px; font-we
 .lp-top { display: flex; justify-content: space-between; align-items: center; margin: -6px 0 10px; } .lp-sub { font: 600 15px var(--font-body); color: var(--muted); }
 .lp-list { position: relative; } .lp-row { position: absolute; left: 0; right: 0; top: 0; height: 38px; display: grid; grid-template-columns: 270px 1fr 80px; gap: 14px; align-items: center; transition: transform .45s cubic-bezier(.3,.8,.3,1); }
 .lp-live .lp-row { transition: none; }
+/* History says */
+.po-top { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin: -4px 0 4px; } .po-big { display: flex; align-items: center; gap: 10px; font: 700 24px var(--font-head); } .po-big strong { font: 800 40px var(--font-head); }
+.po-vs { font: 600 15px var(--font-body); color: var(--muted); white-space: nowrap; }
+.po-svg { width: 100%; height: 230px; display: block; } .po-zero { stroke: var(--fg); stroke-width: 2; stroke-dasharray: 5 5; opacity: .55; }
+.po-sub { font: 600 13px var(--font-body); color: var(--muted); margin: 2px 0 10px; }
+.po-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; } .po-ch { font: 700 18px var(--font-head); margin-bottom: 6px; display: flex; align-items: center; gap: 8px; } .po-ch em { font: 600 13px var(--font-body); font-style: normal; color: var(--muted); }
+.po-p { display: grid; grid-template-columns: 1fr 150px 120px; gap: 10px; align-items: center; padding: 5px 10px; border-radius: 8px; background: var(--panel-2); margin-bottom: 4px; } .po-p > span { display: grid; min-width: 0; } .po-p b { font: 700 15px var(--font-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .po-p em { font: 600 12px var(--font-body); font-style: normal; color: var(--muted); }
+.po-p small { font: 600 12px var(--font-body); color: var(--muted); text-align: right; } .po-strip { width: 150px; height: 20px; display: block; } .po-proj { stroke: var(--fg); stroke-width: 2; } .po-few { font: 600 12px var(--font-body); color: var(--muted); }
+.po-more { font: 600 13px var(--font-body); color: var(--muted); padding: 4px 10px; }
 .lp-t { display: flex; align-items: center; gap: 9px; min-width: 0; font: 700 18px var(--font-head); } .lp-t b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lp-bar { height: 26px; border-radius: 8px; background: var(--panel-2); overflow: hidden; } .lp-bar i { display: block; height: 100%; width: 0; border-radius: 8px; } .lp-v { font: 800 20px var(--font-head); text-align: right; font-variant-numeric: tabular-nums; }
 .cl-svg { width: 100%; height: 300px; display: block; } .cl-svg path, .cl-svg line { transition: none; } .cl-pct { font: 800 24px var(--font-head); } .cl-f { font: 600 14px var(--font-body); color: var(--muted); text-align: center; margin-top: 4px; }
@@ -1092,7 +1101,7 @@ html[data-lite] #tickerRun { will-change: auto; }
 </div>
 <script src="config.js"></script>
 <script src="season-look.js?v=4"></script>
-<script src="desk-lines.js?v=15"></script>
+<script src="desk-lines.js?v=16"></script>
 <script src="desk-music.js?v=11"></script>
 <script src="desk-fx.js?v=6"></script>
 <script src="upset-watch.js?v=1"></script>
@@ -1101,10 +1110,10 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="wp-chart.js?v=2"></script>
 <script src="desk-playoffs.js?v=2"></script>
 <script src="desk-analytics.js?v=6"></script>
-<script src="desk-stats.js?v=2"></script>
+<script src="desk-stats.js?v=4"></script>
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=65"></script>
+<script src="desk.js?v=67"></script>
 </body>
 </html>

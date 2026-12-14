@@ -147,6 +147,50 @@
     try { for (let from = 0; ; from += 500) { const { data, error } = await sb.from('lineups').select('team_id, year, week, players').eq('league_id', L.id).lt('year', L.year).range(from, from + 499); if (error) throw error; out.push(...(data || [])); if (!data || data.length < 500) break; } } catch (e) { /* none yet */ }
     pastLu.set(L.id, out);
   }
+  // Every real game each player has had -- this season and the saved past ones, in this league and the other
+  // (one game counted once) -- with the past ones RESCORED to this league's current scoring, so old seasons
+  // and the other league's rules don't skew the replays:
+  //  * QB/RB/WR/TE: the stat line (yards, TDs, catches, turnovers) is scored the standard way, which both
+  //    leagues have used every season; anything a league scores beyond that (Branford added per-target /
+  //    bonus-type points in 2026, stats that aren't saved) is learned per player and season as his average
+  //    "extra" -- and that season's extras are swapped for the ones he earns under this year's rules.
+  //  * K and D/ST (no stat lines): shifted by how much the position's average game changed, when it clearly
+  //    did (Branford's D/ST scoring jumped in 2026); otherwise left alone.
+  //  * byes are left out (no points and no projection).
+  const STD = { passYds: 0.04, passTd: 4, passInt: -2, rushYds: 0.1, rushTd: 6, rec: 1, recYds: 0.1, recTd: 6, fumLost: -2 };
+  const stdPts = (st) => { let v = 0; for (const k in STD) v += STD[k] * (Number(st[k]) || 0); return v; };
+  const SKILL = new Set(['QB', 'RB', 'WR', 'TE']);
+  function playerGames(L) {
+    const others = (window.DeskData && DeskData.leagues ? DeskData.leagues : []).filter((x) => x && x !== L && x.id);
+    const rowsOf = (LL) => (pastLu.get(LL.id) || []).concat(lineupsOf(LL).map((r) => Object.assign({ year: LL.year }, r))).map((r) => ({ r, lg: LL.id }));
+    const all = rowsOf(L).concat(...others.map(rowsOf));
+    return memo(L, 'pgames', all.length + '|' + L.week, () => {
+      // per league-season: each skill player's extras, each position's average extra, and K / D/ST averages
+      const S = new Map(), key = (lg, y) => lg + '|' + y;
+      const bucket = (k) => S.get(k) || (S.set(k, { pl: new Map(), pos: {}, kd: {} }), S.get(k));
+      for (const { r, lg } of all) { const b = bucket(key(lg, r.year));
+        for (const p of r.players || []) { const v = Number(p.pts) || 0; if (!v && !(Number(p.proj) > 0)) continue; const pos = posOf(p);
+          if (SKILL.has(pos) && p.st) { const e = v - stdPts(p.st), q = b.pl.get(String(p.id)) || { s: 0, n: 0 }; q.s += e; q.n++; b.pl.set(String(p.id), q); const a = b.pos[pos] || (b.pos[pos] = { s: 0, n: 0 }); a.s += e; a.n++; }
+          else if (pos === 'K' || pos === 'D/ST') { const a = b.kd[pos] || (b.kd[pos] = { s: 0, n: 0 }); a.s += v; a.n++; } } }
+      const cur = S.get(key(L.id, L.year)), ready = cur && Object.values(cur.pos).reduce((t, a) => t + a.n, 0) >= 60; // (enough of this season to learn from)
+      const extra = (b, pid, pos) => { const a = b.pos[pos], pm = a && a.n ? a.s / a.n : 0, q = b.pl.get(pid); return q ? (q.s + 3 * pm) / (q.n + 3) : pm; }; // (a player's average, eased toward his position's)
+      const kdShift = (b, pos) => { const c = cur && cur.kd[pos], o = b.kd[pos]; if (!c || !o || c.n < 30 || o.n < 30) return 0; const d = c.s / c.n - o.s / o.n; return Math.abs(d) >= 1.5 ? d : 0; };
+      const m = new Map(), seen = new Set(); let rescored = 0;
+      // this league's rows first, so a week a player spent in both leagues counts once (this league's score)
+      for (const { r, lg } of all) { const here = lg === L.id && r.year === L.year, b = S.get(key(lg, r.year));
+        for (const p of r.players || []) {
+          let v = Number(p.pts) || 0; if (!v && !(Number(p.proj) > 0)) continue;
+          const pid = String(p.id), wk = r.year + '|' + r.week + '|' + pid; if (seen.has(wk)) continue; seen.add(wk);
+          if (!here && ready) { const pos = posOf(p);
+            if (SKILL.has(pos) && p.st) { v = v - extra(b, pid, pos) + extra(cur, pid, pos); rescored++; }
+            else if (pos === 'K' || pos === 'D/ST') { const d = kdShift(b, pos); if (d) { v += d; rescored++; } } }
+          if (!m.has(pid)) m.set(pid, { cur: [], past: [] });
+          (here ? m.get(pid).cur : m.get(pid).past).push(Math.round(v * 10) / 10);
+        } }
+      m.rescored = rescored; m.ready = !!ready;
+      return m;
+    });
+  }
   // every saved week, every season: per current team, each player's started points, and the best single games
   function allTime(L) {
     const rows = (pastLu.get(L.id) || []).concat(lineupsOf(L).map((r) => Object.assign({ year: L.year }, r)));
@@ -243,5 +287,5 @@
     return out;
   }
 
-  window.DeskStats = { season, power, swap, form, mvps, positions, allTime, loadPastLineups, loadHistory, thisWeek, hall, facts, nameOf, POS };
+  window.DeskStats = { playerGames, season, power, swap, form, mvps, positions, allTime, loadPastLineups, loadHistory, thisWeek, hall, facts, nameOf, POS };
 })();
