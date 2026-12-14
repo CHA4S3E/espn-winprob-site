@@ -2261,7 +2261,7 @@
   // (the caller then just times it; see nextSegment).
   async function handoff(toL, opts) {
     if (!toL || toL === cur) return false;
-    busy = true;
+    busy = true; lastHandoffAt = Date.now();
     const fromAd = opts && opts.fromAd;
     const line = Lines.handoff(cur.studio, { L2: toL.name });
     // Coming out of a commercial there's nothing to talk over: go straight to
@@ -2401,6 +2401,8 @@
     gatherTimer = setTimeout(flushStories, Date.now() - gatherFirst > GATHER_MAX_MS ? 0 : GATHER_MS);
   }
   const TD_KINDS = new Set(['player_pass_td', 'player_rush_td', 'player_rec_td']);
+  // game-state events, most important first (what leads when several fire for one game at once)
+  const GS_RANK = ['final_comeback', 'final_upset', 'final_close', 'final_blowout', 'final', 'comeback', 'upset_done', 'upset_watch', 'lead_change', 'big_swing', 'nail_biter', 'score_mark', 'lock'];
   const tsOf = (x) => (typeof x.ts === 'number' ? x.ts : Date.parse(x.ts) || Date.now());
   function storyKey(ev) {
     if (ev.kind === 'news' && ev.newsItem) return 'news:' + ev.newsItem.id;
@@ -2470,11 +2472,20 @@
       for (const im of impacts) if (im.m) absorbed.set(im.L.id + '|' + im.m.id, story);
       publishStory(story);
     }
+    // One cut-in per game per update: a lead change, a comeback, an upset watch and a nail-biter can all fire
+    // for the same game in the same refresh -- that was four cards about one game. The most important leads;
+    // the rest go to the rundown only, and a lead change rides along as the leader's flip.
+    const lead = new Map(), gk = (ev) => (ev.league && ev.matchup && GS_RANK.includes(ev.kind) ? ev.league.id + '|' + ev.matchup.id : null);
+    for (const ev of singles) { const k = gk(ev); if (k && (!lead.has(k) || GS_RANK.indexOf(ev.kind) < GS_RANK.indexOf(lead.get(k).kind))) lead.set(k, ev); }
+    for (const ev of singles) { const k = gk(ev), top = k && lead.get(k); if (!top || top === ev) continue;
+      if (ev.kind === 'lead_change' && ev.team && top.priority >= 2) top.flip = { teamId: ev.team.id, from: ev.from };
+      ev.old = true; }
+    singles.sort((x, y) => (x.old ? 0 : 1) - (y.old ? 0 : 1)); // (the rundown keeps the newest per game: the folded ones go in first)
     for (const ev of singles) {
       const st = ev.matchup && ev.league && absorbed.get(ev.league.id + '|' + ev.matchup.id);
       if (st && /lead_change|big_swing/.test(ev.kind)) {
         const im = st.impacts.find((x) => x.L === ev.league && x.m && x.m.id === ev.matchup.id && ev.team && x.teamId === ev.team.id);
-        if (im) im.flipped = ev.kind === 'lead_change';
+        if (im) { im.flipped = ev.kind === 'lead_change'; if (im.flipped) im.flipFrom = ev.from; }
         publishEvent(Object.assign({}, ev, { old: true })); // rundown only; the story already covers it on air
         continue;
       }
@@ -2483,7 +2494,11 @@
   }
   function makeStory(group, impacts) {
     const lead = group.slice().sort((a, b) => b.priority - a.priority)[0];
-    const type = lead.kind === 'news' ? 'news' : lead.kind === 'player_injury' ? 'injury' : TD_KINDS.has(lead.kind) ? 'score' : 'play';
+    // (bad plays get their own type: lumped in with 'play' they were written up as big plays -- "DJ Moore delivers" for a fumble)
+    const negCorr = lead.kind === 'player_stat_correction' && lead.detail && lead.detail.old != null && Number(lead.pts) < Number(lead.detail.old);
+    const type = lead.kind === 'news' ? 'news' : lead.kind === 'player_injury' ? 'injury' : TD_KINDS.has(lead.kind) ? 'score'
+      : /^player_(interception|fumble|dud)$/.test(lead.kind) || negCorr ? 'bad' : lead.kind === 'player_stat_correction' ? 'correction' : 'play';
+    const WHAT = { player_interception: 'interception', player_fumble: 'fumble', player_dud: 'quiet game', player_stat_correction: 'stat correction' }[lead.kind] || 'play';
     const leaguesHit = [...new Set(impacts.map((x) => x.L))];
     // Players: "Allen to Cook" for a passing touchdown caught by a different player.
     const pass = group.find((e) => e.kind === 'player_pass_td'), rec = group.find((e) => e.kind === 'player_rec_td');
@@ -2500,7 +2515,7 @@
     // Two teams in the same game both helped by one play (QB on one side, receiver on the other).
     const same = [];
     for (let i = 0; i < impacts.length; i++) for (let j = i + 1; j < impacts.length; j++) { const a = impacts[i], b = impacts[j]; if (a.m && b.m && a.L === b.L && a.m.id === b.m.id) same.push([a, b]); }
-    return { story: true, type, priority: pri, impacts, leagues: leaguesHit, PL, pids, pro: lead.pro || (lead.newsItem && lead.newsItem.pro), pid: pids.length === 1 ? pids[0] : null,
+    return { story: true, ts: Math.max(...group.map((e) => tsOf(e))), type, kind: lead.kind, WHAT, priority: pri, impacts, leagues: leaguesHit, PL, pids, pro: lead.pro || (lead.newsItem && lead.newsItem.pro), pid: pids.length === 1 ? pids[0] : null,
       S2: lead.detail && lead.detail.status ? String(lead.detail.status).replace('_', ' ').toLowerCase() : 'questionable', head: lead.newsItem ? lead.newsItem.head : '', newsItem: lead.newsItem || null, same, ts: Date.now() };
   }
   // What it means for each team, in a few words: "Raiderz (starting, 48% → 61%)".
@@ -2516,10 +2531,20 @@
     const pick = (a) => a[Math.floor(Math.random() * a.length)];
     const H = { score: pro ? [`${PL.toUpperCase()} SCORES FOR ${t.toUpperCase()}`, `TOUCHDOWN ${PL.toUpperCase()}`] : [`${PL.toUpperCase()} TD!`, `SIX FOR ${t.toUpperCase()}`],
       play: pro ? [`${PL.toUpperCase()} BIG PLAY`, `${PL.toUpperCase()} DELIVERS`] : [`${PL.toUpperCase()} WENT OFF`, `BIG PLAY, ${PL.toUpperCase()}`],
-      injury: pro ? [`${PL.toUpperCase()} ${st.S2.toUpperCase()}`] : [`UH OH: ${PL.toUpperCase()}`] };
+      injury: pro ? [`${PL.toUpperCase()} ${st.S2.toUpperCase()}`] : [`UH OH: ${PL.toUpperCase()}`],
+      bad: st.kind === 'player_fumble' ? (pro ? [`${PL.toUpperCase()} FUMBLES`, `COSTLY FUMBLE: ${PL.toUpperCase()}`] : [`BUTTERFINGERS, ${PL.toUpperCase()}`, `${PL.toUpperCase()} COUGHS IT UP`])
+        : st.kind === 'player_interception' ? (pro ? [`${PL.toUpperCase()} PICKED OFF`, `INTERCEPTED: ${PL.toUpperCase()}`] : [`OOF, ${PL.toUpperCase()} PICK`, `${PL.toUpperCase()} THREW IT AWAY`])
+        : st.kind === 'player_stat_correction' ? (pro ? [`STAT CORRECTION: ${PL.toUpperCase()}`] : [`POINTS TAKEN BACK: ${PL.toUpperCase()}`])
+        : (pro ? [`${PL.toUpperCase()} STRUGGLES`, `QUIET DAY FOR ${PL.toUpperCase()}`] : [`${PL.toUpperCase()} NO-SHOW`, `WHERE WAS ${PL.toUpperCase()}?`]),
+      correction: pro ? [`STAT CORRECTION: ${PL.toUpperCase()}`] : [`BONUS POINTS: ${PL.toUpperCase()}`] };
     const B = { score: pro ? [`${PL} finds the end zone for ${who}.`, `A ${st.pro || ''} touchdown from ${PL}, and ${who} cash in.`.replace('A  touchdown', 'A touchdown')] : [`${PL} scored! Good news for ${who}.`, `${PL} just found the end zone for ${who}!`],
       play: pro ? [`A big play from ${PL} moves ${who}.`, `${PL} breaks one, and ${who} benefit.`] : [`${PL} just made a big play for ${who}!`, `${PL} came through for ${who}.`],
-      injury: pro ? [`${PL} is ${st.S2}, a concern for ${who}.`] : [`${PL} is ${st.S2}. Not great for ${who}.`] };
+      injury: pro ? [`${PL} is ${st.S2}, a concern for ${who}.`] : [`${PL} is ${st.S2}. Not great for ${who}.`],
+      bad: st.kind === 'player_fumble' ? (pro ? [`${PL} puts it on the ground. That hurts ${who}.`, `A lost fumble from ${PL}, and it costs ${who}.`] : [`${PL} fumbled. Not ideal for ${who}.`, `${PL} lost the ball. Sorry, ${who}.`])
+        : st.kind === 'player_interception' ? (pro ? [`${PL} throws an interception, a setback for ${who}.`, `Picked off: ${PL}, and ${who} lose ground.`] : [`${PL} threw a pick. Rough for ${who}.`, `Interception, ${PL}. ${who} groan.`])
+        : st.kind === 'player_stat_correction' ? (pro ? [`A stat correction takes points away from ${PL}. That affects ${who}.`] : [`The stat folks took points back from ${PL}. Bad news for ${who}.`])
+        : (pro ? [`${PL} hasn't delivered, and it's costing ${who}.`, `A quiet day from ${PL} leaves ${who} short.`] : [`${PL} isn't showing up today. Rough for ${who}.`, `${PL} is having a day to forget. Sorry, ${who}.`]),
+      correction: pro ? [`A stat correction adds points for ${PL}, good news for ${who}.`] : [`${PL} just got some bonus points from a stat correction. Nice for ${who}!`] };
     const k = H[st.type] ? st.type : 'play', b = pick(B[k]);
     return { head: pick(H[k]), body: b, line: b };
   }
@@ -2536,7 +2561,7 @@
     }
     const WHERE = ims.length && new Set(ims.map((x) => x.L)).size > 1 ? 'both leagues' : `the ${(ims[0] || st.impacts[0]).L.name}`;
     // one team here: a plain single-team story ("1 teams" read badly); several: the multi-team lines
-    const w = ims.length === 1 ? singleStory(st, ims[0], v) : Lines.write('multi_' + st.type, v, { PL: st.PL, N: ims.length, WHERE, WHO: teamList(ims.map((x) => impactNote(x, st.type))), PRO: st.pro || '', S2: st.S2, HEAD: st.head.replace(/\.$/, '') });
+    const w = ims.length === 1 ? singleStory(st, ims[0], v) : Lines.write('multi_' + st.type, v, { WHAT: st.WHAT, PL: st.PL, N: ims.length, WHERE, WHO: teamList(ims.map((x) => impactNote(x, st.type))), PRO: st.pro || '', S2: st.S2, HEAD: st.head.replace(/\.$/, '') });
     if (w && others.length) { const names = teamList(others.map((x) => impactNote(x, st.type))), o = v === 'pro' ? ` In the ${others[0].L.name}, it also matters for ${names}.` : ` Over in the ${others[0].L.name}, ${names} feel${others.length === 1 ? 's' : ''} it too.`; w.body += o; w.line += o; }
     if (w && st.same.length) {
       const [a, b] = st.same[0];
@@ -2560,7 +2585,7 @@
     renderSide();
     if (lock !== 'auto' && !st.leagues.some((L) => L.id === lock)) return;
     if (st.priority >= 2) storyQ.push(st);
-    else if (st.priority >= 1 && w0) alertQ.push({ ev: { league: st.leagues.length > 1 ? null : st.leagues[0], kind: st.type === 'news' ? 'news' : 'player_' + st.type, pid: st.pid, pro: st.pro }, w: w0 });
+    else if (st.priority >= 1 && w0) alertQ.push({ ev: { league: st.leagues.length > 1 ? null : st.leagues[0], kind: st.type === 'news' ? 'news' : st.kind || 'player_' + st.type, pid: st.pid, pro: st.pro }, w: w0 });
   }
   function impactBoard(st, L) {
     // Only the presenting studio's teams (the same moment isn't shown twice, once per league);
@@ -2600,14 +2625,16 @@
     if (st.type === 'score' && im0 && await tdTakeover({ L, scorers: here.map((x) => ({ teamId: x.teamId, pts: x.delta })), players: plays, line: w.line,
       also: there.slice(0, 3).map((x) => `${x.team.name}${x.delta > 0 ? ' +' + fmt(x.delta) : ''} (${x.L.name})`) })) {
       lastBreakingAt = Date.now();
+      for (const x of here) if (x.m) tdJust.set(L.id + '|' + x.m.id, Date.now());
       const flip = st.impacts.find((x) => x.flipped && x.L === cur && x.m);
-      if (flip) await playReplay(cur, cur.matchups.find((x) => x.id === flip.m.id) || flip.m);
+      if (flip) { const fm = cur.matchups.find((x) => x.id === flip.m.id) || flip.m; if (!(await leadFlip(cur, fm, flip.teamId, flip.flipFrom))) await playReplay(cur, fm); } // (the touchdown, then the lead flip it caused)
+      else await followFlip(L, here.map((x) => x.m).filter(Boolean));
       busy = false; return;
     }
     const fx = false;
     const el = $('breaking'), pro = voice(L) === 'pro';
     el.style.setProperty('--bt', st.impacts[0].team.color || '#e11d2e');
-    const what = { score: pro ? 'SCORING PLAY' : 'TOUCHDOWN', play: pro ? 'BREAKING' : 'BIG NEWS', injury: 'INJURY UPDATE', news: pro ? 'NEWS ALERT' : 'BIG NEWS' }[st.type];
+    const what = { score: pro ? 'SCORING PLAY' : 'TOUCHDOWN', play: pro ? 'BREAKING' : 'BIG NEWS', injury: 'INJURY UPDATE', news: pro ? 'NEWS ALERT' : 'BIG NEWS', bad: pro ? 'SETBACK' : 'UH OH', correction: 'STAT CORRECTION' }[st.type] || 'BREAKING';
     const nHere = st.leagues.includes(L) ? st.impacts.filter((x) => x.L === L).length : st.impacts.length;
     el.querySelector('.kick').textContent = st.type === 'news' && st.newsItem ? `${TIER_LABEL[st.newsItem.tier || 'league'][pro ? 0 : 1]} · ${nHere} ${nHere === 1 ? 'TEAM' : 'TEAMS'}` : `${what} · ${nHere} ${nHere === 1 ? 'TEAM' : 'TEAMS'}`;
     el.querySelector('.hd').textContent = w.head;
@@ -2618,16 +2645,16 @@
     el.querySelector('.meter').hidden = true;
     el.classList.add('board');
     el.classList.remove('out'); el.classList.add('show');
-    if (!fx) M.sting(st.type === 'injury' ? 'bad' : st.type === 'news' ? 'alert' : stingFor('player_rush_td'));
+    if (!fx) M.sting(st.type === 'injury' || st.type === 'bad' ? 'bad' : st.type === 'news' || st.type === 'correction' ? 'alert' : stingFor(st.kind || 'player_rush_td'));
     say(w.line);
     await sleep(9000 + 1300 * Math.min(4, st.impacts.length - 1));
     el.classList.add('out');
     await sleep(650);
     el.classList.remove('show', 'out', 'board');
     lastBreakingAt = Date.now();
-    // If it flipped a game in this studio, show that game's replay.
+    // If it flipped a game in this studio: the lead-change flip (or, if one just played, that game's replay).
     const flip = st.impacts.find((x) => x.flipped && x.L === cur && x.m);
-    if (flip) await playReplay(cur, cur.matchups.find((x) => x.id === flip.m.id) || flip.m);
+    if (flip) { const fm = cur.matchups.find((x) => x.id === flip.m.id) || flip.m; if (!(await leadFlip(cur, fm, flip.teamId, flip.flipFrom))) await playReplay(cur, fm); }
     busy = false;
   }
 
@@ -2637,9 +2664,12 @@
     const L = ev.league;
     if (L && L !== cur && lock === 'auto') { busy = false; await handoff(L); busy = true; }
     if (TD_FX_KINDS.has(ev.kind) && ev.team && await tdTakeover({ L, scorers: [{ teamId: ev.team.id, pts: ev.delta }], players: [{ name: ev.player, pid: ev.pid, pro: ev.pro, pos: ev.pos }], line: w.line, label: ev.kind === 'player_dst_score' ? (voice(L) === 'pro' ? 'DEFENSIVE SCORE' : 'PICK SIX!') : null })) {
-      lastBreakingAt = Date.now(); busy = false; return; // (the touchdown banner is the whole story: no breaking card after it)
+      lastBreakingAt = Date.now(); if (L && ev.matchup) tdJust.set(L.id + '|' + ev.matchup.id, Date.now());
+      await followFlip(L, ev.matchup ? [ev.matchup] : []); // (and the lead change it caused, right after)
+      busy = false; return; // (the touchdown banner is the whole story: no breaking card after it)
     }
-    const fx = ev.kind === 'lead_change' && ev.matchup && ev.team ? await leadFlip(L, L.matchups.find((x) => x.id === ev.matchup.id) || ev.matchup, ev.team.id, ev.from) : false;
+    const fl = ev.kind === 'lead_change' && ev.team ? { teamId: ev.team.id, from: ev.from } : ev.flip; // (a comeback/upset card that also flipped the game shows the flip first)
+    const fx = fl && ev.matchup ? await leadFlip(L, L.matchups.find((x) => x.id === ev.matchup.id) || ev.matchup, fl.teamId, fl.from) : false;
     const el = $('breaking'), m = ev.matchup;
     const tCol = (ev.team && ev.team.color) || '#e11d2e';
     el.style.setProperty('--bt', tCol);
@@ -2663,7 +2693,7 @@
     el.classList.add('out');
     await sleep(650);
     el.classList.remove('show', 'out');
-    if (m && L && /lead_change|big_swing|upset|comeback|final_close|nail_biter|record_broken/.test(ev.kind)) await playReplay(L, L.matchups.find((x) => x.id === m.id) || m);
+    if (m && L && /lead_change|big_swing|upset|comeback|final_close|nail_biter|record_broken/.test(ev.kind) && !storyQ.length && !breakingQ.some((x) => !deferred(x))) await playReplay(L, L.matchups.find((x) => x.id === m.id) || m); // (the replay chart only when nothing else is waiting)
     if (ev.kind === 'advance' && L) { const seg = SEGMENTS.bracket(L); if (seg) { showSegment(seg, true); segTimer && clearTimeout(segTimer); segTimer = setTimeout(nextSegment, 12000); } }
     lastBreakingAt = Date.now();
     busy = false;
@@ -2680,6 +2710,21 @@
   // Each runs at most once every ~20s so a flurry of scores doesn't turn into a light show.
   const reduceMotion = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   let lastTdFx = 0, lastFlipFx = 0;
+  // A lead change caused by a touchdown plays right after the touchdown banner, not 15 s later in the queue
+  // (or demoted to the alert strip on a busy day): tdJust remembers which games just had a touchdown on air.
+  const tdJust = new Map(); // league id|matchup id -> when its touchdown aired
+  const isFollow = (ev) => ev && GS_RANK.includes(ev.kind) && ev.league && ev.matchup && Date.now() - (tdJust.get(ev.league.id + '|' + ev.matchup.id) || 0) < 4 * 60000;
+  // After a touchdown banner: the game-state card it caused for that game (lead change, comeback, upset watch...)
+  // plays right away -- cause, then effect -- instead of 15 s later behind other cut-ins.
+  async function followFlip(L, ms) {
+    if (!L) return false;
+    const ids = new Set(ms.map((m) => m.id));
+    const i = breakingQ.findIndex((x) => x.ev && GS_RANK.includes(x.ev.kind) && x.ev.league === L && x.ev.matchup && ids.has(x.ev.matchup.id));
+    if (i < 0) return false;
+    const item = breakingQ.splice(i, 1)[0];
+    busy = false; await playBreaking(item); busy = true;
+    return true;
+  }
   const shade = (hex, k) => { if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return hex; const n = parseInt(hex.slice(1), 16); return '#' + [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k).toString(16).padStart(2, '0')).join(''); };
   // (right: the cut-out turned to face right -- for an emblem on the left end of something, looking in at it)
   const emblemArt = (L, id, cls, right) => { const t3 = T3(L, id), cut = window.Cine && Cine.ready && Cine.clipOf ? (right && Cine.clipOf(t3, 'cutoutL')) || Cine.clipOf(t3, 'cutout') : null; return cut ? `<img class="${cls}" src="${esc(cut)}" alt="">` : `<span class="${cls} flat">${icon(T(L, id))}</span>`; };
@@ -2785,17 +2830,51 @@
     await sleep(500);
     busy = false;
   }
+  // ---- what airs next
+  // Cut-ins wait in two queues (stories: one play, several teams; cards: everything else). Each turn:
+  //  * stale ones are dropped (they're already in the rundown): anything older than 8 minutes, a lead change
+  //    whose team no longer leads, a swing or nail-biter older than 5, and an older card about a game that
+  //    has a newer one waiting;
+  //  * the most important goes first (finals that are upsets or comebacks before everything), then this
+  //    studio's before the other's, then oldest first -- stories and single plays in one order;
+  //  * the other studio's cut-ins wait while we just switched over (90 s), so busy afternoons don't ping-pong,
+  //    unless they're the biggest kind or have waited 2.5 minutes.
+  let lastHandoffAt = 0;
+  const ageOf = (x) => Date.now() - tsOf(x.story ? x : x.ev);
+  const leagueOf = (x) => (x.story ? (x.leagues.includes(cur) ? cur : x.leagues[0]) : x.ev.league);
+  const priOf = (x) => (x.story ? x.priority : x.ev.priority) || 0;
+  const deferred = (x) => { const L = leagueOf(x); return lock === 'auto' && L && L !== cur && priOf(x) < 3 && Date.now() - lastHandoffAt < 90000 && ageOf(x) < 150000; };
+  function prune() {
+    const keep = (x) => {
+      if (ageOf(x) > 8 * 60000) return false;
+      if (x.story) return true;
+      const ev = x.ev, m = ev.matchup && ev.league && ev.league.matchups.find((y) => y.id === ev.matchup.id);
+      if (ev.kind === 'lead_change' && m && ev.team && (ev.team.id === m.home ? m.wp : 100 - m.wp) < 50) return false; // (the lead flipped back)
+      if (/big_swing|nail_biter/.test(ev.kind) && ageOf(x) > 5 * 60000) return false;
+      if (GS_RANK.includes(ev.kind) && breakingQ.some((y) => y !== x && y.ev.league === ev.league && y.ev.matchup && ev.matchup && y.ev.matchup.id === ev.matchup.id && GS_RANK.includes(y.ev.kind) && tsOf(y.ev) > tsOf(ev) && !/^final/.test(ev.kind))) return false; // (a newer card about the same game)
+      return true;
+    };
+    for (const Q of [storyQ, breakingQ]) for (let i = Q.length - 1; i >= 0; i--) if (!keep(Q[i])) Q.splice(i, 1);
+  }
+  function nextCut() {
+    const all = storyQ.map((x) => ({ x, story: true })).concat(breakingQ.map((x) => ({ x, story: false }))).filter((c) => !deferred(c.x));
+    all.sort((a, b) => (priOf(b.x) >= 3) - (priOf(a.x) >= 3) || (leagueOf(b.x) === cur) - (leagueOf(a.x) === cur) || ageOf(b.x) - ageOf(a.x));
+    const c = all[0]; if (!c) return null;
+    const Q = c.story ? storyQ : breakingQ; Q.splice(Q.indexOf(c.x), 1);
+    return c;
+  }
   async function pump() {
     if (busy) return;
+    prune();
     // a time-lapse plays to the end: full-screen interruptions (and a switch to the other studio) wait until it's
     // over -- at most ~25 s -- then play right after (a breaking card used to cut it off or restart it)
     if (currentSeg && REPLAYS.has(currentSeg.key) && Date.now() - segStarted < Math.min(segDur, 25000) - 500 && (storyQ.length || breakingQ.length)) {
       if (alertQ.length) { if (alertQ.length > 6) alertQ.splice(0, alertQ.length - 6); return playAlert(alertQ.shift()); }
       return;
     }
-    if (breakingQ.length > 3) { while (breakingQ.length > 2) alertQ.unshift(breakingQ.shift()); } // too much at once: older ones become alerts
-    if (storyQ.length && Date.now() - lastBreakingAt > 15000) return playStory(storyQ.shift());
-    if (breakingQ.length && Date.now() - lastBreakingAt > 15000) return playBreaking(breakingQ.shift());
+    if (breakingQ.length > 3) { for (let i = 0; breakingQ.length > 2 && i < breakingQ.length;) { if (breakingQ[i].ev && (GS_RANK.includes(breakingQ[i].ev.kind) || priOf(breakingQ[i]) >= 3 || TD_FX_KINDS.has(breakingQ[i].ev.kind))) i++; else alertQ.unshift(breakingQ.splice(i, 1)[0]); } } // too much at once: older plain plays become alerts (game moments and touchdowns keep their cut-in; stale ones were pruned above)
+    { const f = breakingQ.findIndex((x) => isFollow(x.ev)); if (f >= 0 && !(currentSeg && REPLAYS.has(currentSeg.key) && Date.now() - segStarted < Math.min(segDur, 25000) - 500)) return playBreaking(breakingQ.splice(f, 1)[0]); } // (a touchdown's lead change: right away)
+    if ((storyQ.length || breakingQ.length) && Date.now() - lastBreakingAt > 15000) { const c = nextCut(); if (c) return c.story ? playStory(c.x) : playBreaking(c.x); }
     if (alertQ.length) { if (alertQ.length > 6) alertQ.splice(0, alertQ.length - 6); return playAlert(alertQ.shift()); }
   }
 
@@ -2866,6 +2945,9 @@
         .map((h) => Object.assign(h, { p: { n: 'Josh Allen', id: 3918298, pos: 'QB', tm: 'BUF' } }));
       if (type === 'news') evs.push({ league: A, kind: 'news', priority: 1, newsItem: { id: 'demo' + Date.now(), head: 'Bills say Josh Allen will start Sunday despite ankle soreness', desc: '', hits, pid: 3918298, pro: 'BUF' }, ts: Date.now() });
       else for (const h of hits) evs.push(base(h.L, h.teamId, h.L.matchups.find((x) => x.home === h.teamId || x.away === h.teamId), { kind: 'player_injury', priority: 2, detail: { status: 'QUESTIONABLE', proj: 21.4 } }));
+    } else if (type === 'fumble' || type === 'interception' || type === 'dud') { // a bad play for a player on several rosters
+      const k = 'player_' + type; evs.push(base(A, m1.home, m1, { kind: k, priority: 1, player: 'DJ Moore', pid: 3915416, pos: 'WR', pro: 'CHI' })); evs.push(base(A, m2.away, m2, { kind: k, priority: 1, player: 'DJ Moore', pid: 3915416, pos: 'WR', pro: 'CHI' }));
+      if (m3) evs.push(base(B, m3.home, m3, { kind: k, priority: 1, player: 'DJ Moore', pid: 3915416, pos: 'WR', pro: 'CHI' }));
     } else {
       evs.push(base(A, m1.home, m1, { kind: 'player_rush_td', priority: 2 }));
       evs.push(base(A, m2.away, m2, { kind: 'player_rush_td', priority: 2 }));

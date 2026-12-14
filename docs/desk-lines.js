@@ -433,6 +433,20 @@
       ['{PL} HELPS {N} TEAMS AT ONCE', 'Shoutout {PL}! Here\u2019s who it helps: {WHO}.'],
       ['ONE PLAY, {N} HAPPY TEAMS', '{PL} came through for {WHO}.'],
     ] },
+    multi_bad: { mood: 'bad', pro: [
+      ['COSTLY {WHAT} ACROSS {N} TEAMS', 'A {WHAT} from {PL} stings {N} teams in {WHERE}: {WHO}.'],
+      ['{PL}: {N} TEAMS FEEL IT', '{PL} is on {N} rosters in {WHERE}, and that {WHAT} hurts {WHO}.'],
+      ['ONE {WHAT}, {N} TEAMS HURT', 'A setback from {PL} ripples through {WHERE}: {WHO}.'],
+    ], casual: [
+      ['OOF, {PL}', 'That {WHAT} from {PL} hurts {N} teams: {WHO}.'],
+      ['{PL} LET {N} TEAMS DOWN', 'A {WHAT} from {PL}, and {WHO} are not happy.'],
+      ['GROANS ACROSS {WHERE}', '{PL} with a {WHAT}. Sorry, {WHO}.'],
+    ] },
+    multi_correction: { mood: 'calm', pro: [
+      ['STAT CORRECTION: {PL}', 'A stat correction for {PL} moves {N} teams in {WHERE}: {WHO}.'],
+    ], casual: [
+      ['THE STAT FOLKS STRIKE AGAIN', 'A correction for {PL} touches {N} teams: {WHO}.'],
+    ] },
     multi_injury: { mood: 'bad', pro: [
       ['INJURY HITS {N} TEAMS', '{PL} is {S2}, and that affects {WHO} in {WHERE}.'],
       ['{PL} {S2}: WIDESPREAD IMPACT', 'Owned by {N} teams across {WHERE}. Lineup decisions ahead for {WHO}.'],
