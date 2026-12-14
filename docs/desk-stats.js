@@ -147,6 +147,20 @@
     try { for (let from = 0; ; from += 500) { const { data, error } = await sb.from('lineups').select('team_id, year, week, players').eq('league_id', L.id).lt('year', L.year).range(from, from + 499); if (error) throw error; out.push(...(data || [])); if (!data || data.length < 500) break; } } catch (e) { /* none yet */ }
     pastLu.set(L.id, out);
   }
+  // every real game each player has had in this league, this season and the saved past ones (started or
+  // benched -- his score either way); byes are left out (no points and no projection). For "History says".
+  function playerGames(L) {
+    const rows = (pastLu.get(L.id) || []).concat(lineupsOf(L).map((r) => Object.assign({ year: L.year }, r)));
+    return memo(L, 'pgames', rows.length + '|' + L.week, () => {
+      const m = new Map();
+      for (const r of rows) for (const p of r.players || []) {
+        const v = Number(p.pts) || 0; if (!v && !(Number(p.proj) > 0)) continue;
+        const k = String(p.id); if (!m.has(k)) m.set(k, { cur: [], past: [] });
+        (r.year === L.year ? m.get(k).cur : m.get(k).past).push(v);
+      }
+      return m;
+    });
+  }
   // every saved week, every season: per current team, each player's started points, and the best single games
   function allTime(L) {
     const rows = (pastLu.get(L.id) || []).concat(lineupsOf(L).map((r) => Object.assign({ year: L.year }, r)));
@@ -243,5 +257,5 @@
     return out;
   }
 
-  window.DeskStats = { season, power, swap, form, mvps, positions, allTime, loadPastLineups, loadHistory, thisWeek, hall, facts, nameOf, POS };
+  window.DeskStats = { playerGames, season, power, swap, form, mvps, positions, allTime, loadPastLineups, loadHistory, thisWeek, hall, facts, nameOf, POS };
 })();

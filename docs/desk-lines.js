@@ -507,6 +507,7 @@
     stakes: { pro: ['Playoff stakes', 'What this week is worth', 'Win and in?', 'The stakes'], casual: ['How big is this game?', 'What’s on the line', 'Must-win check'] },
     wpall: { pro: ['Every game, one screen', 'Win probability board', 'The week in charts', 'All the swings'], casual: ['All the games at once', 'The rollercoaster board', 'Every chart'] },
     breakdown: { pro: ['Matchup breakdown', 'Position by position', 'Tale of the tape', 'Where it’s won'], casual: ['Who’s got the edge?', 'Spot by spot', 'Breaking it down'] },
+    pastodds: { pro: ['History says', 'Replaying the rest', 'By their real games'], casual: ['Can they do it?', 'Run it back 8,000 times', 'What history says'] },
     since: { pro: ['Since we last checked', 'What changed', 'The last hour', 'Catching up'], casual: ['Previously on...', 'What did we miss?', 'Catch-up time'] },
     movers: { pro: ['Movers', 'Rising and falling', 'Win-% movers', 'The market'], casual: ['Stock up, stock down', 'Who\u2019s hot right now', 'Up and down'] },
     momentum: { pro: ['Momentum', 'The last 30 minutes', 'Who\u2019s on a run'], casual: ['On fire', 'Heat check', 'Who\u2019s cooking'] },

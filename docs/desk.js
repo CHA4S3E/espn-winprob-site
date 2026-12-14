@@ -1282,6 +1282,59 @@
         : `${up.d > 0 ? `${T(L, up.id).name}'s playoff hopes just jumped to ${pctText(up.now)}!` : ''}${dn.d < 0 ? ` Rough week for ${T(L, dn.id).name}.` : ''}`.trim();
       return { key: 'oddsday', title: Lines.segmentTitle('oddsday', voice(L)), html, dur: 16000, line };
     },
+    // History says: the rest of a close game replayed thousands of times, each player still to play drawing one
+    // of his own real past games (this season counts double; nudged halfway toward this week's projection, since
+    // matchups and roles change). A player in the middle of his game plays out the rest of it in the same shape.
+    // The chart: how the trailing team's final margin falls across all the replays.
+    pastodds(L, keep) {
+      const PG = window.DeskStats && DeskStats.playerGames ? DeskStats.playerGames(L) : null; if (!PG) return null;
+      const left = (id) => (L.lineups.get(id) || []).filter((p) => !p.bench && p.g !== 'post' && D.pointsLeft(p) > 0.05);
+      const live = L.matchups.filter((m) => inPlay(L, m) && m.wp > 3 && m.wp < 97 && left(m.wp < 50 ? m.home : m.away).length);
+      const kept = keep ? live.filter((m) => keep.includes(m.id)) : [];
+      const m = kept[0] || live.slice().sort((a, b) => Math.abs(a.wp - 50) - Math.abs(b.wp - 50))[0]; if (!m) return null;
+      const tr = m.wp < 50 ? m.home : m.away, ld = tr === m.home ? m.away : m.home, pro = voice(L) === 'pro';
+      const gauss = () => Math.sqrt(-2 * Math.log(Math.random() || 1e-9)) * Math.cos(2 * Math.PI * Math.random());
+      let fallback = 0;
+      const player = (p) => {
+        const g = PG.get(String(p.id)), pool = g ? g.cur.concat(g.cur, g.past) : [], real = g ? g.cur.concat(g.past) : [], proj = Number(p.proj) || 0;
+        const mean = pool.length ? pool.reduce((a, b) => a + b, 0) / pool.length : proj, now = Number(p.pts) || 0, rem = D.pointsLeft(p);
+        const k = pool.length >= 4 && mean > 0.5 && proj > 0 ? Math.max(0.6, Math.min(1.5, 0.5 + 0.5 * proj / mean)) : 1;
+        if (pool.length < 4) fallback++;
+        const game = pool.length >= 4 ? () => pool[Math.floor(Math.random() * pool.length)] * k : () => Math.max(0, proj + gauss() * Math.max(3, proj * 0.45));
+        // what he adds from here: a whole game, or (mid-game) the rest of one, scaled by how his games tend to go
+        const add = p.g === 'in' ? () => rem * (game() / Math.max(1, pool.length >= 4 ? mean * k : proj)) : game;
+        return { p, add, real, now, proj };
+      };
+      const T1 = left(tr).map(player), T2 = left(ld).map(player);
+      const bt = tr === m.home ? m.hs : m.as, bl = tr === m.home ? m.as : m.hs, N = 8000, margins = new Float64Array(N);
+      let wins = 0;
+      for (let n = 0; n < N; n++) { let a = bt, b = bl; for (const x of T1) a += x.add(); for (const x of T2) b += x.add(); margins[n] = a - b; if (a > b) wins++; else if (a === b) wins += 0.5; }
+      const pct = wins / N * 100, model = tr === m.home ? m.wp : 100 - m.wp, t = T(L, tr), l = T(L, ld);
+      // the chart: a histogram of the trailing team's final margin (their color: they win; the leader's: they don't)
+      const sorted = Array.from(margins).sort((a, b) => a - b), q = (f) => sorted[Math.min(N - 1, Math.floor(f * N))];
+      let lo = Math.floor(Math.min(q(0.01), -5) / 5) * 5, hi = Math.ceil(Math.max(q(0.99), 5) / 5) * 5;
+      const bw = Math.max(1, Math.round((hi - lo) / 44)), nb = Math.ceil((hi - lo) / bw), bins = new Array(nb).fill(0);
+      for (const v of margins) { const i = Math.floor((v - lo) / bw); if (i >= 0 && i < nb) bins[i]++; }
+      const W = 1060, H = 230, B = H - 34, X = (v) => 20 + (v - lo) / (hi - lo) * (W - 40), top = Math.max(...bins, 1);
+      const bars = bins.map((c, i) => { const v0 = lo + i * bw, x = X(v0), w = Math.max(1, X(v0 + bw) - x - 1.5), h = c / top * (B - 16); return `<rect x="${x.toFixed(1)}" y="${(B - h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${esc(v0 + bw / 2 > 0 ? t.color : l.color)}" opacity="${v0 + bw / 2 > 0 ? 0.9 : 0.5}"/>`; }).join('');
+      const step = (hi - lo) > 120 ? 40 : (hi - lo) > 60 ? 20 : 10;
+      let axis = ''; for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) axis += `<text x="${X(v)}" y="${H - 10}" text-anchor="middle" class="oc-ax">${v > 0 ? '+' + v : v}</text>`;
+      const svg = `<svg class="po-svg" viewBox="0 0 ${W} ${H}">${bars}<line x1="${X(0)}" x2="${X(0)}" y1="6" y2="${B}" class="po-zero"/><text x="${X(0) + 8}" y="20" class="oc-lab" fill="${esc(t.color)}">${esc(t.name)} win ▸</text><text x="${X(0) - 8}" y="20" text-anchor="end" class="oc-lab" fill="${esc(l.color)}">◂ ${esc(l.name)} hold on</text>${axis}</svg>`;
+      // the players still to play, with their real games as dots (and this week's projection as a tick)
+      const strip = (x, col) => { const v = x.real.slice(-40), S = 150, mx = 45, Xs = (a) => 3 + Math.min(mx, a) / mx * (S - 6);
+        return `<svg class="po-strip" viewBox="0 0 ${S} 20">${v.map((a) => `<circle cx="${Xs(a).toFixed(1)}" cy="10" r="3.2" fill="${esc(col)}" opacity=".45"/>`).join('')}${x.proj ? `<line x1="${Xs(x.proj)}" x2="${Xs(x.proj)}" y1="2" y2="18" class="po-proj"/>` : ''}</svg>`; };
+      const med = (a) => { if (!a.length) return null; const s2 = a.slice().sort((x, y) => x - y); return s2[Math.floor(s2.length / 2)]; };
+      const chip = (x, col) => `<div class="po-p"><span><b>${esc(x.p.n)}</b><em>${esc(x.p.pos || '')}${x.p.g === 'in' ? ` · playing, ${fmt(x.now)} so far` : ''}</em></span>${x.real.length >= 4 ? strip(x, col) : '<i class="po-few">few games on record</i>'}<small>${x.real.length >= 4 ? `${x.real.length} games · typical ${fmt(med(x.real))}` : `proj ${fmt(x.proj)}`}</small></div>`;
+      const col = (xs, tm, label) => `<div class="po-col"><div class="po-ch" style="color:${esc(tm.color)}">${icon(tm)} ${esc(tm.name)} <em>${label}</em></div>${xs.slice(0, 5).map((x) => chip(x, tm.color)).join('')}${xs.length > 5 ? `<div class="po-more">+${xs.length - 5} more</div>` : ''}${!xs.length ? '<div class="po-more">Nobody left to play</div>' : ''}</div>`;
+      const gap = bl - bt;
+      const html = `<div class="po-top"><span class="po-big" style="color:${esc(t.color)}">${icon(t)} <b>${esc(t.name)}</b> win <strong>${Math.round(pct)}%</strong> of ${N.toLocaleString()} replays</span><span class="po-vs">our live model: ${Math.round(model)}% · ${gap > 0 ? `down ${fmt(gap)}` : `up ${fmt(-gap)}`}, ${T1.length} left vs ${T2.length}</span></div>
+        ${svg}<div class="po-sub">The rest of the game played out ${N.toLocaleString()} times, every player still to play drawing one of his own real games from this season and the last two${fallback ? ' (a player with few games on record uses his projection)' : ''} · the dots are those games, the tick this week's projection</div>
+        <div class="po-cols">${col(T1, t, gap > 0 ? 'need a big finish' : 'ahead, but fewer left to play')}${col(T2, l, gap > 0 ? 'protecting the lead' : 'chasing, with more to play')}</div>`;
+      const diff = Math.round(pct - model);
+      const line = pro ? `We replayed the rest of ${t.name} and ${l.name} ${N.toLocaleString()} times using every remaining player's real games. ${t.name} ${gap > 0 ? 'come back' : 'hang on'} in ${Math.round(pct)}% of them${Math.abs(diff) >= 5 ? `, ${diff > 0 ? 'better' : 'worse'} than the ${Math.round(model)}% our live model gives them` : ''}.`
+        : `Can ${t.name} do it? Run the rest ${N.toLocaleString()} times with their guys' real games: they win ${Math.round(pct)}%!`;
+      return { key: 'pastodds', matchup: m, rim: [t.color, l.color], pinIds: [m.id], title: Lines.segmentTitle('pastodds', voice(L)), html, dur: 19000, line };
+    },
     // The season in fast-forward: the standings race, week by week, as bars that re-sort as teams pass each other.
     race(L) {
       const S = window.DeskStats && DeskStats.season(L); if (!S || S.weeks.length < 3) return null;
@@ -1626,12 +1679,12 @@
     else if (ph === 'projected' && L.regEnd - L.week <= 2 && !live) { const i = plan.indexOf('standings'); plan.splice(i >= 0 ? i + 1 : 2, 0, 'bracket'); }
     // the newer stat and history segments, mixed into every show (a couple during live games)
     const EXTRA = { pregame: ['power', 'form', 'history', 'dyk', 'positions'], between: ['power', 'swap', 'form', 'mvps', 'positions', 'dyk', 'history', 'hall'],
-      awards: ['power', 'swap', 'form', 'mvps', 'positions', 'dyk', 'hall', 'story', 'lapse', 'curvelapse', 'race', 'oddsday', 'drift'], prime: ['dyk', 'stakes', 'since', 'movers', 'momentum', 'story'], whip: ['stakes', 'dyk', 'since', 'momentum', 'lapse', 'movers'],
-      showdown: ['power', 'since', 'curvelapse', 'story', 'drift', 'oddsday'] };
+      awards: ['power', 'swap', 'form', 'mvps', 'positions', 'dyk', 'hall', 'story', 'lapse', 'curvelapse', 'race', 'oddsday', 'drift'], prime: ['dyk', 'stakes', 'since', 'movers', 'momentum', 'story', 'pastodds'], whip: ['stakes', 'dyk', 'since', 'momentum', 'lapse', 'movers', 'pastodds'],
+      showdown: ['power', 'since', 'curvelapse', 'story', 'drift', 'oddsday', 'pastodds', 'pastodds'] };
     // (change over time: in the live shows, and the time-lapses and the season race in the others)
-    if (mode === 'between') EXTRA.between = EXTRA.between.concat(['race', 'lapse', 'story', 'drift', 'oddsday', 'since', 'curvelapse']);
+    if (mode === 'between') EXTRA.between = EXTRA.between.concat(['race', 'lapse', 'story', 'drift', 'oddsday', 'since', 'curvelapse', 'pastodds']);
     if (mode === 'pregame') EXTRA.pregame = EXTRA.pregame.concat(['race']);
-    plan = plan.concat(EXTRA[mode] || ['power', 'swap', 'form', 'mvps', 'positions', 'dyk', 'history', 'hall', 'dyk', 'race', 'since', 'movers', 'story']);
+    plan = plan.concat(EXTRA[mode] || ['power', 'swap', 'form', 'mvps', 'positions', 'dyk', 'history', 'hall', 'dyk', 'race', 'since', 'movers', 'story', 'pastodds']);
     plan = plan.filter((k) => (k === 'recap' ? !!(window.RecapVideo && L.recapWeek) : SEGMENTS[k](L) !== null));
     return varied(plan);
   }
@@ -1770,7 +1823,7 @@
     if ((key === 'spotlight' || key === 'champLive') && seg.matchup && Date.now() - lastBumper > 4 * 60 * 1000) { lastBumper = Date.now(); bumped = true; await logoBumper(cur, seg.matchup, key === 'champLive'); }
     // the doors: always into a featured game (unless the cinematic just played), now and then elsewhere
     const pair = seg.matchup ? [seg.matchup.home, seg.matchup.away] : seg.teamId ? [seg.teamId] : null;
-    if (!bumped && !busy && (seg.matchup || Math.random() < 0.3)) await doors(cur, pair, () => showSegment(seg, true));
+    if (!bumped && !busy && !REPLAYS.has(key) && (seg.matchup || Math.random() < 0.3)) await doors(cur, pair, () => showSegment(seg, true)); // (a time-lapse cuts straight in: behind the doors its first seconds were hidden)
     else showSegment(seg, true);
     prepareUpcoming3D();
     segStarted = Date.now(); segDur = seg.dur;
@@ -2734,6 +2787,12 @@
   }
   async function pump() {
     if (busy) return;
+    // a time-lapse plays to the end: full-screen interruptions (and a switch to the other studio) wait until it's
+    // over -- at most ~25 s -- then play right after (a breaking card used to cut it off or restart it)
+    if (currentSeg && REPLAYS.has(currentSeg.key) && Date.now() - segStarted < Math.min(segDur, 25000) - 500 && (storyQ.length || breakingQ.length)) {
+      if (alertQ.length) { if (alertQ.length > 6) alertQ.splice(0, alertQ.length - 6); return playAlert(alertQ.shift()); }
+      return;
+    }
     if (breakingQ.length > 3) { while (breakingQ.length > 2) alertQ.unshift(breakingQ.shift()); } // too much at once: older ones become alerts
     if (storyQ.length && Date.now() - lastBreakingAt > 15000) return playStory(storyQ.shift());
     if (breakingQ.length && Date.now() - lastBreakingAt > 15000) return playBreaking(breakingQ.shift());
@@ -2876,7 +2935,7 @@
   // rebuilt mid-segment -- some pick their content at random, and one is tied to a matchup, so a rebuild
   // would swap what's on screen halfway through.
   const REPLAYS = new Set(['story', 'lapse', 'curvelapse', 'race']); // (animated from the start every time they're shown)
-  const NO_REFRESH = new Set(['since', 'movers', 'momentum', 'drift', 'story', 'lapse', 'curvelapse', 'oddsday', 'race', 'recap', 'records', 'power', 'swap', 'form', 'mvps', 'positions', 'history', 'hall', 'dyk', 'breakdown', 'stakes', 'leaders', 'drama', 'comebacks', 'timing', 'lineupiq', 'projections', 'moves', 'reportcards', 'transactions', 'news']);
+  const NO_REFRESH = new Set(['pastodds', 'since', 'movers', 'momentum', 'drift', 'story', 'lapse', 'curvelapse', 'oddsday', 'race', 'recap', 'records', 'power', 'swap', 'form', 'mvps', 'positions', 'history', 'hall', 'dyk', 'breakdown', 'stakes', 'leaders', 'drama', 'comebacks', 'timing', 'lineupiq', 'projections', 'moves', 'reportcards', 'transactions', 'news']);
   function refreshSegment() {
     const c = currentSeg;
     if (!c || busy || c.leagueId !== cur.id || NO_REFRESH.has(c.key) || !SEGMENTS[c.key]) return;
