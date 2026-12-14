@@ -2474,7 +2474,7 @@
       const st = ev.matchup && ev.league && absorbed.get(ev.league.id + '|' + ev.matchup.id);
       if (st && /lead_change|big_swing/.test(ev.kind)) {
         const im = st.impacts.find((x) => x.L === ev.league && x.m && x.m.id === ev.matchup.id && ev.team && x.teamId === ev.team.id);
-        if (im) im.flipped = ev.kind === 'lead_change';
+        if (im) { im.flipped = ev.kind === 'lead_change'; if (im.flipped) im.flipFrom = ev.from; }
         publishEvent(Object.assign({}, ev, { old: true })); // rundown only; the story already covers it on air
         continue;
       }
@@ -2614,8 +2614,10 @@
     if (st.type === 'score' && im0 && await tdTakeover({ L, scorers: here.map((x) => ({ teamId: x.teamId, pts: x.delta })), players: plays, line: w.line,
       also: there.slice(0, 3).map((x) => `${x.team.name}${x.delta > 0 ? ' +' + fmt(x.delta) : ''} (${x.L.name})`) })) {
       lastBreakingAt = Date.now();
+      for (const x of here) if (x.m) tdJust.set(L.id + '|' + x.m.id, Date.now());
       const flip = st.impacts.find((x) => x.flipped && x.L === cur && x.m);
-      if (flip) await playReplay(cur, cur.matchups.find((x) => x.id === flip.m.id) || flip.m);
+      if (flip) { const fm = cur.matchups.find((x) => x.id === flip.m.id) || flip.m; if (!(await leadFlip(cur, fm, flip.teamId, flip.flipFrom))) await playReplay(cur, fm); } // (the touchdown, then the lead flip it caused)
+      else await followFlip(L, here.map((x) => x.m).filter(Boolean));
       busy = false; return;
     }
     const fx = false;
@@ -2639,9 +2641,9 @@
     await sleep(650);
     el.classList.remove('show', 'out', 'board');
     lastBreakingAt = Date.now();
-    // If it flipped a game in this studio, show that game's replay.
+    // If it flipped a game in this studio: the lead-change flip (or, if one just played, that game's replay).
     const flip = st.impacts.find((x) => x.flipped && x.L === cur && x.m);
-    if (flip) await playReplay(cur, cur.matchups.find((x) => x.id === flip.m.id) || flip.m);
+    if (flip) { const fm = cur.matchups.find((x) => x.id === flip.m.id) || flip.m; if (!(await leadFlip(cur, fm, flip.teamId, flip.flipFrom))) await playReplay(cur, fm); }
     busy = false;
   }
 
@@ -2651,7 +2653,9 @@
     const L = ev.league;
     if (L && L !== cur && lock === 'auto') { busy = false; await handoff(L); busy = true; }
     if (TD_FX_KINDS.has(ev.kind) && ev.team && await tdTakeover({ L, scorers: [{ teamId: ev.team.id, pts: ev.delta }], players: [{ name: ev.player, pid: ev.pid, pro: ev.pro, pos: ev.pos }], line: w.line, label: ev.kind === 'player_dst_score' ? (voice(L) === 'pro' ? 'DEFENSIVE SCORE' : 'PICK SIX!') : null })) {
-      lastBreakingAt = Date.now(); busy = false; return; // (the touchdown banner is the whole story: no breaking card after it)
+      lastBreakingAt = Date.now(); if (L && ev.matchup) tdJust.set(L.id + '|' + ev.matchup.id, Date.now());
+      await followFlip(L, ev.matchup ? [ev.matchup] : []); // (and the lead change it caused, right after)
+      busy = false; return; // (the touchdown banner is the whole story: no breaking card after it)
     }
     const fx = ev.kind === 'lead_change' && ev.matchup && ev.team ? await leadFlip(L, L.matchups.find((x) => x.id === ev.matchup.id) || ev.matchup, ev.team.id, ev.from) : false;
     const el = $('breaking'), m = ev.matchup;
@@ -2694,6 +2698,21 @@
   // Each runs at most once every ~20s so a flurry of scores doesn't turn into a light show.
   const reduceMotion = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   let lastTdFx = 0, lastFlipFx = 0;
+  // A lead change caused by a touchdown plays right after the touchdown banner, not 15 s later in the queue
+  // (or demoted to the alert strip on a busy day): tdJust remembers which games just had a touchdown on air.
+  const tdJust = new Map(); // league id|matchup id -> when its touchdown aired
+  const isFollow = (ev) => ev && ev.kind === 'lead_change' && ev.league && ev.matchup && Date.now() - (tdJust.get(ev.league.id + '|' + ev.matchup.id) || 0) < 4 * 60000;
+  async function followFlip(L, ms) {
+    if (!L) return false;
+    const ids = new Set(ms.map((m) => m.id));
+    for (const Q of [breakingQ, alertQ]) {
+      const i = Q.findIndex((x) => x.ev && x.ev.kind === 'lead_change' && x.ev.league === L && x.ev.matchup && ids.has(x.ev.matchup.id));
+      if (i < 0) continue;
+      const { ev } = Q.splice(i, 1)[0], m = L.matchups.find((x) => x.id === ev.matchup.id) || ev.matchup;
+      return leadFlip(L, m, ev.team.id, ev.from);
+    }
+    return false;
+  }
   const shade = (hex, k) => { if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return hex; const n = parseInt(hex.slice(1), 16); return '#' + [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k).toString(16).padStart(2, '0')).join(''); };
   // (right: the cut-out turned to face right -- for an emblem on the left end of something, looking in at it)
   const emblemArt = (L, id, cls, right) => { const t3 = T3(L, id), cut = window.Cine && Cine.ready && Cine.clipOf ? (right && Cine.clipOf(t3, 'cutoutL')) || Cine.clipOf(t3, 'cutout') : null; return cut ? `<img class="${cls}" src="${esc(cut)}" alt="">` : `<span class="${cls} flat">${icon(T(L, id))}</span>`; };
@@ -2807,7 +2826,8 @@
       if (alertQ.length) { if (alertQ.length > 6) alertQ.splice(0, alertQ.length - 6); return playAlert(alertQ.shift()); }
       return;
     }
-    if (breakingQ.length > 3) { while (breakingQ.length > 2) alertQ.unshift(breakingQ.shift()); } // too much at once: older ones become alerts
+    if (breakingQ.length > 3) { for (let i = 0; breakingQ.length > 2 && i < breakingQ.length;) { if (breakingQ[i].ev && breakingQ[i].ev.kind === 'lead_change') i++; else alertQ.unshift(breakingQ.splice(i, 1)[0]); } } // too much at once: older ones become alerts (lead changes keep their flip)
+    { const f = breakingQ.findIndex((x) => isFollow(x.ev)); if (f >= 0 && !(currentSeg && REPLAYS.has(currentSeg.key) && Date.now() - segStarted < Math.min(segDur, 25000) - 500)) return playBreaking(breakingQ.splice(f, 1)[0]); } // (a touchdown's lead change: right away)
     if (storyQ.length && Date.now() - lastBreakingAt > 15000) return playStory(storyQ.shift());
     if (breakingQ.length && Date.now() - lastBreakingAt > 15000) return playBreaking(breakingQ.shift());
     if (alertQ.length) { if (alertQ.length > 6) alertQ.splice(0, alertQ.length - 6); return playAlert(alertQ.shift()); }
