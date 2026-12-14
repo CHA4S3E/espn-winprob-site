@@ -269,7 +269,7 @@
     const onSet = liveWx.find((x) => x.kind === 'snow' && x.g.state === 'in') || liveWx.find((x) => x.kind && x.g.state === 'in');
     if (window.DeskFx && DeskFx.weather) DeskFx.weather(onSet ? onSet.kind : null);
   }
-  // The "On the field" card: our players' live drives, red zone first (it trades places with "Across the hall").
+  // The "On the field" card: our players' live drives, red zone first (it takes Across the hall's place while they're on).
   function fieldCard(drives) {
     $('otherTitle').innerHTML = `On the field <small>${drives.length} live drive${drives.length === 1 ? '' : 's'}</small>`;
     $('otherBody').innerHTML = drives.slice(0, 3).map((d) => {
@@ -278,6 +278,7 @@
         <div class="of-field"><i style="left:${pct}%"></i></div>
         <div class="of-who">${esc(listTxt(whoNames(list).slice(0, 3)))}${d.offP.length ? '' : ' D/ST'} <em>→ ${esc(listTxt(whoTeams(list).slice(0, 3)))}</em></div></div>`; }).join('');
   }
+  let lastDrives = null, lastDrivesAt = 0;
   function renderSide() {
     if (!cur) return;
     // Selective: the five items that matter most right now -- importance minus age
@@ -294,8 +295,12 @@
     const box = $('rundown').getBoundingClientRect(), items = [...$('rundownList').children];
     if (box.height > 0) for (let i = items.length - 1; i > 0 && items[i].getBoundingClientRect().bottom > box.bottom - 2; i--) items[i].remove();
     const other = leagues.find((L) => L !== cur && L.matchups.length);
-    // while our players are on the field, this card trades off every 15 s between their drives and the other studio
-    const drives = liveDrives(), field = drives.length && (!other || Math.floor(Date.now() / 15000) % 2 === 0);
+    // while our players are on the field, their drives take this card over (the other studio comes back once
+    // they're off it); it holds the last drive for 90 s, so a timeout or a change of possession -- when the feed
+    // briefly has no drive -- doesn't flip it back and forth
+    let drives = liveDrives();
+    if (drives.length) { lastDrives = drives; lastDrivesAt = Date.now(); } else if (lastDrives && Date.now() - lastDrivesAt < 90000 && lastDrives.some((d) => d.g.state === 'in')) drives = lastDrives;
+    const field = drives.length > 0;
     $('otherStudio').hidden = !other && !drives.length;
     $('otherStudio').classList.toggle('field', !!field);
     if (field) fieldCard(drives);
@@ -806,7 +811,7 @@
         return `<div class="bk-game ${g.live ? 'live' : ''}" data-r="${ri}" data-g="${gi}">${live}${slot(g.a, g.sa, g.done && g.winner === g.a, g.done && g.winner !== g.a, g)}${slot(g.b, g.sb, g.done && g.winner === g.b, g.done && g.winner !== g.b, g)}</div>`;
       }).join('')}</div>`).join('');
       const ch = br.champion ? T(L, br.champion) : null;
-      const html = `<div class="bk ${br.phase === 'projected' ? 'proj' : ''}">${cols}<div class="bk-col bk-champ"><div class="bk-rd">${pro ? 'Champion' : 'Champ!'}<small>${L.year}</small></div><div class="bk-trophy">${ch ? `${icon(ch)}<b style="color:${esc(ch.color)}">${esc(ch.name)}</b>` : '<span class="bk-cup">🏆</span><b>?</b>'}</div></div><svg class="bk-lines"></svg></div>
+      const html = `<div class="bk ${br.phase === 'projected' ? 'proj' : ''}">${cols}<div class="bk-col bk-champ"><div class="bk-rd">${pro ? 'Champion' : 'Champ!'}<small>${L.year}</small></div><div class="bk-trophy">${ch ? `${icon(ch)}<b style="color:${esc(ch.color)}">${esc(ch.name)}</b>` : '<span class="bk-cup">★</span><b>?</b>'}</div></div><svg class="bk-lines"></svg></div>
         ${br.phase === 'projected' ? `<div class="bk-note">${pro ? `Projected — if the playoffs started today. ${br.byes ? `Top ${br.byes} seeds get a bye.` : ''}` : `If the playoffs started today… ${br.byes ? `top ${br.byes} get a bye!` : ''}`}</div>` : ''}`;
       const cr = br.curRound;
       const line = br.phase === 'projected' ? (pro ? `If the season ended today, ${T(L, br.seeds[0].id).name} would be the top seed.` : `Right now ${T(L, br.seeds[0].id).name} would be the #1 seed!`)
@@ -856,7 +861,7 @@
       const t = T(L, br.champion), f = br.final, opp = T(L, f.winner === f.a ? f.b : f.a), pro = voice(L) === 'pro';
       const rec = (L.actualRec && L.actualRec.get(br.champion)) || { w: 0, l: 0 };
       const path = br.rounds.map((rd) => { const g = rd.games.find((x) => x.a === br.champion || x.b === br.champion); if (!g) return ''; if (g.bye) return `<li><b>${esc(rd.name)}</b> Bye</li>`; const me = g.a === br.champion; return `<li><b>${esc(rd.name)}</b> beat ${esc(T(L, me ? g.b : g.a).name)} ${fmt(me ? g.sa : g.sb)}–${fmt(me ? g.sb : g.sa)}</li>`; }).join('');
-      const html = `<div class="ch-card" style="--c:${esc(t.color)}"><div class="ch-cup">🏆</div><div class="ch-logo">${icon(t)}</div><div class="ch-name">${esc(t.name)}</div><div class="ch-sub">${L.year} ${esc(L.name)} ${pro ? 'Champions' : 'Champs!'}</div><ul class="ch-path">${path}</ul><div class="ch-foot">#${br.seedOf.get(br.champion)} seed · ${rec.w}-${rec.l} regular season</div></div>`;
+      const html = `<div class="ch-card" style="--c:${esc(t.color)}"><div class="ch-cup">★</div><div class="ch-logo">${icon(t)}</div><div class="ch-name">${esc(t.name)}</div><div class="ch-sub">${L.year} ${esc(L.name)} ${pro ? 'Champions' : 'Champs!'}</div><ul class="ch-path">${path}</ul><div class="ch-foot">#${br.seedOf.get(br.champion)} seed · ${rec.w}-${rec.l} regular season</div></div>`;
       const line = pro ? `${t.name} are the ${L.year} ${L.name} champions, beating ${opp.name} in the final.` : `All hail ${t.name}, ${L.year} champs! Sorry, ${opp.name}.`;
       return { key: 'champion', title: pro ? 'Your champions' : 'The champs', html, dur: 18000, line };
     },
@@ -1759,7 +1764,7 @@
           <line x1="0" x2="${W}" y1="${Y(x.avg).toFixed(1)}" y2="${Y(x.avg).toFixed(1)}" stroke="currentColor" stroke-width="2" stroke-dasharray="6 5" opacity=".7"/></svg>`; };
       const card = (x, hot) => { const t = T(L, x.id), st = x.streak && x.streak.n >= 2 ? `<i class="fm-st ${x.streak.kind}">${x.streak.kind}${x.streak.n}</i>` : '';
         return `<div class="fm-card" style="--c:${esc(t.color)}"><div class="fm-top">${icon(t)}<b style="color:${esc(t.color)}">${esc(t.name)}</b>${st}<span class="fm-d ${hot ? 'up' : 'dn'}">${x.delta >= 0 ? '+' : ''}${f1(x.delta)}</span></div><div class="fm-k">last 3: <b>${f1(x.last3)}</b> · season: ${f1(x.avg)}</div>${chart(x)}</div>`; };
-      const html = `<div class="fm-cols"><div><h4>${pro ? 'Heating up' : 'On fire 🔥'}</h4>${F.hot.map((x) => card(x, true)).join('')}</div><div><h4>${pro ? 'Cooling off' : 'Ice cold 🧊'}</h4>${F.cold.map((x) => card(x, false)).join('')}</div></div><div class="fm-key">Weekly scores (last three solid) · <span class="lgd-g">win</span> <span class="lgd-r">loss</span> · dashed: season average</div>`;
+      const html = `<div class="fm-cols"><div><h4>${pro ? 'Heating up' : 'On fire ▲'}</h4>${F.hot.map((x) => card(x, true)).join('')}</div><div><h4>${pro ? 'Cooling off' : 'Ice cold ▼'}</h4>${F.cold.map((x) => card(x, false)).join('')}</div></div><div class="fm-key">Weekly scores (last three solid) · <span class="lgd-g">win</span> <span class="lgd-r">loss</span> · dashed: season average</div>`;
       const h = F.hot[0], c = F.cold[0];
       const line = pro ? `${T(L, h.id).name} are the hottest team going: ${f1(h.last3)} a week over the last three, ${f1(h.delta)} above their season pace. ${T(L, c.id).name} have cooled the most.`
         : `${T(L, h.id).name} are cooking: ${f1(h.last3)} a week lately! ${T(L, c.id).name}... somebody check on them.`;
@@ -1801,7 +1806,7 @@
         ${y.blow ? `<div class="hi-it"><small>Biggest blowout</small>${tn(y.blow.k, true)}<span>by ${f1(y.blow.s - y.blow.os)} over ${tn(y.blow.o)}</span></div>` : ''}
         ${y.close ? `<div class="hi-it"><small>Closest game</small>${tn(y.close.k, true)}<span>${f1(y.close.s)}–${f1(y.close.os)} over ${tn(y.close.o)}</span></div>` : ''}
         ${y.low ? `<div class="hi-it"><small>${pro ? 'Lowest score' : 'Rough day'}</small>${tn(y.low.k, true)}<span>${f1(y.low.s)}</span></div>` : ''}
-        ${y.champ ? `<div class="hi-ch">🏆 Went on to win it all: ${tn(y.champ, true)}</div>` : ''}</div>`;
+        ${y.champ ? `<div class="hi-ch">★ Went on to win it all: ${tn(y.champ, true)}</div>` : ''}</div>`;
       const html = `<div class="hi-grid" style="--n:${H.years.length}">${H.years.map(card).join('')}</div>`;
       const y0 = H.years[0];
       const line = pro ? `Week ${H.week}, ${y0.year}: ${n(y0.high.k)} put up ${f1(y0.high.s)}, the best score of the week${y0.champ ? `, and ${n(y0.champ)} went on to win the title` : ''}.`
@@ -1811,7 +1816,7 @@
     hall(L) {
       const H = window.DeskStats && DeskStats.hall(L); if (!H) return null;
       const pro = voice(L) === 'pro', n = (k) => DeskStats.nameOf(L, k);
-      const medal = ['🥇', '🥈', '🥉'];
+      const medal = ['●', '●', '●']; // (gold, silver, bronze by color: shapes, not emoji)
       const yr = (y) => `<div class="ha-yr"><b>${y.year}</b>${y.podium.map((k, i) => { const t = anyTeam(L, k); return `<div class="ha-p p${i + 1}"><i>${medal[i]}</i>${icon(t)}<span style="color:${esc(t.color)}">${esc(t.name)}</span>${i === 0 && H.titles.get(k) > 1 ? `<em>${H.titles.get(k)}× champ</em>` : ''}</div>`; }).join('')}</div>`;
       const maxPl = Math.max(...H.years.map((y) => y.places.length));
       const fin = H.finishes.slice(0, 12).map((x) => { const t = T(L, x.id); return `<div class="ha-f"><span>${icon(t)}<b style="color:${esc(t.color)}">${esc(t.name)}</b></span><span class="ha-dots">${x.f.map((f) => `<i class="${f.place === 1 ? 'g' : f.place <= 3 ? 's' : ''}" style="left:${((f.place - 1) / Math.max(1, maxPl - 1) * 100).toFixed(1)}%" title="${f.year}: ${f.place}">${f.place}</i>`).join('')}</span><b>${x.avg.toFixed(1)}</b></div>`; }).join('');
@@ -2596,7 +2601,7 @@
     const opp = f ? T(L, f.winner === f.a ? f.b : f.a) : null;
     const ws = f ? (f.winner === f.a ? f.sa : f.sb) : null, ls = f ? (f.winner === f.a ? f.sb : f.sa) : null;
     const fx = $('champFx');
-    fx.innerHTML = `<canvas class="cf-confetti"></canvas><div class="cf-beams gold"></div><div class="cf-cup">🏆</div><div class="cf-logo" style="--c:${esc(t.color)}">${icon(t)}</div>
+    fx.innerHTML = `<canvas class="cf-confetti"></canvas><div class="cf-beams gold"></div><div class="cf-cup">★</div><div class="cf-logo" style="--c:${esc(t.color)}">${icon(t)}</div>
       <div class="cf-champ" style="color:${esc(t.color)}">${esc(t.name)}</div><div class="cf-title small">${L.year} ${esc(L.name.toUpperCase())} ${pro ? 'CHAMPIONS' : 'CHAMPS!'}</div>
       ${opp && ws != null ? `<div class="cf-sub">${fmt(ws)} – ${fmt(ls)} over ${esc(opp.name)}</div>` : ''}`;
     fx.className = 'show finale';
@@ -3347,11 +3352,11 @@
       }
     }
     // the latest headlines, each with what kind of play it was and, while it's fresh, how long ago
-    const ICON = (k) => (/_td$|dst_score/.test(k || '') ? '🏈' : /interception|fumble|live_empty|live_overturned/.test(k || '') ? '⚠' : /injury/.test(k || '') ? '✚' : /lead_change|big_swing|comeback|upset/.test(k || '') ? '⇄' : /^final/.test(k || '') ? '🏁' : /live_redzone|live_door/.test(k || '') ? '🔴' : /live_fg/.test(k || '') ? '③' : /big_day|boom|big_play|milestone/.test(k || '') ? '🔥' : '');
+    const ICON = (k) => (/_td$|dst_score/.test(k || '') ? '◆' : /interception|fumble|live_empty|live_overturned/.test(k || '') ? '✕' : /injury/.test(k || '') ? '✚' : /lead_change|big_swing|comeback|upset/.test(k || '') ? '⇄' : /^final/.test(k || '') ? '■' : /live_redzone|live_door/.test(k || '') ? '<b class="tk-red">●</b>' : /live_fg/.test(k || '') ? '◇' : /big_day|boom|big_play|milestone/.test(k || '') ? '▲' : ''); // (shapes, not emoji)
     const ago = (t) => { const mn = Math.round((Date.now() - t) / 60000); return !t || mn > 15 ? '' : mn < 1 ? 'just now' : mn + 'm ago'; };
     for (const h of tickerHeads.slice(0, 6)) out.push(`<span class="tk">${h.lg ? `<span class="lg">${esc(h.lg)}</span>` : ''}${ICON(h.kind) ? `<span class="tk-ic">${ICON(h.kind)}</span>` : ''}<span class="hl"${h.color ? ` style="--c:${esc(h.color)}"` : ''}>${esc(h.text)}</span>${ago(h.t) ? `<span class="tk-ago">${ago(h.t)}</span>` : ''}</span>`);
     // the weather where our players are playing
-    for (const x of liveWx.slice(0, 2)) { const w = x.g.weather, ic = x.kind === 'snow' ? '❄' : x.kind === 'rain' ? '☂' : '🥶';
+    for (const x of liveWx.slice(0, 2)) { const w = x.g.weather, ic = x.kind === 'snow' ? '✱' : x.kind === 'rain' ? '╱' : '○';
       out.push(`<span class="tk"><span class="lg nfl">NFL</span><span class="tk-ic">${ic}</span><span class="hl">${esc(x.kind === 'snow' ? 'Snow' : x.kind === 'rain' ? 'Rain' : 'Bitter cold')} in ${esc(w.city || x.g.home.name)}${w.temp != null ? ` · ${w.temp}°` : ''} · ${esc(x.g.away.abbr)} at ${esc(x.g.home.abbr)}</span></span>`); }
     // NFL: games in progress, then today's finals (last 12 hours)
     const nflG = D.nfl.games.filter((x) => x.state === 'in' || (x.state === 'post' && Date.now() - x.date < 12 * 3600000)).sort((a, b) => (a.state === 'in' ? 0 : 1) - (b.state === 'in' ? 0 : 1));
@@ -3577,14 +3582,18 @@
     setInterval(tickClock, 1000); tickClock();
     setInterval(pump, 1000);
     setInterval(refreshAll, REFRESH_MS);
+    // while our players are on the field, the NFL side (ball, field position, red zone, how drives end) is checked
+    // every 10 s straight from ESPN's live scoreboard -- the fantasy points still come with the regular refresh
+    setInterval(async () => { if (document.hidden || !D.nfl.games.some((g) => g.state === 'in') || !liveDrives().length) return;
+      try { await D.refreshNfl(); liveTick(); renderSide(); } catch (e) { /* the regular refresh catches up */ } }, 10000);
     setInterval(() => { renderTop(); renderSide(); }, 15000);
 
     // Sound: browsers need one click first.
     const gate = $('soundGate');
     if (params.get('sound') !== 'off') gate.hidden = false;
-    const startSound = () => { M.start(); M.setStyle(cur.studio, night() ? 'night' : 'day'); gate.hidden = true; $('btnSound').textContent = '🔊 Sound'; if (window.DeskFx) DeskFx.wake(); renderTop(); };
+    const startSound = () => { M.start(); M.setStyle(cur.studio, night() ? 'night' : 'day'); gate.hidden = true; $('btnSound').textContent = '◉ Sound'; if (window.DeskFx) DeskFx.wake(); renderTop(); };
     gate.onclick = startSound;
-    $('btnSound').onclick = () => { if (M.running) { M.stop(); $('btnSound').textContent = '🔇 Sound'; } else startSound(); };
+    $('btnSound').onclick = () => { if (M.running) { M.stop(); $('btnSound').textContent = '○ Sound'; } else startSound(); };
     $('vol').oninput = (e) => M.setVolume(e.target.value / 100);
     $('studioLock').onchange = async (e) => { lock = e.target.value; if (lock !== 'auto') { const L = leagues.find((x) => x.id === lock); if (L && L !== cur) await handoff(L); } };
     $('btnDemo').onclick = demoEvent;

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>News Desk — Fantasy Win Probability Tracker</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📺</text></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='8' y='20' width='84' height='60' rx='10' fill='%230a4bd6'/><rect x='18' y='30' width='64' height='40' rx='4' fill='%23e8f0ff'/><rect x='36' y='84' width='28' height='6' rx='3' fill='%230a4bd6'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,700;0,800;1,800&family=Inter:wght@400;600;700&family=Baloo+2:wght@500;700;800&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }</script>
@@ -463,6 +463,7 @@ table.sw td.me { outline: 3px solid var(--accent); outline-offset: -3px; font-we
 .hi-yr { font: 800 58px/1 var(--font-head); color: var(--accent); margin-bottom: 12px; } .hi-yr small { font: 700 16px var(--font-body); color: var(--muted); margin-left: 10px; letter-spacing: .1em; text-transform: uppercase; }
 .hi-it { padding: 9px 0; border-top: 1px solid var(--line); } .hi-it small { display: block; font: 700 13px var(--font-body); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
 .hi-it b { font: 700 21px var(--font-body); margin-right: 8px; } .hi-it span { font: 600 17px var(--font-body); color: var(--muted); }
+.ha-p.p1 > i { color: #e0b23d; } .ha-p.p2 > i { color: #a9b4c2; } .ha-p.p3 > i { color: #c07a3a; } .ha-p > i { font-style: normal; font-variant-emoji: text; }
 .hi-ch { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, #e0b23d 22%, transparent); font: 600 17px var(--font-body); }
 .ha-grid { display: grid; grid-template-columns: 1fr 1.1fr; gap: 28px; }
 .ha-yr { padding: 10px 14px; margin-bottom: 10px; border-radius: 12px; background: var(--panel-2); } .ha-yr > b { font: 800 30px/1 var(--font-head); color: var(--accent); display: block; margin-bottom: 6px; }
@@ -859,7 +860,7 @@ html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart
 .of-who { font: 600 13px var(--font-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .of-who em { font-style: normal; color: var(--muted); }
 .tk-mv { margin-left: 6px; font-weight: 800; font-size: .8em; } .tk-mv.up { color: #3ddc84; } .tk-mv.dn { color: #ff5a6a; }
 .tk-rz { margin: 0 5px; padding: 1px 5px; border-radius: 4px; background: #e11d2e; color: #fff; font: 800 .62em var(--font-body); letter-spacing: .08em; vertical-align: .15em; }
-.tk-ic { margin-right: 6px; } .tk-ago { margin-left: 8px; font-size: .7em; opacity: .7; font-weight: 600; }
+.tk-ic { margin-right: 6px; font-variant-emoji: text; } .tk-red { color: #ff3348; font-weight: 400; } .tk-ago { margin-left: 8px; font-size: .7em; opacity: .7; font-weight: 600; }
 #weatherFx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; transition: opacity 1.5s; }
 #stage, #side, #anchor { z-index: 1; }
 #top { z-index: 3; } /* the countdown, LIVE and clock always sit above the set dressing */
@@ -1035,7 +1036,7 @@ table.rec td { padding: 9px 10px; font-size: 20px; } table.rec td small { font-s
 .bk-slot.lose { opacity: .45; } .bk-slot.empty { color: var(--muted); border-left-color: var(--line); }
 .bk-bye { padding: 6px 12px; font: 600 13px var(--font-body); color: var(--muted); border-top: 1px dashed var(--line); }
 .bk-champ { flex: .8; } .bk-trophy { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 18px 10px; border-radius: 14px; background: radial-gradient(circle at 50% 30%, rgba(224,178,61,.28), transparent 70%); border: 2px solid #e0b23d; font: var(--head-style) var(--head-weight) 26px/1.1 var(--font-head); }
-.bk-trophy .ic { font-size: 70px; } .bk-cup { font-size: 70px; filter: drop-shadow(0 0 20px rgba(224,178,61,.6)); }
+.bk-trophy .ic { font-size: 70px; } .bk-cup { color: #e0b23d; font-variant-emoji: text; font-size: 70px; filter: drop-shadow(0 0 20px rgba(224,178,61,.6)); }
 .bk-lines { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
 .bk-lines path { fill: none; stroke: var(--muted); stroke-width: 2; opacity: .5; }
 .bk.proj .bk-game { border-style: dashed; } .bk-note { margin-top: 8px; text-align: center; font: 600 16px var(--font-body); color: var(--muted); }
@@ -1050,7 +1051,7 @@ table.rec td { padding: 9px 10px; font-size: 20px; } table.rec td small { font-s
 .tt-w { color: #e0b23d; } .tt-row:last-of-type span { font-size: 15px; font-weight: 600; }
 .tt-h2h { margin-top: 12px; text-align: center; font: 700 17px var(--font-body); color: var(--muted); }
 .ch-card { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 8px; background: radial-gradient(ellipse at 50% 20%, color-mix(in srgb, var(--c) 30%, transparent), transparent 65%); border-radius: var(--radius); }
-.ch-cup { font-size: 90px; filter: drop-shadow(0 0 30px rgba(224,178,61,.7)); } .ch-logo .ic { font-size: 120px; }
+.ch-cup { color: #e0b23d; font-variant-emoji: text; font-size: 90px; filter: drop-shadow(0 0 30px rgba(224,178,61,.7)); } .ch-logo .ic { font-size: 120px; }
 .ch-name { font: var(--head-style) 800 76px/1 var(--font-head); color: var(--c); } .ch-sub { font: 800 26px var(--font-body); letter-spacing: .16em; text-transform: uppercase; color: #e0b23d; }
 .ch-path { list-style: none; padding: 0; margin: 10px 0 0; font: 600 20px var(--font-body); } .ch-path li { margin: 4px 0; } .ch-path b { color: var(--muted); margin-right: 8px; font-size: 15px; text-transform: uppercase; letter-spacing: .1em; }
 .ch-foot { font: 600 16px var(--font-body); color: var(--muted); margin-top: 6px; }
@@ -1081,7 +1082,7 @@ html[data-champ="on"] #tv::after { content: ''; position: absolute; inset: -30%;
 @keyframes fromL { from { transform: translateX(-700px); opacity: 0; } } @keyframes fromR { from { transform: translateX(700px); opacity: 0; } }
 .cf-vs { font: italic 800 110px 'Barlow Condensed', sans-serif; color: #e0b23d; animation: kick .7s 2.2s cubic-bezier(.2,1.4,.4,1) both; }
 .cf-sub { font: 600 30px 'Inter', sans-serif; color: rgba(255,255,255,.85); animation: hd .8s 2.6s both; }
-.cf-cup { font-size: 150px; animation: kick 1s .2s cubic-bezier(.2,1.3,.4,1) both; filter: drop-shadow(0 0 50px rgba(224,178,61,.8)); }
+.cf-cup { color: #e0b23d; font-variant-emoji: text; font-size: 150px; animation: kick 1s .2s cubic-bezier(.2,1.3,.4,1) both; filter: drop-shadow(0 0 50px rgba(224,178,61,.8)); }
 .cf-logo .ic { font-size: 200px; } .cf-logo { animation: hd 1s .6s both; }
 .cf-champ { font: italic 800 130px/0.95 'Barlow Condensed', sans-serif; text-shadow: 0 8px 50px rgba(0,0,0,.6); animation: kick 1s 1s cubic-bezier(.2,1.3,.4,1) both; }
 #champFx.finale .cf-sub { animation-delay: 1.6s; }
@@ -1189,7 +1190,7 @@ html[data-lite] #tickerRun { will-change: auto; }
   <div id="doors"></div>
   <div id="logo3d"><div class="l3-text"><div class="l3-k"></div><div class="l3-t"></div></div></div>
 </div>
-<button id="soundGate" type="button" hidden>🔊 Sound on</button>
+<button id="soundGate" type="button" hidden>◉ Sound on</button>
 <div id="rotateHint" role="dialog" aria-label="Turn your phone sideways"><div class="rh-card">
   <div class="rh-phone" aria-hidden="true"><i></i></div>
   <b>Turn your phone sideways</b>
@@ -1197,7 +1198,7 @@ html[data-lite] #tickerRun { will-change: auto; }
   <div class="rh-btns"><button id="rhFull" type="button" hidden>Full screen</button><button id="rhDismiss" type="button">Watch small</button></div>
 </div></div>
 <div id="controls">
-  <button id="btnSound" type="button">🔇 Sound</button>
+  <button id="btnSound" type="button">○ Sound</button>
   <input id="vol" type="range" min="0" max="100" value="55" aria-label="Volume">
   <select id="studioLock" aria-label="Studio"><option value="auto">Both studios</option></select>
   <button id="btnDemo" type="button" title="Play a sample breaking story">▶ Demo</button>
@@ -1219,6 +1220,6 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=76"></script>
+<script src="desk.js?v=78"></script>
 </body>
 </html>
