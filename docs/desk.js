@@ -2261,7 +2261,7 @@
   // (the caller then just times it; see nextSegment).
   async function handoff(toL, opts) {
     if (!toL || toL === cur) return false;
-    busy = true;
+    busy = true; lastHandoffAt = Date.now();
     const fromAd = opts && opts.fromAd;
     const line = Lines.handoff(cur.studio, { L2: toL.name });
     // Coming out of a commercial there's nothing to talk over: go straight to
@@ -2401,6 +2401,8 @@
     gatherTimer = setTimeout(flushStories, Date.now() - gatherFirst > GATHER_MAX_MS ? 0 : GATHER_MS);
   }
   const TD_KINDS = new Set(['player_pass_td', 'player_rush_td', 'player_rec_td']);
+  // game-state events, most important first (what leads when several fire for one game at once)
+  const GS_RANK = ['final_comeback', 'final_upset', 'final_close', 'final_blowout', 'final', 'comeback', 'upset_done', 'upset_watch', 'lead_change', 'big_swing', 'nail_biter', 'score_mark', 'lock'];
   const tsOf = (x) => (typeof x.ts === 'number' ? x.ts : Date.parse(x.ts) || Date.now());
   function storyKey(ev) {
     if (ev.kind === 'news' && ev.newsItem) return 'news:' + ev.newsItem.id;
@@ -2470,6 +2472,15 @@
       for (const im of impacts) if (im.m) absorbed.set(im.L.id + '|' + im.m.id, story);
       publishStory(story);
     }
+    // One cut-in per game per update: a lead change, a comeback, an upset watch and a nail-biter can all fire
+    // for the same game in the same refresh -- that was four cards about one game. The most important leads;
+    // the rest go to the rundown only, and a lead change rides along as the leader's flip.
+    const lead = new Map(), gk = (ev) => (ev.league && ev.matchup && GS_RANK.includes(ev.kind) ? ev.league.id + '|' + ev.matchup.id : null);
+    for (const ev of singles) { const k = gk(ev); if (k && (!lead.has(k) || GS_RANK.indexOf(ev.kind) < GS_RANK.indexOf(lead.get(k).kind))) lead.set(k, ev); }
+    for (const ev of singles) { const k = gk(ev), top = k && lead.get(k); if (!top || top === ev) continue;
+      if (ev.kind === 'lead_change' && ev.team && top.priority >= 2) top.flip = { teamId: ev.team.id, from: ev.from };
+      ev.old = true; }
+    singles.sort((x, y) => (x.old ? 0 : 1) - (y.old ? 0 : 1)); // (the rundown keeps the newest per game: the folded ones go in first)
     for (const ev of singles) {
       const st = ev.matchup && ev.league && absorbed.get(ev.league.id + '|' + ev.matchup.id);
       if (st && /lead_change|big_swing/.test(ev.kind)) {
@@ -2504,7 +2515,7 @@
     // Two teams in the same game both helped by one play (QB on one side, receiver on the other).
     const same = [];
     for (let i = 0; i < impacts.length; i++) for (let j = i + 1; j < impacts.length; j++) { const a = impacts[i], b = impacts[j]; if (a.m && b.m && a.L === b.L && a.m.id === b.m.id) same.push([a, b]); }
-    return { story: true, type, kind: lead.kind, WHAT, priority: pri, impacts, leagues: leaguesHit, PL, pids, pro: lead.pro || (lead.newsItem && lead.newsItem.pro), pid: pids.length === 1 ? pids[0] : null,
+    return { story: true, ts: Math.max(...group.map((e) => tsOf(e))), type, kind: lead.kind, WHAT, priority: pri, impacts, leagues: leaguesHit, PL, pids, pro: lead.pro || (lead.newsItem && lead.newsItem.pro), pid: pids.length === 1 ? pids[0] : null,
       S2: lead.detail && lead.detail.status ? String(lead.detail.status).replace('_', ' ').toLowerCase() : 'questionable', head: lead.newsItem ? lead.newsItem.head : '', newsItem: lead.newsItem || null, same, ts: Date.now() };
   }
   // What it means for each team, in a few words: "Raiderz (starting, 48% → 61%)".
@@ -2657,7 +2668,8 @@
       await followFlip(L, ev.matchup ? [ev.matchup] : []); // (and the lead change it caused, right after)
       busy = false; return; // (the touchdown banner is the whole story: no breaking card after it)
     }
-    const fx = ev.kind === 'lead_change' && ev.matchup && ev.team ? await leadFlip(L, L.matchups.find((x) => x.id === ev.matchup.id) || ev.matchup, ev.team.id, ev.from) : false;
+    const fl = ev.kind === 'lead_change' && ev.team ? { teamId: ev.team.id, from: ev.from } : ev.flip; // (a comeback/upset card that also flipped the game shows the flip first)
+    const fx = fl && ev.matchup ? await leadFlip(L, L.matchups.find((x) => x.id === ev.matchup.id) || ev.matchup, fl.teamId, fl.from) : false;
     const el = $('breaking'), m = ev.matchup;
     const tCol = (ev.team && ev.team.color) || '#e11d2e';
     el.style.setProperty('--bt', tCol);
@@ -2681,7 +2693,7 @@
     el.classList.add('out');
     await sleep(650);
     el.classList.remove('show', 'out');
-    if (m && L && /lead_change|big_swing|upset|comeback|final_close|nail_biter|record_broken/.test(ev.kind)) await playReplay(L, L.matchups.find((x) => x.id === m.id) || m);
+    if (m && L && /lead_change|big_swing|upset|comeback|final_close|nail_biter|record_broken/.test(ev.kind) && !storyQ.length && !breakingQ.some((x) => !deferred(x))) await playReplay(L, L.matchups.find((x) => x.id === m.id) || m); // (the replay chart only when nothing else is waiting)
     if (ev.kind === 'advance' && L) { const seg = SEGMENTS.bracket(L); if (seg) { showSegment(seg, true); segTimer && clearTimeout(segTimer); segTimer = setTimeout(nextSegment, 12000); } }
     lastBreakingAt = Date.now();
     busy = false;
@@ -2701,17 +2713,17 @@
   // A lead change caused by a touchdown plays right after the touchdown banner, not 15 s later in the queue
   // (or demoted to the alert strip on a busy day): tdJust remembers which games just had a touchdown on air.
   const tdJust = new Map(); // league id|matchup id -> when its touchdown aired
-  const isFollow = (ev) => ev && ev.kind === 'lead_change' && ev.league && ev.matchup && Date.now() - (tdJust.get(ev.league.id + '|' + ev.matchup.id) || 0) < 4 * 60000;
+  const isFollow = (ev) => ev && GS_RANK.includes(ev.kind) && ev.league && ev.matchup && Date.now() - (tdJust.get(ev.league.id + '|' + ev.matchup.id) || 0) < 4 * 60000;
+  // After a touchdown banner: the game-state card it caused for that game (lead change, comeback, upset watch...)
+  // plays right away -- cause, then effect -- instead of 15 s later behind other cut-ins.
   async function followFlip(L, ms) {
     if (!L) return false;
     const ids = new Set(ms.map((m) => m.id));
-    for (const Q of [breakingQ, alertQ]) {
-      const i = Q.findIndex((x) => x.ev && x.ev.kind === 'lead_change' && x.ev.league === L && x.ev.matchup && ids.has(x.ev.matchup.id));
-      if (i < 0) continue;
-      const { ev } = Q.splice(i, 1)[0], m = L.matchups.find((x) => x.id === ev.matchup.id) || ev.matchup;
-      return leadFlip(L, m, ev.team.id, ev.from);
-    }
-    return false;
+    const i = breakingQ.findIndex((x) => x.ev && GS_RANK.includes(x.ev.kind) && x.ev.league === L && x.ev.matchup && ids.has(x.ev.matchup.id));
+    if (i < 0) return false;
+    const item = breakingQ.splice(i, 1)[0];
+    busy = false; await playBreaking(item); busy = true;
+    return true;
   }
   const shade = (hex, k) => { if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return hex; const n = parseInt(hex.slice(1), 16); return '#' + [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k).toString(16).padStart(2, '0')).join(''); };
   // (right: the cut-out turned to face right -- for an emblem on the left end of something, looking in at it)
@@ -2818,18 +2830,51 @@
     await sleep(500);
     busy = false;
   }
+  // ---- what airs next
+  // Cut-ins wait in two queues (stories: one play, several teams; cards: everything else). Each turn:
+  //  * stale ones are dropped (they're already in the rundown): anything older than 8 minutes, a lead change
+  //    whose team no longer leads, a swing or nail-biter older than 5, and an older card about a game that
+  //    has a newer one waiting;
+  //  * the most important goes first (finals that are upsets or comebacks before everything), then this
+  //    studio's before the other's, then oldest first -- stories and single plays in one order;
+  //  * the other studio's cut-ins wait while we just switched over (90 s), so busy afternoons don't ping-pong,
+  //    unless they're the biggest kind or have waited 2.5 minutes.
+  let lastHandoffAt = 0;
+  const ageOf = (x) => Date.now() - tsOf(x.story ? x : x.ev);
+  const leagueOf = (x) => (x.story ? (x.leagues.includes(cur) ? cur : x.leagues[0]) : x.ev.league);
+  const priOf = (x) => (x.story ? x.priority : x.ev.priority) || 0;
+  const deferred = (x) => { const L = leagueOf(x); return lock === 'auto' && L && L !== cur && priOf(x) < 3 && Date.now() - lastHandoffAt < 90000 && ageOf(x) < 150000; };
+  function prune() {
+    const keep = (x) => {
+      if (ageOf(x) > 8 * 60000) return false;
+      if (x.story) return true;
+      const ev = x.ev, m = ev.matchup && ev.league && ev.league.matchups.find((y) => y.id === ev.matchup.id);
+      if (ev.kind === 'lead_change' && m && ev.team && (ev.team.id === m.home ? m.wp : 100 - m.wp) < 50) return false; // (the lead flipped back)
+      if (/big_swing|nail_biter/.test(ev.kind) && ageOf(x) > 5 * 60000) return false;
+      if (GS_RANK.includes(ev.kind) && breakingQ.some((y) => y !== x && y.ev.league === ev.league && y.ev.matchup && ev.matchup && y.ev.matchup.id === ev.matchup.id && GS_RANK.includes(y.ev.kind) && tsOf(y.ev) > tsOf(ev) && !/^final/.test(ev.kind))) return false; // (a newer card about the same game)
+      return true;
+    };
+    for (const Q of [storyQ, breakingQ]) for (let i = Q.length - 1; i >= 0; i--) if (!keep(Q[i])) Q.splice(i, 1);
+  }
+  function nextCut() {
+    const all = storyQ.map((x) => ({ x, story: true })).concat(breakingQ.map((x) => ({ x, story: false }))).filter((c) => !deferred(c.x));
+    all.sort((a, b) => (priOf(b.x) >= 3) - (priOf(a.x) >= 3) || (leagueOf(b.x) === cur) - (leagueOf(a.x) === cur) || ageOf(b.x) - ageOf(a.x));
+    const c = all[0]; if (!c) return null;
+    const Q = c.story ? storyQ : breakingQ; Q.splice(Q.indexOf(c.x), 1);
+    return c;
+  }
   async function pump() {
     if (busy) return;
+    prune();
     // a time-lapse plays to the end: full-screen interruptions (and a switch to the other studio) wait until it's
     // over -- at most ~25 s -- then play right after (a breaking card used to cut it off or restart it)
     if (currentSeg && REPLAYS.has(currentSeg.key) && Date.now() - segStarted < Math.min(segDur, 25000) - 500 && (storyQ.length || breakingQ.length)) {
       if (alertQ.length) { if (alertQ.length > 6) alertQ.splice(0, alertQ.length - 6); return playAlert(alertQ.shift()); }
       return;
     }
-    if (breakingQ.length > 3) { for (let i = 0; breakingQ.length > 2 && i < breakingQ.length;) { if (breakingQ[i].ev && breakingQ[i].ev.kind === 'lead_change') i++; else alertQ.unshift(breakingQ.splice(i, 1)[0]); } } // too much at once: older ones become alerts (lead changes keep their flip)
+    if (breakingQ.length > 3) { for (let i = 0; breakingQ.length > 2 && i < breakingQ.length;) { if (breakingQ[i].ev && (GS_RANK.includes(breakingQ[i].ev.kind) || priOf(breakingQ[i]) >= 3 || TD_FX_KINDS.has(breakingQ[i].ev.kind))) i++; else alertQ.unshift(breakingQ.splice(i, 1)[0]); } } // too much at once: older plain plays become alerts (game moments and touchdowns keep their cut-in; stale ones were pruned above)
     { const f = breakingQ.findIndex((x) => isFollow(x.ev)); if (f >= 0 && !(currentSeg && REPLAYS.has(currentSeg.key) && Date.now() - segStarted < Math.min(segDur, 25000) - 500)) return playBreaking(breakingQ.splice(f, 1)[0]); } // (a touchdown's lead change: right away)
-    if (storyQ.length && Date.now() - lastBreakingAt > 15000) return playStory(storyQ.shift());
-    if (breakingQ.length && Date.now() - lastBreakingAt > 15000) return playBreaking(breakingQ.shift());
+    if ((storyQ.length || breakingQ.length) && Date.now() - lastBreakingAt > 15000) { const c = nextCut(); if (c) return c.story ? playStory(c.x) : playBreaking(c.x); }
     if (alertQ.length) { if (alertQ.length > 6) alertQ.splice(0, alertQ.length - 6); return playAlert(alertQ.shift()); }
   }
 
