@@ -319,6 +319,7 @@
     clearInterval(typeTimer);
     const el = $('anchorText'); let i = 0;
     const full = String(text || '');
+    el.classList.toggle('long', full.length > 125 && full.length <= 185); el.classList.toggle('xlong', full.length > 185); // (long lines shrink: three lines spilled over the bar)
     el.innerHTML = '<span></span>';
     const span = el.firstChild;
     typeTimer = setInterval(() => {
@@ -1755,6 +1756,9 @@
     if (announce && modeName(cur.studio)) { M.sting('handoff'); say((cur.studio === 'pro' ? 'Welcome to the ' : 'It’s time for the ') + modeName(cur.studio) + '!'); }
   }
 
+  const LIVE_ONLY = new Set(['since', 'movers', 'momentum', 'pastodds', 'gamecast', 'leverage', 'outcomes', 'need', 'whip', 'swing']);
+  const QUIET_EXTRA = ['history', 'hall', 'race', 'records', 'power', 'dyk', 'arcs', 'tendencies', 'flashback', 'chase', 'pickups', 'whatif', 'garbage'];
+  const quietNow = (L) => !D.nfl.games.some((g) => g.state === 'in') && !L.matchups.some((m) => inPlay(L, m));
   function planFor(L) {
     const live = L.matchups.some((m) => inPlay(L, m));
     const PLANS = {
@@ -1783,7 +1787,10 @@
     if (mode === 'between') EXTRA.between = EXTRA.between.concat(['race', 'lapse', 'story', 'drift', 'oddsday', 'since', 'curvelapse', 'pastodds']);
     if (mode === 'pregame') EXTRA.pregame = EXTRA.pregame.concat(['race']);
     plan = plan.concat(EXTRA[mode] || ['power', 'swap', 'form', 'mvps', 'positions', 'dyk', 'history', 'hall', 'dyk', 'race', 'since', 'movers', 'story', 'pastodds']);
-    plan = plan.filter((k) => (k === 'recap' ? !!(window.RecapVideo && L.recapWeek) : SEGMENTS[k](L) !== null));
+    // quiet times (nothing on in the NFL, no fantasy game in play): the live charts that wouldn't move step
+    // aside, and the show leans on its longer stories -- history, records, the season's arcs
+    if (quietNow(L)) plan = plan.filter((k) => !LIVE_ONLY.has(k)).concat(QUIET_EXTRA);
+    plan = plan.filter((k) => (k === 'recap' ? !!(window.RecapVideo && L.recapWeek) : SEGMENTS[k] && SEGMENTS[k](L) !== null));
     return varied(plan);
   }
   // Same segments, never the same order twice: the first stays (it sets up the show), the rest are
@@ -1898,6 +1905,52 @@
     if (over() > 1) body.style.zoom = String(Math.max(0.78, (body.clientHeight - 2) / body.scrollHeight));
   }
 
+  // ---- the cold open: the day's first load starts with ten seconds of "here's what's at stake"
+  async function coldOpen() {
+    const el = $('coldOpen'); if (!el || !cur || reduceMotion() || params.get('kickoff')) return;
+    const day = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'long', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    try { if (localStorage.getItem('deskColdOpen') === day) return; localStorage.setItem('deskColdOpen', day); } catch (e) { return; }
+    const Ls = leagues.filter((L) => L.matchups.length); if (!Ls.length) return;
+    const lines = [], liveNow = D.nfl.games.filter((g) => g.state === 'in').length;
+    // the closest game on the board (live: by win %, before kickoff: by the pregame line)
+    const all = Ls.flatMap((L) => L.matchups.filter((m) => !m.done).map((m) => ({ L, m, p: begun(L, m) ? m.wp : m.pre })));
+    const close = all.sort((a, b) => Math.abs(a.p - 50) - Math.abs(b.p - 50))[0];
+    if (close) lines.push(`<b>${esc(T(close.L, close.m.home).name)}</b> vs <b>${esc(T(close.L, close.m.away).name)}</b>: ${Math.abs(close.p - 50) < 4 ? 'a coin flip' : `${Math.round(Math.max(close.p, 100 - close.p))}–${Math.round(Math.min(close.p, 100 - close.p))}`}`);
+    // the biggest playoff stakes this week
+    let st = null; for (const L of Ls) for (const [id, o] of L.odds || []) if (o.ifWin != null && o.ifLose != null && L.teams[id] && (!st || o.ifWin - o.ifLose > st.d)) st = { L, id, o, d: o.ifWin - o.ifLose };
+    if (st && st.d >= 0.15) lines.push(`<b>${esc(T(st.L, st.id).name)}</b>: ${pctText(st.o.ifWin * 100)} to make the playoffs with a win, ${pctText(st.o.ifLose * 100)} with a loss`);
+    // the NFL slate
+    const today = D.nfl.games.filter((g) => g.state !== 'post' && g.date - Date.now() < 14 * 3600000);
+    if (liveNow) lines.push(`<b>${liveNow} NFL game${liveNow === 1 ? '' : 's'}</b> on right now`);
+    else if (today.length) { const k = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date(today[0].date)); lines.push(`<b>${today.length} NFL game${today.length === 1 ? '' : 's'}</b> today, starting at ${esc(k)}`); }
+    if (!lines.length) return;
+    const pro = voice(cur) === 'pro';
+    el.querySelector('.co-day').textContent = `${day.split(',')[0].toUpperCase()} · WEEK ${cur.week}`;
+    el.querySelector('.co-title').textContent = liveNow ? (pro ? 'WE\u2019RE LIVE' : 'GAME ON') : (pro ? 'HERE\u2019S WHAT\u2019S AT STAKE' : 'HERE\u2019S THE DEAL');
+    el.querySelector('.co-lines').innerHTML = lines.slice(0, 3).map((x, i) => `<div style="animation-delay:${2.3 + i * 0.8}s">${x}</div>`).join('');
+    busy = true; el.classList.remove('out'); el.classList.add('show'); M.sting('open');
+    say(pro ? `Good ${(() => { const h = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(new Date())); return h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'; })()}, and welcome in. Here's what's at stake.` : 'Hey hey! Pull up a chair, here\u2019s what\u2019s going on.');
+    await sleep(10000);
+    el.classList.add('out'); await sleep(700); el.classList.remove('show', 'out'); busy = false;
+  }
+  // ---- up next, and the bumper between segments
+  let upNextSeg = null, upNextTimer = 0;
+  function hideUpNext() { const u = $('upNext'); if (u) u.classList.remove('show'); }
+  function teaseNext() {
+    if (!cur || busy || segIdx >= segPlan.length) return; // (the block's end hands off or breaks for ads: nothing to tease)
+    const key = segPlan[segIdx], seg = SEGMENTS[key] ? SEGMENTS[key](cur) : null;
+    if (!seg || !seg.title) return;
+    upNextSeg = { key, seg, L: cur, at: Date.now() };
+    const u = $('upNext'); if (!u) return;
+    u.innerHTML = `<b>UP NEXT</b>${esc(seg.title)}`; u.classList.add('show');
+  }
+  async function bumper(seg, swap) {
+    const b = $('bump'); if (!b || reduceMotion()) return swap();
+    b.querySelector('b').textContent = seg.title || ''; b.querySelector('small').textContent = cur ? shortName(cur) + ' ' + (modeName(cur.studio) || showName(cur)) : '';
+    b.classList.remove('out'); void b.offsetWidth; b.classList.add('in'); M.sting('bump');
+    await sleep(520); swap(); await sleep(480);
+    b.classList.add('out'); await sleep(460); b.classList.remove('in', 'out');
+  }
   async function nextSegment() {
     clearTimeout(segTimer);
     if (busy) { segTimer = setTimeout(nextSegment, 1500); return; }
@@ -1915,17 +1968,22 @@
     }
     if (segIdx === 0 && phaseOf(cur) === 'championship') await champIntro(cur);
     const key = segPlan[segIdx++];
-    const seg = SEGMENTS[key](cur);
+    // (the segment teased as "up next" a few seconds ago is the one that airs, title and all)
+    const seg = upNextSeg && upNextSeg.key === key && upNextSeg.L === cur && Date.now() - upNextSeg.at < 30000 ? upNextSeg.seg : SEGMENTS[key](cur);
+    upNextSeg = null; hideUpNext();
     if (!seg) return nextSegment();
+    if (quietNow(cur) && QUIET_EXTRA.includes(key) && !seg._quiet) { seg._quiet = true; seg.dur = Math.round(seg.dur * 1.15); } // (quiet times: a little longer with the stories)
     let bumped = false;
     if ((key === 'spotlight' || key === 'champLive') && seg.matchup && Date.now() - lastBumper > 4 * 60 * 1000) { lastBumper = Date.now(); bumped = true; await logoBumper(cur, seg.matchup, key === 'champLive'); }
     // the doors: always into a featured game (unless the cinematic just played), now and then elsewhere
     const pair = seg.matchup ? [seg.matchup.home, seg.matchup.away] : seg.teamId ? [seg.teamId] : null;
     if (!bumped && !busy && !REPLAYS.has(key) && (seg.matchup || Math.random() < 0.3)) await doors(cur, pair, () => showSegment(seg, true)); // (a time-lapse cuts straight in: behind the doors its first seconds were hidden)
+    else if (!bumped && currentSeg && !REPLAYS.has(key)) await bumper(seg, () => showSegment(seg, true)); // (between segments: a quick bumper with its title)
     else showSegment(seg, true);
     prepareUpcoming3D();
     segStarted = Date.now(); segDur = seg.dur;
     segTimer = setTimeout(nextSegment, seg.dur);
+    clearTimeout(upNextTimer); upNextTimer = setTimeout(teaseNext, Math.max(4000, seg.dur - 6500)); // ("up next" a few seconds before the end)
   }
 
   // ------------------------------------------------------------------ commercial break
@@ -2359,7 +2417,7 @@
   // (the caller then just times it; see nextSegment).
   async function handoff(toL, opts) {
     if (!toL || toL === cur) return false;
-    busy = true; lastHandoffAt = Date.now();
+    busy = true; lastHandoffAt = Date.now(); upNextSeg = null; hideUpNext();
     const fromAd = opts && opts.fromAd;
     const line = Lines.handoff(cur.studio, { L2: toL.name });
     // Coming out of a commercial there's nothing to talk over: go straight to
@@ -2474,7 +2532,11 @@
     if (!ev.old) { tickerHeads.unshift({ kind: ev.kind, t: Date.now(), lg: L ? shortName(L).toUpperCase() : '', text: w.head, color: L && ev.team && ev.team.id != null ? teamColorIn(L, ev.team.id, true) : ev.team && ev.team.color ? WPChart.teamColor(ev.team.color, true) : null }); tickerHeads.length = Math.min(tickerHeads.length, 12); }
     if (ev.old) { renderSide(); return; }
     if (lock !== 'auto' && L && L.id !== lock) return;
-    if (ev.priority >= 2) breakingQ.push({ ev, w }); else if (ev.priority === 1) alertQ.push({ ev, w });
+    // three tiers: the full takeover for the moments that change a game (lead changes, comebacks, upsets, finals,
+    // touchdowns), a big DEVELOPING lower third for the ones worth knowing now (swings, nail-biters, big days),
+    // and the small alert strip for the rest
+    if (ev.priority >= 2 && DEV_KINDS.has(ev.kind)) alertQ.push({ ev: Object.assign(ev, { developing: true }), w });
+    else if (ev.priority >= 2) breakingQ.push({ ev, w }); else if (ev.priority === 1) alertQ.push({ ev, w });
     renderSide();
   }
 
@@ -2500,6 +2562,7 @@
   }
   const TD_KINDS = new Set(['player_pass_td', 'player_rush_td', 'player_rec_td']);
   // game-state events, most important first (what leads when several fire for one game at once)
+  const DEV_KINDS = new Set(['big_swing', 'nail_biter', 'player_big_day', 'player_boom_final', 'score_mark']);
   const GS_RANK = ['final_comeback', 'final_upset', 'final_close', 'final_blowout', 'final', 'comeback', 'upset_done', 'upset_watch', 'lead_change', 'big_swing', 'nail_biter', 'score_mark', 'lock'];
   const tsOf = (x) => (typeof x.ts === 'number' ? x.ts : Date.parse(x.ts) || Date.now());
   function storyKey(ev) {
@@ -2876,7 +2939,7 @@
       ${players.slice().reverse().map((p, i, arr) => (p.pid != null ? headshot(p.pid, p.pro, 'tdb-hs' + (arr.length > 1 && i === 0 ? ' back' : '')) : '')).join('')}`;
     host.style.display = 'block';
     requestAnimationFrame(() => { void host.offsetWidth; host.classList.add('go'); }); // (layout first, so the transitions have a start)
-    M.sting('td'); if (M.pulse) M.pulse(0.2); // (a touchdown lifts the music for a while)
+    M.sting('td'); if (M.pulse) M.pulse(0.2); tintSet(c, false); // (a touchdown lifts the music for a while, and tints the set)
     if (line) say(line);
     await sleep(250 + 900 + 120 * (n - 1) + 60 * word.length);
     sparks(host.querySelector('.tdb-spark'), 760, 90, [c, shade(c, 0.5), '#ffffff', '#ffd166'], 70, 1824, 230);
@@ -2900,7 +2963,7 @@
     host.style.display = 'block';
     requestAnimationFrame(() => { void host.offsetWidth; host.classList.add('go'); }); // (layout first, so the transitions have a start)
     await sleep(1500);
-    host.classList.add('flip'); M.sting('lead'); if (M.pulse) M.pulse(0.3);
+    host.classList.add('flip'); M.sting('lead'); if (M.pulse) M.pulse(0.3); tintSet(nT.color, true);
     await sleep(950); shake(); // (as the badge lands)
     sparks(host.querySelector('.lf-spark') || host.appendChild(Object.assign(document.createElement('canvas'), { className: 'lf-spark' })), 960, 470, [nT.color, shade(nT.color, 0.5), '#ffffff'], 90);
     await sleep(2600);
@@ -2921,9 +2984,12 @@
     el.querySelector('.txt span').textContent = w.body;
     const ic = el.querySelector('.ic'); if (ic) ic.remove();
     if (ev.pid != null || /^player_/.test(ev.kind)) el.insertAdjacentHTML('beforeend', `<span class="ic">${headshot(ev.pid, ev.pro, 'hs-al')}</span>`);
+    // (the developing tier: bigger, a pulsing DEVELOPING tag, the team's color down the side, a bit longer)
+    const dev = !!ev.developing; el.classList.toggle('dev', dev);
+    el.style.setProperty('--dc', (ev.team && L && ev.team.id != null && L.teams[ev.team.id] ? teamColorIn(L, ev.team.id) : '') || '#e11d2e');
     el.classList.add('show');
-    M.sting(/^player_/.test(ev.kind) ? stingFor(ev.kind) : 'alert');
-    await sleep(6500);
+    M.sting(dev ? 'dev' : /^player_/.test(ev.kind) ? stingFor(ev.kind) : 'alert');
+    await sleep(dev ? 8000 : 6500);
     el.classList.remove('show');
     await sleep(500);
     busy = false;
@@ -3084,14 +3150,26 @@
   }
   // Reactive music: the soundtrack's energy follows the show -- calm with nothing on, building with close
   // live games and a run of scoring plays, a little lift for the big live shows, softer for the wrap-up.
+  // the set breathes with the same energy: its light sweep speeds up and brightens, and it dims after midnight
+  function setMood(e) {
+    const r = document.documentElement, h = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
+    r.style.setProperty('--energy', Math.max(0, Math.min(1, e + (M && M.energy != null ? (M.energy - e) : 0))).toFixed(2));
+    if (h >= 0 && h < 6) r.dataset.late = '1'; else delete r.dataset.late;
+  }
+  // a big play: the set glows in the team's color for a moment, and the side panels flash
+  function tintSet(color, flashPanels) {
+    const t = $('tintFx'); if (!t || reduceMotion()) return;
+    t.style.setProperty('--tc', color || '#e11d2e'); t.classList.remove('go'); void t.offsetWidth; t.classList.add('go');
+    if (flashPanels) for (const id of ['rundown', 'otherStudio', 'stage']) { const el = $(id); if (!el) continue; el.style.setProperty('--fc', color || '#e11d2e'); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+  }
   function musicMood() {
-    if (!M || !M.setEnergy || !cur) return;
+    if (!M || !M.setEnergy || !cur) { setMood(0.4); return; }
     const L = cur, now = Date.now(), live = L.matchups.filter((m) => inPlay(L, m));
     const close = live.filter((m) => m.wp > 25 && m.wp < 75).length;
     const plays = (L.events || []).filter((e) => now - Date.parse(e.ts) < 15 * 60000 && /_td$|^dst_score$|^big_play$/.test(e.kind)).length;
     let e = live.length ? 0.42 + Math.min(0.22, close * 0.06) + Math.min(0.2, plays * 0.04) : 0.3;
     if (['prime', 'whip', 'showdown'].includes(mode)) e += 0.08; else if (['awards', 'studio'].includes(mode)) e -= 0.08;
-    M.setEnergy(e);
+    M.setEnergy(e); setMood(e);
   }
   async function refreshAll() {
     let ok = true;
@@ -3209,7 +3287,7 @@
     setTimeout(() => { for (const L of leagues) { const b = bracketOf(L); if (b && b.phase === 'champion' && (lock === 'auto' || lock === L.id)) { champFinale(L, b.champion, true); break; } } }, 4000);
     if (window.DeskFx) { DeskFx.onOnline = refreshAll; DeskFx.onHoliday = () => cur && applyStudio(cur); }
     rebuildTicker(); requestAnimationFrame(tickerFrame);
-    segPlan = planFor(cur); segIdx = 0; nextSegment();
+    segPlan = planFor(cur); segIdx = 0; coldOpen().then(nextSegment); // (the day's first load opens cold, then the show)
     setInterval(tickClock, 1000); tickClock();
     setInterval(pump, 1000);
     setInterval(refreshAll, REFRESH_MS);

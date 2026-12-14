@@ -756,6 +756,40 @@ html:not([data-lite]) #stage, html:not([data-lite]) .card, html:not([data-lite])
 /* ---- holiday sets (season-look.js sets html[data-seasonal-theme]; desk-fx.js sets data-holiday) ---- */
 #sl_canvas, #sl_fx, #sl_frost { display: none !important; } /* the site-wide particles; the desk draws its own inside the TV */
 #holidayFx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+/* ---- the set, alive: a slow light sweep paced by the show's energy, dimmer late at night */
+#pulseFx { position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; opacity: calc(.35 + var(--energy, .4) * .9); transition: opacity 4s; }
+#pulseFx::before { content: ''; position: absolute; top: -20%; bottom: -20%; width: 46%; left: -50%; background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--accent) 16%, transparent) 45%, color-mix(in srgb, var(--accent-2) 12%, transparent) 55%, transparent); transform: skewX(-12deg); animation: setSweep calc(34s - var(--energy, .4) * 20s) linear infinite; }
+@keyframes setSweep { to { left: 120%; } }
+html[data-late] #pulseFx { opacity: .2; } html[data-late] #aurora { opacity: .55; transition: opacity 4s; }
+html[data-lite] #pulseFx { display: none; }
+/* a big play tints the set in the team's color for a moment */
+#tintFx { position: absolute; inset: -40px; pointer-events: none; z-index: 0; opacity: 0; background: radial-gradient(ellipse at 50% 120%, var(--tc, #e11d2e), transparent 62%), radial-gradient(ellipse at 50% -20%, var(--tc, #e11d2e), transparent 55%); mix-blend-mode: screen; }
+#tintFx.go { animation: tintGo 2.8s ease-out both; }
+@keyframes tintGo { 0% { opacity: 0; } 14% { opacity: .42; } 100% { opacity: 0; } }
+html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart="day"] #tintFx.go { animation-name: tintGoDay; }
+@keyframes tintGoDay { 0% { opacity: 0; } 14% { opacity: .22; } 100% { opacity: 0; } }
+.card.flash, #stage.flash { animation: cardFlash 1.6s ease-out; }
+@keyframes cardFlash { 0% { box-shadow: 0 0 0 3px var(--fc), 0 0 50px color-mix(in srgb, var(--fc) 55%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+/* up next, and the bumper between segments */
+#upNext { position: absolute; top: 18px; right: 24px; z-index: 3; padding: 7px 14px; border-radius: 999px; background: var(--panel-2); font: 700 15px var(--font-body); color: var(--muted); letter-spacing: .02em; opacity: 0; transform: translateY(-8px); transition: opacity .4s, transform .4s; white-space: nowrap; max-width: 520px; overflow: hidden; text-overflow: ellipsis; }
+#upNext b { color: var(--accent); letter-spacing: .12em; font-size: 12px; margin-right: 8px; } #upNext.show { opacity: 1; transform: none; }
+#bump { position: absolute; inset: 0; z-index: 6; display: grid; place-content: center; justify-items: center; gap: 8px; border-radius: var(--radius); background: var(--bar, var(--accent)); color: #fff; clip-path: inset(0 100% 0 0 round var(--radius)); pointer-events: none; }
+#bump b { font: var(--head-style) var(--head-weight) 64px/1 var(--font-head); letter-spacing: .04em; text-transform: uppercase; text-align: center; padding: 0 40px; } #bump small { font: 700 16px var(--font-body); letter-spacing: .3em; opacity: .8; text-transform: uppercase; }
+#bump.in { clip-path: inset(0 0 0 0 round var(--radius)); transition: clip-path .4s cubic-bezier(.7,0,.3,1); } #bump.out { clip-path: inset(0 0 0 100% round var(--radius)); transition: clip-path .42s cubic-bezier(.7,0,.3,1); }
+/* the developing tier: a big lower third, between the alert strip and a full takeover */
+#alert.dev { height: 124px; top: 840px; border-left: 8px solid var(--dc, #e11d2e); } #alert.dev .tag { background: #e11d2e; animation: devTag 1s ease-in-out infinite alternate; }
+#alert.dev .tag::before { content: 'DEVELOPING · '; } #alert.dev .txt b { font-size: 40px; }
+@keyframes devTag { to { background: #ff4a5a; } }
+/* the cold open */
+#coldOpen { position: absolute; inset: 0; z-index: 40; display: none; place-content: center; justify-items: center; text-align: center; gap: 18px; background: radial-gradient(ellipse at 50% 40%, #0e1a3a, #03060f 75%); color: #fff; }
+#coldOpen.show { display: grid; animation: coIn .6s ease-out both; } #coldOpen.out { animation: coOut .7s ease-in both; }
+@keyframes coIn { from { opacity: 0; } } @keyframes coOut { to { opacity: 0; } }
+.co-day { font: 800 22px 'Inter', sans-serif; letter-spacing: .5em; color: #7fb2ff; opacity: 0; animation: coUp .7s .3s ease-out both; }
+.co-title { font: italic 900 120px/1 'Barlow Condensed', sans-serif; letter-spacing: .02em; opacity: 0; animation: coUp .8s 1.3s cubic-bezier(.2,1.3,.4,1) both; }
+.co-lines { display: grid; gap: 12px; margin-top: 18px; } .co-lines div { font: 600 30px 'Inter', sans-serif; color: rgba(255,255,255,.88); opacity: 0; animation: coUp .6s ease-out both; } .co-lines b { color: #fff; }
+@keyframes coUp { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+/* long anchor lines shrink to fit the bar */
+#anchorText.long { font-size: 25px; } #anchorText.xlong { font-size: 21px; }
 /* live layer: the "On the field" card, and the ticker's extras */
 #otherStudio.field #otherBody { gap: 10px; padding-top: 10px; }
 .of-row { display: grid; gap: 4px; padding: 6px 10px; border-radius: 10px; background: var(--panel-2); border-left: 4px solid var(--oc); }
@@ -1072,7 +1106,7 @@ html[data-lite] #tickerRun { will-change: auto; }
 </head>
 <body>
 <div id="loading">Warming up the studio…</div>
-<div id="tv"><div id="aurora" aria-hidden="true"><i></i><i></i><i></i></div><div id="frame">
+<div id="tv"><div id="aurora" aria-hidden="true"><i></i><i></i><i></i></div><div id="pulseFx" aria-hidden="true"></div><div id="frame"><div id="tintFx" aria-hidden="true"></div><div id="coldOpen" aria-hidden="true"><div class="co-day"></div><div class="co-title"></div><div class="co-lines"></div></div>
   <div id="top">
     <div id="brand"><div id="brandMark">—</div><div><div id="brandShow"></div><div id="brandSub"></div></div></div>
     <div id="kickCd" hidden><small></small><b></b></div>
@@ -1080,7 +1114,7 @@ html[data-lite] #tickerRun { will-change: auto; }
     <div id="clock"></div>
   </div>
   <div id="np"></div>
-  <div id="stage"><div id="segLabel"></div><div id="segBody"></div><div id="segProgress"></div></div>
+  <div id="stage"><div id="segLabel"></div><div id="upNext" aria-live="off"></div><div id="segBody"></div><div id="segProgress"></div><div id="bump"><b></b><small></small></div></div>
   <div id="side">
     <div class="card" id="rundown"><h3>Rundown <small id="rundownSub"></small></h3><div id="rundownList"></div></div>
     <div class="card" id="otherStudio"><h3 id="otherTitle">Across the hall</h3><div id="otherBody"></div></div>
@@ -1115,7 +1149,7 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="config.js"></script>
 <script src="season-look.js?v=4"></script>
 <script src="desk-lines.js?v=17"></script>
-<script src="desk-music.js?v=11"></script>
+<script src="desk-music.js?v=12"></script>
 <script src="desk-fx.js?v=7"></script>
 <script src="upset-watch.js?v=1"></script>
 <script src="desk-data.js?v=15"></script>
@@ -1127,6 +1161,6 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=71"></script>
+<script src="desk.js?v=72"></script>
 </body>
 </html>

@@ -420,7 +420,7 @@
     const root = song ? 60 + song.root : 60, B = sfxBus;
     const chordHit = (notes, at, d) => (pro ? INST.brass : INST.rhodes)(at, notes, d, 0.9, B);
     const notePlay = (m, at, d) => (pro ? INST.softKeys : INST.marimba)(at, m, d * 1.4, pro ? 1.1 : 0.8, B);
-    duck({ cut: 0.3, card: 1, kickoff: 6, primetime: 7.5, tick: 0.4, champIntro: 4, champion: 4.5, jingle: 1.6, replay: 1.4, record: 3.4, breaking: 3.2, upset: 3, final: 3.2, td: 1.6, bad: 1.8, lead: 2, handoff: 2.4, alert: 1.2 }[kind] || 1.5);
+    duck({ cut: 0.3, card: 1, kickoff: 6, primetime: 7.5, tick: 0.4, champIntro: 4, champion: 4.5, jingle: 1.6, replay: 1.4, record: 3.4, breaking: 3.2, upset: 3, final: 3.2, td: 1.6, bad: 1.8, lead: 2, handoff: 2.4, alert: 1.2, bump: 0.5, dev: 1.0, stamp: 1.6, open: 6 }[kind] || 1.5);
     switch (kind) {
       case 'breaking':
         INST.whoosh(t, 0.6, 1, B);
@@ -458,6 +458,18 @@
         break;
       case 'card': // roll call: a league's title card
         INST.whoosh(t, 0.5, 0.8, B); INST.boom(t + 0.45, 0.6, B); chordHit([root, root + 7, root + 12], t + 0.45, 0.4);
+        break;
+      case 'bump': // between segments: a soft whoosh and one bright note (quiet: it's a transition, not news)
+        INST.whoosh(t, 0.45, 0.45, B); INST.bell(t + 0.32, root + 19, 0.6, 0.7, B);
+        break;
+      case 'dev': // a developing story: two quick ticks and a rising pair
+        INST.rim(t, 0.6, B); INST.rim(t + 0.12, 0.5, B); notePlay(root + 7, t + 0.24, 0.14); notePlay(root + 12, t + 0.38, 0.3);
+        break;
+      case 'stamp': // FINAL stamped on the winner's badge: a thud and a chord
+        INST.boom(t, 0.6, B); INST.clap(t, 0.6, B); chordHit([root, root + 4, root + 7, root + 12], t + 0.05, 0.9);
+        break;
+      case 'open': // the cold open: a held chord rising under the title, a hit as it lands
+        INST.whoosh(t, 1.4, 0.6, B); chordHit([root - 12, root - 5, root], t + 0.2, 2.4); chordHit([root + 5, root + 9, root + 12, root + 17], t + 1.4, 2.6); INST.boom(t + 1.4, 0.8, B);
         break;
       case 'tick': // final-countdown second
         INST.tom(t, 0.5, B, 150); INST.hat(t, 0.6, B);
