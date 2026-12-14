@@ -770,9 +770,7 @@ html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart
 @keyframes tintGoDay { 0% { opacity: 0; } 14% { opacity: .22; } 100% { opacity: 0; } }
 .card.flash, #stage.flash { animation: cardFlash 1.6s ease-out; }
 @keyframes cardFlash { 0% { box-shadow: 0 0 0 3px var(--fc), 0 0 50px color-mix(in srgb, var(--fc) 55%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
-/* up next, and the bumper between segments */
-#upNext { position: absolute; top: 18px; right: 24px; z-index: 3; padding: 7px 14px; border-radius: 999px; background: var(--panel-2); font: 700 15px var(--font-body); color: var(--muted); letter-spacing: .02em; opacity: 0; transform: translateY(-8px); transition: opacity .4s, transform .4s; white-space: nowrap; max-width: 520px; overflow: hidden; text-overflow: ellipsis; }
-#upNext b { color: var(--accent); letter-spacing: .12em; font-size: 12px; margin-right: 8px; } #upNext.show { opacity: 1; transform: none; }
+/* the bumper between segments */
 #bump { position: absolute; inset: 0; z-index: 6; display: grid; place-content: center; justify-items: center; gap: 8px; border-radius: var(--radius); background: var(--bar, var(--accent)); color: #fff; clip-path: inset(0 100% 0 0 round var(--radius)); pointer-events: none; }
 #bump b { font: var(--head-style) var(--head-weight) 64px/1 var(--font-head); letter-spacing: .04em; text-transform: uppercase; text-align: center; padding: 0 40px; } #bump small { font: 700 16px var(--font-body); letter-spacing: .3em; opacity: .8; text-transform: uppercase; }
 #bump.in { clip-path: inset(0 0 0 0 round var(--radius)); transition: clip-path .4s cubic-bezier(.7,0,.3,1); } #bump.out { clip-path: inset(0 0 0 100% round var(--radius)); transition: clip-path .42s cubic-bezier(.7,0,.3,1); }
@@ -1174,7 +1172,7 @@ html[data-lite] #tickerRun { will-change: auto; }
     <div id="clock"></div>
   </div>
   <div id="np"></div>
-  <div id="stage"><div id="segLabel"></div><div id="upNext" aria-live="off"></div><div id="segBody"></div><div id="segProgress"></div><div id="bump"><b></b><small></small></div></div>
+  <div id="stage"><div id="segLabel"></div><div id="segBody"></div><div id="segProgress"></div><div id="bump"><b></b><small></small></div></div>
   <div id="side">
     <div class="card" id="rundown"><h3>Rundown <small id="rundownSub"></small></h3><div id="rundownList"></div></div>
     <div class="card" id="otherStudio"><h3 id="otherTitle">Across the hall</h3><div id="otherBody"></div></div>
@@ -1221,6 +1219,6 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=75"></script>
+<script src="desk.js?v=76"></script>
 </body>
 </html>

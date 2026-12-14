@@ -2203,17 +2203,7 @@
     await sleep(10000);
     el.classList.add('out'); await sleep(700); el.classList.remove('show', 'out'); busy = false;
   }
-  // ---- up next, and the bumper between segments
-  let upNextSeg = null, upNextTimer = 0;
-  function hideUpNext() { const u = $('upNext'); if (u) u.classList.remove('show'); }
-  function teaseNext() {
-    if (!cur || busy || segIdx >= segPlan.length) return; // (the block's end hands off or breaks for ads: nothing to tease)
-    const key = segPlan[segIdx], seg = SEGMENTS[key] ? SEGMENTS[key](cur) : null;
-    if (!seg || !seg.title) return;
-    upNextSeg = { key, seg, L: cur, at: Date.now() };
-    const u = $('upNext'); if (!u) return;
-    u.innerHTML = `<b>UP NEXT</b>${esc(seg.title)}`; u.classList.add('show');
-  }
+  // ---- the bumper between segments
   async function bumper(seg, swap) {
     const b = $('bump'); if (!b || reduceMotion()) return swap();
     b.querySelector('b').textContent = seg.title || ''; b.querySelector('small').textContent = cur ? shortName(cur) + ' ' + (modeName(cur.studio) || showName(cur)) : '';
@@ -2238,9 +2228,7 @@
     }
     if (segIdx === 0 && phaseOf(cur) === 'championship') await champIntro(cur);
     const key = segPlan[segIdx++];
-    // (the segment teased as "up next" a few seconds ago is the one that airs, title and all)
-    const seg = upNextSeg && upNextSeg.key === key && upNextSeg.L === cur && Date.now() - upNextSeg.at < 30000 ? upNextSeg.seg : SEGMENTS[key](cur);
-    upNextSeg = null; hideUpNext();
+    const seg = SEGMENTS[key](cur);
     if (!seg) return nextSegment();
     if (quietNow(cur) && QUIET_EXTRA.includes(key) && !seg._quiet) { seg._quiet = true; seg.dur = Math.round(seg.dur * 1.15); } // (quiet times: a little longer with the stories)
     let bumped = false;
@@ -2253,7 +2241,6 @@
     prepareUpcoming3D();
     segStarted = Date.now(); segDur = seg.dur;
     segTimer = setTimeout(nextSegment, seg.dur);
-    clearTimeout(upNextTimer); upNextTimer = setTimeout(teaseNext, Math.max(4000, seg.dur - 6500)); // ("up next" a few seconds before the end)
   }
 
   // ------------------------------------------------------------------ commercial break
@@ -2687,7 +2674,7 @@
   // (the caller then just times it; see nextSegment).
   async function handoff(toL, opts) {
     if (!toL || toL === cur) return false;
-    busy = true; lastHandoffAt = Date.now(); upNextSeg = null; hideUpNext();
+    busy = true; lastHandoffAt = Date.now();
     const fromAd = opts && opts.fromAd;
     const line = Lines.handoff(cur.studio, { L2: toL.name });
     // Coming out of a commercial there's nothing to talk over: go straight to
