@@ -756,6 +756,19 @@ html:not([data-lite]) #stage, html:not([data-lite]) .card, html:not([data-lite])
 /* ---- holiday sets (season-look.js sets html[data-seasonal-theme]; desk-fx.js sets data-holiday) ---- */
 #sl_canvas, #sl_fx, #sl_frost { display: none !important; } /* the site-wide particles; the desk draws its own inside the TV */
 #holidayFx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+/* live layer: the "On the field" card, and the ticker's extras */
+#otherStudio.field #otherBody { gap: 10px; padding-top: 10px; }
+.of-row { display: grid; gap: 4px; padding: 6px 10px; border-radius: 10px; background: var(--panel-2); border-left: 4px solid var(--oc); }
+.of-row.red { box-shadow: inset 0 0 0 2px rgba(225,29,46,.55); animation: ofPulse 1.6s ease-in-out infinite; }
+@keyframes ofPulse { 50% { box-shadow: inset 0 0 0 2px rgba(225,29,46,.15); } }
+.of-top { display: flex; align-items: center; gap: 8px; font: 700 15px var(--font-body); } .of-top img { width: 22px; height: 22px; object-fit: contain; } .of-top b { font: 800 16px var(--font-head); } .of-top span { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.of-rz { margin-left: auto; font: 800 10px var(--font-body); font-style: normal; letter-spacing: .1em; padding: 2px 6px; border-radius: 4px; background: #e11d2e; color: #fff; }
+.of-field { position: relative; height: 6px; border-radius: 3px; background: linear-gradient(90deg, color-mix(in srgb, var(--muted) 35%, transparent) 0 80%, rgba(225,29,46,.5) 80% 100%); } .of-field i { position: absolute; top: -3px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--oc); box-shadow: 0 0 0 2px var(--panel-2); transition: left .8s; }
+.of-who { font: 600 13px var(--font-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .of-who em { font-style: normal; color: var(--muted); }
+.tk-mv { margin-left: 6px; font-weight: 800; font-size: .8em; } .tk-mv.up { color: #3ddc84; } .tk-mv.dn { color: #ff5a6a; }
+.tk-rz { margin: 0 5px; padding: 1px 5px; border-radius: 4px; background: #e11d2e; color: #fff; font: 800 .62em var(--font-body); letter-spacing: .08em; vertical-align: .15em; }
+.tk-ic { margin-right: 6px; } .tk-ago { margin-left: 8px; font-size: .7em; opacity: .7; font-weight: 600; }
+#weatherFx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; transition: opacity 1.5s; }
 #stage, #side, #anchor { z-index: 1; }
 #top { z-index: 3; } /* the countdown, LIVE and clock always sit above the set dressing */
 /* month-long set dressing (desk-fx.js decorSvg): drawn over the panels' edges, under every overlay */
@@ -1051,7 +1064,7 @@ html[data-champ="on"] #tv::after { content: ''; position: absolute; inset: -30%;
 @media (max-width: 700px) { #controls { left: 10px; right: 10px; top: 10px; flex-wrap: wrap; justify-content: flex-end; } #controls select { max-width: 46vw; } }
 
 /* phones (light mode): no drifting glow blobs, no snow canvas, no striped sweep -- big layers, little to see at phone size */
-html[data-lite] #aurora, html[data-lite] #holidayFx { display: none !important; }
+html[data-lite] #aurora, html[data-lite] #holidayFx, html[data-lite] #weatherFx { display: none !important; }
 html[data-lite] #breaking .stripes { animation: none !important; }
 html[data-lite] #tickerRun { will-change: auto; }
 @media (prefers-reduced-motion: reduce) { .seg-in, #breaking .stripes, #live i { animation: none !important; } }
@@ -1103,9 +1116,9 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="season-look.js?v=4"></script>
 <script src="desk-lines.js?v=17"></script>
 <script src="desk-music.js?v=11"></script>
-<script src="desk-fx.js?v=6"></script>
+<script src="desk-fx.js?v=7"></script>
 <script src="upset-watch.js?v=1"></script>
-<script src="desk-data.js?v=14"></script>
+<script src="desk-data.js?v=15"></script>
 <script src="desk-records.js?v=2"></script>
 <script src="wp-chart.js?v=2"></script>
 <script src="desk-playoffs.js?v=2"></script>
@@ -1114,6 +1127,6 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=70"></script>
+<script src="desk.js?v=71"></script>
 </body>
 </html>

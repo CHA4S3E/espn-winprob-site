@@ -159,7 +159,38 @@
     if (!live && h === 4 && Date.now() - loadedAt > 3 * 3600 * 1000) location.reload();
   }, 10 * 60 * 1000);
 
+  // ---------------------------------------------------------------- weather on the set
+  // Snow or rain falling softly across the set when a game that matters is being played in it (the desk
+  // decides which). Its own canvas, so it never fights the holiday decor; off in lite mode and reduced motion.
+  let wcv = null, wraf = 0, wkind = null, wparts = [];
+  function weather(kind) {
+    const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    kind = kind === 'snow' || kind === 'rain' ? kind : null;
+    if (kind === wkind) return; wkind = kind;
+    cancelAnimationFrame(wraf); wparts = [];
+    if (wcv) wcv.style.opacity = '0';
+    if (!kind || reduce) return;
+    if (!wcv) { wcv = document.createElement('canvas'); wcv.id = 'weatherFx'; wcv.width = W; wcv.height = H; const tv = document.getElementById('tv'); tv.insertBefore(wcv, tv.firstChild); }
+    wcv.style.opacity = '1';
+    const mk = (top) => kind === 'snow' ? { x: Math.random() * W, y: top ? Math.random() * H : -10, v: 0.5 + Math.random() * 1.1, s: 1.2 + Math.random() * 2.4, ph: Math.random() * 6, a: 0.35 + Math.random() * 0.45 }
+      : { x: Math.random() * (W + 300) - 150, y: top ? Math.random() * H : -40, v: 16 + Math.random() * 8, l: 14 + Math.random() * 16, a: 0.12 + Math.random() * 0.18 };
+    wparts = Array.from({ length: kind === 'snow' ? 140 : 170 }, () => mk(true));
+    const x = wcv.getContext('2d');
+    const frame = (ts) => {
+      const t = ts / 1000, light = root.dataset.daypart !== 'night';
+      x.clearRect(0, 0, W, H);
+      for (const p of wparts) {
+        if (kind === 'snow') { p.y += p.v; p.x += Math.sin(t * 0.7 + p.ph) * 0.4; if (p.y > H + 10) Object.assign(p, mk(false)); x.globalAlpha = p.a; x.fillStyle = light ? '#9db8e0' : '#ffffff'; x.beginPath(); x.arc(p.x, p.y, p.s, 0, 7); x.fill(); }
+        else { p.y += p.v; p.x -= p.v * 0.18; if (p.y > H + 40) Object.assign(p, mk(false)); x.globalAlpha = p.a; x.strokeStyle = light ? '#6f8fb8' : '#bcd4ff'; x.lineWidth = 1.2; x.beginPath(); x.moveTo(p.x, p.y); x.lineTo(p.x + p.l * 0.18, p.y - p.l); x.stroke(); }
+      }
+      x.globalAlpha = 1;
+      wraf = requestAnimationFrame(frame);
+    };
+    wraf = requestAnimationFrame(frame);
+  }
+
   window.DeskFx = {
+    weather,
     holidayTag: (studio) => { const h = HOLIDAY[theme()]; return h ? h.tag[studio === 'casual' ? 'casual' : 'pro'] : ''; },
     holiday: theme, applyHoliday, wake, resize, refreshResult, onOnline: null, onHoliday: null,
   };
