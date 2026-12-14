@@ -377,6 +377,7 @@
   }
   const thin = (arr, n) => (arr.length <= n ? arr : Array.from({ length: n }, (_, i) => arr[Math.round(i * (arr.length - 1) / (n - 1))]));
   const TD_KIND = { pass_td: 'TD pass', rush_td: 'rushing TD', rec_td: 'TD catch' };
+  const flashSeen = new Set(); // (flashback moments already told, so the next one is different)
   const lastShown = new Map(), lastSpot = new Map(); // lastSpot: the game the previous spotlight featured, per league
   function heat(m) {
     if (m.done) return -100;
@@ -1434,6 +1435,168 @@
         : `Can ${t.name} do it? Run the rest ${N.toLocaleString()} times with their guys' real games: they win ${Math.round(pct)}%!`;
       return { key: 'pastodds', matchup: m, rim: [t.color, l.color], pinIds: [m.id], title: Lines.segmentTitle('pastodds', voice(L)), html, dur: 19000, line };
     },
+    // ---- stories the desk writes itself
+    // Points that mattered: every point this week sorted by the moment it came -- while the game was close
+    // (clutch), in between, or after it was decided (garbage time).
+    garbage(L) {
+      const rows = new Map();
+      for (const m of L.matchups) { const s = m.series; if (s.length < 3) continue;
+        for (let i = 1; i < s.length; i++) { const p = s[i - 1], q = s[i], lead = Math.max(p.wp, 100 - p.wp), k = lead >= 97 ? 'g' : lead <= 75 ? 'c' : 'm';
+          for (const [id, d] of [[m.home, q.hs - p.hs], [m.away, q.as - p.as]]) { if (d <= 0.05) continue; const r = rows.get(id) || { c: 0, m: 0, g: 0 }; r[k] += d; rows.set(id, r); } } }
+      const list = [...rows.entries()].map(([id, r]) => ({ id, ...r, tot: r.c + r.m + r.g })).filter((x) => x.tot > 20 && L.teams[x.id]);
+      if (list.length < 4 || !list.some((x) => x.g >= 8)) return null;
+      list.sort((a, b) => b.c / b.tot - a.c / a.tot);
+      const max = Math.max(...list.map((x) => x.tot)), pro = voice(L) === 'pro';
+      const row = (x) => { const t = T(L, x.id), w = (v) => (v / max * 100).toFixed(1);
+        return `<div class="gb-row"><span class="mv-t">${icon(t)}<b style="color:${esc(t.color)}">${esc(t.name)}</b></span><span class="gb-bar"><i class="c" style="width:${w(x.c)}%;background:${esc(t.color)}"></i><i class="m" style="width:${w(x.m)}%;background:${esc(t.color)}"></i><i class="g" style="width:${w(x.g)}%"></i></span><span class="gb-v"><b>${fmt(x.c)}</b> clutch${x.g >= 1 ? ` · ${fmt(x.g)} garbage` : ''}</span></div>`; };
+      const html = `<div class="mv-sub">This week's points, by when they came: <span class="gb-k c"></span> while the game was close (within 75%) · <span class="gb-k m"></span> in between · <span class="gb-k g"></span> after it was decided (97%+)</div>${list.slice(0, 12).map(row).join('')}`;
+      const cl = list[0], gb = list.slice().sort((a, b) => b.g - a.g)[0];
+      const line = pro ? `${T(L, cl.id).name} scored when it counted: ${Math.round(cl.c / cl.tot * 100)}% of their points came in a close game. ${T(L, gb.id).name} piled up ${fmt(gb.g)} in garbage time.` : `Clutch award: ${T(L, cl.id).name}. Garbage-time king: ${T(L, gb.id).name}, ${fmt(gb.g)} points that didn't matter!`;
+      return { key: 'garbage', title: Lines.segmentTitle('garbage', voice(L)), html, dur: 16000, line };
+    },
+    // Chasing history: teams (and players) on pace for a record -- the league's best week ever, this season's
+    // best, their own best -- with how far there is to go.
+    chase(L) {
+      const book = window.DeskRecords && DeskRecords.book(L), S = window.DeskStats && DeskStats.season(L); if (!book) return null;
+      const hi = (book.records || []).find((r) => r.key === 'high');
+      let sHi = 0, sWho = null; if (S) for (const [id, t] of S.teams) for (const v of t.score.values()) if (v > sHi) { sHi = v; sWho = id; }
+      const rows = [];
+      for (const m of L.matchups) { if (!begun(L, m)) continue;
+        for (const [id, s, x] of [[m.home, m.hs, m.hx], [m.away, m.as, m.ax]]) { if (!L.teams[id]) continue; const pace = m.done ? s : x, own = S && S.teams.get(id) ? Math.max(0, ...S.teams.get(id).score.values()) : 0;
+          const marks = [hi && { k: 'League record', v: hi.value, sub: `${hi.who}, ${hi.when}` }, sHi && { k: 'Best this season', v: sHi, sub: sWho ? T(L, sWho).name : '' }, own && { k: 'Their best this year', v: own, sub: '' }].filter(Boolean);
+          const mk = marks.filter((x2) => pace >= x2.v * 0.93).sort((a, b) => b.v - a.v)[0]; if (mk) rows.push({ t: T(L, id), s, pace, mk, done: m.done }); } }
+      // a player's best single game in league history
+      const AT = window.DeskStats && DeskStats.allTime(L), best = AT && AT.topGames && AT.topGames[0];
+      if (best) for (const [id, ps] of L.lineups) for (const p of ps) { if (p.bench || !L.teams[id]) continue; const fin = (Number(p.pts) || 0) + D.pointsLeft(p);
+        if (fin >= best.v * 0.85 && p.g !== 'pre') rows.push({ t: T(L, id), pl: p, s: Number(p.pts) || 0, pace: fin, mk: { k: 'Best game by a player, ever', v: best.v, sub: `${best.p.n}, ${best.year} Wk ${best.week}` }, done: p.g === 'post' }); }
+      if (!rows.length) return null;
+      rows.sort((a, b) => b.pace / b.mk.v - a.pace / a.mk.v);
+      const pro = voice(L) === 'pro';
+      const row = (r) => { const top = Math.max(r.mk.v, r.pace) * 1.04, X = (v) => (v / top * 100).toFixed(1);
+        return `<div class="ch-row" style="--c:${esc(r.t.color)}"><span class="mv-t">${icon(r.t)}<span><b>${esc(r.pl ? r.pl.n : r.t.name)}</b><em>${r.pl ? esc(r.t.name) + ' · ' : ''}${esc(r.mk.k)}: ${fmt(r.mk.v)}${r.mk.sub ? ' (' + esc(r.mk.sub) + ')' : ''}</em></span></span>
+          <span class="ch-bar"><i class="now" style="width:${X(r.s)}%"></i>${r.done ? '' : `<i class="pace" style="left:${X(r.pace)}%"></i>`}<i class="mark" style="left:${X(r.mk.v)}%"></i></span>
+          <span class="ch-v"><b>${fmt(r.s)}</b>${r.done ? (r.s >= r.mk.v ? ' <em class="ch-new">NEW MARK</em>' : ' final') : ` on pace for <b>${fmt(r.pace)}</b>`}</span></div>`; };
+      const html = `<div class="mv-sub">Who's chasing a record this week: the bar is their score, the dot where they're on pace to finish, the line the mark to beat</div>${rows.slice(0, 7).map(row).join('')}`;
+      const r0 = rows[0], who = r0.pl ? r0.pl.n : r0.t.name;
+      const line = pro ? `${who} ${r0.done ? 'finished at' : 'is on pace for'} ${fmt(r0.done ? r0.s : r0.pace)}. The ${r0.mk.k.toLowerCase()} is ${fmt(r0.mk.v)}.` : `${who} is chasing history! ${fmt(r0.mk.v)} is the number to beat.`;
+      return { key: 'chase', title: Lines.segmentTitle('chase', voice(L)), html, dur: 16000, line };
+    },
+    // Manager tendencies (by team): who sets the best lineup, who leaves the most on the bench, who streams
+    // defenses, who never changes a thing, who can't stop tinkering.
+    tendencies(L) {
+      const rows = (window.DeskAnalytics && DeskAnalytics.lineups ? DeskAnalytics.lineups(L) : []).filter((r) => r.week < L.week && L.teams[r.team_id]);
+      if (rows.length < 24) return null;
+      const POSN = { QB: 1, RB: 2, WR: 2, TE: 1, K: 1, 'D/ST': 1 }, FLEX = ['RB', 'WR', 'TE'];
+      const best = (ps) => { const pool = ps.slice().sort((x, y) => (Number(y.pts) || 0) - (Number(x.pts) || 0)), used = new Set(); let b = 0;
+        for (const [k, n] of Object.entries(POSN)) { let c = 0; for (const p of pool) { if (c >= n) break; if (p.pos === k && !used.has(p)) { used.add(p); b += Number(p.pts) || 0; c++; } } }
+        const fx = pool.find((p) => FLEX.includes(p.pos) && !used.has(p)); if (fx) b += Number(fx.pts) || 0; return b; };
+      const T2 = new Map();
+      for (const r of rows.slice().sort((a, b) => a.week - b.week)) { const ps = r.players || [], st = ps.filter((p) => !p.bench); if (st.length < 6) continue;
+        const t = T2.get(r.team_id) || { id: r.team_id, eff: [], lost: 0, dst: new Set(), starters: new Set(), changes: [], prev: null }; T2.set(r.team_id, t);
+        const sp = st.reduce((a, p) => a + (Number(p.pts) || 0), 0), bp = Math.max(sp, best(ps)); t.eff.push(bp > 0 ? sp / bp : 1); t.lost += bp - sp;
+        for (const p of st) { t.starters.add(p.id); if (p.pos === 'D/ST') t.dst.add(p.id); }
+        const ids = new Set(st.map((p) => p.id)); if (t.prev) t.changes.push([...ids].filter((x) => !t.prev.has(x)).length); t.prev = ids; }
+      const ts = [...T2.values()].filter((t) => t.eff.length >= 4).map((t) => ({ ...t, effA: t.eff.reduce((a, b) => a + b, 0) / t.eff.length, chg: t.changes.length ? t.changes.reduce((a, b) => a + b, 0) / t.changes.length : 0 }));
+      if (ts.length < 4) return null;
+      const top = (f, asc) => ts.slice().sort((a, b) => (asc ? f(a) - f(b) : f(b) - f(a)))[0], pro = voice(L) === 'pro';
+      const cards = [
+        { k: pro ? 'LINEUP SAVANT' : 'BIG BRAIN', t: top((x) => x.effA), v: (x) => `${Math.round(x.effA * 100)}% of their best possible lineup, on average` },
+        { k: pro ? 'BENCH REGRETS' : 'SHOULD’VE STARTED HIM', t: top((x) => x.lost), v: (x) => `${fmt(x.lost)} points left on the bench this season` },
+        { k: pro ? 'THE STREAMER' : 'D/ST OF THE WEEK CLUB', t: top((x) => x.dst.size), v: (x) => `${x.dst.size} different defenses started` },
+        { k: pro ? 'SET IT AND FORGET IT' : 'NEVER CHANGES A THING', t: top((x) => x.chg, true), v: (x) => `${x.chg.toFixed(1)} lineup changes a week` },
+        { k: pro ? 'THE TINKERER' : 'CAN’T STOP TOUCHING IT', t: top((x) => x.chg), v: (x) => `${x.chg.toFixed(1)} lineup changes a week` },
+        { k: pro ? 'DEEPEST ROSTER' : 'EVERYBODY GETS A TURN', t: top((x) => x.starters.size), v: (x) => `${x.starters.size} different starters this season` },
+      ];
+      const html = `<div class="mv-sub">How each team has run its lineup this season (through Week ${L.week - 1})</div><div class="td-grid">${cards.map((c, i) => { const t = T(L, c.t.id); return `<div class="td-c" style="--c:${esc(t.color)};--k:${i}"><small>${c.k}</small><span class="td-t">${icon(t)}<b>${esc(t.name)}</b></span><em>${esc(c.v(c.t))}</em></div>`; }).join('')}</div>`;
+      const a = cards[0], b = cards[1];
+      const line = pro ? `${T(L, a.t.id).name} set the best lineups in the league. ${T(L, b.t.id).name} have left ${fmt(b.t.lost)} points on the bench.` : `Big brain award: ${T(L, a.t.id).name}. And ${T(L, b.t.id).name}... ${fmt(b.t.lost)} bench points. Yikes.`;
+      return { key: 'tendencies', title: Lines.segmentTitle('tendencies', voice(L)), html, dur: 18000, line };
+    },
+    // On this day: one moment from this same week in a past season, told big, and two more alongside.
+    flashback(L) {
+      const TW = window.DeskStats && DeskStats.thisWeek(L); if (!TW || !TW.years.length) return null;
+      const moments = [];
+      for (const y of TW.years) { const ago = L.year - y.year;
+        if (y.high) moments.push({ y: y.year, ago, k: 'high', a: y.high.k, b: y.high.o, text: (A, B) => `${A} dropped <b>${fmt(y.high.s)}</b> on ${B}` });
+        if (y.close) moments.push({ y: y.year, ago, k: 'close', a: y.close.k, b: y.close.o, text: (A, B) => `${A} ${y.close.s - y.close.os < 5 ? 'edged' : 'beat'} ${B} by <b>${(y.close.s - y.close.os).toFixed(y.close.s - y.close.os < 1 ? 2 : 1)}</b>` });
+        if (y.blow) moments.push({ y: y.year, ago, k: 'blow', a: y.blow.k, b: y.blow.o, text: (A, B) => `${A} crushed ${B} by <b>${fmt(y.blow.s - y.blow.os)}</b>` }); }
+      if (!moments.length) return null;
+      const fresh = moments.filter((x) => !flashSeen.has(L.id + x.y + x.k)), pool = fresh.length ? fresh : moments, main = pool[Math.floor(Math.random() * pool.length)];
+      const nm = (k) => { const t = anyTeam(L, k); return `<span style="color:${esc(t.color)}">${esc(t.name)}</span>`; };
+      const side = moments.filter((x) => x !== main).slice(0, 2);
+      const agoTxt = (n) => (n === 1 ? 'ONE YEAR AGO' : n === 2 ? 'TWO YEARS AGO' : `${n} YEARS AGO`) + ' THIS WEEK';
+      const html = `<div class="fb-main" style="--c:${esc(anyTeam(L, main.a).color)}"><small>${agoTxt(main.ago)} · WEEK ${TW.week}, ${main.y}</small><div class="fb-t">${main.text(nm(main.a), nm(main.b))}</div></div>
+        <div class="fb-side">${side.map((x) => `<div class="fb-s"><small>${x.y} · Week ${TW.week}</small><div>${x.text(nm(x.a), nm(x.b))}</div></div>`).join('')}</div>`;
+      const A = anyTeam(L, main.a).name, B = anyTeam(L, main.b).name;
+      const line = voice(L) === 'pro' ? `${main.ago === 1 ? 'One year' : main.ago + ' years'} ago this week: ${main.text(A, B).replace(/<[^>]+>/g, '')}.` : `Flashback! ${main.text(A, B).replace(/<[^>]+>/g, '')}. Remember that?`;
+      return { key: 'flashback', title: Lines.segmentTitle('flashback', voice(L)), html, dur: 15000, line, after() { flashSeen.add(L.id + main.y + main.k); } };
+    },
+    // Season arcs: the stretches that turned a season around -- "6-1 since Week 8" -- with each week as a dot.
+    arcs(L) {
+      const S = window.DeskStats && DeskStats.season(L); if (!S || S.weeks.length < 6) return null;
+      const out = [];
+      for (const [id, t] of S.teams) { if (!L.teams[id]) continue; const res = S.weeks.map((w) => t.res.get(w) || null);
+        let best = null;
+        for (let k = 3; k <= res.length - 4; k++) { const b = res.slice(0, k).filter(Boolean), a = res.slice(k).filter(Boolean); if (b.length < 3 || a.length < 4) continue;
+          const pct = (arr) => arr.filter((x) => x === 'W').length / arr.length + arr.filter((x) => x === 'T').length / arr.length / 2, d = pct(a) - pct(b);
+          if (Math.abs(d) >= 0.35 && (!best || Math.abs(d) > Math.abs(best.d) || (Math.abs(d) === Math.abs(best.d) && a.length > best.a.length))) best = { k, d, a, b }; }
+        if (best) out.push({ id, res, ...best }); }
+      if (out.length < 2) return null;
+      out.sort((a, b) => Math.abs(b.d) - Math.abs(a.d));
+      const rec = (arr) => `${arr.filter((x) => x === 'W').length}-${arr.filter((x) => x === 'L').length}${arr.some((x) => x === 'T') ? '-' + arr.filter((x) => x === 'T').length : ''}`;
+      const row = (x) => { const t = T(L, x.id), up = x.d > 0;
+        return `<div class="ar-row" style="--c:${esc(t.color)}"><span class="mv-t">${icon(t)}<span><b style="color:${esc(t.color)}">${esc(t.name)}</b><em>${up ? '▲' : '▼'} ${rec(x.a)} since Week ${S.weeks[x.k]} · ${rec(x.b)} before</em></span></span>
+          <span class="ar-dots">${x.res.map((r, i) => `<i class="${r === 'W' ? 'w' : r === 'L' ? 'l' : 't'}${i >= x.k ? ' in' : ''}" title="Wk ${S.weeks[i]}"></i>`).join('')}</span></div>`; };
+      const html = `<div class="mv-sub">The stretches that turned seasons around · each dot is a week (filled: a win), the bright ones the stretch</div>${out.slice(0, 6).map(row).join('')}`;
+      const o = out[0], t0 = T(L, o.id);
+      const line = voice(L) === 'pro' ? `${t0.name} are ${rec(o.a)} since Week ${S.weeks[o.k]}, after starting ${rec(o.b)}.` : `${t0.name} ${o.d > 0 ? 'turned it all around' : 'fell off a cliff'}: ${rec(o.a)} since Week ${S.weeks[o.k]}!`;
+      return { key: 'arcs', title: Lines.segmentTitle('arcs', voice(L)), html, dur: 17000, line };
+    },
+    // Pickups: the recent waiver adds, and how they've paid off since (and a drop that came back to bite).
+    pickups(L) {
+      const tx = (L.txns || []).filter((t) => Date.now() - Date.parse(t.ts) < 35 * 86400000); if (!tx.length) return null;
+      const rows = (window.DeskAnalytics && DeskAnalytics.lineups ? DeskAnalytics.lineups(L) : []);
+      const since = (pid, team, ts) => { const wk0 = L.week - Math.floor((Date.now() - Date.parse(ts)) / (7 * 86400000)); let st = 0, bn = 0, n = 0;
+        for (const r of rows) if (r.team_id === team && r.week >= wk0 && r.week < L.week) for (const p of r.players || []) if (String(p.id) === String(pid)) { n++; if (p.bench) bn += Number(p.pts) || 0; else st += Number(p.pts) || 0; }
+        const now = (L.lineups.get(team) || []).find((p) => String(p.id) === String(pid)); const tw = now ? Number(now.pts) || 0 : 0; if (now) { if (now.bench) bn += tw; else st += tw; }
+        return { st, bn, n, tw, now }; };
+      const adds = [], drops = [];
+      for (const t of tx) for (const it of t.items || []) {
+        if (it.type === 'ADD' && it.to_team_id && L.teams[it.to_team_id]) { const s2 = since(it.player_id, it.to_team_id, t.ts); adds.push({ it, t, team: it.to_team_id, ...s2 }); }
+        if (it.type === 'DROP' && it.from_team_id && L.teams[it.from_team_id]) { for (const [tid, ps] of L.lineups) { if (tid === it.from_team_id) continue; const p = ps.find((x) => String(x.id) === String(it.player_id)); if (p && !p.bench && Number(p.pts) >= 15) drops.push({ it, from: it.from_team_id, to: tid, p }); } } }
+      const good = adds.filter((a) => a.st + a.bn > 0).sort((a, b) => b.st - a.st).slice(0, 5);
+      if (!good.length && !drops.length) return null;
+      const pro = voice(L) === 'pro';
+      const row = (a) => { const t = T(L, a.team);
+        return `<div class="pk-row" style="--c:${esc(t.color)}"><span class="mv-t">${icon(t)}<span><b>${esc(a.it.name)}</b><em>${esc(a.it.pos || '')} · ${esc(a.it.pro || '')} · picked up by ${esc(t.name)} ${esc(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric' }).format(new Date(a.t.ts)))}</em></span></span>
+          <span class="pk-v"><b>${fmt(a.st)}</b><small>started pts since</small></span><span class="pk-v"><b>${fmt(a.bn)}</b><small>on the bench</small></span><span class="pk-v"><b>${a.now ? fmt(a.tw) : '—'}</b><small>this week</small></span></div>`; };
+      const dr = drops.sort((a, b) => Number(b.p.pts) - Number(a.p.pts))[0];
+      const html = `<div class="mv-sub">Recent waiver pickups, and what they've done for their new teams</div>${good.map(row).join('')}${dr ? `<div class="pk-drop">${pro ? 'The one that got away' : 'Ouch'}: ${esc(T(L, dr.from).name)} dropped <b>${esc(dr.p.n)}</b>, who has <b>${fmt(dr.p.pts)}</b> this week for ${esc(T(L, dr.to).name)}.</div>` : ''}`;
+      const g0 = good[0];
+      const line = g0 ? (pro ? `Waiver wire watch: ${g0.it.name} has given ${T(L, g0.team).name} ${fmt(g0.st)} points as a starter since they picked him up.` : `Best pickup? ${g0.it.name}! ${fmt(g0.st)} points for ${T(L, g0.team).name} since they grabbed him.`) : `${T(L, dr.from).name} let ${dr.p.n} go. He has ${fmt(dr.p.pts)} this week for ${T(L, dr.to).name}.`;
+      return { key: 'pickups', title: Lines.segmentTitle('pickups', voice(L)), html, dur: 16000, line };
+    },
+    // What if: the bench player who would have flipped a game -- "if the Crabs had started Darnold, they'd be winning".
+    whatif(L) {
+      const out = [], FL = ['RB', 'WR', 'TE'];
+      for (const m of L.matchups) { if (!begun(L, m)) continue;
+        for (const [id, s, os] of [[m.home, m.hs, m.as], [m.away, m.as, m.hs]]) { const def = os - s; if (def <= 0 || !L.teams[id]) continue;
+          const ps = L.lineups.get(id) || [], bench = ps.filter((p) => p.bench && (p.g === 'post' || p.g === 'in')), st = ps.filter((p) => !p.bench && (p.g === 'post' || p.g === 'in'));
+          let best = null;
+          for (const b of bench) for (const x of st) { if (!(b.pos === x.pos || (FL.includes(b.pos) && FL.includes(x.pos)))) continue; const gain = (Number(b.pts) || 0) - (Number(x.pts) || 0); if (gain > def && (!best || gain > best.gain)) best = { b, x, gain }; }
+          if (best) out.push({ m, id, def, ...best }); } }
+      if (!out.length) return null;
+      out.sort((a, b) => (b.gain - b.def) - (a.gain - a.def));
+      const pro = voice(L) === 'pro';
+      const row = (r) => { const t = T(L, r.id), o = T(L, r.id === r.m.home ? r.m.away : r.m.home), live = !r.m.done;
+        return `<div class="wi-row" style="--c:${esc(t.color)}"><span class="mv-t">${icon(t)}<span><b>${esc(t.name)}</b><em>${live ? 'trail' : 'lost to'} ${esc(o.name)} by ${fmt(r.def)}</em></span></span>
+          <span class="wi-swap"><span><b>${esc(r.b.n)}</b><em>${fmt(r.b.pts)} on the bench</em></span><i>⇄</i><span><b>${esc(r.x.n)}</b><em>${fmt(r.x.pts)} started</em></span></span>
+          <span class="wi-v">${live ? 'would lead' : 'would have won'} by <b>${fmt(r.gain - r.def)}</b></span></div>`; };
+      const html = `<div class="mv-sub">One lineup decision that would have flipped the game: a bench player who outscored a starter by more than the margin</div>${out.slice(0, 6).map(row).join('')}`;
+      const r0 = out[0], t0 = T(L, r0.id);
+      const line = pro ? `If ${t0.name} had started ${r0.b.n} over ${r0.x.n}, they'd ${r0.m.done ? 'have won' : 'be winning'} by ${fmt(r0.gain - r0.def)}.` : `Oof. ${t0.name} benched ${r0.b.n}. Start him and they ${r0.m.done ? 'win' : 'lead'} by ${fmt(r0.gain - r0.def)}!`;
+      return { key: 'whatif', title: Lines.segmentTitle('whatif', voice(L)), html, dur: 16000, line };
+    },
     // ---- game moments
     // Last player standing: a game that comes down to one or two players. Everything about them, live: his game,
     // whether he's on the field, his line, his points, what he needs, and how often his real games got there.
@@ -1891,8 +2054,9 @@
     // comes down to one or two players, that player (every few segments, live)
     if (SEGMENTS.halftime(L)) plan.unshift('halftime');
     if (SEGMENTS.watching(L)) plan.splice(plan[0] === 'halftime' ? 1 : 0, 0, 'watching');
-    if (SEGMENTS.laststand(L)) { plan.unshift('laststand'); for (let i = 4; i < plan.length; i += 4) plan.splice(i, 0, 'laststand'); }
-    if (L.matchups.some((m) => inPlay(L, m))) plan.push('cbmath', 'cbmath');
+    if (SEGMENTS.laststand(L)) { plan.unshift('laststand'); for (let i = 5, n = 1; i < plan.length && n < 4; i += 5, n++) plan.splice(i, 0, 'laststand'); } // (every fifth segment, four times a block at most)
+    if (L.matchups.some((m) => inPlay(L, m))) plan.push('cbmath', 'cbmath', 'chase', 'whatif');
+    else plan.push(...(mode === 'pregame' ? ['arcs', 'tendencies', 'flashback', 'pickups'] : ['garbage', 'whatif', 'chase', 'arcs', 'tendencies', 'flashback', 'pickups']));
     // quiet times (nothing on in the NFL, no fantasy game in play): the live charts that wouldn't move step
     // aside, and the show leans on its longer stories -- history, records, the season's arcs
     if (quietNow(L)) plan = plan.filter((k) => !LIVE_ONLY.has(k)).concat(QUIET_EXTRA);
@@ -3340,7 +3504,7 @@
   // rebuilt mid-segment -- some pick their content at random, and one is tied to a matchup, so a rebuild
   // would swap what's on screen halfway through.
   const REPLAYS = new Set(['story', 'lapse', 'curvelapse', 'race']); // (animated from the start every time they're shown)
-  const NO_REFRESH = new Set(['cbmath', 'watching', 'halftime', 'pastodds', 'since', 'movers', 'momentum', 'drift', 'story', 'lapse', 'curvelapse', 'oddsday', 'race', 'recap', 'records', 'power', 'swap', 'form', 'mvps', 'positions', 'history', 'hall', 'dyk', 'breakdown', 'stakes', 'leaders', 'drama', 'comebacks', 'timing', 'lineupiq', 'projections', 'moves', 'reportcards', 'transactions', 'news']);
+  const NO_REFRESH = new Set(['garbage', 'chase', 'tendencies', 'flashback', 'arcs', 'pickups', 'whatif', 'cbmath', 'watching', 'halftime', 'pastodds', 'since', 'movers', 'momentum', 'drift', 'story', 'lapse', 'curvelapse', 'oddsday', 'race', 'recap', 'records', 'power', 'swap', 'form', 'mvps', 'positions', 'history', 'hall', 'dyk', 'breakdown', 'stakes', 'leaders', 'drama', 'comebacks', 'timing', 'lineupiq', 'projections', 'moves', 'reportcards', 'transactions', 'news']);
   function refreshSegment() {
     const c = currentSeg;
     if (!c || busy || c.leagueId !== cur.id || NO_REFRESH.has(c.key) || !SEGMENTS[c.key]) return;
