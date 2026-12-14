@@ -2483,7 +2483,11 @@
   }
   function makeStory(group, impacts) {
     const lead = group.slice().sort((a, b) => b.priority - a.priority)[0];
-    const type = lead.kind === 'news' ? 'news' : lead.kind === 'player_injury' ? 'injury' : TD_KINDS.has(lead.kind) ? 'score' : 'play';
+    // (bad plays get their own type: lumped in with 'play' they were written up as big plays -- "DJ Moore delivers" for a fumble)
+    const negCorr = lead.kind === 'player_stat_correction' && lead.detail && lead.detail.old != null && Number(lead.pts) < Number(lead.detail.old);
+    const type = lead.kind === 'news' ? 'news' : lead.kind === 'player_injury' ? 'injury' : TD_KINDS.has(lead.kind) ? 'score'
+      : /^player_(interception|fumble|dud)$/.test(lead.kind) || negCorr ? 'bad' : lead.kind === 'player_stat_correction' ? 'correction' : 'play';
+    const WHAT = { player_interception: 'interception', player_fumble: 'fumble', player_dud: 'quiet game', player_stat_correction: 'stat correction' }[lead.kind] || 'play';
     const leaguesHit = [...new Set(impacts.map((x) => x.L))];
     // Players: "Allen to Cook" for a passing touchdown caught by a different player.
     const pass = group.find((e) => e.kind === 'player_pass_td'), rec = group.find((e) => e.kind === 'player_rec_td');
@@ -2500,7 +2504,7 @@
     // Two teams in the same game both helped by one play (QB on one side, receiver on the other).
     const same = [];
     for (let i = 0; i < impacts.length; i++) for (let j = i + 1; j < impacts.length; j++) { const a = impacts[i], b = impacts[j]; if (a.m && b.m && a.L === b.L && a.m.id === b.m.id) same.push([a, b]); }
-    return { story: true, type, priority: pri, impacts, leagues: leaguesHit, PL, pids, pro: lead.pro || (lead.newsItem && lead.newsItem.pro), pid: pids.length === 1 ? pids[0] : null,
+    return { story: true, type, kind: lead.kind, WHAT, priority: pri, impacts, leagues: leaguesHit, PL, pids, pro: lead.pro || (lead.newsItem && lead.newsItem.pro), pid: pids.length === 1 ? pids[0] : null,
       S2: lead.detail && lead.detail.status ? String(lead.detail.status).replace('_', ' ').toLowerCase() : 'questionable', head: lead.newsItem ? lead.newsItem.head : '', newsItem: lead.newsItem || null, same, ts: Date.now() };
   }
   // What it means for each team, in a few words: "Raiderz (starting, 48% → 61%)".
@@ -2516,10 +2520,20 @@
     const pick = (a) => a[Math.floor(Math.random() * a.length)];
     const H = { score: pro ? [`${PL.toUpperCase()} SCORES FOR ${t.toUpperCase()}`, `TOUCHDOWN ${PL.toUpperCase()}`] : [`${PL.toUpperCase()} TD!`, `SIX FOR ${t.toUpperCase()}`],
       play: pro ? [`${PL.toUpperCase()} BIG PLAY`, `${PL.toUpperCase()} DELIVERS`] : [`${PL.toUpperCase()} WENT OFF`, `BIG PLAY, ${PL.toUpperCase()}`],
-      injury: pro ? [`${PL.toUpperCase()} ${st.S2.toUpperCase()}`] : [`UH OH: ${PL.toUpperCase()}`] };
+      injury: pro ? [`${PL.toUpperCase()} ${st.S2.toUpperCase()}`] : [`UH OH: ${PL.toUpperCase()}`],
+      bad: st.kind === 'player_fumble' ? (pro ? [`${PL.toUpperCase()} FUMBLES`, `COSTLY FUMBLE: ${PL.toUpperCase()}`] : [`BUTTERFINGERS, ${PL.toUpperCase()}`, `${PL.toUpperCase()} COUGHS IT UP`])
+        : st.kind === 'player_interception' ? (pro ? [`${PL.toUpperCase()} PICKED OFF`, `INTERCEPTED: ${PL.toUpperCase()}`] : [`OOF, ${PL.toUpperCase()} PICK`, `${PL.toUpperCase()} THREW IT AWAY`])
+        : st.kind === 'player_stat_correction' ? (pro ? [`STAT CORRECTION: ${PL.toUpperCase()}`] : [`POINTS TAKEN BACK: ${PL.toUpperCase()}`])
+        : (pro ? [`${PL.toUpperCase()} STRUGGLES`, `QUIET DAY FOR ${PL.toUpperCase()}`] : [`${PL.toUpperCase()} NO-SHOW`, `WHERE WAS ${PL.toUpperCase()}?`]),
+      correction: pro ? [`STAT CORRECTION: ${PL.toUpperCase()}`] : [`BONUS POINTS: ${PL.toUpperCase()}`] };
     const B = { score: pro ? [`${PL} finds the end zone for ${who}.`, `A ${st.pro || ''} touchdown from ${PL}, and ${who} cash in.`.replace('A  touchdown', 'A touchdown')] : [`${PL} scored! Good news for ${who}.`, `${PL} just found the end zone for ${who}!`],
       play: pro ? [`A big play from ${PL} moves ${who}.`, `${PL} breaks one, and ${who} benefit.`] : [`${PL} just made a big play for ${who}!`, `${PL} came through for ${who}.`],
-      injury: pro ? [`${PL} is ${st.S2}, a concern for ${who}.`] : [`${PL} is ${st.S2}. Not great for ${who}.`] };
+      injury: pro ? [`${PL} is ${st.S2}, a concern for ${who}.`] : [`${PL} is ${st.S2}. Not great for ${who}.`],
+      bad: st.kind === 'player_fumble' ? (pro ? [`${PL} puts it on the ground. That hurts ${who}.`, `A lost fumble from ${PL}, and it costs ${who}.`] : [`${PL} fumbled. Not ideal for ${who}.`, `${PL} lost the ball. Sorry, ${who}.`])
+        : st.kind === 'player_interception' ? (pro ? [`${PL} throws an interception, a setback for ${who}.`, `Picked off: ${PL}, and ${who} lose ground.`] : [`${PL} threw a pick. Rough for ${who}.`, `Interception, ${PL}. ${who} groan.`])
+        : st.kind === 'player_stat_correction' ? (pro ? [`A stat correction takes points away from ${PL}. That affects ${who}.`] : [`The stat folks took points back from ${PL}. Bad news for ${who}.`])
+        : (pro ? [`${PL} hasn't delivered, and it's costing ${who}.`, `A quiet day from ${PL} leaves ${who} short.`] : [`${PL} isn't showing up today. Rough for ${who}.`, `${PL} is having a day to forget. Sorry, ${who}.`]),
+      correction: pro ? [`A stat correction adds points for ${PL}, good news for ${who}.`] : [`${PL} just got some bonus points from a stat correction. Nice for ${who}!`] };
     const k = H[st.type] ? st.type : 'play', b = pick(B[k]);
     return { head: pick(H[k]), body: b, line: b };
   }
@@ -2536,7 +2550,7 @@
     }
     const WHERE = ims.length && new Set(ims.map((x) => x.L)).size > 1 ? 'both leagues' : `the ${(ims[0] || st.impacts[0]).L.name}`;
     // one team here: a plain single-team story ("1 teams" read badly); several: the multi-team lines
-    const w = ims.length === 1 ? singleStory(st, ims[0], v) : Lines.write('multi_' + st.type, v, { PL: st.PL, N: ims.length, WHERE, WHO: teamList(ims.map((x) => impactNote(x, st.type))), PRO: st.pro || '', S2: st.S2, HEAD: st.head.replace(/\.$/, '') });
+    const w = ims.length === 1 ? singleStory(st, ims[0], v) : Lines.write('multi_' + st.type, v, { WHAT: st.WHAT, PL: st.PL, N: ims.length, WHERE, WHO: teamList(ims.map((x) => impactNote(x, st.type))), PRO: st.pro || '', S2: st.S2, HEAD: st.head.replace(/\.$/, '') });
     if (w && others.length) { const names = teamList(others.map((x) => impactNote(x, st.type))), o = v === 'pro' ? ` In the ${others[0].L.name}, it also matters for ${names}.` : ` Over in the ${others[0].L.name}, ${names} feel${others.length === 1 ? 's' : ''} it too.`; w.body += o; w.line += o; }
     if (w && st.same.length) {
       const [a, b] = st.same[0];
@@ -2560,7 +2574,7 @@
     renderSide();
     if (lock !== 'auto' && !st.leagues.some((L) => L.id === lock)) return;
     if (st.priority >= 2) storyQ.push(st);
-    else if (st.priority >= 1 && w0) alertQ.push({ ev: { league: st.leagues.length > 1 ? null : st.leagues[0], kind: st.type === 'news' ? 'news' : 'player_' + st.type, pid: st.pid, pro: st.pro }, w: w0 });
+    else if (st.priority >= 1 && w0) alertQ.push({ ev: { league: st.leagues.length > 1 ? null : st.leagues[0], kind: st.type === 'news' ? 'news' : st.kind || 'player_' + st.type, pid: st.pid, pro: st.pro }, w: w0 });
   }
   function impactBoard(st, L) {
     // Only the presenting studio's teams (the same moment isn't shown twice, once per league);
@@ -2607,7 +2621,7 @@
     const fx = false;
     const el = $('breaking'), pro = voice(L) === 'pro';
     el.style.setProperty('--bt', st.impacts[0].team.color || '#e11d2e');
-    const what = { score: pro ? 'SCORING PLAY' : 'TOUCHDOWN', play: pro ? 'BREAKING' : 'BIG NEWS', injury: 'INJURY UPDATE', news: pro ? 'NEWS ALERT' : 'BIG NEWS' }[st.type];
+    const what = { score: pro ? 'SCORING PLAY' : 'TOUCHDOWN', play: pro ? 'BREAKING' : 'BIG NEWS', injury: 'INJURY UPDATE', news: pro ? 'NEWS ALERT' : 'BIG NEWS', bad: pro ? 'SETBACK' : 'UH OH', correction: 'STAT CORRECTION' }[st.type] || 'BREAKING';
     const nHere = st.leagues.includes(L) ? st.impacts.filter((x) => x.L === L).length : st.impacts.length;
     el.querySelector('.kick').textContent = st.type === 'news' && st.newsItem ? `${TIER_LABEL[st.newsItem.tier || 'league'][pro ? 0 : 1]} · ${nHere} ${nHere === 1 ? 'TEAM' : 'TEAMS'}` : `${what} · ${nHere} ${nHere === 1 ? 'TEAM' : 'TEAMS'}`;
     el.querySelector('.hd').textContent = w.head;
@@ -2618,7 +2632,7 @@
     el.querySelector('.meter').hidden = true;
     el.classList.add('board');
     el.classList.remove('out'); el.classList.add('show');
-    if (!fx) M.sting(st.type === 'injury' ? 'bad' : st.type === 'news' ? 'alert' : stingFor('player_rush_td'));
+    if (!fx) M.sting(st.type === 'injury' || st.type === 'bad' ? 'bad' : st.type === 'news' || st.type === 'correction' ? 'alert' : stingFor(st.kind || 'player_rush_td'));
     say(w.line);
     await sleep(9000 + 1300 * Math.min(4, st.impacts.length - 1));
     el.classList.add('out');
@@ -2866,6 +2880,9 @@
         .map((h) => Object.assign(h, { p: { n: 'Josh Allen', id: 3918298, pos: 'QB', tm: 'BUF' } }));
       if (type === 'news') evs.push({ league: A, kind: 'news', priority: 1, newsItem: { id: 'demo' + Date.now(), head: 'Bills say Josh Allen will start Sunday despite ankle soreness', desc: '', hits, pid: 3918298, pro: 'BUF' }, ts: Date.now() });
       else for (const h of hits) evs.push(base(h.L, h.teamId, h.L.matchups.find((x) => x.home === h.teamId || x.away === h.teamId), { kind: 'player_injury', priority: 2, detail: { status: 'QUESTIONABLE', proj: 21.4 } }));
+    } else if (type === 'fumble' || type === 'interception' || type === 'dud') { // a bad play for a player on several rosters
+      const k = 'player_' + type; evs.push(base(A, m1.home, m1, { kind: k, priority: 1, player: 'DJ Moore', pid: 3915416, pos: 'WR', pro: 'CHI' })); evs.push(base(A, m2.away, m2, { kind: k, priority: 1, player: 'DJ Moore', pid: 3915416, pos: 'WR', pro: 'CHI' }));
+      if (m3) evs.push(base(B, m3.home, m3, { kind: k, priority: 1, player: 'DJ Moore', pid: 3915416, pos: 'WR', pro: 'CHI' }));
     } else {
       evs.push(base(A, m1.home, m1, { kind: 'player_rush_td', priority: 2 }));
       evs.push(base(A, m2.away, m2, { kind: 'player_rush_td', priority: 2 }));
