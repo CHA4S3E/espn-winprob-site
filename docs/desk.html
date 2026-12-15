@@ -847,6 +847,66 @@ html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart
 #bigFx.fs .fs-plate { position: absolute; left: 50%; top: 742px; transform: translate(-50%, 20px); opacity: 0; display: grid; justify-items: center; gap: 4px; padding: 14px 40px 16px; border-radius: 18px; background: rgba(8,12,24,.88); border-bottom: 6px solid var(--c); color: #fff; white-space: nowrap; transition: opacity .3s .5s, transform .4s .5s; }
 #bigFx.fs.go .fs-plate { opacity: 1; transform: translate(-50%, 0); } #bigFx.fs .fs-plate b { font: italic 800 54px/1.05 'Barlow Condensed', sans-serif; text-transform: uppercase; } #bigFx.fs .fs-plate span { font: 700 22px 'Inter', sans-serif; color: rgba(255,255,255,.85); }
 #bigFx.fs.out .fs-stage, #bigFx.fs.out .fs-plate { opacity: 0; transition: opacity .35s; }
+/* ---- the field view (the side card while our players are on the field) */
+#otherStudio { transition: height .6s cubic-bezier(.2,.8,.2,1); } #otherStudio.field { height: 330px; }
+#otherStudio.field #otherBody { padding: 8px 16px 10px; }
+.fv { display: grid; gap: 6px; opacity: 0; transform: translateY(10px); transition: opacity .5s, transform .5s; } .fv.in { opacity: 1; transform: none; }
+.fv-top { display: flex; align-items: center; gap: 8px; min-width: 0; font: 700 14px var(--font-body); white-space: nowrap; }
+.fv-logo { width: 26px; height: 26px; object-fit: contain; } .fv-ball { font: 800 18px var(--font-head); color: var(--ot, var(--oc)); }
+.fv-dd { font-weight: 800; } .fv-spot { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.fv-rz { display: none; font: 800 10px var(--font-body); font-style: normal; letter-spacing: .12em; padding: 3px 7px; border-radius: 5px; background: #e11d2e; color: #fff; animation: devTag 1s ease-in-out infinite alternate; }
+.fv.rz .fv-rz { display: inline-block; } .fv-clock { margin-left: auto; font: 700 13px var(--font-body); font-style: normal; color: var(--muted); }
+/* the field: tilted turf in perspective */
+.fv-stage { position: relative; height: 150px; perspective: 560px; perspective-origin: 50% 0%; }
+.fv-turf { position: absolute; left: 2%; right: 2%; top: 6px; height: 134px; transform: rotateX(38deg); transform-origin: 50% 100%; transform-style: preserve-3d; border-radius: 8px; /* (no overflow clip: it would flatten the pin standing up off the turf) */
+  background: repeating-linear-gradient(90deg, #2d7a3c 0 4.1667%, #276e35 4.1667% 8.333%); box-shadow: 0 18px 30px rgba(0,0,0,.45), inset 0 0 0 2px rgba(255,255,255,.55); }
+/* end zones in team colors, names along them, goalposts at the back line */
+.fv-ez { position: absolute; top: 0; bottom: 0; width: 8.333%; display: grid; place-items: center; overflow: hidden; }
+.fv-ez.a { left: 0; border-radius: 8px 0 0 8px; background: repeating-linear-gradient(135deg, var(--ac) 0 10px, color-mix(in srgb, var(--ac) 80%, #000) 10px 20px); border-right: 2px solid rgba(255,255,255,.85); }
+.fv-ez.h { right: 0; border-radius: 0 8px 8px 0; background: repeating-linear-gradient(135deg, var(--hc) 0 10px, color-mix(in srgb, var(--hc) 80%, #000) 10px 20px); border-left: 2px solid rgba(255,255,255,.85); }
+.fv-ez span { writing-mode: vertical-rl; font: italic 900 15px/1 'Barlow Condensed', sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.6); white-space: nowrap; } .fv-ez.a span { transform: rotate(180deg); }
+.fv-ez::after { content: ''; position: absolute; top: 50%; width: 3px; height: 34px; margin-top: -17px; background: #ffd400; box-shadow: 0 0 8px #ffd400; } .fv-ez.a::after { left: 3px; } .fv-ez.h::after { right: 3px; }
+/* yard lines every 5 (brighter every 10), hash marks */
+.fv-play { position: absolute; left: 0; right: 0; top: 0; bottom: 0; transform-style: preserve-3d; }
+.fv-play::before { content: ''; position: absolute; left: 8.333%; right: 8.333%; top: 0; bottom: 0; background: repeating-linear-gradient(90deg, rgba(255,255,255,.75) 0 2px, transparent 2px 5%, rgba(255,255,255,.3) 5% calc(5% + 1px), transparent calc(5% + 1px) 10%); }
+.fv-hash { position: absolute; left: 8.333%; right: 8.333%; top: 38%; height: 24%; background: repeating-linear-gradient(90deg, rgba(255,255,255,.55) 0 1px, transparent 1px 1%); -webkit-mask: linear-gradient(transparent 0 0, #000 0 18%, transparent 18% 82%, #000 82%); mask: linear-gradient(#000 0 18%, transparent 18% 82%, #000 82%); }
+/* the red zone the offense is attacking (it pulses when they're in it), the drive, the lines */
+.fv-red { position: absolute; top: 0; bottom: 0; background: linear-gradient(90deg, rgba(225,29,46,.18), rgba(225,29,46,.3)); transition: left .6s, opacity .4s; opacity: .6; }
+.fv.rz .fv-red { animation: fvRed 1.4s ease-in-out infinite alternate; } @keyframes fvRed { to { background: rgba(225,29,46,.48); } }
+.fv-drive { position: absolute; top: 46%; height: 8%; transition: left .9s cubic-bezier(.3,.8,.3,1), width .9s cubic-bezier(.3,.8,.3,1), opacity .4s; }
+.fv-drive i { position: absolute; inset: 0; border-radius: 4px; background: repeating-linear-gradient(90deg, var(--oc) 0 10px, color-mix(in srgb, var(--oc) 55%, #fff) 10px 14px); background-size: 28px 100%; animation: fvMarch .8s linear infinite; box-shadow: 0 0 10px color-mix(in srgb, var(--oc) 70%, transparent); }
+.fv-drive.back i { animation-direction: reverse; } @keyframes fvMarch { to { background-position: 28px 0; } }
+.fv-drive::after { content: ''; position: absolute; right: -10px; top: 50%; margin-top: -9px; border: 9px solid transparent; border-left: 12px solid var(--oc); } .fv-drive.back::after { right: auto; left: -10px; border-left: 0; border-right: 12px solid var(--oc); }
+.fv-los, .fv-fd { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; transition: left .9s cubic-bezier(.3,.8,.3,1), opacity .4s; }
+.fv-los { background: #3d8bff; box-shadow: 0 0 10px #3d8bff; } .fv-fd { background: #ffd400; box-shadow: 0 0 12px #ffd400; animation: fvFd 1.6s ease-in-out infinite alternate; } @keyframes fvFd { to { box-shadow: 0 0 22px #ffd400; } }
+/* the ball: the offense's logo on a pin that stands up off the tilted turf, bobbing, with a pulsing ring */
+.fv-pin { position: absolute; top: 50%; width: 0; height: 0; transition: left .9s cubic-bezier(.3,.8,.3,1); transform-style: preserve-3d; z-index: 3; }
+.fv-ring { position: absolute; left: -22px; top: -9px; width: 44px; height: 18px; border-radius: 50%; border: 3px solid var(--oc); animation: fvRing 1.6s ease-out infinite; }
+@keyframes fvRing { from { transform: scale(.5); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+.fv-head { position: absolute; left: -24px; bottom: 0; width: 48px; height: 48px; transform-origin: 50% 100%; transform: rotateX(-38deg); animation: fvBob 1.8s ease-in-out infinite; }
+.fv-head::before { content: ''; position: absolute; inset: 0; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: #fff; box-shadow: 0 6px 14px rgba(0,0,0,.45), inset 0 0 0 3px var(--oc); }
+.fv-head img { position: absolute; left: 8px; top: 6px; width: 32px; height: 32px; object-fit: contain; }
+@keyframes fvBob { 50% { transform: rotateX(-38deg) translateY(-6px); } }
+.fv-pop { position: absolute; left: -40px; bottom: 54px; width: 80px; text-align: center; transform: rotateX(-38deg); font: 900 26px/1 'Barlow Condensed', sans-serif; color: #3ddc84; text-shadow: 0 2px 6px rgba(0,0,0,.7); opacity: 0; } .fv-pop.neg { color: #ff5a6a; }
+.fv-pop.go { animation: fvPop 1.8s ease-out both; } @keyframes fvPop { 0% { opacity: 0; transform: rotateX(-38deg) translateY(10px) scale(.6); } 20% { opacity: 1; transform: rotateX(-38deg) translateY(0) scale(1.15); } 70% { opacity: 1; } 100% { opacity: 0; transform: rotateX(-38deg) translateY(-26px) scale(1); } }
+.fv.nod .fv-pin, .fv.nod .fv-los, .fv.nod .fv-fd, .fv.nod .fv-drive { opacity: 0; }
+/* stadium lights: a slow shimmer across the turf */
+.fv-shine { position: absolute; inset: 0; border-radius: 8px; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.14) 48%, transparent 66%); background-size: 260% 100%; animation: fvShine 7s ease-in-out infinite; pointer-events: none; } @keyframes fvShine { from { background-position: 130% 0; } to { background-position: -130% 0; } }
+/* the yard numbers under it, and our players */
+.fv-nums { position: relative; height: 14px; margin-top: -6px; } .fv-nums span { position: absolute; transform: translateX(-50%); font: 800 11px var(--font-body); color: var(--muted); }
+.fv-who { font: 600 13px var(--font-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .fv-who em { font-style: normal; color: var(--muted); }
+/* weather falls on the field */
+.fv-wx { position: absolute; inset: 0 2%; pointer-events: none; overflow: hidden; border-radius: 8px; z-index: 4; }
+/* touchdown: a banner sweeps across, the scoring end zone flashes; then a smaller tag until the points arrive */
+.fv-td { position: absolute; left: 0; right: 0; top: 34px; z-index: 5; display: none; place-items: center; gap: 2px; padding: 8px 10px; background: linear-gradient(90deg, transparent, var(--tc) 18%, var(--tc) 82%, transparent); color: #fff; text-align: center; }
+.fv.td .fv-td { display: grid; } .fv.td:not(.tdbig) .fv-td { top: auto; bottom: 4px; padding: 4px 10px; } .fv.td:not(.tdbig) .fv-td b { font-size: 18px; }
+.fv-td b { font: italic 900 40px/1 'Barlow Condensed', sans-serif; letter-spacing: .08em; text-shadow: 0 3px 10px rgba(0,0,0,.5); }
+.fv.tdbig .fv-td { animation: fvTd .7s cubic-bezier(.2,1.2,.4,1) both; } .fv.tdbig .fv-td b { animation: fvTdB .9s ease-in-out infinite alternate; }
+@keyframes fvTd { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } } @keyframes fvTdB { to { letter-spacing: .14em; } }
+.fv-td-who { font: 700 12px var(--font-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.fv-td i { font: 800 10px var(--font-body); font-style: normal; letter-spacing: .14em; padding: 2px 8px; border-radius: 4px; background: rgba(0,0,0,.35); animation: devTag 1s ease-in-out infinite alternate; }
+.fv.td.tdh .fv-ez.h, .fv.td:not(.tdh) .fv-ez.a { animation: fvEz .5s ease-in-out infinite alternate; } @keyframes fvEz { to { filter: brightness(1.7); } }
+html[data-lite] .fv-shine, html[data-lite] .fv-drive i { animation: none; }
 /* live layer: the "On the field" card, and the ticker's extras */
 #otherStudio.field #otherBody { gap: 10px; padding-top: 10px; }
 .of-row { display: grid; gap: 4px; padding: 6px 10px; border-radius: 10px; background: var(--panel-2); border-left: 4px solid var(--oc); }
@@ -1209,9 +1269,9 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="season-look.js?v=4"></script>
 <script src="desk-lines.js?v=19"></script>
 <script src="desk-music.js?v=12"></script>
-<script src="desk-fx.js?v=8"></script>
+<script src="desk-fx.js?v=9"></script>
 <script src="upset-watch.js?v=1"></script>
-<script src="desk-data.js?v=16"></script>
+<script src="desk-data.js?v=17"></script>
 <script src="desk-records.js?v=2"></script>
 <script src="wp-chart.js?v=2"></script>
 <script src="desk-playoffs.js?v=2"></script>
@@ -1220,6 +1280,6 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=80"></script>
+<script src="desk.js?v=82"></script>
 </body>
 </html>

@@ -164,21 +164,27 @@
   // played in it -- the desk decides which. Its own canvas, so it never fights the holiday decor; off in lite
   // mode and reduced motion.
   let wcv = null, wraf = 0, wkind = null, wparts = [];
-  function weather(kind) {
+  // host: the element it falls in (the field view on the side). Called again with the same weather and a new host
+  // (the card was redrawn), it just moves the canvas there.
+  let whost = null;
+  function weather(kind, host) {
     const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     kind = kind === 'snow' || kind === 'rain' ? kind : null;
-    if (kind === wkind) return; wkind = kind;
+    if (kind === wkind && (!kind || host === whost)) return;
+    wkind = kind; whost = host || null;
     cancelAnimationFrame(wraf); wparts = [];
     if (wcv) wcv.style.opacity = '0';
-    if (!kind || reduce) return;
-    const box = document.getElementById('stage'); if (!box) return;
-    const CW = box.clientWidth || 1210, CH = box.clientHeight || 700;
-    if (!wcv) { wcv = document.createElement('canvas'); wcv.id = 'weatherFx'; box.insertBefore(wcv, box.firstChild); }
+    if (!kind || reduce || !host) return;
+    const box = host;
+    const CW = box.clientWidth || 560, CH = box.clientHeight || 110;
+    if (!wcv) { wcv = document.createElement('canvas'); wcv.id = 'weatherFx'; }
+    box.insertBefore(wcv, box.firstChild);
     wcv.width = CW; wcv.height = CH;
     wcv.style.opacity = '1';
-    const mk = (top) => kind === 'snow' ? { x: Math.random() * CW, y: top ? Math.random() * CH : -10, v: 0.5 + Math.random() * 1.1, s: 1.2 + Math.random() * 2.4, ph: Math.random() * 6, a: 0.35 + Math.random() * 0.45 }
-      : { x: Math.random() * (CW + 200) - 100, y: top ? Math.random() * CH : -40, v: 14 + Math.random() * 7, l: 12 + Math.random() * 14, a: 0.12 + Math.random() * 0.18 };
-    wparts = Array.from({ length: kind === 'snow' ? 80 : 100 }, () => mk(true));
+    const k = Math.max(0.35, Math.min(1, CH / 300)); // (smaller and slower on a small field)
+    const mk = (top) => kind === 'snow' ? { x: Math.random() * CW, y: top ? Math.random() * CH : -10, v: (0.35 + Math.random() * 0.7) * (0.6 + k * 0.4), s: (0.9 + Math.random() * 1.6) * (0.7 + k * 0.3), ph: Math.random() * 6, a: 0.45 + Math.random() * 0.45 }
+      : { x: Math.random() * (CW + 80) - 40, y: top ? Math.random() * CH : -20, v: (8 + Math.random() * 5) * (0.6 + k * 0.4), l: (7 + Math.random() * 8) * (0.6 + k * 0.4), a: 0.25 + Math.random() * 0.25 };
+    wparts = Array.from({ length: Math.round((kind === 'snow' ? 70 : 85) * Math.max(0.5, CW * CH / 400000)) }, () => mk(true));
     const x = wcv.getContext('2d');
     const frame = (ts) => {
       const t = ts / 1000, light = root.dataset.daypart !== 'night';
