@@ -260,6 +260,11 @@
     // pull the current drive from the game summary first (a few games at most)
     const need = liveDrives().filter((d) => !d.s.spot || !d.s.dd || (d.toGo != null && d.toGo <= 30)).slice(0, 4);
     if (need.length && D.driveDetail) await Promise.all(need.map(async (d) => { const v = await D.driveDetail(d.g.id); if (v) d.g.situation.detail = v; }));
+    // ...and every other game with our players on the field, in the background: when the field view moves to one,
+    // its drive (where it started, each play's strips, the points) is already there instead of popping in
+    if (D.driveDetail) { const seenG = new Set(need.map((d) => String(d.g.id)));
+      await Promise.all(liveDrives().filter((d) => !seenG.has(String(d.g.id))).slice(0, 6).map(async (d) => { const v = await D.driveDetail(d.g.id); if (v) { lastDet.set(String(d.g.id), v); d.g.situation.detail = v; drivePoints(d.g, d); /* (notes the official points now, so its plays read as awaiting) */ } }));
+      for (const d of need) if (d.g.situation.detail) lastDet.set(String(d.g.id), d.g.situation.detail); }
     const drives = liveDrives(), byGame = new Map(drives.map((d) => [d.g.id, d]));
     for (const g of D.nfl.games) {
       if (g.state !== 'in') { liveSeen.delete(g.id); continue; }
