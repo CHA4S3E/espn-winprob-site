@@ -313,6 +313,8 @@
   const fvL = (x) => (8.333 + Math.max(0, Math.min(100, x)) * 0.8333).toFixed(2) + '%'; // (yards -> across the 120-yard field)
   let fvPick = null;
   function pickField(drives, tds) {
+    // (a pending touchdown keeps the game as it was when it was caught: show the game as it is now)
+    tds = tds.map((t) => { const g = D.nfl.games.find((x) => String(x.id) === String(t.g.id)); return g && g !== t.g ? Object.assign({}, t, { g }) : t; });
     const now = Date.now(), fresh = tds.find((t) => now - t.at < 25000);
     if (fresh) return { g: fresh.g, d: drives.find((x) => x.g.id === fresh.g.id) || null, td: fresh };
     if (!drives.length) return tds[0] ? { g: tds[0].g, d: null, td: tds[0] } : null;
@@ -321,6 +323,44 @@
     if (!fvPick || fvPick.id !== d.g.id) fvPick = { id: d.g.id, at: now };
     return { g: d.g, d, td: tds.find((t) => t.g.id === d.g.id) || null };
   }
+  // "(Shotgun) T.Lawrence pass short right to B.Thomas to PIT 12 for 14 yards (J.Smith)." -> PASS · Lawrence -> B.Thomas · +14,
+  // with a chip for each fantasy team that has one of the players in it
+  function readPlay(text) {
+    const t = String(text || '').replace(/^\([^)]*\)\s*/, ''), nm = "([A-Z][a-z]?\\.\\s?[A-Z][A-Za-z'.-]+)";
+    const yd = /for (-?\d+) yards?/i.exec(t), no = /no gain/i.test(t), yards = yd ? Number(yd[1]) : no ? 0 : null;
+    let kind = 'PLAY', a = null, b = null, m;
+    if (/touchdown/i.test(t) && !/reversed|overturned/i.test(t)) kind = 'TOUCHDOWN';
+    if ((m = new RegExp(nm + ' pass (?:incomplete)?.*?(?:to ' + nm + ')?').exec(t))) { a = m[1]; b = (new RegExp('to ' + nm).exec(t.slice(m.index)) || [])[1] || null; if (kind !== 'TOUCHDOWN') kind = /incomplete/i.test(t) ? 'INCOMPLETE' : /intercepted/i.test(t) ? 'INTERCEPTED' : 'PASS'; }
+    else if ((m = new RegExp(nm + ' sacked').exec(t))) { a = m[1]; kind = 'SACK'; }
+    else if ((m = new RegExp(nm + ' \\d+ yard field goal').exec(t))) { a = m[1]; kind = /no good|missed|blocked/i.test(t) ? 'FG MISSED' : 'FIELD GOAL'; }
+    else if (kind !== 'TOUCHDOWN' && (m = new RegExp(nm + ' extra point').exec(t))) { a = m[1]; kind = 'EXTRA POINT'; }
+    else if ((m = new RegExp(nm + ' punts').exec(t))) { a = m[1]; kind = 'PUNT'; }
+    else if (/penalty/i.test(t) && !/(pass|left|right|middle|up the)/i.test(t)) kind = 'PENALTY';
+    else if ((m = new RegExp('^' + nm).exec(t))) { a = m[1]; if (kind !== 'TOUCHDOWN') kind = /scrambles/i.test(t) ? 'SCRAMBLE' : 'RUN'; }
+    if (/fumble/i.test(t) && /recovered by/i.test(t)) kind = kind === 'TOUCHDOWN' ? kind : 'FUMBLE';
+    const yd2 = yards == null && /(\d+) yard (?:rush|run|pass|reception)/i.exec(t), clean = (x) => (x ? x.replace(/\.+$/, '') : x);
+    return { kind, a: clean(a), b: clean(b), yards: yd2 ? Number(yd2[1]) : yards };
+  }
+  // "B.Thomas" -> our rostered player on that NFL team (first initial + last name)
+  function ourFromAbbr(abbr, pro) {
+    if (!abbr) return []; const m = /^([A-Z])[a-z]?\.\s?(.+)$/.exec(abbr.trim()); if (!m) return [];
+    const last = m[2].replace(/[^A-Za-z'-]/g, '').toLowerCase();
+    return (ourPlayers().get(proKey(pro)) || []).filter((x) => { const parts = String(x.p.n || '').split(' ').filter((w) => !/^(jr\.?|sr\.?|ii|iii|iv|v)$/i.test(w)); return parts.length > 1 && parts[0][0] === m[1] && parts[parts.length - 1].replace(/[^A-Za-z'-]/g, '').toLowerCase() === last; });
+  }
+  let playFans = []; // the fantasy teams in the last play, for the logos that rise off the ball
+  function playLine(g, d) {
+    const s2 = g.situation || {}, det = s2.detail, text = s2.last || (det && det.text) || '';
+    if (!text) return '<em>Waiting for the next snap</em>';
+    const P = readPlay(text), pro = d ? d.off.abbr : (((s2.lastTeam === 'home' ? g.home : s2.lastTeam === 'away' ? g.away : null) || {}).abbr || ''), short = (x) => (x ? x.replace(/^([A-Z])[a-z]?\.\s?/, '$1. ') : '');
+    const who = P.a && P.b ? `${short(P.a)} → ${short(P.b)}` : short(P.a) || '';
+    const yards = P.yards == null || /PUNT|FIELD GOAL|EXTRA|PENALTY|FG/.test(P.kind) ? '' : P.yards > 0 ? `+${P.yards}` : P.yards < 0 ? `−${Math.abs(P.yards)}` : '0';
+    // which of our players were in it, and their fantasy teams
+    const inPlay = [...ourFromAbbr(P.a, pro), ...ourFromAbbr(P.b, pro)];
+    const chips = []; const seen = new Set(); playFans = [];
+    for (const x of inPlay) { const k = x.L.id + '|' + x.teamId + '|' + x.p.id; if (seen.has(k)) continue; seen.add(k); const t = T(x.L, x.teamId); playFans.push(t);
+      chips.push(`<span class="fv-chip" style="--cc:${esc(t.color)}">${icon(t)}<b>${esc(short(String(x.p.n).replace(/^(\S)\S*\s/, '$1.')))}</b>${esc(t.name)}${x.L !== cur ? ` <small>${esc(shortName(x.L))}</small>` : ''}</span>`); }
+    return `<span class="fv-kind k-${P.kind.toLowerCase().replace(/\s+/g, '-')}">${P.kind}</span>${who ? `<b class="fv-pw">${esc(who)}</b>` : ''}${yards ? `<span class="fv-yd ${P.yards < 0 ? 'neg' : ''}">${yards}</span>` : ''}${chips.length ? chips.slice(0, 3).join('') + (chips.length > 3 ? `<em>+${chips.length - 3}</em>` : '') : '<em class="fv-none">nobody from our leagues</em>'}`;
+  }
   function fieldHTML(g) {
     const H = g.home, A = g.away, nums = [10, 20, 30, 40, 50, 40, 30, 20, 10];
     return `<div class="fv" style="--hc:${esc(H.color)};--ac:${esc(A.color)}">
@@ -328,8 +368,8 @@
       <div class="fv-stage"><div class="fv-turf">
           <div class="fv-ez a"><span>${esc(A.name || A.abbr)}</span></div><div class="fv-ez h"><span>${esc(H.name || H.abbr)}</span></div>
           <div class="fv-play"><div class="fv-hash"></div><div class="fv-red"></div><div class="fv-drive"><i></i></div><div class="fv-fd"></div><div class="fv-los"></div>
-            <div class="fv-pin"><span class="fv-ring"></span><span class="fv-head"><img alt=""></span><span class="fv-pop"></span></div></div>
-          <div class="fv-shine"></div></div>
+            <div class="fv-pin"><span class="fv-ring"></span><span class="fv-head"><img alt=""></span><span class="fv-pop"></span><span class="fv-fan"></span></div></div>
+          </div>
         <div class="fv-wx"></div>
         <div class="fv-td"><b>TOUCHDOWN</b><span class="fv-td-who"></span><i>POINTS PENDING</i></div></div>
       <div class="fv-nums">${nums.map((n, i) => `<span style="left:${fvL((i + 1) * 10)}">${n}</span>`).join('')}</div>
@@ -339,7 +379,11 @@
     const pk = pickField(drives, tds), body = $('otherBody'); if (!pk) return;
     const { g, d, td } = pk, s2 = g.situation || {}, off = d ? d.off : td ? td.team : g.home;
     let fv = body.querySelector('.fv');
-    if (!fv || fv.dataset.g !== String(g.id)) { body.innerHTML = fieldHTML(g); fv = body.querySelector('.fv'); fv.dataset.g = String(g.id); fv.dataset.play = s2.playId || ''; requestAnimationFrame(() => fv.classList.add('in')); }
+    if (!fv || fv.dataset.g !== String(g.id)) { body.innerHTML = fieldHTML(g); fv = body.querySelector('.fv'); fv.dataset.g = String(g.id); fv.dataset.play = s2.playId || ''; requestAnimationFrame(() => fv.classList.add('in'));
+      // one-shot animations play once: when one ends it's switched off, so hiding and showing the card
+      // (a full-screen segment, a bumper) doesn't replay the pop, the logos or the touchdown sweep
+      fv.addEventListener('animationend', (e) => { if (e.animationName === 'fvPop' || e.animationName === 'fvFan') e.target.classList.remove('go'); else if (e.animationName === 'fvTd') fv.classList.add('tdseen'); }); }
+    const setHTML = (el, h) => { if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }; // (rewritten only when it changes: no logo reloads)
     const more = drives.filter((x) => x.g.id !== g.id).length;
     $('otherTitle').innerHTML = `On the field <small>${esc(g.away.abbr)} at ${esc(g.home.abbr)}${more ? ` · ${more} more live` : ''}</small>`;
     const q = (c) => fv.querySelector(c);
@@ -364,15 +408,18 @@
       const red = q('.fv-red'); red.style.left = dir < 0 ? fvL(0) : fvL(80); red.style.width = (20 * 0.8333).toFixed(2) + '%';
       // each new play: its yards pop off the ball
       if (s2.playId && fv.dataset.play !== s2.playId) { fv.dataset.play = s2.playId;
-        if (s2.gain != null && s2.lastTeam === s2.poss && !/timeout|end of|penalty/i.test(s2.last || '')) { const pop = q('.fv-pop'); pop.textContent = (s2.gain > 0 ? '+' : s2.gain < 0 ? '−' : '') + Math.abs(s2.gain); pop.classList.toggle('neg', s2.gain < 0); pop.classList.remove('go'); void pop.offsetWidth; pop.classList.add('go'); } }
+        if (s2.gain != null && s2.lastTeam === s2.poss && !/timeout|end of|penalty/i.test(s2.last || '')) { const pop = q('.fv-pop'); pop.textContent = (s2.gain > 0 ? '+' : s2.gain < 0 ? '−' : '') + Math.abs(s2.gain); pop.classList.toggle('neg', s2.gain < 0); pop.classList.remove('go'); void pop.offsetWidth; pop.classList.add('go'); }
+        // whose fantasy team that play was for: their logos rise off the ball for a few seconds
+        if (d) { setHTML(q('.fv-who'), playLine(g, d)); const fan = q('.fv-fan'); const uniq = [...new Map(playFans.map((t) => [t.id + '|' + t.name, t])).values()].slice(0, 3);
+          fan.innerHTML = uniq.map((t) => `<i style="--cc:${esc(t.color)}">${icon(t)}</i>`).join(''); fan.classList.remove('go'); if (uniq.length) { void fan.offsetWidth; fan.classList.add('go'); } } }
     } else fv.classList.add('nod');
     // a touchdown: the banner sweeps across (then stays as a smaller tag until the points come through)
     fv.classList.toggle('td', !!td); fv.classList.toggle('tdbig', !!(td && Date.now() - td.at < 25000));
+    if (!td || fv.dataset.td !== String(td.at)) { fv.dataset.td = td ? String(td.at) : ''; fv.classList.remove('tdseen'); }
     if (td) { fv.style.setProperty('--tc', td.team.color || '#e11d2e'); fv.classList.toggle('tdh', proKey(td.team.abbr) === proKey(g.home.abbr));
-      q('.fv-td-who').textContent = `${td.team.abbr}${td.named ? ' · ' + listTxt([...new Set(td.who.map((w) => w.p.n))], 2) : ''} → ${listTxt(whoTeams(td.who), 2)}`; }
-    // our players in it
-    const list = d ? (d.offP.length ? d.offP : d.defP) : td ? td.who : [];
-    q('.fv-who').innerHTML = list.length ? `${esc(listTxt(whoNames(list), 3))} <em>→ ${esc(listTxt(whoTeams(list), 3))}</em>${d && d.defP.length && d.offP.length ? ` <em class="fv-d">· D: ${esc(listTxt(whoTeams(d.defP), 2))}</em>` : ''}` : '';
+      const tw = `${td.team.abbr}${td.named ? ' · ' + listTxt([...new Set(td.who.map((w) => w.p.n))], 2) : ''} → ${listTxt(whoTeams(td.who), 2)}`; if (q('.fv-td-who').textContent !== tw) q('.fv-td-who').textContent = tw; }
+    // the last play, read from its text: what it was, who was in it, the yards -- and which fantasy teams it touched
+    setHTML(q('.fv-who'), playLine(g, d));
     // the game's weather, falling on the field
     if (window.DeskFx && DeskFx.weather) DeskFx.weather(wxKind(g.weather), q('.fv-wx'));
   }
@@ -407,13 +454,16 @@
     // they're off it); it holds the last drive for 90 s, so a timeout or a change of possession -- when the feed
     // briefly has no drive -- doesn't flip it back and forth
     let drives = liveDrives();
-    if (drives.length) { lastDrives = drives; lastDrivesAt = Date.now(); } else if (lastDrives && Date.now() - lastDrivesAt < 90000 && lastDrives.some((d) => d.g.state === 'in')) drives = lastDrives;
+    if (drives.length) { lastDrives = drives; lastDrivesAt = Date.now(); } else if (lastDrives && Date.now() - lastDrivesAt < 90000 && lastDrives.some((d) => d.g.state === 'in')) {
+      // (but never one from a game that has scored since: that's the play before the touchdown)
+      const pend = new Set(pendingTds().map((t) => String(t.g.id))), cur = (d) => D.nfl.games.find((x) => String(x.id) === String(d.g.id));
+      drives = lastDrives.filter((d) => { const g = cur(d); return !pend.has(String(d.g.id)) && (!g || g.home.score + g.away.score === d.g.home.score + d.g.away.score); }); }
     const tds = pendingTds(), field = drives.length > 0 || tds.length > 0;
     $('otherStudio').hidden = !other && !drives.length;
     $('otherStudio').classList.toggle('field', !!field);
     if (field) fieldCard(drives, tds);
     else if (window.DeskFx && DeskFx.weather) DeskFx.weather(null);
-    else if (other) {
+    if (!field && other) {
       $('otherTitle').innerHTML = `Across the hall <small>${esc(other.name)}</small>`;
       const ms = other.matchups.slice().sort((a, b) => Math.abs(a.wp - 50) - Math.abs(b.wp - 50)).slice(0, 3);
       $('otherBody').innerHTML = ms.map((m) => {
