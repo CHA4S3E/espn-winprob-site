@@ -346,6 +346,9 @@
     const full = String(text || '').replace(/^(?:\s*\([^)]*\))+\s*/, ''), t = full.split(/PENALTY/i)[0], nm = "([A-Z][a-z]?\\.\\s?[A-Z][A-Za-z'.-]+)";
     const yd = /for (-?\d+) yards?/i.exec(t), no = /no gain/i.test(t), yards = yd ? Number(yd[1]) : no ? 0 : null;
     let kind = 'PLAY', a = null, b = null, m;
+    if (/timeout/i.test(t) && !/ pass | left | right | middle /i.test(t)) return { kind: 'TIMEOUT', a: null, b: null, yards: null };
+    if (/^\s*end (?:of )?(?:quarter|half|game)|^\s*end quarter/i.test(t)) return { kind: 'END OF QUARTER', a: null, b: null, yards: null };
+    if (/two-minute warning/i.test(t)) return { kind: 'TWO-MINUTE WARNING', a: null, b: null, yards: null };
     if (/touchdown/i.test(t) && !/reversed|overturned/i.test(t)) kind = 'TOUCHDOWN';
     if ((m = new RegExp(nm + ' pass (?:incomplete)?.*?(?:to ' + nm + ')?').exec(t))) { a = m[1]; b = (new RegExp('to ' + nm).exec(t.slice(m.index)) || [])[1] || null; if (kind !== 'TOUCHDOWN') kind = /incomplete/i.test(t) ? 'INCOMPLETE' : /intercepted/i.test(t) ? 'INTERCEPTED' : 'PASS'; }
     else if ((m = new RegExp(nm + ' sacked').exec(t))) { a = m[1]; kind = 'SACK'; }
@@ -373,7 +376,8 @@
     const s2 = g.situation || {}, det = s2.detail, text = s2.last || (det && det.text) || '';
     if (!text) return '<em>Waiting for the next snap</em>';
     const P = readPlay(text), pro = d ? d.off.abbr : (((s2.lastTeam === 'home' ? g.home : s2.lastTeam === 'away' ? g.away : null) || {}).abbr || ''), short = (x) => (x ? x.replace(/^([A-Z])[a-z]?\.\s?/, '$1. ') : '');
-    const who = P.kind === 'PENALTY' && P.pen ? [P.pen.team, P.pen.name].filter(Boolean).join(' · ') + (P.noPlay ? ' (no play)' : '') : P.a && P.b ? `${short(P.a)} → ${short(P.b)}` : short(P.a) || '';
+    const raw = P.kind === 'PLAY' && !P.a ? String(text).replace(/^(?:\s*\([^)]*\))+\s*/, '').slice(0, 70) : ''; // (a play we can't read: say what the feed says)
+    const who = raw ? raw : P.kind === 'PENALTY' && P.pen ? [P.pen.team, P.pen.name].filter(Boolean).join(' · ') + (P.noPlay ? ' (no play)' : '') : P.a && P.b ? `${short(P.a)} → ${short(P.b)}` : short(P.a) || '';
     const yards = P.yards == null || /PUNT|FIELD GOAL|EXTRA|PENALTY|FG/.test(P.kind) ? '' : P.yards > 0 ? `+${P.yards}` : P.yards < 0 ? `−${Math.abs(P.yards)}` : '0';
     // and the drive so far ("6 plays, 48 yards, 3:12")
     const dv = det && det.drive && d ? `<em class="fv-dsum">Drive: ${esc(String(det.drive).replace(/,\s*/g, ' · '))}</em>` : '';
@@ -398,6 +402,10 @@
   const isTopLeague = (L) => (/branford/i.test(L.name || '') ? true : /family/i.test(L.name || '') ? false : leagues.indexOf(L) === 0);
   function driveSegs(fv, g, d) {
     const box = fv.querySelector('.fv-dvs'), det = g.situation && g.situation.detail; if (!box) return;
+    // (the same drive keeps its strips while the feed catches up; a new drive or no drive clears them)
+    const key = d ? g.id + '|' + proKey(d.off.abbr) + '|' + (det && proKey(det.team) === proKey(d.off.abbr) && det.driveId || box.dataset.drive || '') : '';
+    if (d && !(det && det.plays && proKey(det.team) === proKey(d.off.abbr))) { if (box.dataset.key && box.dataset.key.startsWith(g.id + '|' + proKey(d.off.abbr) + '|')) return; }
+    box.dataset.key = key; if (det && det.driveId) box.dataset.drive = det.driveId;
     let html = '';
     if (d && det && det.plays && proKey(det.team) === proKey(d.off.abbr)) {
       const pro = d.off.abbr, bands = { top: [], bot: [] };
@@ -470,14 +478,17 @@
     const dark = isDark(), L0 = lum(off.color); fv.style.setProperty('--ot', (dark ? L0 < 0.08 : L0 > 0.6) ? 'var(--fg)' : off.color || 'var(--fg)');
     // the ball, the line of scrimmage, the first down, the drive so far, the red zone the offense is attacking
     if (d) {
-      const x = fvX(d), dir = s2.poss === 'home' ? -1 : 1, seen = liveSeen.get(g.id), start = seen && seen.startX != null ? seen.startX : x;
+      const x = fvX(d), dir = s2.poss === 'home' ? -1 : 1, seen = liveSeen.get(g.id);
+      // where the drive started: its first snap in the drive feed (else the first spot we saw it at)
+      const det0 = s2.detail, first = det0 && det0.plays && proKey(det0.team) === proKey(off.abbr) ? det0.plays.find((p) => p.y0 != null && !/kicks|kickoff|punts/i.test(p.text)) : null;
+      const start = first ? 100 - first.y0 : seen && seen.startX != null ? seen.startX : x;
       const goal = /goal/i.test(d.dd || ''), fd = !goal && s2.dist ? Math.max(0, Math.min(100, x + dir * s2.dist)) : null;
       fv.classList.remove('nod');
       q('.fv-pin').style.left = fvL(x); q('.fv-los').style.left = fvL(x);
       q('.fv-head img').src = off.logo || ''; q('.fv-head').style.setProperty('--oc', off.color || '#e11d2e');
       q('.fv-fd').style.left = fd == null ? '-10%' : fvL(fd); q('.fv-fd').style.opacity = fd == null ? '0' : '1';
       const a = Math.min(start, x), b2 = Math.max(start, x), dr = q('.fv-drive');
-      dr.style.left = fvL(a); dr.style.width = ((b2 - a) * 0.8333).toFixed(2) + '%'; dr.classList.toggle('back', dir < 0); dr.style.opacity = b2 - a >= 1 ? '1' : '0';
+      dr.style.left = fvL(a); dr.style.width = ((b2 - a) * 0.8333).toFixed(2) + '%'; dr.classList.toggle('back', dir < 0); dr.style.opacity = '1'; if (b2 - a < 3) { const m = dir < 0 ? x : x - 3; dr.style.left = fvL(Math.max(0, m)); dr.style.width = (3 * 0.8333).toFixed(2) + '%'; } /* (always there: a stub on the first snap) */
       const red = q('.fv-red'); red.style.left = dir < 0 ? fvL(0) : fvL(80); red.style.width = (20 * 0.8333).toFixed(2) + '%';
       // each new play: its yards pop off the ball
       if (s2.playId && fv.dataset.play !== s2.playId) { fv.dataset.play = s2.playId;
