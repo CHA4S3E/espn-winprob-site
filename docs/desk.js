@@ -334,7 +334,7 @@
   // "(Shotgun) T.Lawrence pass short right to B.Thomas to PIT 12 for 14 yards (J.Smith)." -> PASS · Lawrence -> B.Thomas · +14,
   // with a chip for each fantasy team that has one of the players in it
   function readPlay(text) {
-    const t = String(text || '').replace(/^\([^)]*\)\s*/, ''), nm = "([A-Z][a-z]?\\.\\s?[A-Z][A-Za-z'.-]+)";
+    const full = String(text || '').replace(/^(?:\s*\([^)]*\))+\s*/, ''), t = full.split(/PENALTY/i)[0], nm = "([A-Z][a-z]?\\.\\s?[A-Z][A-Za-z'.-]+)";
     const yd = /for (-?\d+) yards?/i.exec(t), no = /no gain/i.test(t), yards = yd ? Number(yd[1]) : no ? 0 : null;
     let kind = 'PLAY', a = null, b = null, m;
     if (/touchdown/i.test(t) && !/reversed|overturned/i.test(t)) kind = 'TOUCHDOWN';
@@ -343,11 +343,16 @@
     else if ((m = new RegExp(nm + ' \\d+ yard field goal').exec(t))) { a = m[1]; kind = /no good|missed|blocked/i.test(t) ? 'FG MISSED' : 'FIELD GOAL'; }
     else if (kind !== 'TOUCHDOWN' && (m = new RegExp(nm + ' extra point').exec(t))) { a = m[1]; kind = 'EXTRA POINT'; }
     else if ((m = new RegExp(nm + ' punts').exec(t))) { a = m[1]; kind = 'PUNT'; }
-    else if (/penalty/i.test(t) && !/(pass|left|right|middle|up the)/i.test(t)) kind = 'PENALTY';
     else if ((m = new RegExp('^' + nm).exec(t))) { a = m[1]; if (kind !== 'TOUCHDOWN') kind = /scrambles/i.test(t) ? 'SCRAMBLE' : 'RUN'; }
     if (/fumble/i.test(t) && /recovered by/i.test(t)) kind = kind === 'TOUCHDOWN' ? kind : 'FUMBLE';
     const yd2 = yards == null && /(\d+) yard (?:rush|run|pass|reception)/i.exec(t), clean = (x) => (x ? x.replace(/\.+$/, '') : x);
-    return { kind, a: clean(a), b: clean(b), yards: yd2 ? Number(yd2[1]) : yards };
+    // a flag: 'PENALTY on PIT-J.Porter, Defensive Pass Interference, 25 yards, enforced at ...' (a 'No Play' wipes the play out)
+    const pm = /PENALTY on ([A-Z]{2,3})(?:-[^,]*)?,\s*([^,(]+?)\s*,\s*(\d+) yards?/i.exec(full), noPlay = /no play/i.test(full);
+    const pen = pm ? { team: pm[1], name: pm[2].trim(), yds: Number(pm[3]) } : /PENALTY/i.test(full) ? { team: '', name: 'Penalty', yds: null } : null;
+    // (a pass with no yards and no 'no gain' wasn't a catch: interference, a flag on the play)
+    const caught = kind === 'PASS' && !(yards != null || yd2) ? false : true;
+    if (pen && (noPlay || !caught || kind === 'PLAY' || !a)) return { kind: 'PENALTY', a: null, b: null, yards: null, pen, noPlay };
+    return { kind, a: clean(a), b: clean(b), yards: yd2 ? Number(yd2[1]) : yards, pen, noPlay };
   }
   // "B.Thomas" -> our rostered player on that NFL team (first initial + last name)
   function ourFromAbbr(abbr, pro) {
@@ -359,46 +364,52 @@
     const s2 = g.situation || {}, det = s2.detail, text = s2.last || (det && det.text) || '';
     if (!text) return '<em>Waiting for the next snap</em>';
     const P = readPlay(text), pro = d ? d.off.abbr : (((s2.lastTeam === 'home' ? g.home : s2.lastTeam === 'away' ? g.away : null) || {}).abbr || ''), short = (x) => (x ? x.replace(/^([A-Z])[a-z]?\.\s?/, '$1. ') : '');
-    const who = P.a && P.b ? `${short(P.a)} → ${short(P.b)}` : short(P.a) || '';
+    const who = P.kind === 'PENALTY' && P.pen ? [P.pen.team, P.pen.name].filter(Boolean).join(' · ') + (P.noPlay ? ' (no play)' : '') : P.a && P.b ? `${short(P.a)} → ${short(P.b)}` : short(P.a) || '';
     const yards = P.yards == null || /PUNT|FIELD GOAL|EXTRA|PENALTY|FG/.test(P.kind) ? '' : P.yards > 0 ? `+${P.yards}` : P.yards < 0 ? `−${Math.abs(P.yards)}` : '0';
     // and the drive so far ("6 plays, 48 yards, 3:12")
     const dv = det && det.drive && d ? `<em class="fv-dsum">Drive: ${esc(String(det.drive).replace(/,\s*/g, ' · '))}</em>` : '';
-    return `<span class="fv-kind k-${P.kind.toLowerCase().replace(/\s+/g, '-')}">${P.kind}</span>${who ? `<b class="fv-pw">${esc(who)}</b>` : ''}${yards ? `<span class="fv-yd ${P.yards < 0 ? 'neg' : ''}">${yards}</span>` : ''}${dv}`;
+    return `<span class="fv-kind k-${P.kind.toLowerCase().replace(/\s+/g, '-')}">${P.kind}</span>${who ? `<b class="fv-pw">${esc(who)}</b>` : ''}${yards ? `<span class="fv-yd ${P.yards < 0 ? 'neg' : ''}">${yards}</span>` : ''}${P.kind === 'PENALTY' && P.pen && P.pen.yds ? `<span class="fv-yd pen">${P.pen.yds} yds</span>` : ''}${P.kind !== 'PENALTY' && P.pen ? '<span class="fv-flag">FLAG</span>' : ''}${dv}`;
   }
   // Fantasy points our players have picked up on the current drive, read play by play from its text (instant,
   // ahead of the poller): passing 0.04/yd and 4 a TD, -2 a pick; rushing and receiving 0.1/yd, 1 a catch, 6 a TD.
   // Returns one row per fantasy team: { t, pts, who: [last names] }, most points first.
   function playGains(text, pro) { // [[player abbr, fantasy pts], ...] for one play
     if (/no play|nullified|reversed|overturned/i.test(text)) return [];
-    const P = readPlay(text), y = P.yards || 0, td = P.kind === 'TOUCHDOWN', out = [];
+    const P = readPlay(text), y = P.yards || 0, td = P.kind === 'TOUCHDOWN', out = []; text = String(text).split(/PENALTY/i)[0];
+    if (P.kind === 'PENALTY') return [];
     if (P.b && /pass/i.test(text) && !/incomplete|intercepted/i.test(text)) { out.push([P.a, y * 0.04 + (td ? 4 : 0)], [P.b, 1 + y * 0.1 + (td ? 6 : 0)]); }
     else if (/intercepted/i.test(text)) out.push([P.a, -2]);
     else if (P.kind === 'RUN' || P.kind === 'SCRAMBLE' || (td && P.a && !P.b)) out.push([P.a, y * 0.1 + (td ? 6 : 0)]);
     if (/fumbles/i.test(text) && /recovered by/i.test(text) && !new RegExp('recovered by ' + proKey(pro)).test(text)) out.push([P.a, -2]);
     return out;
   }
-  // The current drive's arrow, one segment per play, each in the color of the fantasy team that play scored for
-  // (a pass split between the passer's team and the receiver's); plays for nobody of ours stay the NFL team's color.
+  // Along the current drive's arrow: thin strips in the colors of the fantasy teams each play scored for --
+  // Branford League's teams above the arrow, Family League's below. Back-to-back plays for the same teams join
+  // into one strip with their logos once; a play that scored for several teams splits its strip between them.
+  const isTopLeague = (L) => (/branford/i.test(L.name || '') ? true : /family/i.test(L.name || '') ? false : leagues.indexOf(L) === 0);
   function driveSegs(fv, g, d) {
     const box = fv.querySelector('.fv-dvs'), det = g.situation && g.situation.detail; if (!box) return;
     let html = '';
     if (d && det && det.plays && proKey(det.team) === proKey(d.off.abbr)) {
-      const pro = d.off.abbr, segs = [];
+      const pro = d.off.abbr, bands = { top: [], bot: [] };
       for (const pl of det.plays) {
         if (pl.y0 == null || pl.y1 == null || pl.y0 === pl.y1 || /kicks|punts|extra point|field goal|timeout|two-minute|end of/i.test(pl.text)) continue;
-        const a = 100 - pl.y0, b = 100 - pl.y1, teams = [];
-        for (const [abbr, pts] of playGains(pl.text, pro)) if (pts > 0) for (const x of ourFromAbbr(abbr, pro)) { const t = T(x.L, x.teamId); if (!teams.some((u) => u.t.name === t.name)) teams.push({ t, x }); }
-        segs.push({ lo: Math.min(a, b), hi: Math.max(a, b), teams });
+        const a = 100 - pl.y0, b = 100 - pl.y1, by = { top: [], bot: [] };
+        for (const [abbr, pts] of playGains(pl.text, pro)) if (pts > 0) for (const x of ourFromAbbr(abbr, pro)) { const t = T(x.L, x.teamId), arr = by[isTopLeague(x.L) ? 'top' : 'bot']; if (!arr.some((u) => u.name === t.name)) arr.push(t); }
+        for (const k of ['top', 'bot']) { if (!by[k].length) continue; const key = by[k].map((t) => t.name).sort().join('|'), runs = bands[k], last = runs[runs.length - 1];
+          // (joined to the previous run when it's the same teams and the plays touch)
+          if (last && last.key === key && Math.abs(Math.min(a, b) - last.hi) < 1.5 || last && last.key === key && Math.abs(Math.max(a, b) - last.lo) < 1.5) { last.lo = Math.min(last.lo, a, b); last.hi = Math.max(last.hi, a, b); }
+          else runs.push({ key, teams: by[k].slice(0, 3), lo: Math.min(a, b), hi: Math.max(a, b) }); }
       }
-      html = segs.map((sg) => {
-        const w = sg.hi - sg.lo, cols = sg.teams.slice(0, 2);
-        const fill = cols.length ? cols.map((c, i) => `<i style="--fc:${esc(c.t.color)};top:${(i * 100) / cols.length}%;height:${100 / cols.length}%"></i>`).join('') : '';
-        const logo = cols.length && w >= 7 ? `<span class="lg">${cols.map((c) => icon(c.t)).join('')}</span>` : '';
-        return `<div class="fv-sg${cols.length ? ' fan' : ''}" style="left:${fvL(sg.lo)};width:${(w * 0.8333).toFixed(2)}%">${fill}${logo}</div>`;
+      // (each team's logo once: over its latest strip)
+      for (const k of ['top', 'bot']) { const shown = new Set(); for (let ri = bands[k].length - 1; ri >= 0; ri--) { const r = bands[k][ri]; r.logos = r.teams.filter((t) => !shown.has(t.name)); r.logos.forEach((t) => shown.add(t.name)); } }
+      for (const k of ['top', 'bot']) html += bands[k].map((r) => {
+        const w = r.hi - r.lo, n = r.teams.length;
+        return `<div class="fv-sg ${k}" style="left:${fvL(r.lo)};width:${(w * 0.8333).toFixed(2)}%">${r.teams.map((t, i) => `<i style="--fc:${esc(t.color)};left:${(i * 100) / n}%;width:${100 / n}%"></i>`).join('')}`
+          + `${r.logos.length ? `<span class="lg">${r.logos.map((t) => `<span title="${esc(t.name)}">${icon(t)}</span>`).join('')}</span>` : ''}</div>`;
       }).join('');
     }
     if (box.dataset.h !== html) { box.dataset.h = html; box.innerHTML = html; }
-    fv.classList.toggle('segs', !!html);
   }
   function drivePoints(g, d) {
     const det = g.situation && g.situation.detail; if (!d || !det || !det.plays || proKey(det.team) !== proKey(d.off.abbr)) return [];
@@ -484,7 +495,7 @@
       const ours = ourPlayers(), list = [...(ours.get(proKey(g.away.abbr)) || []), ...(ours.get(proKey(g.home.abbr)) || [])], rows = new Map();
       for (const x of list) { const k = x.L.id + '|' + x.teamId; if (!rows.has(k)) rows.set(k, { t: T(x.L, x.teamId), L: x.L, pts: 0, who: [] }); const r = rows.get(k), v = Number(x.p.pts) || 0; r.pts += v; r.who.push([v, String(x.p.n).split(' ').slice(-1)[0]]); }
       const hr = [...rows.values()].sort((a, b) => b.pts - a.pts);
-      setHTML(q('.fv-pts'), hr.length ? `<span class="fv-kind">FANTASY</span>${ptsPills(hr.map((r) => ({ t: r.t, L: r.L, who: r.who.sort((a, b) => b[0] - a[0])[0][1], pts: r.pts })), 2)}` : '');
+      setHTML(q('.fv-pts'), hr.length ? `<span class="fv-kind">FANTASY</span>${ptsPills(hr.map((r) => ({ t: r.t, L: r.L, who: r.who.sort((a, b) => b[0] - a[0])[0][1], pts: r.pts })), 3)}` : '');
     }
     // the last play, read from its text: what it was, who was in it, the yards -- and which fantasy teams it touched
     else {
@@ -492,12 +503,12 @@
       // and the point: which fantasy teams this drive is scoring for, and by whom (also painted on the drive arrow)
       driveSegs(fv, g, d);
       const dp = drivePoints(g, d);
-      setHTML(q('.fv-pts'), d ? `<span class="fv-kind k-drive">THIS DRIVE</span>${dp.length ? ptsPills(dp.map((r) => ({ t: r.t, L: r.L, who: [...r.who].join(', '), pts: r.pts })), 2) : '<em class="fv-none">no fantasy points for our teams yet</em>'}` : '');
+      setHTML(q('.fv-pts'), d ? `<span class="fv-kind k-drive">THIS DRIVE</span>${dp.length ? ptsPills(dp.map((r) => ({ t: r.t, L: r.L, who: [...r.who].join(', '), pts: r.pts })), 3) : '<em class="fv-none">no fantasy points for our teams yet</em>'}` : '');
     }
     // the game's drives so far, drawn on the field: a bar from where each started to where it ended, in the team's
     // color, with its logo and how it ended at the far end (the latest at the bottom, older ones fading up the field)
     if (D.driveDetail) D.driveDetail(g.id).then((v) => { if (!fv.isConnected || fv.dataset.g !== String(g.id) || !v || !v.drives) return; const first = !fv._drives; fv._drives = v.drives;
-      if (v.plays && g.situation && (!g.situation.detail || g.situation.detail !== v)) { const had = g.situation.detail; g.situation.detail = v; if (!half) driveSegs(fv, g, d); if (!half && (!had || had.playId !== v.playId)) { const dp = drivePoints(g, d); setHTML(q('.fv-pts'), `<span class="fv-kind k-drive">THIS DRIVE</span>${dp.length ? ptsPills(dp.map((r) => ({ t: r.t, L: r.L, who: [...r.who].join(', '), pts: r.pts })), 2) : '<em class="fv-none">no fantasy points for our teams yet</em>'}`); } } if (half && first) fieldCard(drives, tds); /* (once, for the halftime tally: not again, or it would loop) */ }).catch(() => {});
+      if (v.plays && g.situation && (!g.situation.detail || g.situation.detail !== v)) { const had = g.situation.detail; g.situation.detail = v; if (!half) driveSegs(fv, g, d); if (!half && (!had || had.playId !== v.playId)) { const dp = drivePoints(g, d); setHTML(q('.fv-pts'), `<span class="fv-kind k-drive">THIS DRIVE</span>${dp.length ? ptsPills(dp.map((r) => ({ t: r.t, L: r.L, who: [...r.who].join(', '), pts: r.pts })), 3) : '<em class="fv-none">no fantasy points for our teams yet</em>'}`); } } if (half && first) fieldCard(drives, tds); /* (once, for the halftime tally: not again, or it would loop) */ }).catch(() => {});
     // the game's weather, falling on the field
     if (window.DeskFx && DeskFx.weather) DeskFx.weather(wxKind(g.weather), q('.fv-wx'));
   }
