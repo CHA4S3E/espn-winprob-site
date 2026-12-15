@@ -312,12 +312,17 @@
   const fvX = (d) => { const s2 = d.s; if (s2.yl != null && s2.yl >= 0 && s2.yl <= 100) return 100 - s2.yl; if (d.toGo != null) return s2.poss === 'home' ? d.toGo : 100 - d.toGo; return 50; }; // (0 = the away goal line, left; 100 = home)
   const fvL = (x) => (8.333 + Math.max(0, Math.min(100, x)) * 0.8333).toFixed(2) + '%'; // (yards -> across the 120-yard field)
   let fvPick = null;
+  // a game at halftime with our players in it (the most of them): the field stays up with a halftime card
+  function halfGame() {
+    const ours = ourPlayers(), n = (g) => (ours.get(proKey(g.home.abbr)) || []).length + (ours.get(proKey(g.away.abbr)) || []).length;
+    return D.nfl.games.filter((g) => g.state === 'in' && /half/i.test(g.detail || '') && n(g) > 0).sort((a, b) => n(b) - n(a))[0] || null;
+  }
   function pickField(drives, tds) {
     // (a pending touchdown keeps the game as it was when it was caught: show the game as it is now)
     tds = tds.map((t) => { const g = D.nfl.games.find((x) => String(x.id) === String(t.g.id)); return g && g !== t.g ? Object.assign({}, t, { g }) : t; });
     const now = Date.now(), fresh = tds.find((t) => now - t.at < 25000);
     if (fresh) return { g: fresh.g, d: drives.find((x) => x.g.id === fresh.g.id) || null, td: fresh };
-    if (!drives.length) return tds[0] ? { g: tds[0].g, d: null, td: tds[0] } : null;
+    if (!drives.length) { if (tds[0]) return { g: tds[0].g, d: null, td: tds[0] }; const h = halfGame(); return h ? { g: h, d: null, td: null, half: true } : null; }
     const keep = fvPick && drives.find((x) => x.g.id === fvPick.id), best = drives[0];
     const d = keep && now - fvPick.at < 60000 && !(best.red && !keep.red) ? keep : best;
     if (!fvPick || fvPick.id !== d.g.id) fvPick = { id: d.g.id, at: now };
@@ -371,13 +376,14 @@
             <div class="fv-pin"><span class="fv-ring"></span><span class="fv-head"><img alt=""></span><span class="fv-pop"></span><span class="fv-fan"></span></div></div>
           </div>
         <div class="fv-wx"></div>
+        <div class="fv-ht"></div>
         <div class="fv-td"><b>TOUCHDOWN</b><span class="fv-td-who"></span><i>POINTS PENDING</i></div></div>
       <div class="fv-nums">${nums.map((n, i) => `<span style="left:${fvL((i + 1) * 10)}">${n}</span>`).join('')}</div>
       <div class="fv-who"></div></div>`;
   }
   function fieldCard(drives, tds = []) {
     const pk = pickField(drives, tds), body = $('otherBody'); if (!pk) return;
-    const { g, d, td } = pk, s2 = g.situation || {}, off = d ? d.off : td ? td.team : g.home;
+    const { g, d, td, half } = pk, s2 = g.situation || {}, off = d ? d.off : td ? td.team : g.home;
     let fv = body.querySelector('.fv');
     if (!fv || fv.dataset.g !== String(g.id)) { body.innerHTML = fieldHTML(g); fv = body.querySelector('.fv'); fv.dataset.g = String(g.id); fv.dataset.play = s2.playId || ''; requestAnimationFrame(() => fv.classList.add('in'));
       // one-shot animations play once: when one ends it's switched off, so hiding and showing the card
@@ -418,8 +424,19 @@
     if (!td || fv.dataset.td !== String(td.at)) { fv.dataset.td = td ? String(td.at) : ''; fv.classList.remove('tdseen'); }
     if (td) { fv.style.setProperty('--tc', td.team.color || '#e11d2e'); fv.classList.toggle('tdh', proKey(td.team.abbr) === proKey(g.home.abbr));
       const tw = `${td.team.abbr}${td.named ? ' · ' + listTxt([...new Set(td.who.map((w) => w.p.n))], 2) : ''} → ${listTxt(whoTeams(td.who), 2)}`; if (q('.fv-td-who').textContent !== tw) q('.fv-td-who').textContent = tw; }
+    // halftime: the score in the middle of the field, and who of ours is in this game for the second half
+    fv.classList.toggle('half', !!half);
+    if (half) {
+      q('.fv-logo').style.visibility = 'hidden'; q('.fv-ball').textContent = 'Second half up next'; q('.fv-dd').textContent = ''; q('.fv-spot').textContent = '';
+      setHTML(q('.fv-ht'), `<b>HALFTIME</b><span><img src="${esc(g.away.logo || '')}" alt="">${esc(g.away.abbr)} ${g.away.score}<i>·</i>${g.home.score} ${esc(g.home.abbr)}<img src="${esc(g.home.logo || '')}" alt=""></span>`);
+      const ours = ourPlayers(), list = [...(ours.get(proKey(g.away.abbr)) || []), ...(ours.get(proKey(g.home.abbr)) || [])], seen = new Set(), chips = [];
+      for (const x of list) { const t = T(x.L, x.teamId), k = x.L.id + '|' + x.teamId; if (seen.has(k)) continue; seen.add(k);
+        const mine = list.filter((y) => y.L === x.L && y.teamId === x.teamId).map((y) => String(y.p.n).split(' ').slice(-1)[0]);
+        chips.push(`<span class="fv-chip" style="--cc:${esc(t.color)}">${icon(t)}<b>${esc(mine.slice(0, 2).join(', '))}${mine.length > 2 ? ' +' + (mine.length - 2) : ''}</b>${esc(t.name)}${x.L !== cur ? ` <small>${esc(shortName(x.L))}</small>` : ''}</span>`); }
+      setHTML(q('.fv-who'), `<span class="fv-kind">2ND HALF</span>${chips.slice(0, 3).join('')}${chips.length > 3 ? `<em>+${chips.length - 3}</em>` : ''}`);
+    }
     // the last play, read from its text: what it was, who was in it, the yards -- and which fantasy teams it touched
-    setHTML(q('.fv-who'), playLine(g, d));
+    else setHTML(q('.fv-who'), playLine(g, d));
     // the game's weather, falling on the field
     if (window.DeskFx && DeskFx.weather) DeskFx.weather(wxKind(g.weather), q('.fv-wx'));
   }
@@ -458,8 +475,8 @@
       // (but never one from a game that has scored since: that's the play before the touchdown)
       const pend = new Set(pendingTds().map((t) => String(t.g.id))), cur = (d) => D.nfl.games.find((x) => String(x.id) === String(d.g.id));
       drives = lastDrives.filter((d) => { const g = cur(d); return !pend.has(String(d.g.id)) && (!g || g.home.score + g.away.score === d.g.home.score + d.g.away.score); }); }
-    const tds = pendingTds(), field = drives.length > 0 || tds.length > 0;
-    $('otherStudio').hidden = !other && !drives.length;
+    const tds = pendingTds(), field = drives.length > 0 || tds.length > 0 || !!halfGame();
+    $('otherStudio').hidden = !other && !field;
     $('otherStudio').classList.toggle('field', !!field);
     if (field) fieldCard(drives, tds);
     else if (window.DeskFx && DeskFx.weather) DeskFx.weather(null);
