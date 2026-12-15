@@ -410,7 +410,7 @@
   // one pill per player and points: fantasy teams sharing the same player (and so the same points) share a pill,
   // with each team's logo in it
   const ptsChip = (t, L, who, pts) => ptsPill([{ t, L }], who, pts);
-  const ptsPill = (ts, who, pts) => `<span class="fv-chip${ts.length > 1 ? ' multi' : ''}" style="--cc:${esc(ts[0].t.color)}">${ts.map((x) => icon(x.t)).join('')}<span class="nm">${ts.map((x) => esc(x.t.name)).join(' / ')}</span><em>${esc(who)}</em><b class="${pts < 0 ? 'neg' : ''}">${pts < 0 ? '−' : '+'}${Math.abs(pts).toFixed(1)}</b></span>`;
+  const ptsPill = (ts, who, pts) => `<span class="fv-chip${ts.length > 1 ? ' multi' : ''}" style="--cc:${esc(ts[0].t.color)}">${ts.map((x) => `<span title="${esc(x.t.name)}">${icon(x.t)}</span>`).join('')}<em class="pl">${esc(who)}</em><b class="${pts < 0 ? 'neg' : ''}">${pts < 0 ? '−' : '+'}${Math.abs(pts).toFixed(1)}</b></span>`;
   const ptsPills = (rows, max) => { const g = new Map(); for (const r of rows) { const k = r.who + '|' + r.pts.toFixed(1); if (!g.has(k)) g.set(k, { ts: [], who: r.who, pts: r.pts }); g.get(k).ts.push({ t: r.t, L: r.L }); }
     const list = [...g.values()]; return list.slice(0, max).map((x) => ptsPill(x.ts, x.who, x.pts)).join('') + (list.length > max ? `<em>+${list.length - max}</em>` : ''); };
   function fieldHTML(g) {
