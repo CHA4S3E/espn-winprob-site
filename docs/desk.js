@@ -373,7 +373,8 @@
     if (!drives.length) { if (tds[0]) return { g: tds[0].g, d: null, td: tds[0] }; const h = halfGame(); return h ? { g: h, d: null, td: null, half: h.state === 'post' ? 'final' : /half/i.test(h.detail || '') ? 'half' : false } : null; }
     // 2. the drive with the most impact; the one on screen keeps the field unless another clearly beats it (1.4x)
     // once it's had 20 seconds -- or right away when another's matchup is on the line and this one's isn't
-    const keep = fvPick && drives.find((x) => x.g.id === fvPick.id), best = drives[0];
+    // (a matchup on the line outranks any drive that isn't: the top one of those is 'best')
+    const keep = fvPick && drives.find((x) => x.g.id === fvPick.id), best = drives.find((x) => x.onLine) || drives[0];
     let d = best;
     if (keep && keep !== best) { const held = now - fvPick.at < 20000, cut = best.onLine && !keep.onLine, clearly = best.impact >= keep.impact * 1.4 + 0.1;
       d = cut || (!held && clearly) ? best : keep; }
