@@ -252,6 +252,17 @@
       const offAbbr = s && s.poss ? proKey((s.poss === 'home' ? g.home : g.away).abbr) : prev ? prev.off : null;
       const now = { off: offAbbr, red: d ? d.red : !!(s && s.red), hs: g.home.score, as: g.away.score, playId: s ? s.playId : prev && prev.playId, list: d ? d.offP : [], redzone: false, door: false };
       if (prev && prev.off === now.off) { now.redzone = prev.redzone; now.door = prev.door; if (!now.list.length) now.list = prev.list; }
+      // a touchdown on the scoreboard (a jump of 6 to 9): our players on that team get a "points pending" row in
+      // On the field until the poller's points for them arrive -- the poller itself runs as always
+      if (prev) for (const [team, before, after] of [[g.home, prev.hs, g.home.score], [g.away, prev.as, g.away.score]]) {
+        const jump = after - before; if (jump < 6 || jump > 9) continue;
+        const ours = ourPlayers().get(proKey(team.abbr)) || [], text = String((s && s.last) || '');
+        const scoredOnD = prev.off && prev.off !== proKey(team.abbr); // (the other team had the ball: a defensive or return score)
+        const pool = ours.filter((x) => (scoredOnD ? x.p.pos === 'D/ST' : x.p.pos !== 'D/ST' && x.p.pos !== 'K'));
+        const named = pool.filter((x) => { const last = String(x.p.n || '').split(' ').filter((w) => !/^(jr\.?|sr\.?|ii|iii|iv|v)$/i.test(w)).slice(-1)[0] || ''; return last.length > 2 && new RegExp('\\b' + last.replace(/[^A-Za-z'-]/g, '') + '\\b', 'i').test(text); });
+        const who = named.length ? named : pool; if (!who.length) continue;
+        pendingTd.set(g.id + '|' + team.abbr, { g, team, at: Date.now(), named: named.length > 0, who: who.map((x) => ({ L: x.L, teamId: x.teamId, p: x.p, pts0: Number(x.p.pts) || 0 })) });
+      }
       // how a red-zone trip by our players ended: a field goal instead of a touchdown, or nothing at all
       if (prev && prev.red && prev.off && prev.list.length && (now.off !== prev.off || !now.red)) {
         const home = proKey(g.home.abbr) === prev.off, team = home ? g.home : g.away, before = home ? prev.hs : prev.as, after = home ? g.home.score : g.away.score;
@@ -281,9 +292,12 @@
     applyWeather();
   }
   // The "On the field" card: our players' live drives, red zone first (it takes Across the hall's place while they're on).
-  function fieldCard(drives) {
-    $('otherTitle').innerHTML = `On the field <small>${drives.length} live drive${drives.length === 1 ? '' : 's'}</small>`;
-    $('otherBody').innerHTML = drives.slice(0, 3).map((d) => {
+  function fieldCard(drives, tds = []) {
+    $('otherTitle').innerHTML = `On the field <small>${tds.length ? 'points pending' : `${drives.length} live drive${drives.length === 1 ? '' : 's'}`}</small>`;
+    const tdRows = tds.slice(0, 2).map((t) => { const names = [...new Set(t.who.map((w) => w.p.n))];
+      return `<div class="of-row td" style="--oc:${esc(t.team.color)}"><div class="of-top">${t.team.logo ? `<img src="${esc(t.team.logo)}" alt="">` : ''}<b>TOUCHDOWN ${esc(t.team.abbr)}</b><span>${t.named ? esc(listTxt(names, 2)) : esc(listTxt(names, 3)) + '?'}</span><i class="of-pend">POINTS PENDING</i></div>
+        <div class="of-who"><em>→ ${esc(listTxt(whoTeams(t.who), 3))}</em></div></div>`; }).join('');
+    $('otherBody').innerHTML = tdRows + drives.slice(0, Math.max(1, 3 - Math.min(2, tds.length))).map((d) => {
       const pct = d.toGo != null ? Math.max(2, Math.min(98, 100 - d.toGo)) : 50, list = d.offP.length ? d.offP : d.defP;
       return `<div class="of-row${d.red ? ' red' : ''}" style="--oc:${esc(d.off.color)}"><div class="of-top">${d.off.logo ? `<img src="${esc(d.off.logo)}" alt="">` : ''}<b>${esc(d.off.abbr)} ball</b><span>${esc(d.dd || '')}${d.spot ? ' · ' + esc(d.spot) : ''}${d.g.weather && (wxKind(d.g.weather) || (d.g.weather.temp != null && d.g.weather.temp <= 25)) ? ` · <i class="of-wx">${wxKind(d.g.weather) === 'snow' ? '✱ snow' : wxKind(d.g.weather) === 'rain' ? '╱ rain' : '○'}${d.g.weather.temp != null ? ' ' + d.g.weather.temp + '°' : ''}</i>` : ''}</span>${d.red ? '<i class="of-rz">RED ZONE</i>' : ''}</div>
         <div class="of-field"><i style="left:${pct}%"></i></div>
@@ -303,6 +317,16 @@
     DeskFx.weather(games.length ? wxKind(games[0].g.weather) : null);
   }
   let lastDrives = null, lastDrivesAt = 0;
+  // touchdowns seen on the live scoreboard whose fantasy points haven't come through yet
+  const pendingTd = new Map();
+  function pendingTds() {
+    for (const [k, t] of pendingTd) {
+      // done once one of its players' points has moved (the poller caught up), or after 5 minutes
+      const moved = t.who.some((w) => { const p = (w.L.lineups.get(w.teamId) || []).find((x) => String(x.id) === String(w.p.id)); return p && (Number(p.pts) || 0) >= w.pts0 + 3; });
+      if (moved || Date.now() - t.at > 5 * 60000) pendingTd.delete(k);
+    }
+    return [...pendingTd.values()].sort((a, b) => b.at - a.at);
+  }
   function renderSide() {
     if (!cur) return;
     // Selective: the five items that matter most right now -- importance minus age
@@ -324,10 +348,10 @@
     // briefly has no drive -- doesn't flip it back and forth
     let drives = liveDrives();
     if (drives.length) { lastDrives = drives; lastDrivesAt = Date.now(); } else if (lastDrives && Date.now() - lastDrivesAt < 90000 && lastDrives.some((d) => d.g.state === 'in')) drives = lastDrives;
-    const field = drives.length > 0;
+    const tds = pendingTds(), field = drives.length > 0 || tds.length > 0;
     $('otherStudio').hidden = !other && !drives.length;
     $('otherStudio').classList.toggle('field', !!field);
-    if (field) fieldCard(drives);
+    if (field) fieldCard(drives, tds);
     else if (other) {
       $('otherTitle').innerHTML = `Across the hall <small>${esc(other.name)}</small>`;
       const ms = other.matchups.slice().sort((a, b) => Math.abs(a.wp - 50) - Math.abs(b.wp - 50)).slice(0, 3);
