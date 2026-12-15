@@ -148,6 +148,11 @@
   const bracketOf = (L) => (window.DeskPlayoffs && L && L.year ? DeskPlayoffs.bracket(L) : null);
   const phaseOf = (L) => { const b = bracketOf(L); return b ? b.phase : 'regular'; };
   const isChamp = (L) => ['championship', 'champion'].includes(phaseOf(L));
+  // A league whose season is over (champion crowned, every game final) while another is still playing: the desk
+  // stays with the live one -- no throw-overs to it, no champion finale on start, not across the hall -- unless
+  // it's picked in the studio menu. (Branford plays a week past the Family League.)
+  const seasonOver = (L) => !!L && ['champion', 'offseason'].includes(phaseOf(L)) && L.matchups.every((m) => m.done);
+  const sidelined = (L) => seasonOver(L) && leagues.some((o) => o !== L && !seasonOver(o));
   function applyStudio(L) {
     cur = L;
     const root = document.documentElement;
@@ -673,7 +678,7 @@
     // only whole items: drop the last ones that would be cut off at the bottom of the card
     const box = $('rundown').getBoundingClientRect(), items = [...$('rundownList').children];
     if (box.height > 0) for (let i = items.length - 1; i > 0 && items[i].getBoundingClientRect().bottom > box.bottom - 2; i--) items[i].remove();
-    const other = leagues.find((L) => L !== cur && L.matchups.length);
+    const other = leagues.find((L) => L !== cur && L.matchups.length && !(lock === 'auto' && sidelined(L)));
     // while our players are on the field, their drives take this card over (the other studio comes back once
     // they're off it); it holds the last drive for 90 s, so a timeout or a change of possession -- when the feed
     // briefly has no drive -- doesn't flip it back and forth
@@ -2611,7 +2616,7 @@
     if (segIdx >= segPlan.length) {
       // Block finished: a commercial break now and then, then throw it over to the other studio.
       const hadAd = Math.random() < 0.6 && await commercialBreak();
-      const other = lock === 'auto' ? leagues.find((L) => L !== cur && L.year) : null;
+      const other = lock === 'auto' ? leagues.find((L) => L !== cur && L.year && !sidelined(L)) : null;
       if (other && await handoff(other, { fromAd: hadAd })) {
         // The new studio's first segment is already on screen and timed.
         if (phaseOf(cur) === 'championship') { clearTimeout(segTimer); await champIntro(cur); segStarted = Date.now(); segTimer = setTimeout(nextSegment, segDur); }
@@ -3068,6 +3073,7 @@
   // (the caller then just times it; see nextSegment).
   async function handoff(toL, opts) {
     if (!toL || toL === cur) return false;
+    if (lock === 'auto' && sidelined(toL)) return false; // (its season's over and the other league is still playing)
     busy = true; lastHandoffAt = Date.now();
     const fromAd = opts && opts.fromAd;
     const line = Lines.handoff(cur.studio, { L2: toL.name });
@@ -3964,7 +3970,7 @@
       for (const L of leagues) { const b = bracketOf(L); if (b && b.champion) await Logo3D.prepare([T3(L, b.champion)], true); }
     }, 9000);
     // A crowned champion gets the finale once when the channel starts.
-    setTimeout(() => { for (const L of leagues) { const b = bracketOf(L); if (b && b.phase === 'champion' && (lock === 'auto' || lock === L.id)) { champFinale(L, b.champion, true); break; } } }, 4000);
+    setTimeout(() => { for (const L of leagues) { const b = bracketOf(L); if (b && b.phase === 'champion' && (lock === L.id || (lock === 'auto' && !sidelined(L)))) { champFinale(L, b.champion, true); break; } } }, 4000);
     if (window.DeskFx) { DeskFx.onOnline = refreshAll; DeskFx.onHoliday = () => cur && applyStudio(cur); }
     rebuildTicker(); requestAnimationFrame(tickerFrame);
     segPlan = planFor(cur); segIdx = 0; coldOpen().then(nextSegment); // (the day's first load opens cold, then the show)
