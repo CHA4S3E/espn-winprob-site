@@ -565,8 +565,12 @@
       // (and the latest scoring play: when a touchdown shows on the scoreboard, its last play is often already the
       // extra point or the kickoff -- this names who actually scored)
       const sc = (j.scoringPlays || []).slice(-1)[0], scoring = sc ? { text: String(sc.text || ''), team: sc.team && sc.team.abbreviation, type: sc.type && sc.type.text } : null;
-      if (!(d && end)) v = scoring ? { scoring } : null;
-      if (d && end) v = { scoring, team: d.team && d.team.abbreviation, spot: end.possessionText || '', toGo: end.yardsToEndzone != null ? Number(end.yardsToEndzone) : null, dd: end.downDistanceText || '', short: end.shortDownDistanceText || '', text: last.text || '', playId: last.id != null ? String(last.id) : '', drive: d.description || '' };
+      // every drive so far (the summary's yard lines are measured from the home team's goal line, like the scoreboard's)
+      const drives = ((j.drives && j.drives.previous) || []).filter((x) => !d || String(x.id) !== String(d.id)).map((x) => ({ id: String(x.id), abbr: x.team && x.team.abbreviation,
+        logo: x.team && x.team.logos && x.team.logos[0] && x.team.logos[0].href, y0: x.start && x.start.yardLine, y1: x.end && x.end.yardLine,
+        res: String(x.displayResult || x.result || ''), score: !!x.isScore, yards: x.yards, plays: x.offensivePlays, desc: x.description || '' })).filter((x) => x.y0 != null && x.y1 != null);
+      if (!(d && end)) v = scoring || drives.length ? { scoring, drives } : null;
+      if (d && end) v = { scoring, drives, team: d.team && d.team.abbreviation, spot: end.possessionText || '', toGo: end.yardsToEndzone != null ? Number(end.yardsToEndzone) : null, dd: end.downDistanceText || '', short: end.shortDownDistanceText || '', text: last.text || '', driveId: d.id != null ? String(d.id) : '', plays: plays.map((x) => ({ id: String(x.id), text: String(x.text || ''), y0: x.start && x.start.yardLine, y1: x.end && x.end.yardLine })), playId: last.id != null ? String(last.id) : '', drive: d.description || '' };
     } catch (e) { /* keep what the scoreboard had */ }
     driveCache.set(gameId, { at: Date.now(), v });
     return v;
