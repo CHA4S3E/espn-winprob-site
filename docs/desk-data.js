@@ -523,7 +523,7 @@
         const situation = sit && st && st.state === 'in' && !brk ? {
           poss: sit.possession ? (String(sit.possession) === String(hs.tid) ? 'home' : String(sit.possession) === String(as.tid) ? 'away' : null) : null,
           dd: sit.shortDownDistanceText || sit.downDistanceText || '', spot: sit.possessionText || '', red: !!sit.isRedZone,
-          last: sit.lastPlay && sit.lastPlay.text ? String(sit.lastPlay.text).slice(0, 140) : '',
+          last: sit.lastPlay && sit.lastPlay.text ? String(sit.lastPlay.text).slice(0, 400) : '',
           // for the Gamecast field: the down, the distance, the ball's spot, and the last play's gain and drive
           down: Number(sit.down) || 0, dist: Number(sit.distance) || 0, ddText: sit.downDistanceText || '',
           gain: sit.lastPlay && sit.lastPlay.statYardage != null ? Number(sit.lastPlay.statYardage) : null,
