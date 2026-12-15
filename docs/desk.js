@@ -214,6 +214,7 @@
       // where the ball is, in words, always (never "at the ."): the spot text, the summary's, or built from yards to go
       const spot = s.spot || (det && proKey(det.team) === proKey(off.abbr) && det.spot) || (toGo == null ? '' : toGo === 50 ? 'the 50' : toGo < 50 ? `${def.abbr} ${toGo}` : `${off.abbr} ${100 - toGo}`);
       const dd = s.dd || (det && proKey(det.team) === proKey(off.abbr) ? det.short : '');
+      if (toGo != null && toGo <= 0) continue; // (the ball in the end zone: they just scored -- the try, not a drive; never "at the 0")
       out.push({ g, s, off, def, offP, defP, toGo, spot, dd, red: !!s.red || (toGo != null && toGo <= 20), weight: offP.filter((x) => x.close).length * 2 + offP.length + defP.filter((x) => x.close).length });
     }
     return out.sort((a, b) => (b.red - a.red) || (b.weight - a.weight));
@@ -251,17 +252,26 @@
       const s = g.situation, d = byGame.get(g.id), prev = liveSeen.get(g.id);
       const offAbbr = s && s.poss ? proKey((s.poss === 'home' ? g.home : g.away).abbr) : prev ? prev.off : null;
       const now = { off: offAbbr, red: d ? d.red : !!(s && s.red), hs: g.home.score, as: g.away.score, playId: s ? s.playId : prev && prev.playId, list: d ? d.offP : [], redzone: false, door: false };
-      if (prev && prev.off === now.off) { now.redzone = prev.redzone; now.door = prev.door; if (!now.list.length) now.list = prev.list; }
+      if (prev && prev.off === now.off) { now.redzone = prev.redzone; now.door = prev.door; now.startX = prev.startX; if (!now.list.length) now.list = prev.list; }
+      if (d && now.startX == null) now.startX = fvX(d); // (where this drive started, for the field view's arrow)
       // a touchdown on the scoreboard (a jump of 6 to 9): our players on that team get a "points pending" row in
       // On the field until the poller's points for them arrive -- the poller itself runs as always
       if (prev) for (const [team, before, after] of [[g.home, prev.hs, g.home.score], [g.away, prev.as, g.away.score]]) {
         const jump = after - before; if (jump < 6 || jump > 9) continue;
-        const ours = ourPlayers().get(proKey(team.abbr)) || [], text = String((s && s.last) || '');
-        const scoredOnD = prev.off && prev.off !== proKey(team.abbr); // (the other team had the ball: a defensive or return score)
-        const pool = ours.filter((x) => (scoredOnD ? x.p.pos === 'D/ST' : x.p.pos !== 'D/ST' && x.p.pos !== 'K'));
-        const named = pool.filter((x) => { const last = String(x.p.n || '').split(' ').filter((w) => !/^(jr\.?|sr\.?|ii|iii|iv|v)$/i.test(w)).slice(-1)[0] || ''; return last.length > 2 && new RegExp('\\b' + last.replace(/[^A-Za-z'-]/g, '') + '\\b', 'i').test(text); });
-        const who = named.length ? named : pool; if (!who.length) continue;
-        pendingTd.set(g.id + '|' + team.abbr, { g, team, at: Date.now(), named: named.length > 0, who: who.map((x) => ({ L: x.L, teamId: x.teamId, p: x.p, pts0: Number(x.p.pts) || 0 })) });
+        // only when one of OUR players scored on it: the runner, the receiver, the passer -- or our D/ST on a
+        // defensive or return touchdown (it scores for the defense whoever crossed). Any other touchdown: nothing pending.
+        const ours = ourPlayers().get(proKey(team.abbr)) || [];
+        const dst = ours.filter((x) => x.p.pos === 'D/ST'), skill = ours.filter((x) => x.p.pos !== 'D/ST' && x.p.pos !== 'K');
+        const nameIn = (text) => skill.filter((x) => { const last = String(x.p.n || '').split(' ').filter((w) => !/^(jr\.?|sr\.?|ii|iii|iv|v)$/i.test(w)).slice(-1)[0] || ''; return last.length > 2 && new RegExp('\\b' + last.replace(/[^A-Za-z'-]/g, '') + '\\b', 'i').test(text); });
+        let text = String((s && s.last) || ''), named = /touchdown/i.test(text) ? nameIn(text) : [], scType = '';
+        if (!named.length && D.driveDetail) { // (the scoreboard's last play is often already the extra point or the kickoff: ask for the scoring play)
+          const v = await D.driveDetail(g.id, true), sc = v && v.scoring;
+          if (sc && /touchdown/i.test(sc.text + ' ' + (sc.type || '')) && (!sc.team || proKey(sc.team) === proKey(team.abbr))) { text = sc.text; scType = String(sc.type || ''); named = nameIn(text); }
+        }
+        const defensive = /interception|fumble|punt return|kickoff return|blocked|defensive/i.test(text + ' ' + scType) || (prev.off && prev.off !== proKey(team.abbr) && !named.length);
+        const who = named.length ? named : defensive ? dst : [];
+        if (!who.length) continue; // (not one of ours: it doesn't matter to anyone here)
+        pendingTd.set(g.id + '|' + team.abbr, { g, team, at: Date.now(), named: true, who: who.map((x) => ({ L: x.L, teamId: x.teamId, p: x.p, pts0: Number(x.p.pts) || 0 })) });
       }
       // how a red-zone trip by our players ended: a field goal instead of a touchdown, or nothing at all
       if (prev && prev.red && prev.off && prev.list.length && (now.off !== prev.off || !now.red)) {
@@ -277,9 +287,13 @@
         if (s.playId && (!prev || s.playId !== prev.playId) && /reversed|overturned/i.test(s.last || '') && /touchdown/i.test(s.last || ''))
           liveAlert('overturned', 'TOUCHDOWN OVERTURNED', `${d.off.name} had it, and then they didn't: the touchdown comes off the board. ${listTxt(whoTeams(who), 4)} were celebrating too soon.`, who, d.off.color);
         // into the red zone (once a drive), and right at the goal line
+        // (no red-zone or goal-line alerts for a team whose touchdown is still pending: it's their try, or their next
+        // possession hasn't started -- that was "Jaguars at the 0")
+        const justScored = [...pendingTd.values()].some((t) => t.g.id === g.id && proKey(t.team.abbr) === proKey(d.off.abbr) && Date.now() - t.at < 3 * 60000);
+        if (justScored) { now.redzone = true; now.door = true; }
         if (d.red && close.length && !now.redzone) { now.redzone = true;
           liveAlert('redzone', `RED ZONE: ${d.off.name.toUpperCase()}`, `${d.off.name} ${d.spot ? 'at the ' + d.spot : 'inside the 20'}${d.dd ? ', ' + d.dd : ''}. In on it: ${listTxt(whoNames(close), 4)}, for ${listTxt(whoTeams(close), 4)}.`, close, d.off.color); }
-        if (d.red && d.toGo != null && d.toGo <= 2 && close.length && !now.door) { now.door = true;
+        if (d.red && d.toGo != null && d.toGo >= 1 && d.toGo <= 2 && close.length && !now.door) { now.door = true;
           liveAlert('door', `${d.off.name.toUpperCase()} AT THE ${d.toGo}`, `Knocking on the door: ${d.dd || 'goal to go'}. ${listTxt(whoTeams(close), 4)} are watching this one.`, close, d.off.color); }
       }
       liveSeen.set(g.id, now);
@@ -289,32 +303,78 @@
     liveWx = D.nfl.games.filter((g) => g.weather && (g.state === 'in' || (g.state === 'pre' && g.date - Date.now() < 90 * 60000)))
       .map((g) => ({ g, kind: wxKind(g.weather), n: (ours.get(proKey(g.home.abbr)) || []).length + (ours.get(proKey(g.away.abbr)) || []).length }))
       .filter((x) => x.n && (x.kind || (x.g.weather.temp != null && x.g.weather.temp <= 25))).sort((a, b) => b.n - a.n);
-    applyWeather();
   }
-  // The "On the field" card: our players' live drives, red zone first (it takes Across the hall's place while they're on).
+  // ---- the field view: the side card while our players are on the field. One game at a time -- the one that
+  // matters most right now (a touchdown just scored, then a red-zone drive in a close game, then the drive with the
+  // most of our players in games still in doubt), held at least a minute unless a red-zone drive comes up elsewhere.
+  // Tilted turf, team end zones, the ball's pin gliding play to play, the drive's arrow, the first-down line, the
+  // red zone, the yards on each play, touchdowns, and the game's weather falling on it.
+  const fvX = (d) => { const s2 = d.s; if (s2.yl != null && s2.yl >= 0 && s2.yl <= 100) return 100 - s2.yl; if (d.toGo != null) return s2.poss === 'home' ? d.toGo : 100 - d.toGo; return 50; }; // (0 = the away goal line, left; 100 = home)
+  const fvL = (x) => (8.333 + Math.max(0, Math.min(100, x)) * 0.8333).toFixed(2) + '%'; // (yards -> across the 120-yard field)
+  let fvPick = null;
+  function pickField(drives, tds) {
+    const now = Date.now(), fresh = tds.find((t) => now - t.at < 25000);
+    if (fresh) return { g: fresh.g, d: drives.find((x) => x.g.id === fresh.g.id) || null, td: fresh };
+    if (!drives.length) return tds[0] ? { g: tds[0].g, d: null, td: tds[0] } : null;
+    const keep = fvPick && drives.find((x) => x.g.id === fvPick.id), best = drives[0];
+    const d = keep && now - fvPick.at < 60000 && !(best.red && !keep.red) ? keep : best;
+    if (!fvPick || fvPick.id !== d.g.id) fvPick = { id: d.g.id, at: now };
+    return { g: d.g, d, td: tds.find((t) => t.g.id === d.g.id) || null };
+  }
+  function fieldHTML(g) {
+    const H = g.home, A = g.away, nums = [10, 20, 30, 40, 50, 40, 30, 20, 10];
+    return `<div class="fv" style="--hc:${esc(H.color)};--ac:${esc(A.color)}">
+      <div class="fv-top"><img class="fv-logo" alt=""><b class="fv-ball"></b><span class="fv-dd"></span><span class="fv-spot"></span><i class="fv-rz">RED ZONE</i><em class="fv-clock"></em></div>
+      <div class="fv-stage"><div class="fv-turf">
+          <div class="fv-ez a"><span>${esc(A.name || A.abbr)}</span></div><div class="fv-ez h"><span>${esc(H.name || H.abbr)}</span></div>
+          <div class="fv-play"><div class="fv-hash"></div><div class="fv-red"></div><div class="fv-drive"><i></i></div><div class="fv-fd"></div><div class="fv-los"></div>
+            <div class="fv-pin"><span class="fv-ring"></span><span class="fv-head"><img alt=""></span><span class="fv-pop"></span></div></div>
+          <div class="fv-shine"></div></div>
+        <div class="fv-wx"></div>
+        <div class="fv-td"><b>TOUCHDOWN</b><span class="fv-td-who"></span><i>POINTS PENDING</i></div></div>
+      <div class="fv-nums">${nums.map((n, i) => `<span style="left:${fvL((i + 1) * 10)}">${n}</span>`).join('')}</div>
+      <div class="fv-who"></div></div>`;
+  }
   function fieldCard(drives, tds = []) {
-    $('otherTitle').innerHTML = `On the field <small>${tds.length ? 'points pending' : `${drives.length} live drive${drives.length === 1 ? '' : 's'}`}</small>`;
-    const tdRows = tds.slice(0, 2).map((t) => { const names = [...new Set(t.who.map((w) => w.p.n))];
-      return `<div class="of-row td" style="--oc:${esc(t.team.color)}"><div class="of-top">${t.team.logo ? `<img src="${esc(t.team.logo)}" alt="">` : ''}<b>TOUCHDOWN ${esc(t.team.abbr)}</b><span>${t.named ? esc(listTxt(names, 2)) : esc(listTxt(names, 3)) + '?'}</span><i class="of-pend">POINTS PENDING</i></div>
-        <div class="of-who"><em>→ ${esc(listTxt(whoTeams(t.who), 3))}</em></div></div>`; }).join('');
-    $('otherBody').innerHTML = tdRows + drives.slice(0, Math.max(1, 3 - Math.min(2, tds.length))).map((d) => {
-      const pct = d.toGo != null ? Math.max(2, Math.min(98, 100 - d.toGo)) : 50, list = d.offP.length ? d.offP : d.defP;
-      return `<div class="of-row${d.red ? ' red' : ''}" style="--oc:${esc(d.off.color)}"><div class="of-top">${d.off.logo ? `<img src="${esc(d.off.logo)}" alt="">` : ''}<b>${esc(d.off.abbr)} ball</b><span>${esc(d.dd || '')}${d.spot ? ' · ' + esc(d.spot) : ''}${d.g.weather && (wxKind(d.g.weather) || (d.g.weather.temp != null && d.g.weather.temp <= 25)) ? ` · <i class="of-wx">${wxKind(d.g.weather) === 'snow' ? '✱ snow' : wxKind(d.g.weather) === 'rain' ? '╱ rain' : '○'}${d.g.weather.temp != null ? ' ' + d.g.weather.temp + '°' : ''}</i>` : ''}</span>${d.red ? '<i class="of-rz">RED ZONE</i>' : ''}</div>
-        <div class="of-field"><i style="left:${pct}%"></i></div>
-        <div class="of-who">${esc(listTxt(whoNames(list).slice(0, 3)))}${d.offP.length ? '' : ' D/ST'} <em>→ ${esc(listTxt(whoTeams(list).slice(0, 3)))}</em></div></div>`; }).join('');
-  }
-  // Weather on the set follows what's on screen: the matchup the segment is about, its players' NFL games that are
-  // on now (or kick off within 90 minutes), and the weather at the one with the most of them -- snow or rain there,
-  // clear skies otherwise (and between matchups).
-  function applyWeather() {
-    if (!window.DeskFx || !DeskFx.weather || !cur) return;
-    const seg = currentSeg, ids = !seg || seg.leagueId !== cur.id ? [] : seg.matchup ? [seg.matchup.id] : seg.pinIds || [];
-    const teams = new Set(ids.flatMap((id) => { const m = cur.matchups.find((x) => x.id === id); return m ? [m.home, m.away] : []; }));
-    const count = new Map();
-    for (const id of teams) for (const p of cur.lineups.get(id) || []) { if (p.bench || p.g === 'post') continue; const k = proKey(p.tm); count.set(k, (count.get(k) || 0) + 1); }
-    const games = D.nfl.games.filter((g) => g.weather && wxKind(g.weather) && (g.state === 'in' || (g.state === 'pre' && g.date - Date.now() < 90 * 60000)))
-      .map((g) => ({ g, n: (count.get(proKey(g.home.abbr)) || 0) + (count.get(proKey(g.away.abbr)) || 0) })).filter((x) => x.n).sort((a, b) => b.n - a.n);
-    DeskFx.weather(games.length ? wxKind(games[0].g.weather) : null);
+    const pk = pickField(drives, tds), body = $('otherBody'); if (!pk) return;
+    const { g, d, td } = pk, s2 = g.situation || {}, off = d ? d.off : td ? td.team : g.home;
+    let fv = body.querySelector('.fv');
+    if (!fv || fv.dataset.g !== String(g.id)) { body.innerHTML = fieldHTML(g); fv = body.querySelector('.fv'); fv.dataset.g = String(g.id); fv.dataset.play = s2.playId || ''; requestAnimationFrame(() => fv.classList.add('in')); }
+    const more = drives.filter((x) => x.g.id !== g.id).length;
+    $('otherTitle').innerHTML = `On the field <small>${esc(g.away.abbr)} at ${esc(g.home.abbr)}${more ? ` · ${more} more live` : ''}</small>`;
+    const q = (c) => fv.querySelector(c);
+    // the header: who has it, down & distance, the spot, the clock
+    q('.fv-logo').src = off.logo || ''; q('.fv-logo').style.visibility = off.logo ? '' : 'hidden';
+    q('.fv-ball').textContent = d ? `${off.abbr} ball` : `${off.abbr}`; q('.fv-dd').textContent = d && d.dd ? d.dd : '';
+    q('.fv-spot').textContent = d && d.spot ? `Ball on ${d.spot}` : ''; q('.fv-clock').textContent = g.detail || '';
+    fv.classList.toggle('rz', !!(d && d.red)); fv.style.setProperty('--oc', off.color || '#e11d2e');
+    // (text in the team's color only when it reads on the card: the Steelers' black didn't)
+    const lum = (hex) => { const m2 = /^#?([0-9a-f]{6})$/i.exec(String(hex || '')); if (!m2) return 0.5; const n = parseInt(m2[1], 16), c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+    const dark = isDark(), L0 = lum(off.color); fv.style.setProperty('--ot', (dark ? L0 < 0.08 : L0 > 0.6) ? 'var(--fg)' : off.color || 'var(--fg)');
+    // the ball, the line of scrimmage, the first down, the drive so far, the red zone the offense is attacking
+    if (d) {
+      const x = fvX(d), dir = s2.poss === 'home' ? -1 : 1, seen = liveSeen.get(g.id), start = seen && seen.startX != null ? seen.startX : x;
+      const goal = /goal/i.test(d.dd || ''), fd = !goal && s2.dist ? Math.max(0, Math.min(100, x + dir * s2.dist)) : null;
+      fv.classList.remove('nod');
+      q('.fv-pin').style.left = fvL(x); q('.fv-los').style.left = fvL(x);
+      q('.fv-head img').src = off.logo || ''; q('.fv-head').style.setProperty('--oc', off.color || '#e11d2e');
+      q('.fv-fd').style.left = fd == null ? '-10%' : fvL(fd); q('.fv-fd').style.opacity = fd == null ? '0' : '1';
+      const a = Math.min(start, x), b2 = Math.max(start, x), dr = q('.fv-drive');
+      dr.style.left = fvL(a); dr.style.width = ((b2 - a) * 0.8333).toFixed(2) + '%'; dr.classList.toggle('back', dir < 0); dr.style.opacity = b2 - a >= 1 ? '1' : '0';
+      const red = q('.fv-red'); red.style.left = dir < 0 ? fvL(0) : fvL(80); red.style.width = (20 * 0.8333).toFixed(2) + '%';
+      // each new play: its yards pop off the ball
+      if (s2.playId && fv.dataset.play !== s2.playId) { fv.dataset.play = s2.playId;
+        if (s2.gain != null && s2.lastTeam === s2.poss && !/timeout|end of|penalty/i.test(s2.last || '')) { const pop = q('.fv-pop'); pop.textContent = (s2.gain > 0 ? '+' : s2.gain < 0 ? '−' : '') + Math.abs(s2.gain); pop.classList.toggle('neg', s2.gain < 0); pop.classList.remove('go'); void pop.offsetWidth; pop.classList.add('go'); } }
+    } else fv.classList.add('nod');
+    // a touchdown: the banner sweeps across (then stays as a smaller tag until the points come through)
+    fv.classList.toggle('td', !!td); fv.classList.toggle('tdbig', !!(td && Date.now() - td.at < 25000));
+    if (td) { fv.style.setProperty('--tc', td.team.color || '#e11d2e'); fv.classList.toggle('tdh', proKey(td.team.abbr) === proKey(g.home.abbr));
+      q('.fv-td-who').textContent = `${td.team.abbr}${td.named ? ' · ' + listTxt([...new Set(td.who.map((w) => w.p.n))], 2) : ''} → ${listTxt(whoTeams(td.who), 2)}`; }
+    // our players in it
+    const list = d ? (d.offP.length ? d.offP : d.defP) : td ? td.who : [];
+    q('.fv-who').innerHTML = list.length ? `${esc(listTxt(whoNames(list), 3))} <em>→ ${esc(listTxt(whoTeams(list), 3))}</em>${d && d.defP.length && d.offP.length ? ` <em class="fv-d">· D: ${esc(listTxt(whoTeams(d.defP), 2))}</em>` : ''}` : '';
+    // the game's weather, falling on the field
+    if (window.DeskFx && DeskFx.weather) DeskFx.weather(wxKind(g.weather), q('.fv-wx'));
   }
   let lastDrives = null, lastDrivesAt = 0;
   // touchdowns seen on the live scoreboard whose fantasy points haven't come through yet
@@ -352,6 +412,7 @@
     $('otherStudio').hidden = !other && !drives.length;
     $('otherStudio').classList.toggle('field', !!field);
     if (field) fieldCard(drives, tds);
+    else if (window.DeskFx && DeskFx.weather) DeskFx.weather(null);
     else if (other) {
       $('otherTitle').innerHTML = `Across the hall <small>${esc(other.name)}</small>`;
       const ms = other.matchups.slice().sort((a, b) => Math.abs(a.wp - 50) - Math.abs(b.wp - 50)).slice(0, 3);
@@ -2112,6 +2173,7 @@
     else plan.push(...(mode === 'pregame' ? ['arcs', 'tendencies', 'flashback', 'pickups'] : ['garbage', 'whatif', 'chase', 'arcs', 'tendencies', 'flashback', 'pickups']));
     // quiet times (nothing on in the NFL, no fantasy game in play): the live charts that wouldn't move step
     // aside, and the show leans on its longer stories -- history, records, the season's arcs
+    plan = plan.filter((k) => k !== 'gamecast'); // (the field view on the side does this now)
     if (quietNow(L)) plan = plan.filter((k) => !LIVE_ONLY.has(k)).concat(QUIET_EXTRA);
     plan = plan.filter((k) => (k === 'recap' ? !!(window.RecapVideo && L.recapWeek) : SEGMENTS[k] && SEGMENTS[k](L) !== null));
     return varied(plan);
@@ -2191,7 +2253,6 @@
     if (animate) { body.classList.remove('seg-in'); void body.offsetWidth; body.classList.add('seg-in'); sweep(); say(seg.line); }
     // On a refresh, draw charts right away so the old one never blinks out for a frame.
     fitSegment(body);
-    try { applyWeather(); } catch (e) { /* (weather is decoration) */ }
     if (seg.after) { if (animate) requestAnimationFrame(() => seg.after(true)); else seg.after(false); }
     // remember where each game stood when the desk featured it (for "an hour ago we had them at...")
     if (animate && cur) { const ids = seg.matchup ? [seg.matchup.id] : seg.pinIds || []; for (const id of ids) { const m = cur.matchups.find((x) => x.id === id); if (m && !m.done) mentions.set(cur.id + ':' + m.id, { t: Date.now(), wp: m.wp }); } }

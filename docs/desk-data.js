@@ -556,13 +556,17 @@
   // ("at the ."), the summary's last play has it -- the spot, yards to the end zone, down & distance. Fetched only
   // for the drives the desk is watching, and cached 15 s a game (it's a big response).
   const driveCache = new Map();
-  async function driveDetail(gameId) {
-    const c = driveCache.get(gameId); if (c && Date.now() - c.at < 15000) return c.v;
+  async function driveDetail(gameId, fresh) {
+    const c = driveCache.get(gameId); if (!fresh && c && Date.now() - c.at < 15000) return c.v;
     let v = null;
     try {
       const j = await (await fetch(`https://site.api.espn.com/apis/site/v2/sports/football/nfl/summary?event=${encodeURIComponent(gameId)}`)).json();
       const d = j.drives && j.drives.current, plays = (d && d.plays) || [], last = plays[plays.length - 1], end = last && (last.end || last.start);
-      if (d && end) v = { team: d.team && d.team.abbreviation, spot: end.possessionText || '', toGo: end.yardsToEndzone != null ? Number(end.yardsToEndzone) : null, dd: end.downDistanceText || '', short: end.shortDownDistanceText || '', text: last.text || '', playId: last.id != null ? String(last.id) : '', drive: d.description || '' };
+      // (and the latest scoring play: when a touchdown shows on the scoreboard, its last play is often already the
+      // extra point or the kickoff -- this names who actually scored)
+      const sc = (j.scoringPlays || []).slice(-1)[0], scoring = sc ? { text: String(sc.text || ''), team: sc.team && sc.team.abbreviation, type: sc.type && sc.type.text } : null;
+      if (!(d && end)) v = scoring ? { scoring } : null;
+      if (d && end) v = { scoring, team: d.team && d.team.abbreviation, spot: end.possessionText || '', toGo: end.yardsToEndzone != null ? Number(end.yardsToEndzone) : null, dd: end.downDistanceText || '', short: end.shortDownDistanceText || '', text: last.text || '', playId: last.id != null ? String(last.id) : '', drive: d.description || '' };
     } catch (e) { /* keep what the scoreboard had */ }
     driveCache.set(gameId, { at: Date.now(), v });
     return v;
