@@ -408,23 +408,29 @@
     box.dataset.key = key; if (det && det.driveId) box.dataset.drive = det.driveId;
     let html = '';
     if (d && det && det.plays && proKey(det.team) === proKey(d.off.abbr)) {
-      const pro = d.off.abbr, bands = { top: [], bot: [] };
+      // one lane per fantasy team: Branford's stacked up from the arrow, Family's down from it; a pass lights both the
+      // passer's team's lane and the receiver's over the same yards; touching plays join into one run
+      const pro = d.off.abbr, dir = (g.situation && g.situation.poss) === 'home' ? -1 : 1, lanes = { top: [], bot: [] };
       for (const pl of det.plays) {
         if (pl.y0 == null || pl.y1 == null || pl.y0 === pl.y1 || /kicks|punts|extra point|field goal|timeout|two-minute|end of/i.test(pl.text)) continue;
-        const a = 100 - pl.y0, b = 100 - pl.y1, by = { top: [], bot: [] };
-        for (const [abbr, pts] of playGains(pl.text, pro)) if (pts > 0) for (const x of ourFromAbbr(abbr, pro)) { const t = T(x.L, x.teamId), arr = by[isTopLeague(x.L) ? 'top' : 'bot']; if (!arr.some((u) => u.name === t.name)) arr.push(t); }
-        for (const k of ['top', 'bot']) { if (!by[k].length) continue; const key = by[k].map((t) => t.name).sort().join('|'), runs = bands[k], last = runs[runs.length - 1];
-          // (joined to the previous run when it's the same teams and the plays touch)
-          if (last && last.key === key && Math.abs(Math.min(a, b) - last.hi) < 1.5 || last && last.key === key && Math.abs(Math.max(a, b) - last.lo) < 1.5) { last.lo = Math.min(last.lo, a, b); last.hi = Math.max(last.hi, a, b); }
-          else runs.push({ key, teams: by[k].slice(0, 3), lo: Math.min(a, b), hi: Math.max(a, b) }); }
+        const lo = Math.min(100 - pl.y0, 100 - pl.y1), hi = Math.max(100 - pl.y0, 100 - pl.y1), got = new Set();
+        for (const [abbr, pts] of playGains(pl.text, pro)) if (pts > 0) for (const x of ourFromAbbr(abbr, pro)) {
+          const t = T(x.L, x.teamId), k = isTopLeague(x.L) ? 'top' : 'bot'; if (got.has(k + t.name)) continue; got.add(k + t.name);
+          let lane = lanes[k].find((u) => u.t.name === t.name); if (!lane) { if (lanes[k].length >= 3) continue; lane = { t, runs: [] }; lanes[k].push(lane); }
+          const r = lane.runs.find((u) => lo <= u.hi + 1.5 && hi >= u.lo - 1.5); if (r) { r.lo = Math.min(r.lo, lo); r.hi = Math.max(r.hi, hi); } else lane.runs.push({ lo, hi });
+        }
       }
-      // (each team's logo once: over its latest strip)
-      for (const k of ['top', 'bot']) { const shown = new Set(); for (let ri = bands[k].length - 1; ri >= 0; ri--) { const r = bands[k][ri]; r.logos = r.teams.filter((t) => !shown.has(t.name)); r.logos.forEach((t) => shown.add(t.name)); } }
-      for (const k of ['top', 'bot']) html += bands[k].map((r) => {
-        const w = r.hi - r.lo, n = r.teams.length;
-        return `<div class="fv-sg ${k}" style="left:${fvL(r.lo)};width:${(w * 0.8333).toFixed(2)}%">${r.teams.map((t, i) => `<i style="--fc:${esc(t.color)};left:${(i * 100) / n}%;width:${100 / n}%"></i>`).join('')}`
-          + `${r.logos.length ? `<span class="lg">${r.logos.map((t) => `<span title="${esc(t.name)}">${icon(t)}</span>`).join('')}</span>` : ''}</div>`;
-      }).join('');
+      // packed: each strip in the row nearest the arrow where it doesn't overlap another (a pass's passer and
+      // catcher strips cover the same yards, so one goes a row out); each team's logo once, on its latest strip
+      for (const k of ['top', 'bot']) {
+        const runs = []; lanes[k].forEach((lane) => lane.runs.forEach((r, ri) => runs.push({ t: lane.t, lo: r.lo, hi: r.hi, last: ri === lane.runs.length - 1 })));
+        runs.sort((a, b) => (dir > 0 ? a.lo - b.lo : b.hi - a.hi));
+        const rows = [];
+        for (const r of runs) { let ri = rows.findIndex((row) => !row.some((u) => r.lo < u.hi - 0.3 && r.hi > u.lo + 0.3)); if (ri < 0) { if (rows.length >= 3) continue; rows.push([]); ri = rows.length - 1; } rows[ri].push(r); r.row = ri; }
+        for (const r of runs) { if (r.row == null) continue; const top = k === 'top' ? 46.2 - (r.row + 1) * 3.4 : 54.4 + r.row * 3.4, tail = dir > 0 ? r.lo : r.hi;
+          html += `<div class="fv-sg" style="top:${top.toFixed(1)}%;left:${fvL(r.lo)};width:${((r.hi - r.lo) * 0.8333).toFixed(2)}%;--fc:${esc(r.t.color)}"><i></i></div>`
+            + (r.last ? `<span class="fv-lg ${dir > 0 ? 'r' : 'l'}" style="top:${(top + 1.4).toFixed(1)}%;left:${fvL(tail)}" title="${esc(r.t.name)}">${icon(r.t)}</span>` : ''); }
+      }
     }
     if (box.dataset.h !== html) { box.dataset.h = html; box.innerHTML = html; }
   }
