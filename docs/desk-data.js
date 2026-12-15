@@ -531,6 +531,7 @@
           drive: sit.lastPlay && sit.lastPlay.drive && sit.lastPlay.drive.description ? String(sit.lastPlay.drive.description) : '',
           homeWp: sit.lastPlay && sit.lastPlay.probability && sit.lastPlay.probability.homeWinPercentage != null ? Number(sit.lastPlay.probability.homeWinPercentage) : null,
           // (for the live layer: which play this is, and its type -- touchdown overturned, field goal...)
+          yl: sit.yardLine != null ? Number(sit.yardLine) : null, // (yards from the HOME team's goal line: the spot when possessionText is missing)
           playId: sit.lastPlay && sit.lastPlay.id != null ? String(sit.lastPlay.id) : '', playType: sit.lastPlay && sit.lastPlay.type ? String(sit.lastPlay.type.text || '') : '' } : null;
         // the weather where it's being played (outdoor stadiums only; ESPN gives a condition and a temperature)
         const wx = e.weather || c.weather || null, venue = c.venue || {};
@@ -550,6 +551,21 @@
       nfl.games = games; nfl.at = Date.now();
     } catch (e) { /* keep the last good scoreboard */ }
     return nfl;
+  }
+  // The current drive, from ESPN's per-game summary: the scoreboard sometimes leaves the spot out mid-drive
+  // ("at the ."), the summary's last play has it -- the spot, yards to the end zone, down & distance. Fetched only
+  // for the drives the desk is watching, and cached 15 s a game (it's a big response).
+  const driveCache = new Map();
+  async function driveDetail(gameId) {
+    const c = driveCache.get(gameId); if (c && Date.now() - c.at < 15000) return c.v;
+    let v = null;
+    try {
+      const j = await (await fetch(`https://site.api.espn.com/apis/site/v2/sports/football/nfl/summary?event=${encodeURIComponent(gameId)}`)).json();
+      const d = j.drives && j.drives.current, plays = (d && d.plays) || [], last = plays[plays.length - 1], end = last && (last.end || last.start);
+      if (d && end) v = { team: d.team && d.team.abbreviation, spot: end.possessionText || '', toGo: end.yardsToEndzone != null ? Number(end.yardsToEndzone) : null, dd: end.downDistanceText || '', short: end.shortDownDistanceText || '', text: last.text || '', playId: last.id != null ? String(last.id) : '', drive: d.description || '' };
+    } catch (e) { /* keep what the scoreboard had */ }
+    driveCache.set(gameId, { at: Date.now(), v });
+    return v;
   }
   // Share of a player's NFL game still to play (same estimate the poller uses).
   function remainingFor(proAbbr) {
@@ -572,6 +588,6 @@
     sb, init, leagues, refreshLeague, refreshNfl, refreshNews, news, nfl, isNight, anyLive,
     on: (fn) => listeners.push(fn),
     team: (L, id) => L.teams[id] || { name: 'Unknown', color: '#888' },
-    pointsLeft,
+    pointsLeft, driveDetail,
   };
 })();

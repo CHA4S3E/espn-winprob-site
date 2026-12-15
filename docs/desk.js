@@ -205,8 +205,16 @@
       const off = s.poss === 'home' ? g.home : g.away, def = s.poss === 'home' ? g.away : g.home;
       const offP = (ours.get(proKey(off.abbr)) || []).filter((x) => x.p.pos !== 'D/ST'), defP = (ours.get(proKey(def.abbr)) || []).filter((x) => x.p.pos === 'D/ST');
       if (!offP.length && !defP.length) continue;
-      const sp = /([A-Z]{2,3})\s+(\d+)/.exec(s.spot || ''), toGo = sp ? (proKey(sp[1]) === proKey(off.abbr) ? 100 - Number(sp[2]) : Number(sp[2])) : /50/.test(s.spot || '') ? 50 : null;
-      out.push({ g, s, off, def, offP, defP, toGo, red: !!s.red, weight: offP.filter((x) => x.close).length * 2 + offP.length + defP.filter((x) => x.close).length });
+      // yards to the end zone: from the spot text, else the scoreboard's yard line (measured from the home goal
+      // line), else the game summary's drive (merged in by liveTick)
+      const sp = /([A-Z]{2,3})\s+(\d+)/.exec(s.spot || ''), det = s.detail;
+      let toGo = sp ? (proKey(sp[1]) === proKey(off.abbr) ? 100 - Number(sp[2]) : Number(sp[2])) : /\b50\b/.test(s.spot || '') ? 50 : null;
+      if (toGo == null && det && det.toGo != null && proKey(det.team) === proKey(off.abbr)) toGo = det.toGo;
+      if (toGo == null && s.yl != null && s.yl >= 0 && s.yl <= 100) toGo = s.poss === 'home' ? 100 - s.yl : s.yl;
+      // where the ball is, in words, always (never "at the ."): the spot text, the summary's, or built from yards to go
+      const spot = s.spot || (det && proKey(det.team) === proKey(off.abbr) && det.spot) || (toGo == null ? '' : toGo === 50 ? 'the 50' : toGo < 50 ? `${def.abbr} ${toGo}` : `${off.abbr} ${100 - toGo}`);
+      const dd = s.dd || (det && proKey(det.team) === proKey(off.abbr) ? det.short : '');
+      out.push({ g, s, off, def, offP, defP, toGo, spot, dd, red: !!s.red || (toGo != null && toGo <= 20), weight: offP.filter((x) => x.close).length * 2 + offP.length + defP.filter((x) => x.close).length });
     }
     return out.sort((a, b) => (b.red - a.red) || (b.weight - a.weight));
   }
@@ -231,14 +239,18 @@
     return null;
   }
   let liveWx = [];
-  function liveTick() {
+  async function liveTick() {
     if (!D.nfl.games.length) return;
+    // the scoreboard sometimes leaves the spot out: for our drives that need it (no spot, or near the red zone),
+    // pull the current drive from the game summary first (a few games at most)
+    const need = liveDrives().filter((d) => !d.s.spot || !d.s.dd || (d.toGo != null && d.toGo <= 30)).slice(0, 4);
+    if (need.length && D.driveDetail) await Promise.all(need.map(async (d) => { const v = await D.driveDetail(d.g.id); if (v) d.g.situation.detail = v; }));
     const drives = liveDrives(), byGame = new Map(drives.map((d) => [d.g.id, d]));
     for (const g of D.nfl.games) {
       if (g.state !== 'in') { liveSeen.delete(g.id); continue; }
       const s = g.situation, d = byGame.get(g.id), prev = liveSeen.get(g.id);
       const offAbbr = s && s.poss ? proKey((s.poss === 'home' ? g.home : g.away).abbr) : prev ? prev.off : null;
-      const now = { off: offAbbr, red: !!(s && s.red), hs: g.home.score, as: g.away.score, playId: s ? s.playId : prev && prev.playId, list: d ? d.offP : [], redzone: false, door: false };
+      const now = { off: offAbbr, red: d ? d.red : !!(s && s.red), hs: g.home.score, as: g.away.score, playId: s ? s.playId : prev && prev.playId, list: d ? d.offP : [], redzone: false, door: false };
       if (prev && prev.off === now.off) { now.redzone = prev.redzone; now.door = prev.door; if (!now.list.length) now.list = prev.list; }
       // how a red-zone trip by our players ended: a field goal instead of a touchdown, or nothing at all
       if (prev && prev.red && prev.off && prev.list.length && (now.off !== prev.off || !now.red)) {
@@ -255,9 +267,9 @@
           liveAlert('overturned', 'TOUCHDOWN OVERTURNED', `${d.off.name} had it, and then they didn't: the touchdown comes off the board. ${listTxt(whoTeams(who), 4)} were celebrating too soon.`, who, d.off.color);
         // into the red zone (once a drive), and right at the goal line
         if (d.red && close.length && !now.redzone) { now.redzone = true;
-          liveAlert('redzone', `RED ZONE: ${d.off.name.toUpperCase()}`, `${d.off.name} at the ${d.s.spot}${d.s.dd ? ', ' + d.s.dd : ''}. In on it: ${listTxt(whoNames(close), 4)}, for ${listTxt(whoTeams(close), 4)}.`, close, d.off.color); }
+          liveAlert('redzone', `RED ZONE: ${d.off.name.toUpperCase()}`, `${d.off.name} ${d.spot ? 'at the ' + d.spot : 'inside the 20'}${d.dd ? ', ' + d.dd : ''}. In on it: ${listTxt(whoNames(close), 4)}, for ${listTxt(whoTeams(close), 4)}.`, close, d.off.color); }
         if (d.red && d.toGo != null && d.toGo <= 2 && close.length && !now.door) { now.door = true;
-          liveAlert('door', `${d.off.name.toUpperCase()} AT THE ${d.toGo}`, `Knocking on the door: ${d.s.dd || 'goal to go'}. ${listTxt(whoTeams(close), 4)} are watching this one.`, close, d.off.color); }
+          liveAlert('door', `${d.off.name.toUpperCase()} AT THE ${d.toGo}`, `Knocking on the door: ${d.dd || 'goal to go'}. ${listTxt(whoTeams(close), 4)} are watching this one.`, close, d.off.color); }
       }
       liveSeen.set(g.id, now);
     }
@@ -266,17 +278,29 @@
     liveWx = D.nfl.games.filter((g) => g.weather && (g.state === 'in' || (g.state === 'pre' && g.date - Date.now() < 90 * 60000)))
       .map((g) => ({ g, kind: wxKind(g.weather), n: (ours.get(proKey(g.home.abbr)) || []).length + (ours.get(proKey(g.away.abbr)) || []).length }))
       .filter((x) => x.n && (x.kind || (x.g.weather.temp != null && x.g.weather.temp <= 25))).sort((a, b) => b.n - a.n);
-    const onSet = liveWx.find((x) => x.kind === 'snow' && x.g.state === 'in') || liveWx.find((x) => x.kind && x.g.state === 'in');
-    if (window.DeskFx && DeskFx.weather) DeskFx.weather(onSet ? onSet.kind : null);
+    applyWeather();
   }
   // The "On the field" card: our players' live drives, red zone first (it takes Across the hall's place while they're on).
   function fieldCard(drives) {
     $('otherTitle').innerHTML = `On the field <small>${drives.length} live drive${drives.length === 1 ? '' : 's'}</small>`;
     $('otherBody').innerHTML = drives.slice(0, 3).map((d) => {
       const pct = d.toGo != null ? Math.max(2, Math.min(98, 100 - d.toGo)) : 50, list = d.offP.length ? d.offP : d.defP;
-      return `<div class="of-row${d.red ? ' red' : ''}" style="--oc:${esc(d.off.color)}"><div class="of-top">${d.off.logo ? `<img src="${esc(d.off.logo)}" alt="">` : ''}<b>${esc(d.off.abbr)} ball</b><span>${esc(d.s.dd || '')}${d.s.spot ? ' · ' + esc(d.s.spot) : ''}</span>${d.red ? '<i class="of-rz">RED ZONE</i>' : ''}</div>
+      return `<div class="of-row${d.red ? ' red' : ''}" style="--oc:${esc(d.off.color)}"><div class="of-top">${d.off.logo ? `<img src="${esc(d.off.logo)}" alt="">` : ''}<b>${esc(d.off.abbr)} ball</b><span>${esc(d.dd || '')}${d.spot ? ' · ' + esc(d.spot) : ''}${d.g.weather && (wxKind(d.g.weather) || (d.g.weather.temp != null && d.g.weather.temp <= 25)) ? ` · <i class="of-wx">${wxKind(d.g.weather) === 'snow' ? '✱ snow' : wxKind(d.g.weather) === 'rain' ? '╱ rain' : '○'}${d.g.weather.temp != null ? ' ' + d.g.weather.temp + '°' : ''}</i>` : ''}</span>${d.red ? '<i class="of-rz">RED ZONE</i>' : ''}</div>
         <div class="of-field"><i style="left:${pct}%"></i></div>
         <div class="of-who">${esc(listTxt(whoNames(list).slice(0, 3)))}${d.offP.length ? '' : ' D/ST'} <em>→ ${esc(listTxt(whoTeams(list).slice(0, 3)))}</em></div></div>`; }).join('');
+  }
+  // Weather on the set follows what's on screen: the matchup the segment is about, its players' NFL games that are
+  // on now (or kick off within 90 minutes), and the weather at the one with the most of them -- snow or rain there,
+  // clear skies otherwise (and between matchups).
+  function applyWeather() {
+    if (!window.DeskFx || !DeskFx.weather || !cur) return;
+    const seg = currentSeg, ids = !seg || seg.leagueId !== cur.id ? [] : seg.matchup ? [seg.matchup.id] : seg.pinIds || [];
+    const teams = new Set(ids.flatMap((id) => { const m = cur.matchups.find((x) => x.id === id); return m ? [m.home, m.away] : []; }));
+    const count = new Map();
+    for (const id of teams) for (const p of cur.lineups.get(id) || []) { if (p.bench || p.g === 'post') continue; const k = proKey(p.tm); count.set(k, (count.get(k) || 0) + 1); }
+    const games = D.nfl.games.filter((g) => g.weather && wxKind(g.weather) && (g.state === 'in' || (g.state === 'pre' && g.date - Date.now() < 90 * 60000)))
+      .map((g) => ({ g, n: (count.get(proKey(g.home.abbr)) || 0) + (count.get(proKey(g.away.abbr)) || 0) })).filter((x) => x.n).sort((a, b) => b.n - a.n);
+    DeskFx.weather(games.length ? wxKind(games[0].g.weather) : null);
   }
   let lastDrives = null, lastDrivesAt = 0;
   function renderSide() {
@@ -2143,6 +2167,7 @@
     if (animate) { body.classList.remove('seg-in'); void body.offsetWidth; body.classList.add('seg-in'); sweep(); say(seg.line); }
     // On a refresh, draw charts right away so the old one never blinks out for a frame.
     fitSegment(body);
+    try { applyWeather(); } catch (e) { /* (weather is decoration) */ }
     if (seg.after) { if (animate) requestAnimationFrame(() => seg.after(true)); else seg.after(false); }
     // remember where each game stood when the desk featured it (for "an hour ago we had them at...")
     if (animate && cur) { const ids = seg.matchup ? [seg.matchup.id] : seg.pinIds || []; for (const id of ids) { const m = cur.matchups.find((x) => x.id === id); if (m && !m.done) mentions.set(cur.id + ':' + m.id, { t: Date.now(), wp: m.wp }); } }
@@ -3465,7 +3490,7 @@
   async function refreshAll() {
     let ok = true;
     await Promise.all([D.refreshNfl(), ...leagues.map((L) => D.refreshLeague(L).catch((e) => { ok = false; console.warn('refresh failed', L.slug, e); }))]);
-    try { liveTick(); } catch (e) { console.warn('live layer', e); }
+    try { await liveTick(); } catch (e) { console.warn('live layer', e); }
     if (window.DeskFx) DeskFx.refreshResult(ok);
     D.refreshNews().catch(() => {});
     for (const LL of leagues) for (const ps of LL.lineups.values()) for (const p of ps) { const k = LL.id + ':' + p.id, v = Number(p.pts) || 0, was = ptsSeen.get(k); if (was != null && Math.abs(v - was) >= 0.05) ptsDelta.set(k, { d: v - was, t: Date.now() }); ptsSeen.set(k, v); }
@@ -3585,7 +3610,7 @@
     // while our players are on the field, the NFL side (ball, field position, red zone, how drives end) is checked
     // every 10 s straight from ESPN's live scoreboard -- the fantasy points still come with the regular refresh
     setInterval(async () => { if (document.hidden || !D.nfl.games.some((g) => g.state === 'in') || !liveDrives().length) return;
-      try { await D.refreshNfl(); liveTick(); renderSide(); } catch (e) { /* the regular refresh catches up */ } }, 10000);
+      try { await D.refreshNfl(); await liveTick(); renderSide(); } catch (e) { /* the regular refresh catches up */ } }, 10000);
     setInterval(() => { renderTop(); renderSide(); }, 15000);
 
     // Sound: browsers need one click first.

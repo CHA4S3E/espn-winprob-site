@@ -757,12 +757,10 @@ html:not([data-lite]) #stage, html:not([data-lite]) .card, html:not([data-lite])
 /* ---- holiday sets (season-look.js sets html[data-seasonal-theme]; desk-fx.js sets data-holiday) ---- */
 #sl_canvas, #sl_fx, #sl_frost { display: none !important; } /* the site-wide particles; the desk draws its own inside the TV */
 #holidayFx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
-/* ---- the set, alive: a slow light sweep paced by the show's energy, dimmer late at night */
-#pulseFx { position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; opacity: calc(.35 + var(--energy, .4) * .9); transition: opacity 4s; }
-#pulseFx::before { content: ''; position: absolute; top: -20%; bottom: -20%; width: 46%; left: -50%; background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--accent) 16%, transparent) 45%, color-mix(in srgb, var(--accent-2) 12%, transparent) 55%, transparent); transform: skewX(-12deg); animation: setSweep calc(34s - var(--energy, .4) * 20s) linear infinite; }
-@keyframes setSweep { to { left: 120%; } }
-html[data-late] #pulseFx { opacity: .2; } html[data-late] #aurora { opacity: .55; transition: opacity 4s; }
-html[data-lite] #pulseFx { display: none; }
+/* ---- the set, alive: the background glow follows the show's energy (brighter when it's busy, dimmer late at
+   night), fading slowly -- no moving band: one showed through the see-through panels like a glitch */
+#aurora { opacity: calc(.7 + var(--energy, .4) * .45); transition: opacity 4s; }
+html[data-late] #aurora { opacity: .55; }
 /* a big play tints the set in the team's color for a moment */
 #tintFx { position: absolute; inset: -40px; pointer-events: none; z-index: 0; opacity: 0; background: radial-gradient(ellipse at 50% 120%, var(--tc, #e11d2e), transparent 62%), radial-gradient(ellipse at 50% -20%, var(--tc, #e11d2e), transparent 55%); mix-blend-mode: screen; }
 #tintFx.go { animation: tintGo 2.8s ease-out both; }
@@ -855,6 +853,7 @@ html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart
 .of-row.red { box-shadow: inset 0 0 0 2px rgba(225,29,46,.55); animation: ofPulse 1.6s ease-in-out infinite; }
 @keyframes ofPulse { 50% { box-shadow: inset 0 0 0 2px rgba(225,29,46,.15); } }
 .of-top { display: flex; align-items: center; gap: 8px; font: 700 15px var(--font-body); } .of-top img { width: 22px; height: 22px; object-fit: contain; } .of-top b { font: 800 16px var(--font-head); } .of-top span { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.of-wx { font-style: normal; color: var(--fg); }
 .of-rz { margin-left: auto; font: 800 10px var(--font-body); font-style: normal; letter-spacing: .1em; padding: 2px 6px; border-radius: 4px; background: #e11d2e; color: #fff; }
 .of-field { position: relative; height: 6px; border-radius: 3px; background: linear-gradient(90deg, color-mix(in srgb, var(--muted) 35%, transparent) 0 80%, rgba(225,29,46,.5) 80% 100%); } .of-field i { position: absolute; top: -3px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--oc); box-shadow: 0 0 0 2px var(--panel-2); transition: left .8s; }
 .of-who { font: 600 13px var(--font-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .of-who em { font-style: normal; color: var(--muted); }
@@ -1165,7 +1164,7 @@ html[data-lite] #tickerRun { will-change: auto; }
 </head>
 <body>
 <div id="loading">Warming up the studio…</div>
-<div id="tv"><div id="aurora" aria-hidden="true"><i></i><i></i><i></i></div><div id="pulseFx" aria-hidden="true"></div><div id="frame"><div id="tintFx" aria-hidden="true"></div><div id="coldOpen" aria-hidden="true"><div class="co-day"></div><div class="co-title"></div><div class="co-lines"></div></div>
+<div id="tv"><div id="aurora" aria-hidden="true"><i></i><i></i><i></i></div><div id="frame"><div id="tintFx" aria-hidden="true"></div><div id="coldOpen" aria-hidden="true"><div class="co-day"></div><div class="co-title"></div><div class="co-lines"></div></div>
   <div id="top">
     <div id="brand"><div id="brandMark">—</div><div><div id="brandShow"></div><div id="brandSub"></div></div></div>
     <div id="kickCd" hidden><small></small><b></b></div>
@@ -1211,7 +1210,7 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-music.js?v=12"></script>
 <script src="desk-fx.js?v=7"></script>
 <script src="upset-watch.js?v=1"></script>
-<script src="desk-data.js?v=15"></script>
+<script src="desk-data.js?v=16"></script>
 <script src="desk-records.js?v=2"></script>
 <script src="wp-chart.js?v=2"></script>
 <script src="desk-playoffs.js?v=2"></script>
@@ -1220,6 +1219,6 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=78"></script>
+<script src="desk.js?v=79"></script>
 </body>
 </html>
