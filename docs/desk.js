@@ -406,7 +406,7 @@
     const key = d ? g.id + '|' + proKey(d.off.abbr) + '|' + (det && proKey(det.team) === proKey(d.off.abbr) && det.driveId || box.dataset.drive || '') : '';
     if (d && !(det && det.plays && proKey(det.team) === proKey(d.off.abbr))) { if (box.dataset.key && box.dataset.key.startsWith(g.id + '|' + proKey(d.off.abbr) + '|')) return; }
     box.dataset.key = key; if (det && det.driveId) box.dataset.drive = det.driveId;
-    let html = '';
+    let html = '', lg = '';
     if (d && det && det.plays && proKey(det.team) === proKey(d.off.abbr)) {
       // one lane per fantasy team: Branford's stacked up from the arrow, Family's down from it; a pass lights both the
       // passer's team's lane and the receiver's over the same yards; touching plays join into one run
@@ -429,10 +429,12 @@
         for (const r of runs) { let ri = rows.findIndex((row) => !row.some((u) => r.lo < u.hi - 0.3 && r.hi > u.lo + 0.3)); if (ri < 0) { if (rows.length >= 3) continue; rows.push([]); ri = rows.length - 1; } rows[ri].push(r); r.row = ri; }
         for (const r of runs) { if (r.row == null) continue; const top = k === 'top' ? 46.2 - (r.row + 1) * 3.4 : 54.4 + r.row * 3.4, tail = dir > 0 ? r.lo : r.hi;
           html += `<div class="fv-sg" style="top:${top.toFixed(1)}%;left:${fvL(r.lo)};width:${((r.hi - r.lo) * 0.8333).toFixed(2)}%;--fc:${esc(r.t.color)}"><i></i></div>`
-            + (r.last ? `<span class="fv-lg ${dir > 0 ? 'r' : 'l'}" style="top:${(top + 1.4).toFixed(1)}%;left:${fvL(tail)}" title="${esc(r.t.name)}">${icon(r.t)}</span>` : ''); }
+          if (r.last) lg += (`<span class="fv-lg ${dir > 0 ? 'r' : 'l'} ${k}" style="top:${(top + 1.4).toFixed(1)}%;left:${fvL(tail)}" title="${esc(r.t.name)}">${icon(r.t)}</span>`); }
       }
     }
     if (box.dataset.h !== html) { box.dataset.h = html; box.innerHTML = html; }
+    // (the logos on their own layer above the arrow and the lines, so nothing covers them)
+    const lb = fv.querySelector('.fv-lgs'); if (lb && lb.dataset.h !== lg) { lb.dataset.h = lg; lb.innerHTML = lg; }
   }
   function drivePoints(g, d) {
     const det = g.situation && g.situation.detail; if (!d || !det || !det.plays || proKey(det.team) !== proKey(d.off.abbr)) return [];
@@ -453,7 +455,7 @@
       <div class="fv-top"><img class="fv-logo" alt=""><b class="fv-ball"></b><span class="fv-dd"></span><span class="fv-spot"></span><i class="fv-rz">RED ZONE</i><em class="fv-clock"></em></div>
       <div class="fv-stage"><div class="fv-turf">
           <div class="fv-ez a"><span>${esc(A.name || A.abbr)}</span></div><div class="fv-ez h"><span>${esc(H.name || H.abbr)}</span></div>
-          <div class="fv-play"><div class="fv-dvs"></div><div class="fv-hash"></div><div class="fv-red"></div><div class="fv-drive"><i></i></div><div class="fv-fd"></div><div class="fv-los"></div>
+          <div class="fv-play"><div class="fv-dvs"></div><div class="fv-hash"></div><div class="fv-red"></div><div class="fv-drive"><i></i></div><div class="fv-fd"></div><div class="fv-los"></div><div class="fv-lgs"></div>
             <div class="fv-pin"><span class="fv-ring"></span><span class="fv-head"><img alt=""></span><span class="fv-pop"></span></div></div>
           </div>
         <div class="fv-wx"></div>
