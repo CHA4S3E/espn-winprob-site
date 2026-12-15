@@ -663,6 +663,17 @@
     }
     return [...pendingTd.values()].sort((a, b) => b.at - a.at);
   }
+  // The champions of a league whose season is over: logo and name, the title game, their season
+  function champCard(L) {
+    const br = bracketOf(L); if (!br || !br.champion) return null;
+    const t = T(L, br.champion), f = br.final, ru = f ? (f.winner === f.a ? f.b : f.a) : null, rt = ru != null ? T(L, ru) : null;
+    const ws = f ? (f.winner === f.a ? f.sa : f.sb) : null, ls = f ? (f.winner === f.a ? f.sb : f.sa) : null;
+    const row = (L.standings || []).find((r) => String(r.id) === String(br.champion)), seed = br.seedOf && br.seedOf.get(br.champion);
+    const html = `<div class="cc" style="--c:${esc(t.color)}"><div class="cc-ic">${icon(t)}</div><div class="cc-t"><small>${esc(String(L.year))} CHAMPIONS</small><b>${esc(t.name)}</b>`
+      + `${rt && ws != null ? `<span>beat ${esc(rt.name)} <em>${fmt(ws)}–${fmt(ls)}</em> in the final</span>` : ''}`
+      + `${row ? `<span>${row.w}–${row.l}${row.t ? '–' + row.t : ''} in the regular season${seed ? ` · #${seed} seed` : ''}</span>` : ''}</div><i class="cc-star">★</i></div>`;
+    return { title: `${esc(shortName(L))} League <small>season complete</small>`, html };
+  }
   function renderSide() {
     if (!cur) return;
     // Selective: the five items that matter most right now -- importance minus age
@@ -689,11 +700,16 @@
       drives = lastDrives.filter((d) => { const g = cur(d); return !pend.has(String(d.g.id)) && (!g || g.state === 'in') && (!g || g.home.score + g.away.score === d.g.home.score + d.g.away.score)
         && (!g || !g.situation || !driveOver(g.situation.last, d.off.abbr)); }); }
     const tds = pendingTds(), field = drives.length > 0 || tds.length > 0 || !!halfGame();
-    $('otherStudio').hidden = !other && !field;
+    // a league whose season is over while this one still plays: its champions take this card whenever no game is live
+    const doneL = lock === 'auto' ? leagues.find((L) => L !== cur && sidelined(L)) : null;
+    $('otherStudio').hidden = !other && !field && !doneL;
     $('otherStudio').classList.toggle('field', !!field);
+    $('otherStudio').classList.toggle('champ', !field && !!doneL);
     if (field) fieldCard(drives, tds);
     else if (window.DeskFx && DeskFx.weather) DeskFx.weather(null);
-    if (!field && other) {
+    const cc = !field && doneL ? champCard(doneL) : null;
+    if (cc) { $('otherTitle').innerHTML = cc.title; if ($('otherBody').dataset.h !== cc.html || !$('otherBody').querySelector('.cc')) { $('otherBody').dataset.h = cc.html; $('otherBody').innerHTML = cc.html; } }
+    else if (!field && other) { $('otherBody').dataset.h = '';
       $('otherTitle').innerHTML = `Across the hall <small>${esc(other.name)}</small>`;
       const ms = other.matchups.slice().sort((a, b) => Math.abs(a.wp - 50) - Math.abs(b.wp - 50)).slice(0, 3);
       $('otherBody').innerHTML = ms.map((m) => {
@@ -3734,6 +3750,9 @@
     const out = [], rz = new Set(); // (fantasy teams with a player in the red zone right now)
     for (const d of liveDrives()) if (d.red) for (const x of d.offP) rz.add(x.L.id + '|' + x.teamId);
     for (const L of leagues) {
+      if (lock === 'auto' && sidelined(L)) { const br = bracketOf(L), f = br && br.final; if (br && br.champion) { const dk0 = (id) => Object.assign({}, D.team(L, id), { color: teamColorIn(L, id, true) }), t = dk0(br.champion), ru = f ? (f.winner === f.a ? f.b : f.a) : null;
+        out.push(`<span class="tk"><span class="lg">${esc(shortName(L).toUpperCase())}</span><span class="tk-ic">★</span><span class="tm w" style="--c:${esc(t.color)}"><i></i>${esc(t.name)}</span><span class="hl">are your ${esc(String(L.year))} champions${ru != null && f ? ` · beat ${esc(D.team(L, ru).name)} ${fmt(f.winner === f.a ? f.sa : f.sb)} to ${fmt(f.winner === f.a ? f.sb : f.sa)}` : ''}</span></span>`); }
+        continue; }
       for (const m of L.matchups) {
         const dk = (id) => Object.assign({}, D.team(L, id), { color: teamColorIn(L, id, true) }); // the ticker bar is always dark
         const h = dk(m.home), a = dk(m.away), lead = m.wp >= 50 ? h : a;

@@ -848,7 +848,14 @@ html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart
 #bigFx.fs.go .fs-plate { opacity: 1; transform: translate(-50%, 0); } #bigFx.fs .fs-plate b { font: italic 800 54px/1.05 'Barlow Condensed', sans-serif; text-transform: uppercase; } #bigFx.fs .fs-plate span { font: 700 22px 'Inter', sans-serif; color: rgba(255,255,255,.85); }
 #bigFx.fs.out .fs-stage, #bigFx.fs.out .fs-plate { opacity: 0; transition: opacity .35s; }
 /* ---- the field view (the side card while our players are on the field) */
-#otherStudio { transition: height .6s cubic-bezier(.2,.8,.2,1); } #otherStudio.field { height: 364px; }
+#otherStudio { transition: height .6s cubic-bezier(.2,.8,.2,1); }
+#otherStudio.champ { box-shadow: inset 0 0 0 2px #e0b23d, 0 0 24px rgba(224,178,61,.25); }
+.cc { position: relative; display: flex; align-items: center; gap: 16px; padding: 6px 4px; }
+.cc-ic .ic { width: 72px; height: 72px; font-size: 52px; filter: drop-shadow(0 0 12px color-mix(in srgb, var(--c) 60%, transparent)); }
+.cc-t { display: grid; gap: 3px; min-width: 0; } .cc-t small { font: 800 12px var(--font-body); letter-spacing: .14em; color: #e0b23d; }
+.cc-t b { font: 800 26px/1.1 var(--font-head); color: var(--c); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-t span { font: 600 14px var(--font-body); color: var(--muted); } .cc-t em { font-style: normal; color: var(--fg); font-weight: 800; }
+.cc-star { position: absolute; right: 6px; top: 2px; font-style: normal; font-size: 22px; color: #e0b23d; text-shadow: 0 0 10px rgba(224,178,61,.6); } #otherStudio.field { height: 364px; }
 #otherStudio.field #otherBody { padding: 8px 16px 10px; }
 .fv { display: grid; gap: 6px; opacity: 0; transform: translateY(10px); transition: opacity .5s, transform .5s; } .fv.in { opacity: 1; transform: none; }
 .fv-top { display: flex; align-items: center; gap: 8px; min-width: 0; font: 700 14px var(--font-body); white-space: nowrap; }
@@ -1311,6 +1318,6 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=120"></script>
+<script src="desk.js?v=121"></script>
 </body>
 </html>
