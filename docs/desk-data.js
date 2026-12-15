@@ -570,7 +570,7 @@
         logo: x.team && x.team.logos && x.team.logos[0] && x.team.logos[0].href, y0: x.start && x.start.yardLine, y1: x.end && x.end.yardLine,
         res: String(x.displayResult || x.result || ''), score: !!x.isScore, yards: x.yards, plays: x.offensivePlays, desc: x.description || '' })).filter((x) => x.y0 != null && x.y1 != null);
       if (!(d && end)) v = scoring || drives.length ? { scoring, drives } : null;
-      if (d && end) v = { scoring, drives, team: d.team && d.team.abbreviation, spot: end.possessionText || '', toGo: end.yardsToEndzone != null ? Number(end.yardsToEndzone) : null, dd: end.downDistanceText || '', short: end.shortDownDistanceText || '', text: last.text || '', driveId: d.id != null ? String(d.id) : '', plays: plays.map((x) => ({ id: String(x.id), text: String(x.text || '') })), playId: last.id != null ? String(last.id) : '', drive: d.description || '' };
+      if (d && end) v = { scoring, drives, team: d.team && d.team.abbreviation, spot: end.possessionText || '', toGo: end.yardsToEndzone != null ? Number(end.yardsToEndzone) : null, dd: end.downDistanceText || '', short: end.shortDownDistanceText || '', text: last.text || '', driveId: d.id != null ? String(d.id) : '', plays: plays.map((x) => ({ id: String(x.id), text: String(x.text || ''), y0: x.start && x.start.yardLine, y1: x.end && x.end.yardLine })), playId: last.id != null ? String(last.id) : '', drive: d.description || '' };
     } catch (e) { /* keep what the scoreboard had */ }
     driveCache.set(gameId, { at: Date.now(), v });
     return v;

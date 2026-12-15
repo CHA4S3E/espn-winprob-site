@@ -891,24 +891,17 @@ html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart
 .fv-pop.go { animation: fvPop 1.8s ease-out both; } @keyframes fvPop { 0% { opacity: 0; transform: rotateX(-38deg) translateY(10px) scale(.6); } 20% { opacity: 1; transform: rotateX(-38deg) translateY(0) scale(1.15); } 70% { opacity: 1; } 100% { opacity: 0; transform: rotateX(-38deg) translateY(-26px) scale(1); } }
 .fv.nod .fv-pin, .fv.nod .fv-los, .fv.nod .fv-fd, .fv.nod .fv-drive { opacity: 0; }
 .fv-dvs { position: absolute; inset: 0; transform-style: preserve-3d; pointer-events: none; z-index: 1; }
-.fv-dv { position: absolute; height: 6px; margin-top: -3px; transform-style: preserve-3d; opacity: var(--o); }
-.fv-dv > i { position: absolute; inset: 0; border-radius: 3px; background: color-mix(in srgb, var(--dc) 78%, #fff); box-shadow: 0 0 8px color-mix(in srgb, var(--dc) 70%, transparent); transform-origin: 0 50%; }
-.fv-dv.l > i { transform-origin: 100% 50%; }
-.fv-dv > i::after { content: ''; position: absolute; top: -4px; right: -7px; border: 7px solid transparent; border-left-color: color-mix(in srgb, var(--dc) 78%, #fff); border-right: 0; }
-.fv-dv.l > i::after { right: auto; left: -7px; border-left: 0; border-right: 7px solid color-mix(in srgb, var(--dc) 78%, #fff); }
-.fv-dv .cap { position: absolute; bottom: 0; right: -38px; display: flex; align-items: center; gap: 2px; transform-origin: 50% 100%; transform: rotateX(-38deg); white-space: nowrap; }
-.fv-dv.l .cap { right: auto; left: -38px; flex-direction: row-reverse; }
-.fv-dv .cap img { width: 22px; height: 22px; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0,0,0,.7)); }
-.fv-dv .cap u { text-decoration: none; font: 800 10px var(--font-body); color: #fff; }
-.fv-dv .cap b { font: 800 9px/1 var(--font-body); letter-spacing: .06em; padding: 2px 4px; border-radius: 3px; background: rgba(0,0,0,.65); color: #fff; }
-.fv-dv.sc .cap b { background: #ffd400; color: #111; }
-.fv-dv.new > i { animation: fvDv 1.4s cubic-bezier(.3,.8,.3,1) both; } .fv-dv.new .cap { animation: fvDvC .5s 1.2s ease-out both; }
-@keyframes fvDv { from { transform: scaleX(0); } } @keyframes fvDvC { from { opacity: 0; transform: rotateX(-38deg) translateY(6px); } }
+.fv-sg { position: absolute; top: 46%; height: 8%; transform-style: preserve-3d; border-right: 1px solid rgba(255,255,255,.55); }
+.fv-sg > i { position: absolute; left: 0; right: 0; background: color-mix(in srgb, var(--fc) 85%, #fff); box-shadow: 0 0 10px color-mix(in srgb, var(--fc) 75%, transparent); animation: fvSg .6s ease-out both; }
+@keyframes fvSg { from { opacity: 0; } }
+.fv-sg .lg { position: absolute; left: 50%; bottom: 100%; display: flex; gap: 1px; transform-origin: 50% 100%; transform: translateX(-50%) rotateX(-38deg); }
+.fv-sg .lg .ic { width: 18px; height: 18px; font-size: 12px; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 1.5px rgba(255,255,255,.8); }
+html[data-lite] .fv-sg > i { animation: none; }
 .fv-dsum { font-size: 12px; }
 .fv-pts { display: flex; align-items: center; gap: 7px; min-width: 0; white-space: nowrap; overflow: hidden; font: 600 12px var(--font-body); } .fv-pts > em { font-style: normal; color: var(--muted); }
 .fv-kind.k-drive { background: color-mix(in srgb, var(--oc, #e11d2e) 35%, var(--panel-2)); }
-.fv-pts .fv-chip { gap: 6px; padding: 2px 3px 2px 2px; } .fv-pts .fv-chip { flex: 0 0 auto; } .fv-pts .fv-chip .nm { overflow: hidden; text-overflow: ellipsis; max-width: 104px; } .fv-pts .fv-chip .nm small { display: none; } .fv-pts .fv-chip em { font-style: normal; color: var(--muted); font-weight: 600; }
-.fv-pts .fv-chip b { background: #1f9d55; } .fv-pts .fv-chip b.neg { background: #c0263a; } html[data-lite] .fv-dv.new > i, html[data-lite] .fv-dv.new .cap { animation: none; }
+.fv-pts .fv-chip { gap: 6px; padding: 2px 3px 2px 2px; } .fv-pts .fv-chip { flex: 0 0 auto; } .fv-pts .fv-chip .nm { overflow: hidden; text-overflow: ellipsis; max-width: 84px; } .fv-pts .fv-chip .nm small { display: none; } .fv-pts .fv-chip em { font-style: normal; color: var(--muted); font-weight: 600; }
+.fv-pts .fv-chip b { background: #1f9d55; } .fv-pts .fv-chip.multi .ic + .ic { margin-left: -9px; } .fv-pts .fv-chip.multi .nm { max-width: 96px; } .fv-pts .fv-chip b.neg { background: #c0263a; } html[data-lite] .fv-dv.new > i, html[data-lite] .fv-dv.new .cap { animation: none; }
 /* stadium lights: a slow shimmer across the turf */
 /* the yard numbers under it, and our players */
 .fv-nums { position: relative; height: 14px; margin-top: -6px; } .fv-nums span { position: absolute; transform: translateX(-50%); font: 800 11px var(--font-body); color: var(--muted); }
@@ -1299,7 +1292,7 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-music.js?v=12"></script>
 <script src="desk-fx.js?v=9"></script>
 <script src="upset-watch.js?v=1"></script>
-<script src="desk-data.js?v=19"></script>
+<script src="desk-data.js?v=20"></script>
 <script src="desk-records.js?v=2"></script>
 <script src="wp-chart.js?v=2"></script>
 <script src="desk-playoffs.js?v=2"></script>
@@ -1308,6 +1301,6 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=93"></script>
+<script src="desk.js?v=96"></script>
 </body>
 </html>

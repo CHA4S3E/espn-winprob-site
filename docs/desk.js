@@ -313,16 +313,19 @@
   const fvL = (x) => (8.333 + Math.max(0, Math.min(100, x)) * 0.8333).toFixed(2) + '%'; // (yards -> across the 120-yard field)
   let fvPick = null;
   // a game at halftime with our players in it (the most of them): the field stays up with a halftime card
+  // (and between drives -- a kickoff after a score, a timeout, a review -- when the feed briefly has no ball:
+  // the field stays on the game it was showing, still live, rather than flipping away)
   function halfGame() {
     const ours = ourPlayers(), n = (g) => (ours.get(proKey(g.home.abbr)) || []).length + (ours.get(proKey(g.away.abbr)) || []).length;
-    return D.nfl.games.filter((g) => g.state === 'in' && /half/i.test(g.detail || '') && n(g) > 0).sort((a, b) => n(b) - n(a))[0] || null;
+    const live = D.nfl.games.filter((g) => g.state === 'in' && n(g) > 0), was = fvPick && live.find((g) => String(g.id) === String(fvPick.id));
+    return was || live.filter((g) => /half/i.test(g.detail || '')).sort((a, b) => n(b) - n(a))[0] || live.sort((a, b) => n(b) - n(a))[0] || null;
   }
   function pickField(drives, tds) {
     // (a pending touchdown keeps the game as it was when it was caught: show the game as it is now)
     tds = tds.map((t) => { const g = D.nfl.games.find((x) => String(x.id) === String(t.g.id)); return g && g !== t.g ? Object.assign({}, t, { g }) : t; });
     const now = Date.now(), fresh = tds.find((t) => now - t.at < 25000);
     if (fresh) return { g: fresh.g, d: drives.find((x) => x.g.id === fresh.g.id) || null, td: fresh };
-    if (!drives.length) { if (tds[0]) return { g: tds[0].g, d: null, td: tds[0] }; const h = halfGame(); return h ? { g: h, d: null, td: null, half: true } : null; }
+    if (!drives.length) { if (tds[0]) return { g: tds[0].g, d: null, td: tds[0] }; const h = halfGame(); return h ? { g: h, d: null, td: null, half: /half/i.test(h.detail || '') } : null; }
     const keep = fvPick && drives.find((x) => x.g.id === fvPick.id), best = drives[0];
     const d = keep && now - fvPick.at < 60000 && !(best.red && !keep.red) ? keep : best;
     if (!fvPick || fvPick.id !== d.g.id) fvPick = { id: d.g.id, at: now };
@@ -362,38 +365,54 @@
     const dv = det && det.drive && d ? `<em class="fv-dsum">Drive: ${esc(String(det.drive).replace(/,\s*/g, ' · '))}</em>` : '';
     return `<span class="fv-kind k-${P.kind.toLowerCase().replace(/\s+/g, '-')}">${P.kind}</span>${who ? `<b class="fv-pw">${esc(who)}</b>` : ''}${yards ? `<span class="fv-yd ${P.yards < 0 ? 'neg' : ''}">${yards}</span>` : ''}${dv}`;
   }
-  const DV_RES = [[/touchdown/i, 'TD'], [/missed|blocked fg|no good/i, 'FG ✕'], [/field goal|^fg$/i, 'FG'], [/punt/i, 'PUNT'], [/interception|^int/i, 'INT'], [/fumble/i, 'FUMBLE'], [/downs/i, 'DOWNS'], [/safety/i, 'SAFETY'], [/half|end of game/i, 'END']];
-  function drawDrives(fv, g, list, half) {
-    const box = fv.querySelector('.fv-dvs'); if (!box) return;
-    const show = list.slice(half ? -7 : -5), n = show.length, last = show[n - 1];
-    const col = (ab) => (proKey(ab) === proKey(g.home.abbr) ? g.home.color : g.away.color) || '#888';
-    const isNew = last && fv.dataset.dv !== last.id; if (last) fv.dataset.dv = last.id;
-    const html = show.map((x, i) => {
-      const a = 100 - x.y0, b = 100 - x.y1, lo = Math.max(0, Math.min(a, b)), hi = Math.min(100, Math.max(a, b)), left = b < a, top = n === 1 ? 50 : 10 + (i * 80) / (n - 1);
-      const res = (DV_RES.find(([re]) => re.test(x.res)) || [null, x.res.toUpperCase().slice(0, 8)])[1];
-      return `<div class="fv-dv${left ? ' l' : ''}${x.score ? ' sc' : ''}${isNew && x === last ? ' new' : ''}" style="left:${fvL(lo)};width:${((hi - lo) * 0.8333).toFixed(2)}%;top:${top.toFixed(1)}%;--dc:${esc(col(x.abbr))};--o:${(0.45 + (0.55 * (i + 1)) / n).toFixed(2)}"><i></i>`
-        + `<span class="cap">${x.logo ? `<img src="${esc(x.logo)}" alt="">` : `<u>${esc(x.abbr || '')}</u>`}<b>${esc(res)}</b></span></div>`;
-    }).join('');
-    if (box.dataset.h !== html.replace(/ new"/g, '"')) { box.dataset.h = html.replace(/ new"/g, '"'); box.innerHTML = html; }
-  }
   // Fantasy points our players have picked up on the current drive, read play by play from its text (instant,
   // ahead of the poller): passing 0.04/yd and 4 a TD, -2 a pick; rushing and receiving 0.1/yd, 1 a catch, 6 a TD.
   // Returns one row per fantasy team: { t, pts, who: [last names] }, most points first.
+  function playGains(text, pro) { // [[player abbr, fantasy pts], ...] for one play
+    if (/no play|nullified|reversed|overturned/i.test(text)) return [];
+    const P = readPlay(text), y = P.yards || 0, td = P.kind === 'TOUCHDOWN', out = [];
+    if (P.b && /pass/i.test(text) && !/incomplete|intercepted/i.test(text)) { out.push([P.a, y * 0.04 + (td ? 4 : 0)], [P.b, 1 + y * 0.1 + (td ? 6 : 0)]); }
+    else if (/intercepted/i.test(text)) out.push([P.a, -2]);
+    else if (P.kind === 'RUN' || P.kind === 'SCRAMBLE' || (td && P.a && !P.b)) out.push([P.a, y * 0.1 + (td ? 6 : 0)]);
+    if (/fumbles/i.test(text) && /recovered by/i.test(text) && !new RegExp('recovered by ' + proKey(pro)).test(text)) out.push([P.a, -2]);
+    return out;
+  }
+  // The current drive's arrow, one segment per play, each in the color of the fantasy team that play scored for
+  // (a pass split between the passer's team and the receiver's); plays for nobody of ours stay the NFL team's color.
+  function driveSegs(fv, g, d) {
+    const box = fv.querySelector('.fv-dvs'), det = g.situation && g.situation.detail; if (!box) return;
+    let html = '';
+    if (d && det && det.plays && proKey(det.team) === proKey(d.off.abbr)) {
+      const pro = d.off.abbr, segs = [];
+      for (const pl of det.plays) {
+        if (pl.y0 == null || pl.y1 == null || pl.y0 === pl.y1 || /kicks|punts|extra point|field goal|timeout|two-minute|end of/i.test(pl.text)) continue;
+        const a = 100 - pl.y0, b = 100 - pl.y1, teams = [];
+        for (const [abbr, pts] of playGains(pl.text, pro)) if (pts > 0) for (const x of ourFromAbbr(abbr, pro)) { const t = T(x.L, x.teamId); if (!teams.some((u) => u.t.name === t.name)) teams.push({ t, x }); }
+        segs.push({ lo: Math.min(a, b), hi: Math.max(a, b), teams });
+      }
+      html = segs.map((sg) => {
+        const w = sg.hi - sg.lo, cols = sg.teams.slice(0, 2);
+        const fill = cols.length ? cols.map((c, i) => `<i style="--fc:${esc(c.t.color)};top:${(i * 100) / cols.length}%;height:${100 / cols.length}%"></i>`).join('') : '';
+        const logo = cols.length && w >= 7 ? `<span class="lg">${cols.map((c) => icon(c.t)).join('')}</span>` : '';
+        return `<div class="fv-sg${cols.length ? ' fan' : ''}" style="left:${fvL(sg.lo)};width:${(w * 0.8333).toFixed(2)}%">${fill}${logo}</div>`;
+      }).join('');
+    }
+    if (box.dataset.h !== html) { box.dataset.h = html; box.innerHTML = html; }
+    fv.classList.toggle('segs', !!html);
+  }
   function drivePoints(g, d) {
     const det = g.situation && g.situation.detail; if (!d || !det || !det.plays || proKey(det.team) !== proKey(d.off.abbr)) return [];
     const pro = d.off.abbr, rows = new Map(), add = (abbr, pts) => { if (!pts) return; for (const x of ourFromAbbr(abbr, pro)) { const k = x.L.id + '|' + x.teamId;
       if (!rows.has(k)) rows.set(k, { t: T(x.L, x.teamId), L: x.L, pts: 0, who: new Set() }); const r = rows.get(k); r.pts += pts; r.who.add(String(x.p.n).split(' ').filter((w) => !/^(jr\.?|sr\.?|ii|iii|iv)$/i.test(w)).slice(-1)[0]); } };
-    for (const pl of det.plays) {
-      if (/no play|nullified|reversed|overturned/i.test(pl.text)) continue;
-      const P = readPlay(pl.text), y = P.yards || 0, td = P.kind === 'TOUCHDOWN';
-      if (P.b && /pass/i.test(pl.text) && !/incomplete|intercepted/i.test(pl.text)) { add(P.a, y * 0.04 + (td ? 4 : 0)); add(P.b, 1 + y * 0.1 + (td ? 6 : 0)); }
-      else if (/intercepted/i.test(pl.text)) add(P.a, -2);
-      else if (P.kind === 'RUN' || P.kind === 'SCRAMBLE' || (td && P.a && !P.b)) add(P.a, y * 0.1 + (td ? 6 : 0));
-      if (/fumbles/i.test(pl.text) && /recovered by/i.test(pl.text) && !new RegExp('recovered by ' + proKey(pro)).test(pl.text)) add(P.a, -2);
-    }
+    for (const pl of det.plays) for (const [abbr, pts] of playGains(pl.text, pro)) add(abbr, pts);
     return [...rows.values()].filter((r) => Math.abs(r.pts) >= 0.05).sort((a, b) => b.pts - a.pts);
   }
-  const ptsChip = (t, L, who, pts) => `<span class="fv-chip" style="--cc:${esc(t.color)}">${icon(t)}<span class="nm">${esc(t.name)}${L !== cur ? ` <small>${esc(shortName(L))}</small>` : ''}</span><em>${esc(who)}</em><b class="${pts < 0 ? 'neg' : ''}">${pts < 0 ? '−' : '+'}${Math.abs(pts).toFixed(1)}</b></span>`;
+  // one pill per player and points: fantasy teams sharing the same player (and so the same points) share a pill,
+  // with each team's logo in it
+  const ptsChip = (t, L, who, pts) => ptsPill([{ t, L }], who, pts);
+  const ptsPill = (ts, who, pts) => `<span class="fv-chip${ts.length > 1 ? ' multi' : ''}" style="--cc:${esc(ts[0].t.color)}">${ts.map((x) => icon(x.t)).join('')}<span class="nm">${ts.map((x) => esc(x.t.name)).join(' / ')}</span><em>${esc(who)}</em><b class="${pts < 0 ? 'neg' : ''}">${pts < 0 ? '−' : '+'}${Math.abs(pts).toFixed(1)}</b></span>`;
+  const ptsPills = (rows, max) => { const g = new Map(); for (const r of rows) { const k = r.who + '|' + r.pts.toFixed(1); if (!g.has(k)) g.set(k, { ts: [], who: r.who, pts: r.pts }); g.get(k).ts.push({ t: r.t, L: r.L }); }
+    const list = [...g.values()]; return list.slice(0, max).map((x) => ptsPill(x.ts, x.who, x.pts)).join('') + (list.length > max ? `<em>+${list.length - max}</em>` : ''); };
   function fieldHTML(g) {
     const H = g.home, A = g.away, nums = [10, 20, 30, 40, 50, 40, 30, 20, 10];
     return `<div class="fv" style="--hc:${esc(H.color)};--ac:${esc(A.color)}">
@@ -416,7 +435,7 @@
     if (!fv || fv.dataset.g !== String(g.id)) { body.innerHTML = fieldHTML(g); fv = body.querySelector('.fv'); fv.dataset.g = String(g.id); fv.dataset.play = s2.playId || ''; requestAnimationFrame(() => fv.classList.add('in'));
       // one-shot animations play once: when one ends it's switched off, so hiding and showing the card
       // (a full-screen segment, a bumper) doesn't replay the pop, the logos or the touchdown sweep
-      fv.addEventListener('animationend', (e) => { if (e.animationName === 'fvPop') e.target.classList.remove('go'); else if (e.animationName === 'fvDv') e.target.closest('.fv-dv').classList.remove('new'); else if (e.animationName === 'fvTd') fv.classList.add('tdseen'); }); }
+      fv.addEventListener('animationend', (e) => { if (e.animationName === 'fvPop') e.target.classList.remove('go');  else if (e.animationName === 'fvTd') fv.classList.add('tdseen'); }); }
     const setHTML = (el, h) => { if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }; // (rewritten only when it changes: no logo reloads)
     const more = drives.filter((x) => x.g.id !== g.id).length;
     $('otherTitle').innerHTML = `On the field <small>${esc(g.away.abbr)} at ${esc(g.home.abbr)}${more ? ` · ${more} more live` : ''}</small>`;
@@ -450,6 +469,9 @@
     if (!td || fv.dataset.td !== String(td.at)) { fv.dataset.td = td ? String(td.at) : ''; fv.classList.remove('tdseen'); }
     if (td) { fv.style.setProperty('--tc', td.team.color || '#e11d2e'); fv.classList.toggle('tdh', proKey(td.team.abbr) === proKey(g.home.abbr));
       const tw = `${td.team.abbr}${td.named ? ' · ' + listTxt([...new Set(td.who.map((w) => w.p.n))], 2) : ''} → ${listTxt(whoTeams(td.who), 2)}`; if (q('.fv-td-who').textContent !== tw) q('.fv-td-who').textContent = tw; }
+    // between drives (no ball in the feed): say what's next instead of naming a team with the ball
+    if (!d && !td && !half) { const lk = readPlay(s2.last || '').kind; q('.fv-logo').style.visibility = 'hidden'; q('.fv-dd').textContent = ''; q('.fv-spot').textContent = `${g.away.abbr} ${g.away.score} · ${g.home.score} ${g.home.abbr}`;
+      q('.fv-ball').textContent = /FIELD GOAL|EXTRA POINT|TOUCHDOWN|FG MISSED/.test(lk) ? 'Kickoff next' : lk === 'PUNT' ? 'Punt return' : 'Between plays'; }
     // halftime: the score in the middle of the field, and who of ours is in this game for the second half
     fv.classList.toggle('half', !!half);
     if (half) {
@@ -462,19 +484,20 @@
       const ours = ourPlayers(), list = [...(ours.get(proKey(g.away.abbr)) || []), ...(ours.get(proKey(g.home.abbr)) || [])], rows = new Map();
       for (const x of list) { const k = x.L.id + '|' + x.teamId; if (!rows.has(k)) rows.set(k, { t: T(x.L, x.teamId), L: x.L, pts: 0, who: [] }); const r = rows.get(k), v = Number(x.p.pts) || 0; r.pts += v; r.who.push([v, String(x.p.n).split(' ').slice(-1)[0]]); }
       const hr = [...rows.values()].sort((a, b) => b.pts - a.pts);
-      setHTML(q('.fv-pts'), hr.length ? `<span class="fv-kind">FANTASY</span>${hr.slice(0, 2).map((r) => ptsChip(r.t, r.L, r.who.sort((a, b) => b[0] - a[0])[0][1], r.pts)).join('')}${hr.length > 2 ? `<em>+${hr.length - 2}</em>` : ''}` : '');
+      setHTML(q('.fv-pts'), hr.length ? `<span class="fv-kind">FANTASY</span>${ptsPills(hr.map((r) => ({ t: r.t, L: r.L, who: r.who.sort((a, b) => b[0] - a[0])[0][1], pts: r.pts })), 2)}` : '');
     }
     // the last play, read from its text: what it was, who was in it, the yards -- and which fantasy teams it touched
     else {
       setHTML(q('.fv-who'), playLine(g, d));
-      // and the point: which fantasy teams this drive is scoring for, and by whom
+      // and the point: which fantasy teams this drive is scoring for, and by whom (also painted on the drive arrow)
+      driveSegs(fv, g, d);
       const dp = drivePoints(g, d);
-      setHTML(q('.fv-pts'), d ? `<span class="fv-kind k-drive">THIS DRIVE</span>${dp.length ? dp.slice(0, 2).map((r) => ptsChip(r.t, r.L, [...r.who].join(', '), r.pts)).join('') + (dp.length > 2 ? `<em>+${dp.length - 2}</em>` : '') : '<em class="fv-none">no fantasy points for our teams yet</em>'}` : '');
+      setHTML(q('.fv-pts'), d ? `<span class="fv-kind k-drive">THIS DRIVE</span>${dp.length ? ptsPills(dp.map((r) => ({ t: r.t, L: r.L, who: [...r.who].join(', '), pts: r.pts })), 2) : '<em class="fv-none">no fantasy points for our teams yet</em>'}` : '');
     }
     // the game's drives so far, drawn on the field: a bar from where each started to where it ended, in the team's
     // color, with its logo and how it ended at the far end (the latest at the bottom, older ones fading up the field)
-    if (D.driveDetail) D.driveDetail(g.id).then((v) => { if (!fv.isConnected || fv.dataset.g !== String(g.id) || !v || !v.drives) return; const first = !fv._drives; fv._drives = v.drives; drawDrives(fv, g, v.drives, !!half);
-      if (v.plays && g.situation && (!g.situation.detail || g.situation.detail !== v)) { const had = g.situation.detail; g.situation.detail = v; if (!half && (!had || had.playId !== v.playId)) { const dp = drivePoints(g, d); setHTML(q('.fv-pts'), `<span class="fv-kind k-drive">THIS DRIVE</span>${dp.length ? dp.slice(0, 2).map((r) => ptsChip(r.t, r.L, [...r.who].join(', '), r.pts)).join('') + (dp.length > 2 ? `<em>+${dp.length - 2}</em>` : '') : '<em class="fv-none">no fantasy points for our teams yet</em>'}`); } } if (half && first) fieldCard(drives, tds); /* (once, for the halftime tally: not again, or it would loop) */ }).catch(() => {});
+    if (D.driveDetail) D.driveDetail(g.id).then((v) => { if (!fv.isConnected || fv.dataset.g !== String(g.id) || !v || !v.drives) return; const first = !fv._drives; fv._drives = v.drives;
+      if (v.plays && g.situation && (!g.situation.detail || g.situation.detail !== v)) { const had = g.situation.detail; g.situation.detail = v; if (!half) driveSegs(fv, g, d); if (!half && (!had || had.playId !== v.playId)) { const dp = drivePoints(g, d); setHTML(q('.fv-pts'), `<span class="fv-kind k-drive">THIS DRIVE</span>${dp.length ? ptsPills(dp.map((r) => ({ t: r.t, L: r.L, who: [...r.who].join(', '), pts: r.pts })), 2) : '<em class="fv-none">no fantasy points for our teams yet</em>'}`); } } if (half && first) fieldCard(drives, tds); /* (once, for the halftime tally: not again, or it would loop) */ }).catch(() => {});
     // the game's weather, falling on the field
     if (window.DeskFx && DeskFx.weather) DeskFx.weather(wxKind(g.weather), q('.fv-wx'));
   }
