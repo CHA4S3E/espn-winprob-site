@@ -213,7 +213,7 @@
     const rec = /fumbles?.*recovered by ([A-Z]{2,3})/i.exec(String(text)); return !!(rec && offAbbr && proKey(rec[1]) !== proKey(offAbbr));
   }
   function liveDrives() {
-    const ours = ourPlayers(), out = [];
+    const ours = ourPlayers(), out = [], leftCache = new Map();
     for (const g of D.nfl.games) { const s = g.situation; if (g.state !== 'in' || !s || !s.poss) continue;
       const off = s.poss === 'home' ? g.home : g.away, def = s.poss === 'home' ? g.away : g.home;
       if (driveOver(s.last, off.abbr)) continue; // (the feed's down & distance lags the kick: no drive until the next one starts)
@@ -229,9 +229,26 @@
       const spot = s.spot || (det && proKey(det.team) === proKey(off.abbr) && det.spot) || (toGo == null ? '' : toGo === 50 ? 'the 50' : toGo < 50 ? `${def.abbr} ${toGo}` : `${off.abbr} ${100 - toGo}`);
       const dd = s.dd || (det && proKey(det.team) === proKey(off.abbr) ? det.short : '');
       if (toGo != null && toGo <= 0) continue; // (the ball in the end zone: they just scored -- the try, not a drive; never "at the 0")
-      out.push({ g, s, off, def, offP, defP, toGo, spot, dd, red: !!s.red || (toGo != null && toGo <= 20), weight: offP.filter((x) => x.close).length * 2 + offP.length + defP.filter((x) => x.close).length });
+      const imp = driveImpact(offP, defP, toGo, leftCache);
+      out.push({ g, s, off, def, offP, defP, toGo, spot, dd, red: !!s.red || (toGo != null && toGo <= 20), weight: offP.filter((x) => x.close).length * 2 + offP.length + defP.filter((x) => x.close).length, impact: imp.impact, onLine: imp.onLine });
     }
-    return out.sort((a, b) => (b.red - a.red) || (b.weight - a.weight));
+    return out.sort((a, b) => b.impact - a.impact || (b.red - a.red) || (b.weight - a.weight));
+  }
+  // How much a drive can swing our fantasy matchups. Per matchup it touches: how close it is (most at 50/50,
+  // nothing at 0 or 100), more late in the week (few players left in it), a little more for each extra player of
+  // ours in it in this drive; all of it scaled up as the drive gets closer to scoring (x1 at its own goal line, x2 at
+  // the other). 'On the line': a 30-70% matchup with two or fewer players left -- that drive may cut in anywhere.
+  function driveImpact(offP, defP, toGo, cache) {
+    const byM = new Map();
+    for (const x of offP.concat(defP)) { const k = x.L.id + '|' + x.m.id; if (!byM.has(k)) byM.set(k, { x, n: 0 }); byM.get(k).n++; }
+    let impact = 0, onLine = false;
+    for (const [k, { x, n }] of byM) {
+      const m = x.m, wp = Number(m.wp), w = Number.isFinite(wp) ? wp : 50, close = Math.max(0, 1 - Math.abs(w - 50) / 50);
+      let left = cache.get(k); if (left == null) { left = [m.home, m.away].reduce((t, id) => t + (x.L.lineups.get(id) || []).filter((p) => !p.bench && D.pointsLeft(p) > 0.05).length, 0); cache.set(k, left); }
+      impact += close * (left <= 2 ? 1.6 : left <= 4 ? 1.25 : 1) * (1 + 0.25 * (n - 1));
+      if (w >= 30 && w <= 70 && left <= 2) onLine = true;
+    }
+    return { impact: impact * (toGo == null ? 1 : 1 + (100 - toGo) / 100), onLine };
   }
   // "Josh Allen, James Cook" / "Aces, Raiderz (Family)"
   const whoNames = (list) => [...new Set(list.map((x) => x.p.n))];
@@ -351,10 +368,15 @@
     // (a pending touchdown keeps the game as it was when it was caught: show the game as it is now)
     tds = tds.map((t) => { const g = D.nfl.games.find((x) => String(x.id) === String(t.g.id)); return g && g !== t.g ? Object.assign({}, t, { g }) : t; });
     const now = Date.now(), fresh = tds.find((t) => now - t.at < 25000);
-    if (fresh) return { g: fresh.g, d: drives.find((x) => x.g.id === fresh.g.id) || null, td: fresh };
+    // 1. a touchdown by one of ours takes the field for its 25 seconds; after it, the best drive is picked afresh
+    if (fresh) { fvPick = { id: fresh.g.id, at: 0 }; return { g: fresh.g, d: drives.find((x) => x.g.id === fresh.g.id) || null, td: fresh }; }
     if (!drives.length) { if (tds[0]) return { g: tds[0].g, d: null, td: tds[0] }; const h = halfGame(); return h ? { g: h, d: null, td: null, half: h.state === 'post' ? 'final' : /half/i.test(h.detail || '') ? 'half' : false } : null; }
+    // 2. the drive with the most impact; the one on screen keeps the field unless another clearly beats it (1.4x)
+    // once it's had 20 seconds -- or right away when another's matchup is on the line and this one's isn't
     const keep = fvPick && drives.find((x) => x.g.id === fvPick.id), best = drives[0];
-    const d = keep && now - fvPick.at < 60000 && !(best.red && !keep.red) ? keep : best;
+    let d = best;
+    if (keep && keep !== best) { const held = now - fvPick.at < 20000, cut = best.onLine && !keep.onLine, clearly = best.impact >= keep.impact * 1.4 + 0.1;
+      d = cut || (!held && clearly) ? best : keep; }
     if (!fvPick || fvPick.id !== d.g.id) fvPick = { id: d.g.id, at: now };
     return { g: d.g, d, td: tds.find((t) => t.g.id === d.g.id) || null };
   }
