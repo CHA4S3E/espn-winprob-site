@@ -199,10 +199,19 @@
     return map;
   }
   // every live drive that involves our players: who has the ball, where, and which of ours are in it
+  // The last play ended the drive -- a kick, a turnover, a score -- even while the scoreboard still shows the old
+  // down and distance (it lags a play behind after a field goal)
+  function driveOver(text, offAbbr) {
+    if (!text) return false; const P = readPlay(text);
+    if (/^(FIELD GOAL|FG MISSED|EXTRA POINT|PUNT|INTERCEPTED|TOUCHDOWN)$/.test(P.kind)) return true;
+    if (/turnover on downs|safety|two-point|2 point/i.test(text)) return true;
+    const rec = /fumbles?.*recovered by ([A-Z]{2,3})/i.exec(String(text)); return !!(rec && offAbbr && proKey(rec[1]) !== proKey(offAbbr));
+  }
   function liveDrives() {
     const ours = ourPlayers(), out = [];
     for (const g of D.nfl.games) { const s = g.situation; if (g.state !== 'in' || !s || !s.poss) continue;
       const off = s.poss === 'home' ? g.home : g.away, def = s.poss === 'home' ? g.away : g.home;
+      if (driveOver(s.last, off.abbr)) continue; // (the feed's down & distance lags the kick: no drive until the next one starts)
       const offP = (ours.get(proKey(off.abbr)) || []).filter((x) => x.p.pos !== 'D/ST'), defP = (ours.get(proKey(def.abbr)) || []).filter((x) => x.p.pos === 'D/ST');
       if (!offP.length && !defP.length) continue;
       // yards to the end zone: from the spot text, else the scoreboard's yard line (measured from the home goal
@@ -546,7 +555,8 @@
     if (drives.length) { lastDrives = drives; lastDrivesAt = Date.now(); } else if (lastDrives && Date.now() - lastDrivesAt < 90000 && lastDrives.some((d) => d.g.state === 'in')) {
       // (but never one from a game that has scored since: that's the play before the touchdown)
       const pend = new Set(pendingTds().map((t) => String(t.g.id))), cur = (d) => D.nfl.games.find((x) => String(x.id) === String(d.g.id));
-      drives = lastDrives.filter((d) => { const g = cur(d); return !pend.has(String(d.g.id)) && (!g || g.home.score + g.away.score === d.g.home.score + d.g.away.score); }); }
+      drives = lastDrives.filter((d) => { const g = cur(d); return !pend.has(String(d.g.id)) && (!g || g.home.score + g.away.score === d.g.home.score + d.g.away.score)
+        && (!g || !g.situation || !driveOver(g.situation.last, d.off.abbr)); }); }
     const tds = pendingTds(), field = drives.length > 0 || tds.length > 0 || !!halfGame();
     $('otherStudio').hidden = !other && !field;
     $('otherStudio').classList.toggle('field', !!field);
