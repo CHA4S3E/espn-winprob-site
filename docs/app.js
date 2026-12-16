@@ -6585,7 +6585,7 @@ async function loadMatchupsInner({ preserveCharts = false, skel = false } = {}) 
     return;
   }
 
-  // Power Picks: real pairings exist (the poller writes them starting 24h
+  // Power Picks: real pairings exist (the poller writes them starting 38h
   // before kickoff -- see poll.js), but if that week's first game hasn't
   // actually kicked off yet, nothing here has a real score to plot. Takes
   // over the whole matchups area with pregame predictions instead of the

@@ -752,14 +752,16 @@ async function pollLeague(league) {
     return;
   }
 
-  const POWER_PICKS_LEAD_MS = 24 * 60 * 60 * 1000;
+  // 38h before the week's first kickoff: about 6am ET Wednesday for a Thursday 8:15pm game, so the new week (and
+  // the desk's pregame show) is up all of Wednesday
+  const POWER_PICKS_LEAD_MS = 38 * 60 * 60 * 1000;
   const now = new Date();
   const plottingOpen = !weekStart || now >= new Date(weekStart.getTime() - POWER_PICKS_LEAD_MS);
   if (!plottingOpen) {
     console.log(
       `[${league.slug}] week ${week}'s plotting window hasn't opened yet ` +
         `(opens ${new Date(weekStart.getTime() - POWER_PICKS_LEAD_MS).toISOString()}, ` +
-        `24h before kickoff at ${weekStart.toISOString()}) -- computing but not writing snapshots`
+        `${POWER_PICKS_LEAD_MS / 3600000}h before kickoff at ${weekStart.toISOString()}) -- computing but not writing snapshots`
     );
   }
 
