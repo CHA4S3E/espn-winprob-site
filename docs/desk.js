@@ -2442,8 +2442,10 @@
     if (live > 0) return 'prime';
     // everything final: the awards show (recaps, report cards, records)
     if (allFinal) return 'awards';
-    // the hours before the next kickoff
-    if (next && next - Date.now() < 8 * 3600 * 1000) return 'pregame';
+    // the hours before the next kickoff -- or from the moment the new week's matchups are in (the poller saves
+    // them a day before its first kickoff: Wednesday night for a Thursday game) until it starts
+    const newWeek = leagues.some((L) => L.matchups.length && L.matchups.every((m) => !m.done && !begun(L, m)));
+    if (next && (next - Date.now() < 8 * 3600 * 1000 || newWeek)) return 'pregame';
     // fantasy games still going but no NFL game on or coming up soon (Fri-Sat, late Sunday, Monday daytime)
     if (fantasyLive) return 'between';
     return 'studio';
