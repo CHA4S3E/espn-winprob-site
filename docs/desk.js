@@ -154,6 +154,15 @@
   // A league whose season is over (champion crowned, every game final) while another is still playing: the desk
   // stays with the live one -- no throw-overs to it, no champion finale on start, not across the hall -- unless
   // it's picked in the studio menu. (Branford plays a week past the Family League.)
+  // During a playoff round: which of the week's matchups are this round's playoff games (the rest are consolation).
+  // Outside the playoffs every matchup counts as a 'playoff' one, so nothing changes.
+  function playoffPairs(L) {
+    if (!L || !['playoffs', 'championship'].includes(phaseOf(L))) return null; const r = bracketOf(L).curRound; if (!r) return null;
+    const set = new Set(); for (const g of r.games) if (g.a != null && g.b != null) set.add([g.a, g.b].map(String).sort().join('|')); return set.size ? set : null;
+  }
+  const isPlayoffM = (L, m) => { const s = playoffPairs(L); return !s || s.has([m.home, m.away].map(String).sort().join('|')); };
+  const isConsolation = (L, m) => !!m && !!playoffPairs(L) && !isPlayoffM(L, m);
+  const poFirst = (L, ms) => ms.slice().sort((a, b) => isConsolation(L, a) - isConsolation(L, b));
   const seasonOver = (L) => !!L && ['champion', 'offseason'].includes(phaseOf(L)) && L.matchups.every((m) => m.done);
   const sidelined = (L) => seasonOver(L) && leagues.some((o) => o !== L && !seasonOver(o));
   function applyStudio(L) {
@@ -248,8 +257,9 @@
     for (const [k, { x, n }] of byM) {
       const m = x.m, wp = Number(m.wp), w = Number.isFinite(wp) ? wp : 50, close = Math.max(0, 1 - Math.abs(w - 50) / 50);
       let left = cache.get(k); if (left == null) { left = [m.home, m.away].reduce((t, id) => t + (x.L.lineups.get(id) || []).filter((p) => !p.bench && D.pointsLeft(p) > 0.05).length, 0); cache.set(k, left); }
-      impact += close * (left <= 2 ? 1.6 : left <= 4 ? 1.25 : 1) * (1 + 0.25 * (n - 1));
-      if (w >= 30 && w <= 70 && left <= 2) onLine = true;
+      const cons = isConsolation(x.L, m) ? 0.25 : 1; // (a consolation game barely counts in a playoff week)
+      impact += close * (left <= 2 ? 1.6 : left <= 4 ? 1.25 : 1) * (1 + 0.25 * (n - 1)) * cons;
+      if (w >= 30 && w <= 70 && left <= 2 && cons === 1) onLine = true;
     }
     return { impact: impact * (toGo == null ? 1 : 1 + (100 - toGo) / 100), onLine };
   }
@@ -742,7 +752,7 @@
     if (cc) { $('otherTitle').innerHTML = cc.title; if ($('otherBody').dataset.h !== cc.html || !$('otherBody').querySelector('.cc')) { $('otherBody').dataset.h = cc.html; $('otherBody').innerHTML = cc.html; } }
     else if (!field && other) { $('otherBody').dataset.h = '';
       $('otherTitle').innerHTML = `Across the hall <small>${esc(other.name)}</small>`;
-      const ms = other.matchups.slice().sort((a, b) => Math.abs(a.wp - 50) - Math.abs(b.wp - 50)).slice(0, 3);
+      const po = other.matchups.filter((m) => isPlayoffM(other, m)), ms = (po.length ? po : other.matchups).slice().sort((a, b) => Math.abs(a.wp - 50) - Math.abs(b.wp - 50)).slice(0, 3); // (its playoff games, in a playoff week)
       $('otherBody').innerHTML = ms.map((m) => {
         const h = T(other, m.home), a = T(other, m.away);
         return `<div style="display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;font:700 19px var(--font-head)">
@@ -937,11 +947,11 @@
     },
     scoreboard(L) {
       if (!L.matchups.length) return null;
-      const html = `<div class="grid-sb">${L.matchups.map((m) => {
+      const html = `<div class="grid-sb">${poFirst(L, L.matchups).map((m) => {
         const h = T(L, m.home), a = T(L, m.away), hl = leftToPlay(L, m.home), al = leftToPlay(L, m.away);
         const st = m.done ? '<span class="st-final">FINAL</span>' : begun(L, m) ? '<span class="st-live">LIVE</span>' : '<span class="st-final">UPCOMING</span>';
         const left = hl != null ? `${hl + al} player${hl + al === 1 ? '' : 's'} left` : `${Math.round(Math.max(m.wp, 100 - m.wp))}% ${m.wp >= 50 ? esc(h.name) : esc(a.name)}`;
-        return `<div class="sb">
+        return `<div class="sb${isConsolation(L, m) ? ' cons' : ''}">${isConsolation(L, m) ? '<i class="sb-cons">CONSOLATION</i>' : ''}
           <div class="row ${m.hs >= m.as ? 'lead' : ''}" style="--c:${esc(h.color)}">${icon(h)}<span class="n">${esc(h.name)}</span><span class="s" data-roll="${esc(m.id)}h">${fmt(m.hs)}</span></div>
           <div class="row ${m.as > m.hs ? 'lead' : ''}" style="--c:${esc(a.color)}">${icon(a)}<span class="n">${esc(a.name)}</span><span class="s" data-roll="${esc(m.id)}a">${fmt(m.as)}</span></div>
           <div class="wpbar" style="height:10px;margin-top:10px"><i style="width:${m.wp}%;background:${esc(h.color)}"></i><i style="width:${100 - m.wp}%;background:${esc(a.color)}"></i></div>
@@ -1325,9 +1335,9 @@
     },
     preview(L) {
       if (!L.matchups.length) return null;
-      const html = `<div class="grid-sb">${L.matchups.map((m) => {
+      const html = `<div class="grid-sb">${poFirst(L, L.matchups).map((m) => {
         const h = T(L, m.home), a = T(L, m.away), o = liveOdds(m), favH = o >= 50, live = started(m);
-        return `<div class="sb">
+        return `<div class="sb${isConsolation(L, m) ? ' cons' : ''}">${isConsolation(L, m) ? '<i class="sb-cons">CONSOLATION</i>' : ''}
           <div class="row ${favH ? 'lead' : ''}" style="--c:${esc(h.color)}">${icon(h)}<span class="n">${esc(h.name)}</span><span class="s">${fmt(m.hx)}</span></div>
           <div class="row ${!favH ? 'lead' : ''}" style="--c:${esc(a.color)}">${icon(a)}<span class="n">${esc(a.name)}</span><span class="s">${fmt(m.ax)}</span></div>
           <div class="wpbar" style="height:10px;margin-top:10px"><i style="width:${o}%;background:${esc(h.color)}"></i><i style="width:${100 - o}%;background:${esc(a.color)}"></i></div>
@@ -2355,6 +2365,19 @@
       return { key: 'rundown', title: Lines.segmentTitle('rundown', voice(L)), html, dur: 16000, line: list[0].line || list[0].body };
     },
   };
+  // In a playoff round the matchup segments are about the playoff games: anything that picks matchups only sees this
+  // round's, while the league-wide ones (scoreboards, report cards, records, leaders...) still cover everyone.
+  const ALL_GAMES = new Set(['scoreboard', 'preview', 'reportcards', 'recap', 'records', 'leaders', 'benchwatch', 'lineupiq', 'drama', 'comebacks', 'moves', 'power',
+    'standings', 'bracket', 'tale', 'champLive', 'champion', 'mvps', 'positions', 'form', 'swap', 'history', 'hall', 'dyk', 'transactions', 'news', 'nfl', 'countdown',
+    'timing', 'rundown', 'players', 'pstar', 'focus', 'projections', 'tendencies', 'flashback', 'arcs', 'pickups', 'since', 'race']);
+  for (const k of Object.keys(SEGMENTS)) {
+    if (ALL_GAMES.has(k)) continue; const f = SEGMENTS[k];
+    SEGMENTS[k] = function (L, ...a) {
+      if (!playoffPairs(L)) return f.call(SEGMENTS, L, ...a);
+      const all = L.matchups, only = all.filter((m) => isPlayoffM(L, m)); if (!only.length) return f.call(SEGMENTS, L, ...a);
+      L.matchups = only; try { return f.call(SEGMENTS, L, ...a); } finally { L.matchups = all; }
+    };
+  }
 
   function drawBracketLines() {
     const bk = document.querySelector('#segBody .bk'); if (!bk) return;
@@ -3265,6 +3288,8 @@
   const storyQ = [];
   function onEvent(ev) {
     if (ev.old) return publishEvent(ev);
+    // (in a playoff round, a consolation game's moments go on the rundown and ticker, not on air)
+    if (ev.league && ev.matchup && isConsolation(ev.league, ev.league.matchups.find((x) => x.id === ev.matchup.id) || ev.matchup)) return publishEvent(ev);
     if (!gather.length) gatherFirst = Date.now();
     gather.push(ev);
     clearTimeout(gatherTimer);
@@ -3790,7 +3815,7 @@
       if (lock === 'auto' && sidelined(L)) { const br = bracketOf(L), f = br && br.final; if (br && br.champion) { const dk0 = (id) => Object.assign({}, D.team(L, id), { color: teamColorIn(L, id, true) }), t = dk0(br.champion), ru = f ? (f.winner === f.a ? f.b : f.a) : null;
         out.push(`<span class="tk"><span class="lg">${esc(shortName(L).toUpperCase())}</span><span class="tk-ic">★</span><span class="tm w" style="--c:${esc(t.color)}"><i></i>${esc(t.name)}</span><span class="hl">are your ${esc(String(L.year))} champions${ru != null && f ? ` · beat ${esc(D.team(L, ru).name)} ${fmt(f.winner === f.a ? f.sa : f.sb)} to ${fmt(f.winner === f.a ? f.sb : f.sa)}` : ''}</span></span>`); }
         continue; }
-      for (const m of L.matchups) {
+      for (const m of poFirst(L, L.matchups)) {
         const dk = (id) => Object.assign({}, D.team(L, id), { color: teamColorIn(L, id, true) }); // the ticker bar is always dark
         const h = dk(m.home), a = dk(m.away), lead = m.wp >= 50 ? h : a;
         // Each team in its own color (the leader bold), the odds in the leader's color.
@@ -3799,7 +3824,7 @@
         // (which way it's moving: the leader's win % now vs 15 minutes ago)
         const p15 = !m.done && m.series.length > 2 ? atT(m, Date.now() - 15 * 60000) : null, mv = p15 ? Math.round((m.wp >= 50 ? m.wp - p15.wp : p15.wp - m.wp)) : 0;
         const arrow = Math.abs(mv) >= 5 ? `<span class="tk-mv ${mv > 0 ? 'up' : 'dn'}">${mv > 0 ? '▲' : '▼'}${Math.abs(mv)}</span>` : '';
-        out.push(`<span class="tk"><span class="lg">${esc(shortName(L).toUpperCase())}</span>${side(h, m.hs, m.hs >= m.as)}–${side(a, m.as, m.as > m.hs, true)}${m.done ? '<span class="pct">FINAL</span>' : `<span class="pct" style="color:${esc(lead.color)}">${esc(lead.name)} ${Math.round(Math.max(m.wp, 100 - m.wp))}%</span>${arrow}`}</span>`);
+        out.push(`<span class="tk${isConsolation(L, m) ? ' cons' : ''}"><span class="lg">${esc(shortName(L).toUpperCase())}${isConsolation(L, m) ? ' · CONS' : ''}</span>${side(h, m.hs, m.hs >= m.as)}–${side(a, m.as, m.as > m.hs, true)}${m.done ? '<span class="pct">FINAL</span>' : `<span class="pct" style="color:${esc(lead.color)}">${esc(lead.name)} ${Math.round(Math.max(m.wp, 100 - m.wp))}%</span>${arrow}`}</span>`);
       }
     }
     // the latest headlines, each with what kind of play it was and, while it's fresh, how long ago

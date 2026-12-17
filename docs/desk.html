@@ -904,6 +904,8 @@ html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart
 .fv-lg { position: absolute; width: 0; height: 0; } .fv-lg .ic { position: absolute; top: -9px; width: 18px; height: 18px; font-size: 12px; border-radius: 50%; overflow: hidden; background: var(--panel); box-shadow: 0 0 0 2px rgba(255,255,255,.9), 0 2px 6px rgba(0,0,0,.6); }
 .fv-lg.r .ic { right: 3px; } .fv-lg.l .ic { left: 3px; } .fv-lg.top .ic { top: -13px; } .fv-lg.bot .ic { top: -5px; }
 .fv-dsum { font-size: 12px; }
+.sb.cons { opacity: .5; filter: saturate(.6); position: relative; } .sb .sb-cons { position: absolute; top: 6px; right: 10px; font: 800 10px var(--font-body); font-style: normal; letter-spacing: .12em; color: var(--muted); }
+.tk.cons { opacity: .6; }
 .fv-pts { display: flex; align-items: center; gap: 7px; min-width: 0; white-space: nowrap; overflow: hidden; font: 600 12px var(--font-body); } .fv-pts > em { font-style: normal; color: var(--muted); }
 .fv-kind.k-drive { background: color-mix(in srgb, var(--oc, #e11d2e) 35%, var(--panel-2)); }
 .fv-pts .fv-chip { gap: 4px; padding: 2px 3px 2px 2px; } .fv-pts .fv-chip { flex: 0 0 auto; } .fv-pts .fv-chip .nm { overflow: hidden; text-overflow: ellipsis; max-width: 84px; } .fv-pts .fv-chip .nm small { display: none; } .fv-pts .fv-chip em { font-style: normal; color: var(--muted); font-weight: 600; }
@@ -1318,6 +1320,6 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=128"></script>
+<script src="desk.js?v=130"></script>
 </body>
 </html>
