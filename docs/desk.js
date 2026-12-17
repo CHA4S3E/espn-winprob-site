@@ -104,6 +104,9 @@
     const logo = Number(id) < 0 || id == null; /* (a D/ST: the team logo, fitted whole rather than cropped like a headshot) */
     return src ? `<img class="${cls || 'hs'}${logo ? ' hs-logo' : ''}" src="${src}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '';
   }
+  // The playoff field is set: the regular season's over, or every team has clinched or been knocked out. From then on
+  // there are no playoff odds to talk about -- no stakes, clinch watch, odds movers or odds columns; the bracket instead.
+  const fieldSet = (L) => !!L && (!L.inSeason || !!(L.odds && L.odds.size && [...L.odds.values()].every((o) => o.status === 'clinched' || o.status === 'eliminated')));
   // Playoff odds as text: only a mathematical clinch/elimination shows as 100% / 0%.
   const oddsText = (o) => o.status === 'clinched' ? '100%' : o.status === 'eliminated' ? '0%' : o.now >= 0.995 ? '>99%' : o.now < 0.005 ? '<1%' : Math.round(o.now * 100) + '%';
   const pctText = (v) => (v < 1 ? '<1%' : v > 99 ? '>99%' : Math.round(v) + '%');
@@ -956,17 +959,18 @@
     standings(L) {
       if (!L.standings.length) return null;
       const rows = L.standings.slice(0, 12);
-      const odds = L.odds;
-      const html = `<table class="st"><thead><tr><th>#</th><th>Team</th><th class="num">Record</th><th class="num">Move</th><th class="num">PF</th>${L.inSeason ? '<th class="num">Playoff odds</th><th class="num">This week</th>' : ''}</tr></thead><tbody>${rows.map((r, i) => {
+      const odds = L.odds, oc = L.inSeason && !fieldSet(L); // (odds columns only while there's a race)
+      const html = `<table class="st"><thead><tr><th>#</th><th>Team</th><th class="num">Record</th><th class="num">Move</th><th class="num">PF</th>${oc ? '<th class="num">Playoff odds</th><th class="num">This week</th>' : ''}</tr></thead><tbody>${rows.map((r, i) => {
         const t = T(L, r.id), mv = r.was - r.rank, o = odds.get(r.id);
         const dd = o ? Math.round((o.now - o.pre) * 100) : 0;
         return `<tr class="${i === L.playoffSpots ? 'cut' : ''}"><td>${r.rank}</td><td><span style="color:${esc(t.color)};font-weight:800">${icon(t)} ${esc(t.name)}</span></td><td class="num">${r.w}-${r.l}${r.t ? '-' + r.t : ''}</td>
           <td class="num ${mv > 0 ? 'mv-up' : mv < 0 ? 'mv-dn' : ''}">${mv > 0 ? '▲' + mv : mv < 0 ? '▼' + -mv : '–'}</td><td class="num">${Math.round(r.pf)}</td>
-          ${L.inSeason ? `<td class="num">${o ? oddsText(o) : '–'}</td><td class="num ${dd > 0 ? 'mv-up' : dd < 0 ? 'mv-dn' : ''}">${dd > 0 ? '+' + dd : dd < 0 ? dd : '–'}</td>` : ''}</tr>`;
+          ${oc ? `<td class="num">${o ? oddsText(o) : '–'}</td><td class="num ${dd > 0 ? 'mv-up' : dd < 0 ? 'mv-dn' : ''}">${dd > 0 ? '+' + dd : dd < 0 ? dd : '–'}</td>` : ''}</tr>`;
       }).join('')}</tbody></table>`;
-      const movers = [...odds.entries()].map(([id, o]) => [id, o.now - o.pre]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
-      const mv = movers[0];
-      const line = mv && Math.abs(mv[1]) >= 0.03
+      const movers = oc ? [...odds.entries()].map(([id, o]) => [id, o.now - o.pre]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])) : [];
+      const mv = movers[0], inNames = L.standings.slice(0, L.playoffSpots).map((r) => T(L, r.id).name);
+      const line = fieldSet(L) ? (voice(L) === 'pro' ? `The playoff field is set: ${listTxt(inNames, 8)}.` : `Playoff teams are locked in: ${listTxt(inNames, 8)}!`)
+        : mv && Math.abs(mv[1]) >= 0.03
         ? (voice(L) === 'pro' ? `Biggest mover this week: ${T(L, mv[0]).name}, playoff odds ${mv[1] > 0 ? 'up' : 'down'} ${Math.round(Math.abs(mv[1]) * 100)} points since kickoff.` : `${T(L, mv[0]).name}’s playoff chances went ${mv[1] > 0 ? 'UP' : 'down'} ${Math.round(Math.abs(mv[1]) * 100)}% this week. ${mv[1] > 0 ? 'Woo!' : 'Yikes.'}`)
         : (voice(L) === 'pro' ? `If the season ended right now, the top ${L.playoffSpots} make the dance. The dashed line is the cut.` : `Top ${L.playoffSpots} make the playoffs. Everybody below the dashed line: hustle!`);
       return { key: 'standings', title: Lines.segmentTitle('standings', voice(L)), html, dur: 18000, line };
@@ -1383,14 +1387,14 @@
       const projDiff = games.filter((g) => g.proj).reduce((a, g) => a + (g.sc - g.proj), 0) / Math.max(1, games.filter((g) => g.proj).length);
       const firstHalf = games.slice(0, Math.ceil(n / 2)), secondHalf = games.slice(Math.ceil(n / 2));
       const fw = firstHalf.filter((g) => g.res === 'W').length, sw = secondHalf.filter((g) => g.res === 'W').length;
-      const o = odds.get(id), oddsNow = o ? oddsText(o) : null;
+      const o = odds.get(id), oddsNow = o && !fieldSet(L) ? oddsText(o) : null;
       const m = L.matchups.find((x) => x.home === id || x.away === id), opp = m ? T(L, m.home === id ? m.away : m.home) : null;
       // this week, as it stands NOW: final score, live win % and score, or (before kickoff) the projection
       const myNow = m ? Math.round(m.home === id ? liveOdds(m) : 100 - liveOdds(m)) : null, mySc = m ? (m.home === id ? m.hs : m.as) : 0, opSc = m ? (m.home === id ? m.as : m.hs) : 0;
       const weekTxt = !m ? '' : m.done ? `${mySc > opSc ? 'Won' : mySc < opSc ? 'Lost' : 'Tied'} ${fmt(mySc)}-${fmt(opSc)}` : started(m) ? `${mySc >= opSc ? 'Up' : 'Down'} ${fmt(mySc)}-${fmt(opSc)} · ${myNow}% to win` : `${myNow}% to win (projected)`;
       const cut = L.playoffSpots || 0, rank = row.rank, lineTeam = cut ? st[cut - 1] : null, nextOut = cut ? st[cut] : null;
       const gb = (a, b) => ((a.w - b.w) + (b.l - a.l)) / 2;
-      const where = !cut ? '' : rank <= cut ? (nextOut ? `${gb(row, nextOut) > 0 ? gb(row, nextOut) + ' game' + (gb(row, nextOut) === 1 ? '' : 's') + ' clear of' : 'Level with'} the first team out` : '') : `${gb(lineTeam, row)} game${gb(lineTeam, row) === 1 ? '' : 's'} back of the last playoff spot`;
+      const where = !cut ? '' : fieldSet(L) ? (rank <= cut ? `Playoff-bound, No. ${rank} seed` : 'Out of the playoffs') : rank <= cut ? (nextOut ? `${gb(row, nextOut) > 0 ? gb(row, nextOut) + ' game' + (gb(row, nextOut) === 1 ? '' : 's') + ' clear of' : 'Level with'} the first team out` : '') : `${gb(lineTeam, row)} game${gb(lineTeam, row) === 1 ? '' : 's'} back of the last playoff spot`;
       // talking points, most interesting first
       const pts = [];
       if (streak >= 3) pts.push(games[n - 1].res === 'W' ? (pro ? `Riding a ${streak}-game win streak` : `${streak} wins in a row!`) : (pro ? `Have dropped ${streak} straight` : `Lost ${streak} in a row… yikes`));
@@ -1417,7 +1421,7 @@
           <h4>${pro ? 'The road here' : 'How they got here'}</h4><div class="tf-wks">${chips}</div>${spark}
           <h4>${pro ? 'Storylines' : 'The tea'}</h4><ul class="tf-pts">${pts.slice(0, 4).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
         </div></div>`;
-      const stakesLine = o && o.status === 'clinched' ? (pro ? 'They’ve already clinched a playoff spot.' : 'Already in the playoffs!') : o && o.status === 'eliminated' ? (pro ? 'Playing for pride now.' : 'Just playing for fun now.') : oddsNow ? (pro ? `Playoff odds sit at ${oddsNow}.` : `Playoff chances: ${oddsNow}.`) : '';
+      const stakesLine = o && o.status === 'clinched' ? (fieldSet(L) ? (pro ? `In the playoffs as the No. ${rank} seed.` : `Playoff-bound as the No. ${rank} seed!`) : pro ? 'They’ve already clinched a playoff spot.' : 'Already in the playoffs!') : o && o.status === 'eliminated' ? (pro ? 'Playing for pride now.' : 'Just playing for fun now.') : oddsNow ? (pro ? `Playoff odds sit at ${oddsNow}.` : `Playoff chances: ${oddsNow}.`) : '';
       const ord = (k) => k + ['th', 'st', 'nd', 'rd'][k % 10 > 3 || [11, 12, 13].includes(k % 100) ? 0 : k % 10];
       const line = pro ? `${t.name}: ${w}-${l}, ${ord(rank)} in the league${oddsNow && !(o && (o.status === 'clinched' || o.status === 'eliminated')) ? `, ${oddsNow} to make the playoffs` : ''}.${opp ? (m.done ? ` This week: ${weekTxt.toLowerCase()} against ${opp.name}.` : started(m) ? ` Right now against ${opp.name}: ${weekTxt.toLowerCase()}.` : ` Next: ${opp.name}, ${myNow}% to win.`) : ''}`
         : `Let’s talk ${t.name}! ${w}-${l} so far${oddsNow ? `, ${oddsNow} playoff odds` : ''}.${opp ? ` Next up: ${opp.name}.` : ''}`;
@@ -1468,6 +1472,7 @@
       return { key: 'scenarios', title: Lines.segmentTitle('scenarios', voice(L)), html, dur: 18000, line };
     },
     clinch(L) {
+      if (fieldSet(L)) return null;
       const rows = L.standings.filter((r) => L.odds.get(r.id) && L.odds.get(r.id).status);
       if (!rows.length) return null;
       const LABEL = { clinched: ['Clinched', 'ok'], clinch_with_win: ['Clinches with a win', 'go'], win_or_out: ['Must win', 'warn'], alive: ['Alive', 'mid'], eliminated: ['Eliminated', 'out'] };
@@ -1578,7 +1583,7 @@
     },
     // Playoff stakes: for every team still playing this week, its playoff odds if it wins vs if it loses.
     stakes(L) {
-      const odds = L.odds; if (!odds || !odds.size) return null;
+      const odds = L.odds; if (!odds || !odds.size || fieldSet(L)) return null;
       const rows = []; for (const [id, o] of odds) if (o.ifWin != null && o.ifLose != null && o.ifWin - o.ifLose >= 0.04) rows.push({ id, o, d: o.ifWin - o.ifLose });
       if (rows.length < 2) return null;
       rows.sort((a, b) => b.d - a.d);
@@ -1811,7 +1816,7 @@
     },
     // Playoff odds today: where every team's chances stood at kickoff this week vs now.
     oddsday(L) {
-      if (!L.odds || !L.odds.size) return null;
+      if (!L.odds || !L.odds.size || fieldSet(L)) return null;
       const list = [...L.odds.entries()].filter(([id, o]) => L.teams[id] && o.pre != null && o.now != null && o.status !== 'clinched' && o.status !== 'eliminated').map(([id, o]) => ({ id, pre: o.pre * 100, now: o.now * 100, d: (o.now - o.pre) * 100 }));
       const moved = list.filter((x) => Math.abs(x.d) >= 3).sort((a, b) => b.d - a.d);
       if (moved.length < 2) return null;
@@ -2141,6 +2146,7 @@
     },
     // The season in fast-forward: the standings race, week by week, as bars that re-sort as teams pass each other.
     race(L) {
+      if (fieldSet(L)) return null; // (the race is run)
       const S = window.DeskStats && DeskStats.season(L); if (!S || S.weeks.length < 3) return null;
       const ids = [...S.teams.keys()].filter((id) => L.teams[id]); if (ids.length < 4) return null;
       const pro = voice(L) === 'pro', RH = 44, G = S.weeks.length;
@@ -2484,6 +2490,7 @@
     const ph = phaseOf(L);
     if (ph === 'championship') plan = live ? ['champLive', 'tale', 'scenarios', 'champLive', 'bracket', 'need', 'records', 'champLive', 'news'] : ['tale', 'bracket', 'countdown', 'tale', 'records', 'news'];
     else if (ph === 'champion') plan = ['champion', 'bracket', 'recap', 'leaders', 'records', 'champion', 'standings'];
+    else if (fieldSet(L) && L.inSeason) plan = ['bracket'].concat(plan, ['bracket']); // (the field's set before the playoffs start: the matchups ahead)
     else if (ph === 'playoffs' || ph === 'between') plan = live ? plan.filter((k) => !['clinch', 'standings'].includes(k)).concat(['bracket']) : ['bracket'].concat(plan.filter((k) => !['clinch', 'standings'].includes(k)), ['bracket']);
     else if (ph === 'projected' && L.regEnd - L.week <= 2 && !live) { const i = plan.indexOf('standings'); plan.splice(i >= 0 ? i + 1 : 2, 0, 'bracket'); }
     // the newer stat and history segments, mixed into every show (a couple during live games)
@@ -2632,7 +2639,7 @@
     const close = all.sort((a, b) => Math.abs(a.p - 50) - Math.abs(b.p - 50))[0];
     if (close) lines.push(`<b>${esc(T(close.L, close.m.home).name)}</b> vs <b>${esc(T(close.L, close.m.away).name)}</b>: ${Math.abs(close.p - 50) < 4 ? 'a coin flip' : `${Math.round(Math.max(close.p, 100 - close.p))}–${Math.round(Math.min(close.p, 100 - close.p))}`}`);
     // the biggest playoff stakes this week
-    let st = null; for (const L of Ls) for (const [id, o] of L.odds || []) if (o.ifWin != null && o.ifLose != null && L.teams[id] && (!st || o.ifWin - o.ifLose > st.d)) st = { L, id, o, d: o.ifWin - o.ifLose };
+    let st = null; for (const L of Ls) if (!fieldSet(L)) for (const [id, o] of L.odds || []) if (o.ifWin != null && o.ifLose != null && L.teams[id] && (!st || o.ifWin - o.ifLose > st.d)) st = { L, id, o, d: o.ifWin - o.ifLose };
     if (st && st.d >= 0.15) lines.push(`<b>${esc(T(st.L, st.id).name)}</b>: ${pctText(st.o.ifWin * 100)} to make the playoffs with a win, ${pctText(st.o.ifLose * 100)} with a loss`);
     // the NFL slate
     const today = D.nfl.games.filter((g) => g.state !== 'post' && g.date - Date.now() < 14 * 3600000);
