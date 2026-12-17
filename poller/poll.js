@@ -329,8 +329,12 @@ const HOLD_MIN_ACTUAL_MOVEMENT = 1;
 // week's. Best-effort on purpose: a failure here (e.g. the migration hasn't
 // been run yet) must never stop the snapshot polling that actually matters.
 async function saveFullSchedule(league, year, leagueData, teamIdByEspnId) {
-  const byKey = new Map();
+  const byKey = new Map(), playoffWeeks = new Set();
   for (const m of leagueData.schedule || []) {
+    // Regular season only: once the playoff pairings are set ESPN lists them here too, and the site and the desk
+    // take the schedule's last week as the end of the regular season -- a playoff week saved here made week 15's
+    // playoff games count as regular season (odds, standings, the bracket a week late)
+    if (m.playoffTierType && m.playoffTierType !== 'NONE') { if (m.matchupPeriodId) playoffWeeks.add(m.matchupPeriodId); continue; }
     if (!m.home || !m.away || !m.matchupPeriodId) continue; // skip byes
     const home = teamIdByEspnId[m.home.teamId];
     const away = teamIdByEspnId[m.away.teamId];
@@ -338,6 +342,12 @@ async function saveFullSchedule(league, year, leagueData, teamIdByEspnId) {
     byKey.set(`${m.matchupPeriodId}|${home}`, {
       league_id: league.id, year, week: m.matchupPeriodId, home_team_id: home, away_team_id: away,
     });
+  }
+  // (and drop any playoff weeks saved before this check existed)
+  for (const w of byKey.keys()) playoffWeeks.delete(Number(w.split('|')[0]));
+  if (playoffWeeks.size) {
+    const { error: delErr } = await supabase.from('schedule').delete().eq('league_id', league.id).eq('year', year).in('week', [...playoffWeeks]);
+    if (delErr) console.warn(`[${league.slug}] could not clear playoff weeks from the schedule: ${delErr.message}`);
   }
   if (!byKey.size) return;
   const { error } = await supabase.from('schedule').upsert([...byKey.values()], { onConflict: 'league_id,year,week,home_team_id' });

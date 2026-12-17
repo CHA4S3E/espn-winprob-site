@@ -88,6 +88,10 @@
     const lastSched = L.schedule.reduce((mx, s) => Math.max(mx, s.week), 0);
     const lastReseed = L.reseedWeeks.reduce((mx, w) => Math.max(mx, w), 0);
     if (lastSched) L.regEnd = Math.max(lastSched, lastReseed);
+    // ...but never into the playoffs: a week the bracket plays a round in isn't regular season, whatever the
+    // schedule table says (playoff pairings once got saved there, and week 15 counted as a regular-season week)
+    const fw = window.DeskPlayoffs && DeskPlayoffs.format ? (DeskPlayoffs.format(L).rounds[0] || { weeks: [] }).weeks[0] : null;
+    if (fw && fw - 1 < L.regEnd) L.regEnd = fw - 1;
     await refreshLeague(L);
   }
 
