@@ -1284,18 +1284,25 @@
       const all = [];
       for (const [tid, ps] of L.lineups) for (const p of ps) all.push({ ...p, team: T(L, tid) });
       const starters = all.filter((p) => !p.bench);
-      const top = starters.slice().sort((a, b) => b.pts - a.pts).slice(0, 5);
-      const dud = starters.filter((p) => p.g === 'post' && p.proj >= 8).sort((a, b) => a.pts / a.proj - b.pts / b.proj)[0];
+      // who has played (points, most first); the rest of the five are the biggest projections still to play, with
+      // their kickoff -- never a list of zeros before the games
+      const played = starters.filter((p) => p.g !== 'pre' || p.pts > 0).sort((a, b) => b.pts - a.pts);
+      const upcoming = starters.filter((p) => p.g === 'pre' && !(p.pts > 0)).sort((a, b) => (b.proj || 0) - (a.proj || 0));
+      const top = played.slice(0, 5).concat(upcoming.slice(0, Math.max(0, 5 - Math.min(5, played.length))));
+      const kick = (p) => { const g = D.nfl && (D.nfl.games || []).find((x) => [x.home.abbr, x.away.abbr].some((ab) => proKey(ab) === proKey(p.tm))); if (!g || !g.date) return '';
+        return new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(g.date)).replace(':00', ''); };
+      const dud = starters.filter((p) => p.g === 'post' && p.proj >= 8 && p.pts < p.proj * 0.6).sort((a, b) => a.pts / a.proj - b.pts / b.proj)[0];
       const bench = all.filter((p) => p.bench).sort((a, b) => b.pts - a.pts)[0];
       const onField = starters.filter((p) => p.g === 'in').length, toPlay = starters.filter((p) => p.g === 'pre').length;
-      const html = `<div class="players-top"><div>${top.map((p, i) => `<div class="prow"><div class="rk">${i + 1}</div>${headshot(p.id, p.tm, 'hs-md')}<div><b>${esc(p.n)}</b><span>${esc(p.pos)} · ${esc(p.tm || '')} · <span style="color:${esc(p.team.color)}">${esc(p.team.name)}</span>${p.g === 'in' ? ' · <b style="display:inline;color:var(--hot);font-size:14px">LIVE</b>' : ''}</span></div><div class="pts">${fmt(p.pts)}</div></div>`).join('')}</div>
+      const html = `<div class="players-top"><div>${top.map((p, i) => `<div class="prow"><div class="rk">${i + 1}</div>${headshot(p.id, p.tm, 'hs-md')}<div><b>${esc(p.n)}</b><span>${esc(p.pos)} · ${esc(p.tm || '')} · <span style="color:${esc(p.team.color)}">${esc(p.team.name)}</span>${p.g === 'in' ? ' · <b style="display:inline;color:var(--hot);font-size:14px">LIVE</b>' : ''}${p.g === 'pre' && !(p.pts > 0) && kick(p) ? ` · ${esc(kick(p))}` : ''}</span></div>${p.g === 'pre' && !(p.pts > 0) ? `<div class="pts proj">${fmt(p.proj || 0)}<small>PROJ</small></div>` : `<div class="pts">${fmt(p.pts)}</div>`}</div>${i + 1 === played.length && i < top.length - 1 ? `<div class="prow-sep">${voice(L) === 'pro' ? 'Still to play' : 'Still coming'}</div>` : ''}`).join('')}</div>
         <div>
           ${dud ? `<div class="callout"><small>${voice(L) === 'pro' ? 'Biggest letdown' : 'Took the week off'}</small><b>${headshot(dud.id, dud.tm, 'hs-sm')}${esc(dud.n)}</b><span>${fmt(dud.pts)} pts (projected ${fmt(dud.proj)}) · ${esc(dud.team.name)}</span></div>` : ''}
           ${bench && bench.pts >= 8 ? `<div class="callout"><small>${voice(L) === 'pro' ? 'Left on the bench' : 'Bench regret'}</small><b>${headshot(bench.id, bench.tm, 'hs-sm')}${esc(bench.n)}</b><span>${fmt(bench.pts)} pts on ${esc(bench.team.name)}’s bench</span></div>` : ''}
           <div class="callout"><small>${voice(L) === 'pro' ? 'On the field' : 'Playing right now'}</small><b>${onField} live · ${toPlay} to play</b><span>across ${esc(L.name)}</span></div>
         </div></div>`;
       const p = top[0];
-      const line = p ? (voice(L) === 'pro' ? `${p.n} leads all of ${L.name} with ${fmt(p.pts)} points for ${p.team.name}.` : `${p.n} is the star of the week so far: ${fmt(p.pts)} points for ${p.team.name}!`) : '';
+      const line = p && p.g === 'pre' && !(p.pts > 0) ? (voice(L) === 'pro' ? `Nobody has played yet. ${p.n} carries the biggest projection: ${fmt(p.proj || 0)} for ${p.team.name}.` : `Nobody's played yet, but ${p.n} is projected for ${fmt(p.proj || 0)} for ${p.team.name}!`)
+        : p ? (voice(L) === 'pro' ? `${p.n} leads all of ${L.name} with ${fmt(p.pts)} points for ${p.team.name}.` : `${p.n} is the star of the week so far: ${fmt(p.pts)} points for ${p.team.name}!`) : '';
       return { key: 'players', title: Lines.segmentTitle('players', voice(L)), html, dur: 17000, line };
     },
     nfl(L) {
