@@ -655,7 +655,9 @@
       if (firstDown && !big && P.kind !== 'TOUCHDOWN') html += burst(x1, 'FIRST DOWN', 'chain', fxDelay);
     }
     if (!html) return;
-    const w = document.createElement('div'); w.className = 'fy-w'; w.innerHTML = html; lay.appendChild(w); setTimeout(() => w.remove(), 4200);
+    // (the play's path stays on the field until the next play replaces it)
+    lay.querySelectorAll('.fy-w').forEach((x) => x.remove());
+    const w = document.createElement('div'); w.className = 'fy-w'; w.innerHTML = html; lay.appendChild(w);
     // (a drive-ending card -- FIELD GOAL, a pick -- waits until the kick or the play has been seen)
     fv.classList.add('fxhold'); clearTimeout(fv._fxh); fv._fxh = setTimeout(() => fv.classList.remove('fxhold'), 2600);
   }
