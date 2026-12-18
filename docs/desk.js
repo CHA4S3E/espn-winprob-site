@@ -673,26 +673,26 @@
   const TIGER = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 220' preserveAspectRatio='none'><rect width='100' height='220' fill='%23fb4f14'/><g fill='%23121212'><path d='M-5 18 C30 6 62 2 105 -14 L105 4 C70 16 40 24 -5 30 Z'/><path d='M-5 52 C22 44 55 30 105 22 L105 34 C60 40 30 54 -5 62 Z'/><path d='M8 92 C38 78 70 64 105 58 L105 72 C74 76 44 88 8 92 Z'/><path d='M-5 118 C28 108 60 96 105 92 L105 102 C64 108 32 122 -5 130 Z'/><path d='M-5 158 C34 146 66 132 105 128 L105 142 C70 146 38 156 -5 166 Z'/><path d='M20 190 C48 178 76 168 105 164 L105 176 C78 180 50 188 20 190 Z'/><path d='M-5 206 C30 198 62 190 105 188 L105 200 C66 202 32 210 -5 218 Z'/></g></svg>";
   const FONT_W = { slab: 0.86, roman: 0.86, black: 0.9, wide: 1.1, cond: 0.52, rslab: 0.66, russo: 0.82, kanit: 0.72, exo: 0.74, mont: 0.82, saira: 0.72, barlowi: 0.52 };
   const END_ZONES = {
-    ARI: { bg: 'turf', fg: '#2b1a1f', st: '#97233f', font: 'black' },
-    BAL: { bg: '#2f2564', fg: '#f4efe2', st: '#c9a227', font: 'roman' },
-    BUF: { bg: '#c8243f', fg: '#ffffff', font: 'slab', marks: ['afc', 'nfl'] },
-    CAR: { bg: '#101810', fg: '#0085ca', font: 'barlowi' },
-    CHI: { bg: '#24364a', fg: '#c83803', st: '#ffffff', font: 'slab', marks: ['nfl', 'nfc'] },
-    CIN: { pat: 'tiger', fg: '#111111', st: '#ffffff', font: 'slab' },
-    CLE: { bg: 'turf', fg: '#ffffff', st: '#ff3c00', font: 'cond' },
-    DAL: { bg: '#00297a', fg: '#b9bec4', st: '#ffffff', font: 'slab', marks: ['helmet', 'helmet'] },
-    DEN: { bg: '#e8483a', fg: '#0b2a5b', st: '#ffffff', font: 'slab' },
-    DET: { bg: '#0076b6', fg: '#0076b6', st: '#ffffff', font: 'saira' },
-    GB: { bg: 'turf', fg: '#ffcb05', st: '#9a7a10', font: 'rslab' },
-    HOU: { bg: '#2e3038', fg: '#c8102e', st: '#ffffff', font: 'russo', marks: ['team', 'hstar'] },
-    IND: { bg: '#003b8f', fg: '#ffffff', font: 'cond', marks: ['nfl', 'afc'] },
-    JAX: { bg: 'turf', fg: '#ffffff', font: 'cond', sub: 'JACKSONVILLE' },
-    KC: { bg: 'turf', fg: '#e31837', st: '#ffffff', font: 'kanit' },
-    LAC: { bg: '#0080c6', fg: '#ffffff', font: 'exo', marks: ['team', 'team'] },
-    LAR: { bg: '#003594', fg: '#ffd100', font: 'mont', marks: ['ramhorn', 'nfl'] },
-    LV: { bg: '#232323', fg: '#a5acaf', font: 'wide' },
-    MIA: { bg: '#008e97', fg: '#ffffff', st: '#fc4c02', font: 'mont', word: 'Dolphins', marks: ['team', 'team'] },
-    MIN: { bg: '#4f2683', fg: '#ffffff', font: 'roman' },
+    ARI: { bg: 'turf', fg: '#2b1a1f', st: '#97233f', font: 'black', img: true, imgBg: 'turf' },
+    BAL: { bg: '#2f2564', fg: '#f4efe2', st: '#c9a227', font: 'roman', img: true, imgBg: '#322864' },
+    BUF: { bg: '#c8243f', fg: '#ffffff', font: 'slab', marks: ['afc', 'nfl'], img: true, imgBg: '#c12b3d' },
+    CAR: { bg: '#101810', fg: '#0085ca', font: 'barlowi', img: true, imgBg: '#131d0c' },
+    CHI: { bg: '#24364a', fg: '#c83803', st: '#ffffff', font: 'slab', marks: ['nfl', 'nfc'], img: true, imgBg: '#293a47' },
+    CIN: { pat: 'tiger', fg: '#111111', st: '#ffffff', font: 'slab', img: true, imgBg: '#ef6a32' },
+    CLE: { bg: 'turf', fg: '#ffffff', st: '#ff3c00', font: 'cond', img: true, imgBg: 'turf' },
+    DAL: { bg: '#00297a', fg: '#b9bec4', st: '#ffffff', font: 'slab', marks: ['helmet', 'helmet'], img: true, imgBg: '#002776' },
+    DEN: { bg: '#e8483a', fg: '#0b2a5b', st: '#ffffff', font: 'slab', img: true, imgBg: '#e64632' },
+    DET: { bg: '#0076b6', fg: '#0076b6', st: '#ffffff', font: 'saira', img: true, imgBg: '#0069b9' },
+    GB: { bg: 'turf', fg: '#ffcb05', st: '#9a7a10', font: 'rslab', img: true, imgBg: 'turf' },
+    HOU: { bg: '#2e3038', fg: '#c8102e', st: '#ffffff', font: 'russo', marks: ['team', 'hstar'], img: true, imgBg: '#333337' },
+    IND: { bg: '#003b8f', fg: '#ffffff', font: 'cond', marks: ['nfl', 'afc'], img: true, imgBg: '#033381' },
+    JAX: { bg: 'turf', fg: '#ffffff', font: 'cond', sub: 'JACKSONVILLE', img: true, imgBg: 'turf' },
+    KC: { bg: 'turf', fg: '#e31837', st: '#ffffff', font: 'kanit', img: true, imgBg: 'turf' },
+    LAC: { bg: '#0080c6', fg: '#ffffff', font: 'exo', marks: ['team', 'team'], img: true, imgBg: '#0780c4' },
+    LAR: { bg: '#003594', fg: '#ffd100', font: 'mont', marks: ['ramhorn', 'nfl'], img: true, imgBg: '#163d91' },
+    LV: { bg: '#232323', fg: '#a5acaf', font: 'wide', img: true, imgBg: '#282828' },
+    MIA: { bg: '#008e97', fg: '#ffffff', st: '#fc4c02', font: 'mont', word: 'Dolphins', marks: ['team', 'team'], img: true, imgBg: '#188e93' },
+    MIN: { bg: '#4f2683', fg: '#ffffff', font: 'roman', img: true, imgBg: '#553278' },
   };
   function fieldHTML(g) {
     const H = g.home, A = g.away, nums = [10, 20, 30, 40, 50, 40, 30, 20, 10];
@@ -704,6 +704,9 @@
             const lum = (hex) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '')); if (!m) return 0.5; const n = parseInt(m[1], 16); return (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255; };
             const ez = (T2, cls) => {
               const z = END_ZONES[proKey(T2.abbr)], alt = T2.alt && Math.abs(lum(T2.alt) - lum(T2.color)) > 0.18 ? T2.alt : lum(T2.color) > 0.6 ? '#111111' : '#ffffff';
+              // the real end zone, cut from a picture of the stadium (docs/endzones), scaled to fit with its own color
+              // filling the edges; the drawn version below for teams without one
+              if (z && z.img) return `<div class="fv-ez ${cls} pic" style="--ezbg:${z.imgBg === 'turf' ? 'transparent' : z.imgBg}"><img class="fv-ezimg" src="endzones/${esc(proKey(T2.abbr))}.png" alt="${esc(T2.name || T2.abbr)}"></div>`;
               const w = z && z.word || String(T2.name || T2.abbr || '').toUpperCase();
               // the marks at each end, as painted: the team logo, the NFL shield, the conference logo
               const mark = (k, pos) => { const h = k === 'team' ? (T2.logo ? `<img src="${esc(T2.logo)}" alt="">` : '') : k === 'nfl' ? '<img src="https://a.espncdn.com/i/teamlogos/leagues/500/nfl.png" alt="">'

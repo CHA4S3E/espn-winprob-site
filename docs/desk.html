@@ -875,6 +875,8 @@ html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart
 .fv-ez.a { left: 0; border-radius: 8px 0 0 8px; border-right: 2px solid rgba(255,255,255,.9); } .fv-ez.h { right: 0; border-radius: 0 8px 8px 0; border-left: 2px solid rgba(255,255,255,.9); }
 .fv-ez span { writing-mode: vertical-rl; font: italic 900 18px/1 'Barlow Condensed', sans-serif; letter-spacing: .06em; color: #fff; -webkit-text-stroke: 1.2px var(--ez2); paint-order: stroke fill; text-shadow: 0 1px 2px rgba(0,0,0,.45); white-space: nowrap; }
 .fv-ez.a span { transform: rotate(180deg); } .fv-ez.a.f-rslab span { transform: rotate(180deg) scaleY(.86); }
+.fv-ez.pic { background: var(--ezbg); padding: 0; box-shadow: none; } .fv-ez.pic::after { display: none; }
+.fv-ezimg { width: 100%; height: 100%; object-fit: contain; image-rendering: auto; } .fv-ez.a .fv-ezimg { transform: rotate(180deg); }
 .fv-ezw { display: flex; align-items: center; justify-content: center; gap: 1px; font-style: normal; } /* (the name, always centered in the end zone) */
 .fv-ezw .sub { font: 700 6.5px/1 'Oswald', 'Barlow Condensed', sans-serif !important; letter-spacing: .12em; -webkit-text-stroke: 0 !important; }
 .fv-ez.a .fv-ezw { flex-direction: row-reverse; }
@@ -1376,6 +1378,6 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=152"></script>
+<script src="desk.js?v=153"></script>
 </body>
 </html>
