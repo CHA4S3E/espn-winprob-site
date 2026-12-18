@@ -560,8 +560,8 @@
   // ("at the ."), the summary's last play has it -- the spot, yards to the end zone, down & distance. Fetched only
   // for the drives the desk is watching, and cached 15 s a game (it's a big response).
   const driveCache = new Map();
-  async function driveDetail(gameId, fresh) {
-    const c = driveCache.get(gameId); if (!fresh && c && Date.now() - c.at < 15000) return c.v;
+  async function driveDetail(gameId, fresh, maxAge = 15000) {
+    const c = driveCache.get(gameId); if (!fresh && c && Date.now() - c.at < maxAge) return c.v;
     let v = null;
     try {
       const j = await (await fetch(`https://site.api.espn.com/apis/site/v2/sports/football/nfl/summary?event=${encodeURIComponent(gameId)}`)).json();

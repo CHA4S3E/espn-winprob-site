@@ -162,6 +162,13 @@
   }
   const isPlayoffM = (L, m) => { const s = playoffPairs(L); return !s || s.has([m.home, m.away].map(String).sort().join('|')); };
   const isConsolation = (L, m) => !!m && !!playoffPairs(L) && !isPlayoffM(L, m);
+  // the teams still alive in the playoffs (this round's games and anyone on a bye into the next): null outside the playoffs
+  function poTeams(L) {
+    if (!playoffPairs(L)) return null; const br = bracketOf(L), set = new Set(), from = br.rounds.indexOf(br.curRound);
+    for (const r of br.rounds.slice(Math.max(0, from))) for (const g of r.games) for (const id of [g.a, g.b]) if (id != null) set.add(String(id));
+    return set;
+  }
+  const isConsTeam = (L, id) => { const s = poTeams(L); return !!s && !s.has(String(id)); };
   const poFirst = (L, ms) => ms.slice().sort((a, b) => isConsolation(L, a) - isConsolation(L, b));
   const seasonOver = (L) => !!L && ['champion', 'offseason'].includes(phaseOf(L)) && L.matchups.every((m) => m.done);
   const sidelined = (L) => seasonOver(L) && leagues.some((o) => o !== L && !seasonOver(o));
@@ -208,7 +215,7 @@
   const proKey = (a) => { const k = String(a || '').toUpperCase(); return PRO_FIX[k] || k; };
   function ourPlayers() { // NFL team -> our starters still to finish, in fantasy games not yet decided
     const map = new Map();
-    for (const L of leagues) for (const m of L.matchups) { if (m.done) continue;
+    for (const L of leagues) for (const m of L.matchups) { if (m.done || isConsolation(L, m)) continue; // (a consolation game's players don't show on the field in a playoff week)
       for (const id of [m.home, m.away]) for (const p of L.lineups.get(id) || []) {
         if (p.bench || p.g === 'post') continue; const k = proKey(p.tm); if (!k) continue;
         if (!map.has(k)) map.set(k, []);
@@ -366,6 +373,9 @@
   // the field stays on the game it was showing, still live, rather than flipping away)
   const finalSeen = new Map(); // game id -> when we first saw it final
   const ptsBase = new Map(); // drive|league|player -> his official points before this drive's plays
+  const provPlays = new Map(); // game id -> plays seen on the scoreboard that the drive feed doesn't have yet
+  // the current drive's plays: the drive feed's, plus any newer the scoreboard already showed
+  const drivePlays = (g, det) => { const ids = new Set(det.plays.map((p) => String(p.id))); return det.plays.concat((provPlays.get(String(g.id)) || []).filter((p) => !ids.has(p.id) && proKey(p.team) === proKey(det.team))); };
   const lastDet = new Map(); // game id -> the last drive feed we had for it
   const driveStart = new Map(); // game id|offense -> where the drive started (field x)
   function halfGame() {
@@ -448,7 +458,7 @@
     const who = raw ? raw : P.kind === 'PENALTY' && P.pen ? [P.pen.team, P.pen.name].filter(Boolean).join(' · ') + (P.noPlay ? ' (no play)' : '') : P.a && P.b ? `${short(P.a)} → ${short(P.b)}` : short(P.a) || '';
     const yards = P.yards == null || /PUNT|FIELD GOAL|EXTRA|PENALTY|FG|INTERCEPTED|TWO-POINT|SPIKE/.test(P.kind) ? '' : P.yards > 0 ? `+${P.yards}` : P.yards < 0 ? `−${Math.abs(P.yards)}` : '0';
     // and the drive so far ("6 plays, 48 yards, 3:12")
-    const dv = det && det.drive && d ? `<em class="fv-dsum">Drive: ${esc(String(det.drive).replace(/,\s*/g, ' · '))}</em>` : '';
+    const dv = det && det.drive && d && proKey(det.team) === proKey(d.off.abbr) ? `<em class="fv-dsum">Drive: ${esc(String(det.drive).replace(/,\s*/g, ' · '))}</em>` : '';
     return `<span class="fv-kind k-${P.kind.toLowerCase().replace(/\s+/g, '-')}">${P.kind}</span>${who ? `<b class="fv-pw">${esc(who)}</b>` : ''}${yards ? `<span class="fv-yd ${P.yards < 0 ? 'neg' : ''}">${yards}</span>` : ''}${P.kind === 'PENALTY' && P.pen && P.pen.yds ? `<span class="fv-yd pen">${P.pen.yds} yds</span>` : ''}${P.kind !== 'PENALTY' && P.pen ? '<span class="fv-flag">FLAG</span>' : ''}${dv}`;
   }
   // Fantasy points our players have picked up on the current drive, read play by play from its text (instant,
@@ -497,7 +507,7 @@
       // one lane per fantasy team: Branford's stacked up from the arrow, Family's down from it; a pass lights both the
       // passer's team's lane and the receiver's over the same yards; touching plays join into one run
       const pro = d.off.abbr, dir = (g.situation && g.situation.poss) === 'home' ? -1 : 1, lanes = { top: [], bot: [] };
-      for (const pl of det.plays) {
+      for (const pl of drivePlays(g, det)) {
         if (pl.y0 == null || pl.y1 == null || pl.y0 === pl.y1 || /kicks|punts|extra point|field goal|timeout|two-minute|end of/i.test(pl.text)) continue;
         const lo = Math.min(100 - pl.y0, 100 - pl.y1), hi = Math.max(100 - pl.y0, 100 - pl.y1), got = new Set();
         for (const [abbr, pts] of playGains(pl.text, pro)) if (pts > 0) for (const x of ourIn(abbr, pro, d.def.abbr)) {
@@ -527,7 +537,7 @@
     const pro = d.off.abbr, rows = new Map(), add = (abbr, pts) => { if (!pts) return; for (const x of ourIn(abbr, pro, d.def.abbr)) { const k = x.L.id + '|' + x.teamId;
       if (!rows.has(k)) rows.set(k, { t: T(x.L, x.teamId), L: x.L, pts: 0, who: new Set(), ps: new Map() }); const r = rows.get(k); r.pts += pts; r.who.add(whoOf(x));
       const pid = String(x.p.id); if (!r.ps.has(pid)) r.ps.set(pid, { p: x.p, est: 0 }); r.ps.get(pid).est += pts; } };
-    for (const pl of det.plays) for (const [abbr, pts] of playGains(pl.text, pro)) add(abbr, pts);
+    for (const pl of drivePlays(g, det)) for (const [abbr, pts] of playGains(pl.text, pro)) add(abbr, pts);
     // awaiting: how much of the estimate the official scores haven't caught up to yet. Each player's official
     // points are noted when we first see the drive (less what the drive had already given him, if we came in
     // partway: those plays count as in), and what's come in since is checked against the estimate
@@ -588,13 +598,56 @@
     if (!banner && !rows.length) return null;
     return { field, banner, pts };
   }
+  // A play acted out on the field, from its text: passes arc, runs streak, punts and kickoffs sail and come back, field
+  // goals fly at the uprights (GOOD / NO GOOD), sacks hit, big plays burst, first downs flash on the chains.
+  // x is field position, 0 = the away team's goal line (left); the home team attacks to the left.
+  function playFx(fv, g, s2, x0, x1, offAbbr, firstDown) {
+    const lay = fv.querySelector('.fv-fly'); if (!lay) return;
+    const t = String(s2.last || '').replace(/^(?:\s*\([^)]*\))+\s*/, ''), P = readPlay(t); if (!t || P.noPlay) return;
+    const side = (ab, n) => (proKey(ab) === proKey(g.away.abbr) ? Number(n) : 100 - Number(n));
+    const offT = offAbbr && proKey(offAbbr) === proKey(g.home.abbr) ? g.home : offAbbr ? g.away : null, defT = offT === g.home ? g.away : g.home;
+    const dir = offT === g.home ? -1 : 1, W = (a, b) => (Math.abs(b - a) * 0.8333).toFixed(2) + '%', L0 = (a, b) => fvL(Math.min(a, b));
+    const arc = (a, b, h, dur, cls, label, color, delay = 0) => `<div class="fy ${cls || ''} ${b < a ? 'back' : ''}" style="left:${L0(a, b)};width:${W(a, b)};--h:${h}px;--d:${dur}s;--dl:${delay}s${color ? ';--c:' + esc(color) : ''}"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path pathLength="100" d="M0,100 Q50,-100 100,100"/></svg><i class="fy-ball"><b></b></i>${label ? `<em class="fy-lbl">${esc(label)}</em>` : ''}</div>`;
+    const streak = (a, b, dur, color, delay = 0) => (Math.abs(b - a) < 0.5 ? '' : `<div class="fy-run ${b < a ? 'back' : ''}" style="left:${L0(a, b)};width:${W(a, b)};--d:${dur}s;--dl:${delay}s;--c:${esc(color || '#fff')}"></div>`);
+    const burst = (x, text, cls, delay = 0) => `<div class="fy-burst ${cls || ''}" style="left:${fvL(x)};--dl:${delay}s"><b>${esc(text)}</b></div>`;
+    const ends = (team) => (team === g.home ? 100 : 0); // a team's own goal line
+    let html = '';
+    if (/ kicks /.test(t) && /yards? from/.test(t)) { // kickoff: from the tee, into the air, then the return
+      const fm = /from ([A-Z]{2,3}) (\d+)/.exec(t), lm = /yards? from [A-Z]{2,3} \d+ to ([A-Z]{2,3}) (-?\d+)/.exec(t), kickT = fm && proKey(fm[1]) === proKey(g.home.abbr) ? g.home : g.away, recT = kickT === g.home ? g.away : g.home;
+      const from = fm ? side(fm[1], fm[2]) : 50, land = lm ? side(lm[1], lm[2]) : ends(recT) + (recT === g.home ? 5 : -5);
+      const rm = /\.\s+[A-Z][a-z]?\.\s?[A-Za-z'.-]+ (?:to|pushed ob at|ran ob at) ([A-Z]{2,3}) (\d+) for (-?\d+) yards?/.exec(t);
+      html = arc(from, land, 64, 1.5, 'kick', P.touchback ? 'KICKOFF · touchback' : 'KICKOFF', kickT.color) + (rm ? streak(land, side(rm[1], rm[2]), 1.1, recT.color, 1.5) : '');
+    } else if (P.kind === 'PUNT' && x0 != null) { // punt: a high arc downfield, then the return (or a fair catch, a touchback)
+      const pm = /punts (\d+) yards? to ([A-Z]{2,3}) (-?\d+)/.exec(t), land = pm ? side(pm[2], pm[3]) : x0 + dir * 42, recT = defT;
+      const rm = /\.\s+[A-Z][a-z]?\.\s?[A-Za-z'.-]+ (?:to|pushed ob at|ran ob at) ([A-Z]{2,3}) (\d+) for (-?\d+) yards?/.exec(t.slice(pm ? pm.index + pm[0].length : 0));
+      html = arc(x0, land, 70, 1.6, 'kick', `PUNT · ${pm ? pm[1] : '?'} yds${/touchback/i.test(t) ? ' · touchback' : /fair catch/i.test(t) ? ' · fair catch' : ''}`, offT && offT.color) + (rm ? streak(land, side(rm[1], rm[2]), 1.1, recT.color, 1.6) : '');
+    } else if ((P.kind === 'FIELD GOAL' || P.kind === 'FG MISSED') && x0 != null) { // at the uprights
+      const from = x0 - dir * 7, post = dir > 0 ? 110 : -10, good = P.kind === 'FIELD GOAL';
+      html = arc(from, post, 58, 1.4, 'kick fg', `${P.fg || ''} yds`, offT && offT.color) + burst(post, good ? 'GOOD' : /blocked/i.test(t) ? 'BLOCKED' : 'NO GOOD', good ? 'gold big' : 'red big', 1.35);
+    } else if (P.kind === 'EXTRA POINT') {
+      const post = dir > 0 ? 110 : -10, from = (dir > 0 ? 100 : 0) - dir * 15, good = !/no good|missed|blocked/i.test(t);
+      html = arc(from, post, 40, 1.1, 'kick fg', '', offT && offT.color) + burst(post, good ? 'PAT GOOD' : 'PAT NO GOOD', good ? 'gold' : 'red', 1.05);
+    } else if (x0 != null && x1 != null && offT) {
+      const big = P.yards != null && P.yards >= 20;
+      if (P.kind === 'PASS' || (P.kind === 'TOUCHDOWN' && P.b)) html = arc(x0, x1, 26, 0.9, 'pass', '', '#fff');
+      else if (P.kind === 'INCOMPLETE') html = arc(x0, x0 + dir * (/deep/i.test(t) ? 22 : 9), 24, 0.8, 'pass inc', '', '#fff');
+      else if (P.kind === 'SACK') html = burst(x1, `SACK ${P.yards != null ? '−' + Math.abs(P.yards) : ''}`, 'red ring');
+      else if (/RUN|SCRAMBLE|TOUCHDOWN|KNEEL/.test(P.kind)) html = streak(x0, x1, 0.7, offT.color);
+      if (big) html += burst(x1, `BIG PLAY +${P.yards}`, 'gold', 0.8);
+      if (firstDown && !big && P.kind !== 'TOUCHDOWN') html += burst(x1, 'FIRST DOWN', 'chain', 0.8);
+    }
+    if (!html) return;
+    const w = document.createElement('div'); w.className = 'fy-w'; w.innerHTML = html; lay.appendChild(w); setTimeout(() => w.remove(), 4200);
+    // (a drive-ending card -- FIELD GOAL, a pick -- waits until the kick or the play has been seen)
+    fv.classList.add('fxhold'); clearTimeout(fv._fxh); fv._fxh = setTimeout(() => fv.classList.remove('fxhold'), 2600);
+  }
   function fieldHTML(g) {
     const H = g.home, A = g.away, nums = [10, 20, 30, 40, 50, 40, 30, 20, 10];
     return `<div class="fv" style="--hc:${esc(H.color)};--ac:${esc(A.color)}">
       <div class="fv-top"><img class="fv-logo" alt=""><b class="fv-ball"></b><span class="fv-dd"></span><span class="fv-spot"></span><i class="fv-rz">RED ZONE</i><em class="fv-clock"></em></div>
       <div class="fv-stage"><div class="fv-turf">
           <div class="fv-ez a"><span>${esc(A.name || A.abbr)}</span></div><div class="fv-ez h"><span>${esc(H.name || H.abbr)}</span></div>
-          <div class="fv-play"><div class="fv-dvs"></div><div class="fv-evt"></div><div class="fv-hash"></div><div class="fv-red"></div><div class="fv-drive"><i></i></div><div class="fv-fd"></div><div class="fv-los"></div><div class="fv-lgs"></div>
+          <div class="fv-play"><div class="fv-dvs"></div><div class="fv-evt"></div><div class="fv-hash"></div><div class="fv-red"></div><div class="fv-drive"><i></i></div><div class="fv-fd"></div><div class="fv-los"></div><div class="fv-lgs"></div><div class="fv-fly"></div>
             <div class="fv-pin"><span class="fv-ring"></span><span class="fv-head"><img alt=""></span><span class="fv-pop"></span></div></div>
           </div>
         <div class="fv-wx"></div>
@@ -609,7 +662,7 @@
     // (a scoreboard refresh brings a fresh game without the drive feed: put the last one back until the next arrives)
     if (g.situation && !g.situation.detail && lastDet.has(String(g.id))) g.situation.detail = lastDet.get(String(g.id));
     let fv = body.querySelector('.fv');
-    if (!fv || fv.dataset.g !== String(g.id)) { body.innerHTML = fieldHTML(g); fv = body.querySelector('.fv'); fv.dataset.g = String(g.id); fv.dataset.play = s2.playId || ''; requestAnimationFrame(() => fv.classList.add('in'));
+    if (!fv || fv.dataset.g !== String(g.id)) { body.innerHTML = fieldHTML(g); fv = body.querySelector('.fv'); fv.dataset.g = String(g.id); fv.dataset.play = s2.playId || ''; fv.dataset.fxp = s2.playId || ''; requestAnimationFrame(() => fv.classList.add('in'));
       // one-shot animations play once: when one ends it's switched off, so hiding and showing the card
       // (a full-screen segment, a bumper) doesn't replay the pop, the logos or the touchdown sweep
       fv.addEventListener('animationend', (e) => { if (e.animationName === 'fvPop') e.target.classList.remove('go');  else if (e.animationName === 'fvTd') fv.classList.add('tdseen'); }); }
@@ -625,6 +678,7 @@
     // (text in the team's color only when it reads on the card: the Steelers' black didn't)
     const lum = (hex) => { const m2 = /^#?([0-9a-f]{6})$/i.exec(String(hex || '')); if (!m2) return 0.5; const n = parseInt(m2[1], 16), c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
     const dark = isDark(), L0 = lum(off.color); fv.style.setProperty('--ot', (dark ? L0 < 0.08 : L0 > 0.6) ? 'var(--fg)' : off.color || 'var(--fg)');
+    const fxPrevX = fv.dataset.los !== undefined && fv.dataset.los !== '' ? Number(fv.dataset.los) : null, fxPrevOff = fv.dataset.off, fxPrevDd = fv.dataset.dd || '';
     // the ball, the line of scrimmage, the first down, the drive so far, the red zone the offense is attacking
     if (d) {
       const x = fvX(d), dir = s2.poss === 'home' ? -1 : 1, seen = liveSeen.get(g.id);
@@ -636,6 +690,11 @@
       if (first || known == null) driveStart.set(dk, start); for (const k of driveStart.keys()) if (k.startsWith(g.id + '|') && k !== dk) driveStart.delete(k);
       const goal = /goal/i.test(d.dd || ''), fd = !goal && s2.dist ? Math.max(0, Math.min(100, x + dir * s2.dist)) : null;
       fv.classList.remove('nod');
+      const prevOff = fv.dataset.off, prevX = fv.dataset.los !== undefined && fv.dataset.los !== '' ? Number(fv.dataset.los) : null;
+      // the scoreboard has the new play before the drive feed does: draw it now, from the last spot to this one
+      if (s2.playId && fv.dataset.play !== s2.playId && prevOff === off.abbr && prevX != null && Math.abs(prevX - x) >= 0.5) {
+        const lst = provPlays.get(String(g.id)) || []; if (!lst.some((p) => p.id === s2.playId)) lst.push({ id: String(s2.playId), text: s2.last || '', y0: 100 - prevX, y1: 100 - x, team: off.abbr, at: Date.now() });
+        provPlays.set(String(g.id), lst.filter((p) => Date.now() - p.at < 180000).slice(-6)); }
       fv.dataset.off = off.abbr; fv.dataset.los = String(x); q('.fv-pin').style.left = fvL(x); q('.fv-los').style.left = fvL(x);
       q('.fv-head img').src = off.logo || ''; q('.fv-head').style.setProperty('--oc', off.color || '#e11d2e');
       q('.fv-fd').style.left = fd == null ? '-10%' : fvL(fd); q('.fv-fd').style.opacity = fd == null ? '0' : '1';
@@ -652,6 +711,13 @@
     if (!td || fv.dataset.td !== String(td.at)) { fv.dataset.td = td ? String(td.at) : ''; fv.classList.remove('tdseen'); }
     if (td) { fv.style.setProperty('--tc', td.team.color || '#e11d2e'); fv.classList.toggle('tdh', proKey(td.team.abbr) === proKey(g.home.abbr));
       const tw = `${td.team.abbr}${td.named ? ' · ' + listTxt([...new Set(td.who.map((w) => w.p.n))], 2) : ''} → ${listTxt(whoTeams(td.who), 2)}`; if (q('.fv-td-who').textContent !== tw) q('.fv-td-who').textContent = tw; }
+    // each new play, acted out on the field: the ball's flight, the punt, the kick at the uprights, the big play
+    if (s2.playId && fv.dataset.fxp !== s2.playId) { fv.dataset.fxp = s2.playId;
+      try { playFx(fv, g, s2, fxPrevX, d ? fvX(d) : null, fxPrevOff || (d && d.off.abbr), d && fxPrevOff === d.off.abbr && /^1st/i.test(d.dd || '') && fxPrevDd && !/^1st/i.test(fxPrevDd)); } catch (e) { /* (a play we can't draw just isn't drawn) */ } }
+    fv.dataset.dd = d ? d.dd || '' : '';
+    // the camera: in the red zone it leans in toward the goal line
+    { const cam = !!(d && d.red), cx = cam ? Math.max(-6, Math.min(6, (50 - fvX(d)) * 0.12)) : 0; const tf = q('.fv-turf');
+      tf.style.setProperty('--camx', cx.toFixed(2) + '%'); tf.style.setProperty('--camz', cam ? '1.07' : '1'); }
     // between drives (no ball in the feed): say what's next instead of naming a team with the ball
     if (!d && !td && !half) { const lk = readPlay(s2.last || '').kind; q('.fv-logo').style.visibility = 'hidden'; q('.fv-dd').textContent = ''; q('.fv-spot').textContent = `${g.away.abbr} ${g.away.score} · ${g.home.score} ${g.home.abbr}`;
       q('.fv-ball').textContent = /INTERCEPTED|FUMBLE|FG MISSED/.test(lk) || /turnover on downs/i.test(s2.last || '') ? 'Turnover' : /FIELD GOAL|EXTRA POINT|TOUCHDOWN|TWO-POINT/.test(lk) ? 'Kickoff next' : lk === 'PUNT' ? 'Punt return' : lk === 'SAFETY' ? 'Free kick next' : 'Between plays'; }
@@ -687,7 +753,7 @@
     }
     // the game's drives so far, drawn on the field: a bar from where each started to where it ended, in the team's
     // color, with its logo and how it ended at the far end (the latest at the bottom, older ones fading up the field)
-    if (D.driveDetail) D.driveDetail(g.id).then((v) => { if (!fv.isConnected || fv.dataset.g !== String(g.id) || !v || !v.drives) return; const first = !fv._drives; fv._drives = v.drives;
+    if (D.driveDetail) D.driveDetail(g.id, false, 5000).then((v) => { if (!fv.isConnected || fv.dataset.g !== String(g.id) || !v || !v.drives) return; const first = !fv._drives; fv._drives = v.drives;
       lastDet.set(String(g.id), v);
       if (v.plays && g.situation && (!g.situation.detail || g.situation.detail !== v)) { const had = g.situation.detail; g.situation.detail = v; if (!half) driveSegs(fv, g, d); if (!half && d && (!had || had.playId !== v.playId)) { const dp = drivePoints(g, d); setHTML(q('.fv-pts'), `<span class="fv-kind k-drive">THIS DRIVE</span>${dp.length ? ptsPills(dp.map((r) => ({ t: r.t, L: r.L, who: [...r.who].join(', '), pts: r.pts, pend: r.pend })), 3) : '<em class="fv-none">no fantasy points for our teams yet</em>'}`); } } if (half && first) fieldCard(drives, tds); /* (once, for the halftime tally: not again, or it would loop) */ }).catch(() => {});
     // the game's weather, falling on the field
@@ -1380,7 +1446,8 @@
       // who: rotate through the teams, bubble teams (real stakes) first
       const odds = L.odds || new Map();
       const stakes = (id) => { const o = odds.get(id); return o && o.status !== 'clinched' && o.status !== 'eliminated' ? 0.5 - Math.abs((o.pre != null ? o.pre : o.now) - 0.5) : -1; };
-      const order = st.map((r) => r.id).sort((a, b) => stakes(b) - stakes(a));
+      const order = st.map((r) => r.id).filter((id) => !isConsTeam(L, id)).sort((a, b) => stakes(b) - stakes(a)); // (playoff teams only, in a playoff week)
+      if (!order.length) return null;
       // a refresh of the segment on screen keeps the same team (pinned); a new segment moves to the next one
       const id = pinned && order.includes(pinned) ? pinned : order[(focusTurn.get(L.id) || 0) % order.length];
       if (!pinned) focusTurn.set(L.id, (focusTurn.get(L.id) || 0) + 1);
@@ -2369,13 +2436,15 @@
   // round's, while the league-wide ones (scoreboards, report cards, records, leaders...) still cover everyone.
   const ALL_GAMES = new Set(['scoreboard', 'preview', 'reportcards', 'recap', 'records', 'leaders', 'benchwatch', 'lineupiq', 'drama', 'comebacks', 'moves', 'power',
     'standings', 'bracket', 'tale', 'champLive', 'champion', 'mvps', 'positions', 'form', 'swap', 'history', 'hall', 'dyk', 'transactions', 'news', 'nfl', 'countdown',
-    'timing', 'rundown', 'players', 'pstar', 'focus', 'projections', 'tendencies', 'flashback', 'arcs', 'pickups', 'since', 'race']);
+    'timing', 'rundown', 'tendencies', 'flashback', 'arcs', 'pickups', 'since', 'race']);
   for (const k of Object.keys(SEGMENTS)) {
     if (ALL_GAMES.has(k)) continue; const f = SEGMENTS[k];
     SEGMENTS[k] = function (L, ...a) {
       if (!playoffPairs(L)) return f.call(SEGMENTS, L, ...a);
       const all = L.matchups, only = all.filter((m) => isPlayoffM(L, m)); if (!only.length) return f.call(SEGMENTS, L, ...a);
-      L.matchups = only; try { return f.call(SEGMENTS, L, ...a); } finally { L.matchups = all; }
+      // (and only the playoff teams' lineups: player spotlights, team focus, projections, bench watch)
+      const lu = L.lineups, keep = poTeams(L), lu2 = keep ? new Map([...lu].filter(([id]) => keep.has(String(id)))) : lu;
+      L.matchups = only; L.lineups = lu2; try { return f.call(SEGMENTS, L, ...a); } finally { L.matchups = all; L.lineups = lu; }
     };
   }
 
@@ -3302,6 +3371,8 @@
     if (ev.old) return publishEvent(ev);
     // (in a playoff round, a consolation game's moments go on the rundown and ticker, not on air)
     if (ev.league && ev.matchup && isConsolation(ev.league, ev.league.matchups.find((x) => x.id === ev.matchup.id) || ev.matchup)) return publishEvent(ev);
+    // (a consolation team's news -- injuries, lineup alerts -- isn't the story in a playoff week: not even the rundown)
+    if (ev.league && ev.team && ev.team.id != null && !ev.matchup && isConsTeam(ev.league, ev.team.id)) return;
     if (!gather.length) gatherFirst = Date.now();
     gather.push(ev);
     clearTimeout(gatherTimer);
@@ -4071,9 +4142,10 @@
     setInterval(pump, 1000);
     setInterval(refreshAll, REFRESH_MS);
     // while our players are on the field, the NFL side (ball, field position, red zone, how drives end) is checked
-    // every 10 s straight from ESPN's live scoreboard -- the fantasy points still come with the regular refresh
+    // every 5 s straight from ESPN's live scoreboard -- the fantasy points still come with the regular refresh
+    // (ESPN's scoreboard beat Sleeper's feed by 6-8 s on every change in a live test; the lag was our own timer)
     setInterval(async () => { if (document.hidden || !D.nfl.games.some((g) => g.state === 'in') || !liveDrives().length) return;
-      try { await D.refreshNfl(); await liveTick(); renderSide(); } catch (e) { /* the regular refresh catches up */ } }, 10000);
+      try { await D.refreshNfl(); await liveTick(); renderSide(); } catch (e) { /* the regular refresh catches up */ } }, 5000);
     setInterval(() => { renderTop(); renderSide(); }, 15000);
 
     // Sound: browsers need one click first.
