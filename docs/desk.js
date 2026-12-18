@@ -3247,6 +3247,8 @@
     busy = true; stopRecap();
     if (M.hold) M.hold(); // the channel music fades out for the whole cinematic (back in at the end)
     const fx = $('kickFx'), prime = s.prime, p = etParts(s.at);
+    // (bowl season: each league's card names the round -- "Wild Card bowls", "Super Bowl" -- not the last fantasy week)
+    const bowlLbl = bowlOn() ? (() => { const bg = DeskBowl.games.find((x) => s.games.some((g) => String(g.id) === x.id)); return bg ? (bg.week === 5 ? 'Super Bowl' : bg.round + ' bowls') : 'Bowl season'; })() : null;
     const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     fx.className = 'show' + (prime ? ' prime' : '');
     // Every team, per league, with its 3D clip and still (fetched now, during the countdown) -- the clips
@@ -3302,7 +3304,7 @@
         const color = x.kind === 'card' ? (prime ? '#f2c14e' : '#3d8bff') : x.t.color;
         streak.style.setProperty('--c', color); streak.classList.remove('go'); void streak.offsetWidth; streak.classList.add('go');
         roll.style.setProperty('--c', color);
-        if (x.kind === 'card') roll.innerHTML = `<div class="kf-lg"><small>${prime ? 'Tonight' : 'Week ' + (x.g.L.week || '')}</small><b>${esc(x.g.L.name)}</b><em>${x.g.teams.length} teams</em></div>`;
+        if (x.kind === 'card') roll.innerHTML = `<div class="kf-lg"><small>${bowlLbl || (prime ? 'Tonight' : 'Week ' + (x.g.L.week || ''))}</small><b>${esc(x.g.L.name)}</b><em>${x.g.teams.length} teams</em></div>`;
         else {
           const t = x.t, v = vids.get(t.id), ok = v && v.readyState >= 2;
           roll.innerHTML = `${ok ? '' : `<div class="kc-wash"></div><div class="kc-emb${t.tile ? ' has3d' : ''}">${t.tile ? `<img src="${esc(t.tile)}" alt="">` : icon(t)}</div>`}
