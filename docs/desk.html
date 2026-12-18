@@ -907,6 +907,26 @@ html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart
 @keyframes cwWheel { 0% { left: 70%; } 50% { left: 30%; } 100% { left: 70%; } } .cw.wheel .whl { transform-box: fill-box; transform-origin: 50% 50%; animation: cwSpin 1s linear infinite; } @keyframes cwSpin { to { transform: rotate(-360deg); } }
 .cw.cone > b { left: -5px; width: 10px; height: 13px; } .cw.sign > b { left: -16px; width: 32px; height: 24px; }
 .fv.nextup .fv-pts em.fv-none, .fv.nextup .fv-who em { color: var(--muted); }
+/* bowl season: the slate and results (one card per bowl), the standings, the champions */
+.bw-slate { display: grid; gap: 12px; }
+.bw-game { display: grid; grid-template-columns: 64px 1fr auto; gap: 16px; align-items: center; padding: 12px 18px; border-radius: 12px; background: linear-gradient(90deg, color-mix(in srgb, var(--c) 22%, var(--panel-2)), var(--panel-2) 55%); border-left: 4px solid var(--c); }
+.bw-ic .ic { width: 56px; height: 56px; font-size: 38px; } .bw-gt { display: grid; gap: 3px; min-width: 0; }
+.bw-gt small { font: 800 11px var(--font-body); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+.bw-gt b { font: 800 30px/1.05 var(--font-head); color: var(--c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; filter: brightness(1.25); }
+.bw-gt span { display: flex; align-items: center; gap: 6px; font: 700 16px var(--font-body); white-space: nowrap; } .bw-gt span img { width: 22px; height: 22px; object-fit: contain; }
+.bw-live { color: var(--hot); font-size: 13px; letter-spacing: .12em; }
+.bw-ours, .bw-stars { display: flex; gap: 8px; align-items: center; } .bw-ours > span, .bw-stars .none { color: var(--muted); font: 600 14px var(--font-body); }
+.bw-ours i { display: flex; align-items: center; gap: 4px; font-style: normal; padding: 4px 8px 4px 4px; border-radius: 999px; background: color-mix(in srgb, var(--c) 30%, var(--panel)); } .bw-ours .ic { width: 26px; height: 26px; font-size: 18px; } .bw-ours em { font: 800 16px var(--font-head); font-style: normal; }
+.bw-stars > span:not(.none) { display: flex; align-items: center; gap: 6px; padding: 4px 10px 4px 4px; border-radius: 999px; background: color-mix(in srgb, var(--c) 28%, var(--panel)); } .bw-stars .ic { width: 26px; height: 26px; font-size: 18px; } .bw-stars b { font: 700 15px var(--font-body); } .bw-stars em { font: 800 17px var(--font-head); font-style: normal; color: #3ddc84; }
+.bw-board { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; }
+.bw-row { display: grid; grid-template-columns: 26px 40px 1fr auto auto; gap: 10px; align-items: center; padding: 8px 12px; border-radius: 10px; background: var(--panel-2); border-left: 3px solid var(--c); }
+.bw-row .rk { font: 800 18px var(--font-head); color: var(--muted); text-align: center; } .bw-row .ic { width: 36px; height: 36px; font-size: 26px; }
+.bw-row > div { display: grid; min-width: 0; } .bw-row > div b { font: 800 19px/1.1 var(--font-head); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .bw-row > div span { font: 600 13px var(--font-body); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bw-row em { font: 700 12px var(--font-body); font-style: normal; color: var(--muted); letter-spacing: .04em; } .bw-row .pts { font: 800 26px var(--font-head); font-variant-numeric: tabular-nums; min-width: 2.6em; text-align: right; }
+.bw-row:first-child { background: color-mix(in srgb, var(--c) 20%, var(--panel-2)); }
+.fv.bowl .fv-td i { display: none; }
+.bw-champ { padding: 18px 10px 26px; } .bw-champ .cc-ic .ic { width: 120px; height: 120px; font-size: 84px; } .bw-champ .cc-t b { font-size: 54px; } .bw-champ .cc-t small { font-size: 15px; }
+.bw-champ .cc-t span { font-size: 19px; } .bw-champ .cc-star { font-size: 40px; } .bw-board.one { grid-template-columns: 1fr; max-width: 760px; }
 /* the field: tilted turf in perspective */
 .fv-stage { position: relative; height: 156px; perspective: 560px; perspective-origin: 50% 0%; }
 .fv-turf { position: absolute; left: 2%; right: 2%; top: -26px; height: 176px; transform: rotateX(38deg); transform-origin: 50% 100%; transform-style: preserve-3d; border-radius: 8px; /* (no overflow clip: it would flatten the pin standing up off the turf) */
@@ -1420,11 +1440,12 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-records.js?v=2"></script>
 <script src="wp-chart.js?v=2"></script>
 <script src="desk-playoffs.js?v=2"></script>
+<script src="desk-bowl.js?v=1"></script>
 <script src="desk-analytics.js?v=6"></script>
 <script src="desk-stats.js?v=4"></script>
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=162"></script>
+<script src="desk.js?v=163"></script>
 </body>
 </html>

@@ -172,6 +172,12 @@
   const poFirst = (L, ms) => ms.slice().sort((a, b) => isConsolation(L, a) - isConsolation(L, b));
   const seasonOver = (L) => !!L && ['champion', 'offseason'].includes(phaseOf(L)) && L.matchups.every((m) => m.done);
   const sidelined = (L) => seasonOver(L) && leagues.some((o) => o !== L && !seasonOver(o));
+  // bowl season (desk-bowl.js): both fantasy seasons over, the NFL playoffs on -- the field follows every team's final
+  // roster and the show goes lite (bowl segments and history: no poller, no new weeks)
+  const bowlOn = () => !!(window.DeskBowl && leagues.length && (DeskBowl.test || leagues.every((L) => seasonOver(L))) && DeskBowl.window());
+  const bowlOwnerName = (L, g) => { if (!bowlOn() || !L) return ''; const bg = DeskBowl.games.find((x) => x.id === String(g.id)) || (DeskBowl.test && g.home ? { id: String(g.id), week: 1, round: 'Wild Card', home: { abbr: proKey(g.home.abbr) }, away: { abbr: proKey(g.away.abbr) } } : null); if (!bg) return ''; const o = DeskBowl.owner(L, bg);
+    const nm = o ? String(T(L, o.tid).name).replace(/^the\s+/i, '') : ''; // ("The All-Star Aces" -> "The All-Star Aces Bowl", not "The The")
+    return bg.week === 5 ? (o ? `The ${nm} Super Bowl` : 'The Super Bowl') : o ? `The ${nm} Bowl` : `The ${bg.round} Bowl`; };
   function applyStudio(L) {
     cur = L;
     const root = document.documentElement;
@@ -185,7 +191,7 @@
       : ph === 'champion' && br && br.champion ? `${L.year} Champions: ${T(L, br.champion).name}`
       : ph === 'playoffs' && br.curRound ? (pro ? `Playoffs \u00b7 ${br.curRound.name}` : `Playoff Time! \u00b7 ${br.curRound.name}`) : '';
     const mn = champName || modeName(L.studio);
-    $('brandShow').textContent = shortName(L) + ' ' + (mn || showName(L)) + (tag && !champName ? ' \u00b7 ' + tag : '');
+    $('brandShow').textContent = bowlOn() ? shortName(L) + ' Bowl Season' : shortName(L) + ' ' + (mn || showName(L)) + (tag && !champName ? ' \u00b7 ' + tag : '');
     $('tickerLabel').textContent = L.studio === 'pro' ? 'SCORES' : 'THE SCOOP';
     $('anchorTag').innerHTML = L.studio === 'pro' ? 'The<br>Desk' : 'Couch<br>Talk';
     M.setStyle(L.studio, night() ? 'night' : 'day', root.dataset.champ === 'on'); musicMood();
@@ -194,7 +200,8 @@
   function renderTop() {
     if (!cur) return;
     const live = cur.matchups.filter((m) => inPlay(cur, m)).length, waiting = cur.matchups.filter((m) => !m.done && !begun(cur, m)).length;
-    $('brandSub').textContent = `Week ${cur.week || '–'} · ${cur.year || ''}` + (live ? ` · ${live} matchup${live === 1 ? '' : 's'} live` : waiting ? ' · games not started yet' : ' · all games final');
+    if (bowlOn()) { const nx = DeskBowl.games.filter((g) => g.state !== 'post').sort((a, b) => a.date - b.date)[0]; $('brandSub').textContent = `Bowl season · ${nx ? nx.round + (nx.week === 5 ? '' : ' round') : 'complete'}`; }
+    else $('brandSub').textContent = `Week ${cur.week || '–'} · ${cur.year || ''}` + (live ? ` · ${live} matchup${live === 1 ? '' : 's'} live` : waiting ? ' · games not started yet' : ' · all games final');
     $('live').classList.toggle('off', !D.anyLive());
     $('live').querySelector('span').textContent = D.anyLive() ? 'LIVE' : (night() ? 'TONIGHT' : 'STUDIO');
     const np = M.running && M.nowPlaying();
@@ -215,6 +222,11 @@
   const proKey = (a) => { const k = String(a || '').toUpperCase(); return PRO_FIX[k] || k; };
   function ourPlayers() { // NFL team -> our starters still to finish, in fantasy games not yet decided
     const map = new Map();
+    if (bowlOn()) { // bowl season: every player on each team's final roster, bench too, while his team's playoff game is on or ahead
+      const ids = new Set(DeskBowl.games.map((g) => g.id)), on = new Set(); for (const g of D.nfl.games) if ((ids.has(String(g.id)) || DeskBowl.test) && g.state !== 'post') { on.add(proKey(g.home.abbr)); on.add(proKey(g.away.abbr)); }
+      for (const L of leagues) for (const [id, ps] of L.lineups) for (const p of ps) { const k = proKey(p.tm); if (!k || !on.has(k)) continue;
+        if (!map.has(k)) map.set(k, []); map.get(k).push({ L, teamId: id, m: { id: 'bowl', home: id, away: id, wp: 50, done: false }, p, close: false, alum: true }); }
+      return map; }
     for (const L of leagues) for (const m of L.matchups) { if (m.done) continue;
       for (const id of [m.home, m.away]) for (const p of L.lineups.get(id) || []) {
         if (p.bench || p.g === 'post') continue; const k = proKey(p.tm); if (!k) continue;
@@ -263,9 +275,10 @@
   // the other). 'On the line': a 30-70% matchup with two or fewer players left -- that drive may cut in anywhere.
   function driveImpact(offP, defP, toGo, cache) {
     const byM = new Map();
-    for (const x of offP.concat(defP)) { const k = x.L.id + '|' + x.m.id; if (!byM.has(k)) byM.set(k, { x, n: 0 }); byM.get(k).n++; }
+    for (const x of offP.concat(defP)) { const k = x.L.id + '|' + (x.alum ? x.teamId : x.m.id); if (!byM.has(k)) byM.set(k, { x, n: 0 }); byM.get(k).n++; }
     let impact = 0, onLine = false, poLine = false;
     for (const [k, { x, n }] of byM) {
+      if (x.alum) { impact += 0.5 * n; continue; } // (bowl season: no matchup to swing -- more of ours in it, more weight)
       const m = x.m, wp = Number(m.wp), w = Number.isFinite(wp) ? wp : 50, close = Math.max(0, 1 - Math.abs(w - 50) / 50);
       let left = cache.get(k); if (left == null) { left = [m.home, m.away].reduce((t, id) => t + (x.L.lineups.get(id) || []).filter((p) => !p.bench && D.pointsLeft(p) > 0.05).length, 0); cache.set(k, left); }
       const po = playoffPairs(x.L) && isPlayoffM(x.L, m) ? 2.5 : 1; // (in a playoff round, a playoff game counts 2.5x)
@@ -564,7 +577,7 @@
     // points are noted when we first see the drive (less what the drive had already given him, if we came in
     // partway: those plays count as in), and what's come in since is checked against the estimate
     const dk = g.id + '|' + proKey(pro) + '|' + (det.driveId || '');
-    for (const r of rows.values()) { r.pend = 0; for (const [pid, v] of r.ps) { const bk = dk + '|' + r.L.id + '|' + pid, now = Number(v.p.pts) || 0;
+    if (!bowlOn()) for (const r of rows.values()) { r.pend = 0; for (const [pid, v] of r.ps) { const bk = dk + '|' + r.L.id + '|' + pid, now = Number(v.p.pts) || 0;
       if (!ptsBase.has(bk)) ptsBase.set(bk, now - v.est); const got = now - ptsBase.get(bk); if (v.est - got > 0.15) r.pend += v.est - got; } }
     if (ptsBase.size > 400) for (const k of [...ptsBase.keys()].slice(0, 200)) ptsBase.delete(k);
     return [...rows.values()].filter((r) => Math.abs(r.pts) >= 0.05).sort((a, b) => b.pts - a.pts);
@@ -773,7 +786,8 @@
       fv.addEventListener('animationend', (e) => { if (e.animationName === 'fvPop') e.target.classList.remove('go');  else if (e.animationName === 'fvTd') fv.classList.add('tdseen'); }); }
     const setHTML = (el, h) => { if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }; // (rewritten only when it changes: no logo reloads)
     const more = drives.filter((x) => x.g.id !== g.id).length;
-    $('otherTitle').innerHTML = `On the field <small>${esc(g.away.abbr)} at ${esc(g.home.abbr)}${more ? ` · ${more} more live` : ''}</small>`;
+    const bn = bowlOwnerName(cur, g); fv.classList.toggle('bowl', !!bn);
+    $('otherTitle').innerHTML = `${bn ? esc(bn) : 'On the field'} <small>${esc(g.away.abbr)} at ${esc(g.home.abbr)}${more ? ` · ${more} more live` : ''}</small>`;
     const q = (c) => fv.querySelector(c);
     // the header: who has it, down & distance, the spot, the clock
     const setImg = (el, src) => { if (el.getAttribute('src') !== (src || '')) { el.removeAttribute('data-bad'); el.src = src || ''; } };
@@ -903,7 +917,7 @@
     fv.style.setProperty('--pp', pct + '%'); fv.style.setProperty('--pq', String(pp));
     fv.querySelectorAll('.cw.paint').forEach((x) => { x.style.top = Math.min(96, pct) + '%'; x.style.opacity = pp >= 1 ? '0' : '1'; });
     const q = (c) => fv.querySelector(c), when = new Date(g.date).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }), mins = Math.ceil(left / 60000);
-    $('otherTitle').innerHTML = `Next up <small>${esc(g.away.abbr)} at ${esc(g.home.abbr)} · ${esc(when)}</small>`;
+    const bn = bowlOwnerName(cur, g); $('otherTitle').innerHTML = `${bn ? 'Next up: ' + esc(bn) : 'Next up'} <small>${esc(g.away.abbr)} at ${esc(g.home.abbr)} · ${esc(when)}</small>`;
     for (const k of ['a', 'h']) { const el = q('.fv-sbt.' + k); el.querySelector('.fv-sc').textContent = ''; el.querySelector('.fv-to').style.visibility = 'hidden'; }
     q('.fv-q').textContent = `KICKOFF ${when}`; fv.classList.add('nowp'); q('.fv-logo').style.visibility = 'hidden';
     q('.fv-ball').textContent = mins > 0 ? `Kickoff in ${mins} min` : 'Kickoff any minute'; q('.fv-dd').textContent = ''; q('.fv-spot').textContent = g.broadcast || '';
@@ -925,7 +939,7 @@
     for (const [k, t] of pendingTd) {
       // done once one of its players' points has moved (the poller caught up), or after 5 minutes
       const moved = t.who.some((w) => { const p = (w.L.lineups.get(w.teamId) || []).find((x) => String(x.id) === String(w.p.id)); return p && (Number(p.pts) || 0) >= w.pts0 + 3; });
-      if (moved || Date.now() - t.at > 5 * 60000) pendingTd.delete(k);
+      if (moved || Date.now() - t.at > (bowlOn() ? 60000 : 5 * 60000)) pendingTd.delete(k); // (bowl season: no poller to catch up, a minute's banner)
     }
     return [...pendingTd.values()].sort((a, b) => b.at - a.at);
   }
@@ -1112,6 +1126,48 @@
     return null;
   }
   const SEGMENTS = {
+    // ---- bowl season (desk-bowl.js): the NFL playoffs as bowl games, each named for our team with the most players in it
+    bowlslate(L) {
+      if (!bowlOn() || !DeskBowl.ready) return null; const pro = voice(L) === 'pro';
+      const gs = DeskBowl.games.filter((g) => g.state !== 'post').sort((a, b) => a.date - b.date).slice(0, 4); if (!gs.length) return null;
+      const when = (g) => g.state === 'in' ? `<b class="bw-live">LIVE</b> ${esc(g.away.abbr)} ${g.away.score} · ${g.home.score} ${esc(g.home.abbr)}` : esc(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(g.date)).replace(':00', '')) + ' ET';
+      const html = `<div class="bw-slate">${gs.map((g) => { const o = DeskBowl.owner(L, g), t = o && T(L, o.tid), ours = DeskBowl.inGame(L, g), by = new Map(); for (const r of ours) by.set(r.tid, (by.get(r.tid) || 0) + 1);
+        return `<div class="bw-game" style="--c:${esc(t ? t.color : '#888')}"><div class="bw-ic">${t ? icon(t) : ''}</div><div class="bw-gt"><small>${esc(g.round)}${g.week === 5 ? '' : ' round'}</small><b>${esc(bowlOwnerName(L, { id: g.id }))}</b>
+          <span><img src="${esc(g.away.logo)}" alt="" onerror="this.remove()">${esc(g.away.abbr)} at ${esc(g.home.abbr)}<img src="${esc(g.home.logo)}" alt="" onerror="this.remove()"> · ${when(g)}</span></div>
+          <div class="bw-ours">${[...by].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([tid, n]) => `<i style="--c:${esc(T(L, tid).color)}">${icon(T(L, tid))}<em>${n}</em></i>`).join('')}${ours.length ? '' : '<span>none of ours</span>'}</div></div>`; }).join('')}</div>`;
+      const g = gs[0], o = DeskBowl.owner(L, g);
+      return { key: 'bowlslate', title: pro ? 'The bowl slate' : 'Bowl games coming up', html, dur: 16000,
+        line: o ? (pro ? `${bowlOwnerName(L, { id: g.id })}: ${g.away.abbr} at ${g.home.abbr}. ${T(L, o.tid).name} have ${o.n} players in it.` : `Up next, ${bowlOwnerName(L, { id: g.id })}! ${T(L, o.tid).name} have ${o.n} guys in this one.`) : `${g.away.abbr} at ${g.home.abbr} is up next.` };
+    },
+    bowlboard(L) {
+      if (!bowlOn() || !DeskBowl.ready) return null; const pro = voice(L) === 'pro', rows = DeskBowl.board(L); if (!rows.length) return null;
+      const html = `<div class="bw-board">${rows.map((r, i) => { const t = T(L, r.tid);
+        return `<div class="bw-row" style="--c:${esc(t.color)}"><span class="rk">${i + 1}</span>${icon(t)}<div><b>${esc(t.name)}</b><span>${r.best ? `${esc(r.best.p.n)} ${fmt(r.best.pts)}` : 'no points yet'}</span></div><em>${r.alive} alive</em><b class="pts">${fmt(r.pts)}</b></div>`; }).join('')}</div>`;
+      const a = rows[0], b = rows[1], ta = T(L, a.tid);
+      return { key: 'bowlboard', title: pro ? 'Bowl season standings' : 'The bowl season race', html, dur: 17000,
+        line: a.pts <= 0 ? (pro ? 'Bowl season is about to begin: every final roster starts at zero.' : 'Bowl season starts soon. Everybody is at zero!')
+          : pro ? `${ta.name} lead bowl season with ${fmt(a.pts)}${b ? `, ${fmt(a.pts - b.pts)} ahead of ${T(L, b.tid).name}` : ''}. ${a.alive} of their players are still alive.` : `${ta.name} are running away with bowl season: ${fmt(a.pts)} points!` };
+    },
+    bowlresults(L) {
+      if (!bowlOn() || !DeskBowl.ready) return null; const pro = voice(L) === 'pro';
+      const gs = DeskBowl.games.filter((g) => g.state === 'post').sort((a, b) => b.date - a.date).slice(0, 3); if (!gs.length) return null;
+      const html = `<div class="bw-slate">${gs.map((g) => { const o = DeskBowl.owner(L, g), t = o && T(L, o.tid), top = DeskBowl.inGame(L, g).filter((r) => r.pts > 0).slice(0, 3), w = g.home.score > g.away.score ? g.home : g.away;
+        return `<div class="bw-game" style="--c:${esc(t ? t.color : '#888')}"><div class="bw-ic">${t ? icon(t) : ''}</div><div class="bw-gt"><small>${esc(g.round)} · FINAL</small><b>${esc(bowlOwnerName(L, { id: g.id }))}</b>
+          <span><img src="${esc(w.logo)}" alt="" onerror="this.remove()">${esc(w.abbr)} win ${Math.max(g.home.score, g.away.score)}–${Math.min(g.home.score, g.away.score)}</span></div>
+          <div class="bw-stars">${top.map((r) => `<span style="--c:${esc(T(L, r.tid).color)}">${icon(T(L, r.tid))}<b>${esc(r.p.pos === 'D/ST' ? r.p.n : lastName(r.p.n))}</b><em>${fmt(r.pts)}</em></span>`).join('') || '<span class="none">none of ours scored</span>'}</div></div>`; }).join('')}</div>`;
+      const g = gs[0], top = DeskBowl.inGame(L, g)[0];
+      return { key: 'bowlresults', title: pro ? 'Bowl results' : 'How the bowls went', html, dur: 16000,
+        line: top && top.pts > 0 ? (pro ? `In ${bowlOwnerName(L, { id: g.id })}, ${top.p.n} put up ${fmt(top.pts)} for ${T(L, top.tid).name}${top.line ? `: ${top.line}` : ''}.` : `${top.p.n} went off in ${bowlOwnerName(L, { id: g.id })}: ${fmt(top.pts)} for ${T(L, top.tid).name}!`) : `${bowlOwnerName(L, { id: g.id })} is in the books.` };
+    },
+    bowlchamp(L) {
+      if (!bowlOn() || !DeskBowl.ready || !DeskBowl.done()) return null; const pro = voice(L) === 'pro', rows = DeskBowl.board(L); if (!rows.length || rows[0].pts <= 0) return null;
+      const r = rows[0], t = T(L, r.tid), ru = rows[1] && T(L, rows[1].tid);
+      const html = `<div class="cc bw-champ" style="--c:${esc(t.color)}"><div class="cc-ic">${icon(t)}</div><div class="cc-t"><small>${esc(String(DeskBowl.yearFor(L)))} BOWL SEASON CHAMPIONS</small><b>${esc(t.name)}</b>
+        <span><em>${fmt(r.pts)}</em> points from their final roster through the Super Bowl${ru ? ` · ${esc(ru.name)} ${fmt(rows[1].pts)}` : ''}</span>${r.best ? `<span>Bowl MVP: <em>${esc(r.best.p.n)}</em> ${fmt(r.best.pts)}</span>` : ''}</div><i class="cc-star">&#9733;</i></div>
+        <div class="bw-board one">${rows.slice(1, 5).map((x, i) => { const tt = T(L, x.tid); return `<div class="bw-row" style="--c:${esc(tt.color)}"><span class="rk">${i + 2}</span>${icon(tt)}<div><b>${esc(tt.name)}</b><span>${x.best ? `${esc(x.best.p.n)} ${fmt(x.best.pts)}` : ''}</span></div><em></em><b class="pts">${fmt(x.pts)}</b></div>`; }).join('')}</div>`;
+      return { key: 'bowlchamp', title: pro ? 'Bowl season champions' : 'Bowl season champs!', html, dur: 16000,
+        line: pro ? `${t.name} win bowl season with ${fmt(r.pts)} points${r.best ? `, led by ${r.best.p.n}` : ''}.` : `${t.name} take bowl season! ${fmt(r.pts)} points${r.best ? `, and ${r.best.p.n} was the star` : ''}!` };
+    },
     spotlight(L, forced) {
       const live = L.matchups.some((x) => inPlay(L, x));
       const ms = L.matchups.slice().sort((a, b) => (live ? heat(b) - heat(a) : drama(b) - drama(a)));
@@ -2603,7 +2659,7 @@
   };
   // In a playoff round the matchup segments are about the playoff games: anything that picks matchups only sees this
   // round's, while the league-wide ones (scoreboards, report cards, records, leaders...) still cover everyone.
-  const ALL_GAMES = new Set(['scoreboard', 'preview', 'reportcards', 'recap', 'records', 'leaders', 'benchwatch', 'lineupiq', 'drama', 'comebacks', 'moves', 'power',
+  const ALL_GAMES = new Set(['bowlslate', 'bowlboard', 'bowlresults', 'bowlchamp', 'scoreboard', 'preview', 'reportcards', 'recap', 'records', 'leaders', 'benchwatch', 'lineupiq', 'drama', 'comebacks', 'moves', 'power',
     'standings', 'bracket', 'tale', 'champLive', 'champion', 'mvps', 'positions', 'form', 'swap', 'history', 'hall', 'dyk', 'transactions', 'news', 'nfl', 'countdown',
     'timing', 'rundown', 'projections', 'benchwatch', 'tendencies', 'flashback', 'arcs', 'pickups', 'since', 'race',
     // (the whole-week views show every game -- consolation included; only the spotlights narrow to the playoffs)
@@ -2763,7 +2819,9 @@
     // (change over time: in the live shows, and the time-lapses and the season race in the others)
     if (mode === 'between') EXTRA.between = EXTRA.between.concat(['race', 'lapse', 'story', 'drift', 'oddsday', 'since', 'curvelapse', 'pastodds']);
     if (mode === 'pregame') EXTRA.pregame = EXTRA.pregame.concat(['race']);
-    plan = plan.concat(EXTRA[mode] || ['power', 'swap', 'form', 'mvps', 'positions', 'dyk', 'history', 'hall', 'dyk', 'race', 'since', 'movers', 'story', 'pastodds']);
+    // bowl season: a lite show -- the bowls, the race, the champions, history (no poller, no new weeks)
+    if (bowlOn()) plan = ['bowlslate', 'bowlboard', 'bowlresults', 'bowlchamp', 'champion', 'bowlboard', 'hall', 'records', 'history', 'dyk', 'flashback', 'arcs', 'leaders'];
+    else plan = plan.concat(EXTRA[mode] || ['power', 'swap', 'form', 'mvps', 'positions', 'dyk', 'history', 'hall', 'dyk', 'race', 'since', 'movers', 'story', 'pastodds']);
     // the moments of the day: halftime between windows, what we're watching before one, and when a game
     // comes down to one or two players, that player (every few segments, live)
     if (SEGMENTS.halftime(L)) plan.unshift('halftime');
@@ -2775,6 +2833,7 @@
     // aside, and the show leans on its longer stories -- history, records, the season's arcs
     plan = plan.filter((k) => k !== 'gamecast'); // (the field view on the side does this now)
     if (quietNow(L)) plan = plan.filter((k) => !LIVE_ONLY.has(k)).concat(QUIET_EXTRA);
+    if (bowlOn()) { const keep = new Set(['bowlslate', 'bowlboard', 'bowlresults', 'bowlchamp', 'champion', 'hall', 'records', 'history', 'dyk', 'flashback', 'arcs', 'leaders']); plan = plan.filter((k) => keep.has(k)); }
     plan = plan.filter((k) => (k === 'recap' ? !!(window.RecapVideo && L.recapWeek) : SEGMENTS[k] && SEGMENTS[k](L) !== null));
     // A block is ~14 segments (4-5 minutes) before the other studio gets its turn -- it ran 30+ (9 minutes), padded
     // with repeats. Each segment once (a few live staples twice while games are on); the first 8 -- what matters
@@ -4194,6 +4253,7 @@
     try { await liveTick(); } catch (e) { console.warn('live layer', e); }
     if (window.DeskFx) DeskFx.refreshResult(ok);
     D.refreshNews().catch(() => {});
+    if (bowlOn() || (window.DeskBowl && leagues.length && leagues.every((L) => seasonOver(L)))) DeskBowl.refresh(DeskBowl.yearFor(leagues[0])).catch(() => {});
     for (const LL of leagues) for (const ps of LL.lineups.values()) for (const p of ps) { const k = LL.id + ':' + p.id, v = Number(p.pts) || 0, was = ptsSeen.get(k); if (was != null && Math.abs(v - was) >= 0.05) ptsDelta.set(k, { d: v - was, t: Date.now() }); ptsSeen.set(k, v); }
     checkMode(true);
     if (recordsReady) checkRecords(false);
