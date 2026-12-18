@@ -678,7 +678,7 @@
     BUF: { bg: '#c8243f', fg: '#ffffff', font: 'slab', marks: ['afc', 'nfl'], img: true, imgBg: '#c12b3d' },
     CAR: { bg: '#101810', fg: '#0085ca', font: 'barlowi', img: true, imgBg: '#131d0c' },
     CHI: { bg: '#24364a', fg: '#c83803', st: '#ffffff', font: 'slab', marks: ['nfl', 'nfc'], img: true, imgBg: '#293a47' },
-    CIN: { pat: 'tiger', fg: '#111111', st: '#ffffff', font: 'slab', img: true, imgBg: '#ef6a32' },
+    CIN: { pat: 'tiger', fg: '#111111', st: '#ffffff', font: 'slab', img: true, imgBg: '#ef6a32', imgFit: 'fill' },
     CLE: { bg: 'turf', fg: '#ffffff', st: '#ff3c00', font: 'cond', img: true, imgBg: 'turf' },
     DAL: { bg: '#00297a', fg: '#b9bec4', st: '#ffffff', font: 'slab', marks: ['helmet', 'helmet'], img: true, imgBg: '#002776' },
     DEN: { bg: '#e8483a', fg: '#0b2a5b', st: '#ffffff', font: 'slab', img: true, imgBg: '#e64632' },
@@ -706,7 +706,7 @@
               const z = END_ZONES[proKey(T2.abbr)], alt = T2.alt && Math.abs(lum(T2.alt) - lum(T2.color)) > 0.18 ? T2.alt : lum(T2.color) > 0.6 ? '#111111' : '#ffffff';
               // the real end zone, cut from a picture of the stadium (docs/endzones), scaled to fit with its own color
               // filling the edges; the drawn version below for teams without one
-              if (z && z.img) return `<div class="fv-ez ${cls} pic" style="--ezbg:${z.imgBg === 'turf' ? 'transparent' : z.imgBg}"><img class="fv-ezimg" src="endzones/${esc(proKey(T2.abbr))}.png" alt="${esc(T2.name || T2.abbr)}"></div>`;
+              if (z && z.img) return `<div class="fv-ez ${cls} pic${z.imgFit === 'fill' ? ' fill' : ''}" style="--ezbg:${z.imgBg === 'turf' ? 'transparent' : z.imgBg}"><img class="fv-ezimg" src="endzones/${esc(proKey(T2.abbr))}.png" alt="${esc(T2.name || T2.abbr)}"></div>`;
               const w = z && z.word || String(T2.name || T2.abbr || '').toUpperCase();
               // the marks at each end, as painted: the team logo, the NFL shield, the conference logo
               const mark = (k, pos) => { const h = k === 'team' ? (T2.logo ? `<img src="${esc(T2.logo)}" alt="">` : '') : k === 'nfl' ? '<img src="https://a.espncdn.com/i/teamlogos/leagues/500/nfl.png" alt="">'
@@ -716,6 +716,7 @@
               return `<div class="fv-ez ${cls} ${z ? 'real f-' + (z.font || 'sans') : ''} ${z && z.bg === 'turf' ? 'turf' : ''}" style="--ez:${esc(T2.color)};--ez2:${esc(alt)};${sty}">${top}<em class="fv-ezw"><span style="font-size:${Math.max(10, Math.min(22, (mk.length ? 100 : 124) / (Math.max(3, w.length) * (FONT_W[z ? z.font : ''] || 0.62))))}px">${esc(w)}</span>${z && z.sub ? `<span class="sub">${esc(z.sub)}</span>` : ''}</em>${bot}</div>`; };
             return ez(A, 'a') + ez(H, 'h') + (H.logo ? `<img class="fv-mid" src="${esc(H.logo)}" alt="">` : ''); // (and the home team's logo at midfield: whose stadium it is)
           })()}
+          ${[10, 20, 30, 40, 50, 40, 30, 20, 10].map((n, i) => `<i class="fv-fnum near" style="left:${fvL((i + 1) * 10)}">${n}</i><i class="fv-fnum far" style="left:${fvL((i + 1) * 10)}">${n}</i>`).join('')}
           <div class="fv-play"><div class="fv-dvs"></div><div class="fv-evt"></div><div class="fv-hash"></div><div class="fv-red"></div><div class="fv-drive"><i></i></div><div class="fv-fd"></div><div class="fv-los"></div><div class="fv-lgs"></div><div class="fv-fly"></div>
             <div class="fv-pin"><span class="fv-ring"></span><span class="fv-head"><img alt=""></span><span class="fv-pop"></span></div></div>
           </div>
@@ -731,7 +732,8 @@
     // (a scoreboard refresh brings a fresh game without the drive feed: put the last one back until the next arrives)
     if (g.situation && !g.situation.detail && lastDet.has(String(g.id))) g.situation.detail = lastDet.get(String(g.id));
     let fv = body.querySelector('.fv');
-    if (!fv || fv.dataset.g !== String(g.id)) { body.innerHTML = fieldHTML(g); fv = body.querySelector('.fv'); fv.dataset.g = String(g.id); fv.dataset.play = s2.playId || ''; fv.dataset.fxp = s2.playId || ''; requestAnimationFrame(() => fv.classList.add('in'));
+    if (!fv || fv.dataset.g !== String(g.id)) { body.innerHTML = fieldHTML(g); fv = body.querySelector('.fv'); fv.dataset.g = String(g.id);
+      fv.addEventListener('error', (e) => { if (e.target && e.target.tagName === 'IMG') e.target.setAttribute('data-bad', ''); }, true); /* (no broken-image boxes) */ fv.dataset.play = s2.playId || ''; fv.dataset.fxp = s2.playId || ''; requestAnimationFrame(() => fv.classList.add('in'));
       // one-shot animations play once: when one ends it's switched off, so hiding and showing the card
       // (a full-screen segment, a bumper) doesn't replay the pop, the logos or the touchdown sweep
       fv.addEventListener('animationend', (e) => { if (e.animationName === 'fvPop') e.target.classList.remove('go');  else if (e.animationName === 'fvTd') fv.classList.add('tdseen'); }); }
@@ -740,7 +742,8 @@
     $('otherTitle').innerHTML = `On the field <small>${esc(g.away.abbr)} at ${esc(g.home.abbr)}${more ? ` · ${more} more live` : ''}</small>`;
     const q = (c) => fv.querySelector(c);
     // the header: who has it, down & distance, the spot, the clock
-    q('.fv-logo').src = off.logo || ''; q('.fv-logo').style.visibility = off.logo ? '' : 'hidden';
+    const setImg = (el, src) => { if (el.getAttribute('src') !== (src || '')) { el.removeAttribute('data-bad'); el.src = src || ''; } };
+    setImg(q('.fv-logo'), off.logo); q('.fv-logo').style.visibility = off.logo ? '' : 'hidden';
     q('.fv-ball').textContent = d ? `${off.abbr} ball` : `${off.abbr}`; q('.fv-dd').textContent = d && d.dd ? d.dd : '';
     q('.fv-spot').textContent = d && d.spot ? `Ball on ${d.spot}` : ''; q('.fv-clock').textContent = g.detail || '';
     fv.classList.toggle('rz', !!(d && d.red)); fv.style.setProperty('--oc', off.color || '#e11d2e');
@@ -765,7 +768,7 @@
         const lst = provPlays.get(String(g.id)) || []; if (!lst.some((p) => p.id === s2.playId)) lst.push({ id: String(s2.playId), text: s2.last || '', y0: 100 - prevX, y1: 100 - x, team: off.abbr, at: Date.now() });
         provPlays.set(String(g.id), lst.filter((p) => Date.now() - p.at < 180000).slice(-6)); }
       fv.dataset.off = off.abbr; fv.dataset.los = String(x); q('.fv-pin').style.left = fvL(x); q('.fv-los').style.left = fvL(x);
-      q('.fv-head img').src = off.logo || ''; q('.fv-head').style.setProperty('--oc', off.color || '#e11d2e');
+      setImg(q('.fv-head img'), off.logo); q('.fv-head').style.setProperty('--oc', off.color || '#e11d2e');
       q('.fv-fd').style.left = fd == null ? '-10%' : fvL(fd); q('.fv-fd').style.opacity = fd == null ? '0' : '1';
       const a = Math.min(start, x), b2 = Math.max(start, x), dr = q('.fv-drive');
       dr.style.left = fvL(a); dr.style.width = ((b2 - a) * 0.8333).toFixed(2) + '%'; dr.classList.toggle('back', dir < 0); dr.style.opacity = '1'; if (b2 - a < 3) { const m = dir < 0 ? x : x - 3; dr.style.left = fvL(Math.max(0, m)); dr.style.width = (3 * 0.8333).toFixed(2) + '%'; } /* (always there: a stub on the first snap) */
