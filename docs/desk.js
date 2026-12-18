@@ -664,6 +664,12 @@
   // Each team's real team-name end zone (from pictures of each stadium): the end zone ('turf' = unpainted grass), the
   // letters, their outline, the lettering style (serif / sans / cond / italic), a pattern, the word as painted, logos.
   // how wide each lettering runs, per letter (in em), to fit the word down the end zone
+  // marks painted in some end zones that ESPN has no image for
+  const EZ_SVG = {
+    helmet: `<svg viewBox="0 0 40 32"><path d="M4 20C4 8 14 2 24 2c9 0 14 7 14 15v5H28l-2 5H12c-5 0-8-3-8-7z" fill="#c9cdd3" stroke="#0b2a66" stroke-width="1.6"/><path d="M17 8l1.6 3.4 3.7.4-2.8 2.5.8 3.7-3.3-1.9-3.3 1.9.8-3.7-2.8-2.5 3.7-.4z" fill="#0b2a66"/><path d="M28 17h10M28 21h9M31 15v9" stroke="#7d848c" stroke-width="1.6" fill="none"/></svg>`,
+    hstar: `<svg viewBox="0 0 36 36"><path d="M6 6h7v24H6zM23 6h7v24h-7zM13 15h10v6H13z" fill="#c8102e" stroke="#fff" stroke-width="1.4"/><path d="M18 1l1.4 3 3.3.3-2.5 2.2.8 3.2L18 8l-3 1.7.8-3.2-2.5-2.2 3.3-.3z" fill="#fff"/></svg>`,
+    ramhorn: `<svg viewBox="0 0 36 36"><path d="M9 31C2 22 5 7 17 5c10-1 16 6 13 14-2 6-10 7-12 2-2-4 2-7 5-5" fill="none" stroke="#ffd100" stroke-width="4.5" stroke-linecap="round"/><path d="M9 31C2 22 5 7 17 5" fill="none" stroke="#fff" stroke-width="1.2" opacity=".6"/></svg>`,
+  };
   const TIGER = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 220' preserveAspectRatio='none'><rect width='100' height='220' fill='%23fb4f14'/><g fill='%23121212'><path d='M-5 18 C30 6 62 2 105 -14 L105 4 C70 16 40 24 -5 30 Z'/><path d='M-5 52 C22 44 55 30 105 22 L105 34 C60 40 30 54 -5 62 Z'/><path d='M8 92 C38 78 70 64 105 58 L105 72 C74 76 44 88 8 92 Z'/><path d='M-5 118 C28 108 60 96 105 92 L105 102 C64 108 32 122 -5 130 Z'/><path d='M-5 158 C34 146 66 132 105 128 L105 142 C70 146 38 156 -5 166 Z'/><path d='M20 190 C48 178 76 168 105 164 L105 176 C78 180 50 188 20 190 Z'/><path d='M-5 206 C30 198 62 190 105 188 L105 200 C66 202 32 210 -5 218 Z'/></g></svg>";
   const FONT_W = { slab: 0.86, roman: 0.86, black: 0.9, wide: 1.1, cond: 0.52, rslab: 0.66, russo: 0.82, kanit: 0.72, exo: 0.74, mont: 0.82, saira: 0.72, barlowi: 0.52 };
   const END_ZONES = {
@@ -674,16 +680,16 @@
     CHI: { bg: '#24364a', fg: '#c83803', st: '#ffffff', font: 'slab', marks: ['nfl', 'nfc'] },
     CIN: { pat: 'tiger', fg: '#111111', st: '#ffffff', font: 'slab' },
     CLE: { bg: 'turf', fg: '#ffffff', st: '#ff3c00', font: 'cond' },
-    DAL: { bg: '#00297a', fg: '#b9bec4', st: '#ffffff', font: 'slab', marks: ['team', 'team'] },
+    DAL: { bg: '#00297a', fg: '#b9bec4', st: '#ffffff', font: 'slab', marks: ['helmet', 'helmet'] },
     DEN: { bg: '#e8483a', fg: '#0b2a5b', st: '#ffffff', font: 'slab' },
     DET: { bg: '#0076b6', fg: '#0076b6', st: '#ffffff', font: 'saira' },
     GB: { bg: 'turf', fg: '#ffcb05', st: '#9a7a10', font: 'rslab' },
-    HOU: { bg: '#2e3038', fg: '#c8102e', st: '#ffffff', font: 'russo', marks: ['team', 'team'] },
+    HOU: { bg: '#2e3038', fg: '#c8102e', st: '#ffffff', font: 'russo', marks: ['team', 'hstar'] },
     IND: { bg: '#003b8f', fg: '#ffffff', font: 'cond', marks: ['nfl', 'afc'] },
-    JAX: { bg: 'turf', fg: '#ffffff', font: 'cond' },
+    JAX: { bg: 'turf', fg: '#ffffff', font: 'cond', sub: 'JACKSONVILLE' },
     KC: { bg: 'turf', fg: '#e31837', st: '#ffffff', font: 'kanit' },
     LAC: { bg: '#0080c6', fg: '#ffffff', font: 'exo', marks: ['team', 'team'] },
-    LAR: { bg: '#003594', fg: '#ffd100', font: 'mont', marks: ['team', 'nfl'] },
+    LAR: { bg: '#003594', fg: '#ffd100', font: 'mont', marks: ['ramhorn', 'nfl'] },
     LV: { bg: '#232323', fg: '#a5acaf', font: 'wide' },
     MIA: { bg: '#008e97', fg: '#ffffff', st: '#fc4c02', font: 'mont', word: 'Dolphins', marks: ['team', 'team'] },
     MIN: { bg: '#4f2683', fg: '#ffffff', font: 'roman' },
@@ -700,10 +706,11 @@
               const z = END_ZONES[proKey(T2.abbr)], alt = T2.alt && Math.abs(lum(T2.alt) - lum(T2.color)) > 0.18 ? T2.alt : lum(T2.color) > 0.6 ? '#111111' : '#ffffff';
               const w = z && z.word || String(T2.name || T2.abbr || '').toUpperCase();
               // the marks at each end, as painted: the team logo, the NFL shield, the conference logo
-              const mark = (k) => (k === 'team' ? (T2.logo ? `<img class="fv-ezl" src="${esc(T2.logo)}" alt="">` : '') : k === 'nfl' ? '<img class="fv-ezl" src="https://a.espncdn.com/i/teamlogos/leagues/500/nfl.png" alt="">' : k === 'afc' ? '<i class="fv-conf afc">A</i>' : k === 'nfc' ? '<i class="fv-conf nfc">N</i>' : '');
-              const mk = z ? z.marks || [] : ['team', 'team'], top = mark(mk[0]), bot = mark(mk[1]);
+              const mark = (k, pos) => { const h = k === 'team' ? (T2.logo ? `<img src="${esc(T2.logo)}" alt="">` : '') : k === 'nfl' ? '<img src="https://a.espncdn.com/i/teamlogos/leagues/500/nfl.png" alt="">'
+                : k === 'afc' ? '<i class="fv-conf afc">A</i>' : k === 'nfc' ? '<i class="fv-conf nfc">N</i>' : EZ_SVG[k] || ''; return h ? `<b class="fv-ezm ${pos}">${h}</b>` : ''; };
+              const mk = z ? z.marks || [] : ['team', 'team'], top = mark(mk[0], 'top'), bot = mark(mk[1], 'bot');
               const bg = !z ? T2.color : z.bg === 'turf' ? 'transparent' : z.bg, sty = z ? `--ezbg:${z.pat === 'tiger' ? `url(&quot;data:image/svg+xml,${TIGER}&quot;) center / 100% 100% no-repeat` : bg};--ezfg:${z.fg};--ezst:${z.st || 'transparent'};--ezsw:${z.st ? (/^(slab|roman|black|rslab)$/.test(z.font) ? '0.8px' : '1.3px') : '0'}` : `--ezbg:${T2.color};--ezfg:#fff;--ezst:${alt};--ezsw:1.2px`;
-              return `<div class="fv-ez ${cls} ${z ? 'real f-' + (z.font || 'sans') : ''} ${z && z.bg === 'turf' ? 'turf' : ''}" style="--ez:${esc(T2.color)};--ez2:${esc(alt)};${sty}">${top}<span style="font-size:${Math.max(10, Math.min(22, (mk.length ? 104 : 124) / (Math.max(3, w.length) * (FONT_W[z ? z.font : ''] || 0.62))))}px">${esc(w)}</span>${bot}</div>`; };
+              return `<div class="fv-ez ${cls} ${z ? 'real f-' + (z.font || 'sans') : ''} ${z && z.bg === 'turf' ? 'turf' : ''}" style="--ez:${esc(T2.color)};--ez2:${esc(alt)};${sty}">${top}<em class="fv-ezw"><span style="font-size:${Math.max(10, Math.min(22, (mk.length ? 100 : 124) / (Math.max(3, w.length) * (FONT_W[z ? z.font : ''] || 0.62))))}px">${esc(w)}</span>${z && z.sub ? `<span class="sub">${esc(z.sub)}</span>` : ''}</em>${bot}</div>`; };
             return ez(A, 'a') + ez(H, 'h') + (H.logo ? `<img class="fv-mid" src="${esc(H.logo)}" alt="">` : ''); // (and the home team's logo at midfield: whose stadium it is)
           })()}
           <div class="fv-play"><div class="fv-dvs"></div><div class="fv-evt"></div><div class="fv-hash"></div><div class="fv-red"></div><div class="fv-drive"><i></i></div><div class="fv-fd"></div><div class="fv-los"></div><div class="fv-lgs"></div><div class="fv-fly"></div>

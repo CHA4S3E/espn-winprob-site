@@ -870,17 +870,22 @@ html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart
 .fv-turf { position: absolute; left: 2%; right: 2%; top: 6px; height: 134px; transform: rotateX(38deg); transform-origin: 50% 100%; transform-style: preserve-3d; border-radius: 8px; /* (no overflow clip: it would flatten the pin standing up off the turf) */
   background: repeating-linear-gradient(90deg, #2d7a3c 0 4.1667%, #276e35 4.1667% 8.333%); box-shadow: 0 18px 30px rgba(0,0,0,.45), inset 0 0 0 2px rgba(255,255,255,.55); }
 /* end zones in team colors, names along them, goalposts at the back line */
-.fv-ez { position: absolute; top: 0; bottom: 0; width: 8.333%; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 6px 0; overflow: hidden;
+.fv-ez { position: absolute; top: 0; bottom: 0; width: 8.333%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px 0; overflow: hidden;
   background: var(--ez); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ez2) 70%, transparent), inset 0 0 18px rgba(0,0,0,.35); }
 .fv-ez.a { left: 0; border-radius: 8px 0 0 8px; border-right: 2px solid rgba(255,255,255,.9); } .fv-ez.h { right: 0; border-radius: 0 8px 8px 0; border-left: 2px solid rgba(255,255,255,.9); }
 .fv-ez span { writing-mode: vertical-rl; font: italic 900 18px/1 'Barlow Condensed', sans-serif; letter-spacing: .06em; color: #fff; -webkit-text-stroke: 1.2px var(--ez2); paint-order: stroke fill; text-shadow: 0 1px 2px rgba(0,0,0,.45); white-space: nowrap; }
 .fv-ez.a span { transform: rotate(180deg); } .fv-ez.a.f-rslab span { transform: rotate(180deg) scaleY(.86); }
-.fv-ezl { width: 14px; height: 14px; object-fit: contain; opacity: .95; filter: drop-shadow(0 0 1px rgba(255,255,255,.6)); } .fv-ez.a .fv-ezl { transform: rotate(90deg); } .fv-ez.h .fv-ezl { transform: rotate(-90deg); }
+.fv-ezw { display: flex; align-items: center; justify-content: center; gap: 1px; font-style: normal; } /* (the name, always centered in the end zone) */
+.fv-ezw .sub { font: 700 6.5px/1 'Oswald', 'Barlow Condensed', sans-serif !important; letter-spacing: .12em; -webkit-text-stroke: 0 !important; }
+.fv-ez.a .fv-ezw { flex-direction: row-reverse; }
+.fv-ezm { position: absolute; left: 50%; width: 20px; height: 20px; margin-left: -10px; display: grid; place-items: center; } .fv-ezm.top { top: 4px; } .fv-ezm.bot { bottom: 4px; }
+.fv-ezm img, .fv-ezm svg { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 0 1px rgba(255,255,255,.5)); }
+.fv-ez.a .fv-ezm > * { transform: rotate(90deg); } .fv-ez.h .fv-ezm > * { transform: rotate(-90deg); }
 .fv-ez::after { content: ''; position: absolute; top: 50%; width: 3px; height: 34px; margin-top: -17px; background: #ffd400; box-shadow: 0 0 8px #ffd400; } .fv-ez.a::after { left: 3px; } .fv-ez.h::after { right: 3px; }
 .fv-ez.real { background: var(--ezbg); } .fv-ez.real span { color: var(--ezfg); -webkit-text-stroke: var(--ezsw) var(--ezst); }
 .fv-ez.turf { box-shadow: none; } .fv-ez.turf span { text-shadow: none; }
-.fv-conf { display: grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: #fff; font: 900 11px/1 'Alfa Slab One', Georgia, serif; font-style: normal; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
-.fv-conf.afc { color: #d50a0a; } .fv-conf.nfc { color: #013369; } .fv-ez.a .fv-conf { transform: rotate(90deg); } .fv-ez.h .fv-conf { transform: rotate(-90deg); }
+.fv-conf { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #fff; font: 900 11px/1 'Alfa Slab One', Georgia, serif; font-style: normal; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
+.fv-conf.afc { color: #d50a0a; } .fv-conf.nfc { color: #013369; } 
 .fv-ez.real span { font-weight: 400; font-style: normal; letter-spacing: .02em; }
 .fv-ez.f-slab span { font-family: 'Alfa Slab One', Georgia, serif; }
 .fv-ez.f-roman span { font-family: 'Cinzel', Georgia, serif; font-weight: 900; letter-spacing: .04em; }
@@ -1371,6 +1376,6 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=150"></script>
+<script src="desk.js?v=152"></script>
 </body>
 </html>
