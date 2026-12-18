@@ -629,12 +629,21 @@
       html = arc(from, post, 40, 1.1, 'kick fg', '', offT && offT.color) + burst(post, good ? 'PAT GOOD' : 'PAT NO GOOD', good ? 'gold' : 'red', 1.05);
     } else if (x0 != null && x1 != null && offT) {
       const big = P.yards != null && P.yards >= 20;
-      if (P.kind === 'PASS' || (P.kind === 'TOUCHDOWN' && P.b)) html = arc(x0, x1, 26, 0.9, 'pass', '', '#fff');
-      else if (P.kind === 'INCOMPLETE') html = arc(x0, x0 + dir * (/deep/i.test(t) ? 22 : 9), 24, 0.8, 'pass inc', '', '#fff');
+      let fxDelay = 0.8;
+      if (P.kind === 'PASS' || (P.kind === 'TOUCHDOWN' && P.b)) {
+        // a catch and run: the throw arcs to where it was caught, then the run streaks on from there. ESPN doesn't say
+        // where the catch was, so it's read from the play: short ~5 yards downfield, deep at least 18, else ~8 --
+        // never past where the play ended; a pass that lost yards is a short toss with no run
+        const gain = (x1 - x0) * dir, deep = /\bdeep\b/i.test(t), air = gain <= 0 ? gain : Math.min(gain, deep ? Math.max(18, gain * 0.7) : /\bshort\b/i.test(t) ? 5 : 8);
+        const cx = x0 + dir * (Math.abs(air) < 1 ? (gain <= 0 ? -1 : 1) : air), fly = deep ? 1.0 : 0.6, run = (gain - air);
+        html = arc(x0, cx, deep ? 36 : 22, fly, 'pass', '', '#fff') + `<div class="fy-catch" style="left:${fvL(cx)};--dl:${fly}s"></div>`
+          + (run >= 1 ? streak(cx, x1, Math.min(1.3, 0.35 + run * 0.035), offT.color, fly) : '');
+        fxDelay = fly + (run >= 1 ? Math.min(1.3, 0.35 + run * 0.035) : 0);
+      } else if (P.kind === 'INCOMPLETE') html = arc(x0, x0 + dir * (/deep/i.test(t) ? 22 : 9), 24, 0.8, 'pass inc', '', '#fff');
       else if (P.kind === 'SACK') html = burst(x1, `SACK ${P.yards != null ? '−' + Math.abs(P.yards) : ''}`, 'red ring');
       else if (/RUN|SCRAMBLE|TOUCHDOWN|KNEEL/.test(P.kind)) html = streak(x0, x1, 0.7, offT.color);
-      if (big) html += burst(x1, `BIG PLAY +${P.yards}`, 'gold', 0.8);
-      if (firstDown && !big && P.kind !== 'TOUCHDOWN') html += burst(x1, 'FIRST DOWN', 'chain', 0.8);
+      if (big) html += burst(x1, `BIG PLAY +${P.yards}`, 'gold', fxDelay);
+      if (firstDown && !big && P.kind !== 'TOUCHDOWN') html += burst(x1, 'FIRST DOWN', 'chain', fxDelay);
     }
     if (!html) return;
     const w = document.createElement('div'); w.className = 'fy-w'; w.innerHTML = html; lay.appendChild(w); setTimeout(() => w.remove(), 4200);
