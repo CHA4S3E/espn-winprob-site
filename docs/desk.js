@@ -215,7 +215,7 @@
   const proKey = (a) => { const k = String(a || '').toUpperCase(); return PRO_FIX[k] || k; };
   function ourPlayers() { // NFL team -> our starters still to finish, in fantasy games not yet decided
     const map = new Map();
-    for (const L of leagues) for (const m of L.matchups) { if (m.done || isConsolation(L, m)) continue; // (a consolation game's players don't show on the field in a playoff week)
+    for (const L of leagues) for (const m of L.matchups) { if (m.done) continue;
       for (const id of [m.home, m.away]) for (const p of L.lineups.get(id) || []) {
         if (p.bench || p.g === 'post') continue; const k = proKey(p.tm); if (!k) continue;
         if (!map.has(k)) map.set(k, []);
@@ -237,7 +237,10 @@
       const off = s.poss === 'home' ? g.home : g.away, def = s.poss === 'home' ? g.away : g.home;
       if (driveOver(s.last, off.abbr)) continue; // (the feed's down & distance lags the kick: no drive until the next one starts)
       const offP = (ours.get(proKey(off.abbr)) || []).filter((x) => x.p.pos !== 'D/ST'), defP = (ours.get(proKey(def.abbr)) || []).filter((x) => x.p.pos === 'D/ST');
-      if (!offP.length && !defP.length) continue;
+      // (the other team's drives too, in a game ours are in: the field is a view of the game, both ways -- the
+      // Chargers' drives left it frozen when ours were all 49ers. Those count for less when picking the game)
+      const sideP = (ours.get(proKey(def.abbr)) || []).filter((x) => x.p.pos !== 'D/ST').concat((ours.get(proKey(off.abbr)) || []).filter((x) => x.p.pos === 'D/ST'));
+      if (!offP.length && !defP.length && !sideP.length) continue;
       // yards to the end zone: from the spot text, else the scoreboard's yard line (measured from the home goal
       // line), else the game summary's drive (merged in by liveTick)
       const sp = /([A-Z]{2,3})\s+(\d+)/.exec(s.spot || ''), det = s.detail;
@@ -248,8 +251,9 @@
       const spot = s.spot || (det && proKey(det.team) === proKey(off.abbr) && det.spot) || (toGo == null ? '' : toGo === 50 ? 'the 50' : toGo < 50 ? `${def.abbr} ${toGo}` : `${off.abbr} ${100 - toGo}`);
       const dd = s.dd || (det && proKey(det.team) === proKey(off.abbr) ? det.short : '');
       if (toGo != null && toGo <= 0) continue; // (the ball in the end zone: they just scored -- the try, not a drive; never "at the 0")
-      const imp = driveImpact(offP, defP, toGo, leftCache);
-      out.push({ g, s, off, def, offP, defP, toGo, spot, dd, red: !!s.red || (toGo != null && toGo <= 20), weight: offP.filter((x) => x.close).length * 2 + offP.length + defP.filter((x) => x.close).length, impact: imp.impact, onLine: imp.onLine });
+      const imp = offP.length || defP.length ? driveImpact(offP, defP, toGo, leftCache) : driveImpact(sideP, [], null, leftCache);
+      if (!offP.length && !defP.length) { imp.impact *= 0.3; imp.onLine = false; imp.poLine = false; }
+      out.push({ g, s, off, def, offP, defP, sideP, toGo, spot, dd, red: !!s.red || (toGo != null && toGo <= 20), weight: offP.filter((x) => x.close).length * 2 + offP.length + defP.filter((x) => x.close).length, impact: imp.impact, onLine: imp.onLine, poLine: imp.poLine });
     }
     return out.sort((a, b) => b.impact - a.impact || (b.red - a.red) || (b.weight - a.weight));
   }
@@ -260,15 +264,15 @@
   function driveImpact(offP, defP, toGo, cache) {
     const byM = new Map();
     for (const x of offP.concat(defP)) { const k = x.L.id + '|' + x.m.id; if (!byM.has(k)) byM.set(k, { x, n: 0 }); byM.get(k).n++; }
-    let impact = 0, onLine = false;
+    let impact = 0, onLine = false, poLine = false;
     for (const [k, { x, n }] of byM) {
       const m = x.m, wp = Number(m.wp), w = Number.isFinite(wp) ? wp : 50, close = Math.max(0, 1 - Math.abs(w - 50) / 50);
       let left = cache.get(k); if (left == null) { left = [m.home, m.away].reduce((t, id) => t + (x.L.lineups.get(id) || []).filter((p) => !p.bench && D.pointsLeft(p) > 0.05).length, 0); cache.set(k, left); }
-      const cons = isConsolation(x.L, m) ? 0.25 : 1; // (a consolation game barely counts in a playoff week)
-      impact += close * (left <= 2 ? 1.6 : left <= 4 ? 1.25 : 1) * (1 + 0.25 * (n - 1)) * cons;
-      if (w >= 30 && w <= 70 && left <= 2 && cons === 1) onLine = true;
+      const po = playoffPairs(x.L) && isPlayoffM(x.L, m) ? 2.5 : 1; // (in a playoff round, a playoff game counts 2.5x)
+      impact += close * (left <= 2 ? 1.6 : left <= 4 ? 1.25 : 1) * (1 + 0.25 * (n - 1)) * po;
+      if (w >= 30 && w <= 70 && left <= 2) { onLine = true; if (po > 1) poLine = true; }
     }
-    return { impact: impact * (toGo == null ? 1 : 1 + (100 - toGo) / 100), onLine };
+    return { impact: impact * (toGo == null ? 1 : 1 + (100 - toGo) / 100), onLine, poLine };
   }
   // "Josh Allen, James Cook" / "Aces, Raiderz (Family)"
   const whoNames = (list) => [...new Set(list.map((x) => x.p.n))];
@@ -390,16 +394,21 @@
   function pickField(drives, tds) {
     // (a pending touchdown keeps the game as it was when it was caught: show the game as it is now)
     tds = tds.map((t) => { const g = D.nfl.games.find((x) => String(x.id) === String(t.g.id)); return g && g !== t.g ? Object.assign({}, t, { g }) : t; });
-    const now = Date.now(), fresh = tds.find((t) => now - t.at < 25000);
+    const now = Date.now(), poTd = (t) => t.who.some((w) => !isConsTeam(w.L, w.teamId)), recent = tds.filter((t) => now - t.at < 25000);
+    const onPO = fvPick && drives.some((x) => x.g.id === fvPick.id && x.offP.concat(x.defP).some((y) => playoffPairs(y.L) && isPlayoffM(y.L, y.m)));
+    // (any of ours scoring pulls the field over -- a playoff team's first; a consolation team's only when no playoff drive is on)
+    const fresh = recent.find(poTd) || recent.find((t) => !onPO || String(t.g.id) === String(fvPick && fvPick.id));
     // 1. a touchdown by one of ours takes the field for its 25 seconds; after it, the best drive is picked afresh
     if (fresh) { fvPick = { id: fresh.g.id, at: 0 }; return { g: fresh.g, d: drives.find((x) => x.g.id === fresh.g.id) || null, td: fresh }; }
     if (!drives.length) { if (tds[0]) return { g: tds[0].g, d: null, td: tds[0] }; const h = halfGame(); return h ? { g: h, d: null, td: null, half: h.state === 'post' ? 'final' : /half/i.test(h.detail || '') ? 'half' : false } : null; }
     // 2. the drive with the most impact; the one on screen keeps the field unless another clearly beats it (1.4x)
     // once it's had 20 seconds -- or right away when another's matchup is on the line and this one's isn't
     // (a matchup on the line outranks any drive that isn't: the top one of those is 'best')
-    const keep = fvPick && drives.find((x) => x.g.id === fvPick.id), best = drives.find((x) => x.onLine) || drives[0];
+    // (a playoff matchup on the line first, then any on the line; a consolation one never cuts into a playoff drive)
+    const keep = fvPick && drives.find((x) => x.g.id === fvPick.id), best = drives.find((x) => x.poLine) || drives.find((x) => x.onLine) || drives[0];
+    const keepPO = keep && (keep.poLine || keep.offP.concat(keep.defP).some((y) => playoffPairs(y.L) && isPlayoffM(y.L, y.m)));
     let d = best;
-    if (keep && keep !== best) { const held = now - fvPick.at < 20000, cut = best.onLine && !keep.onLine, clearly = best.impact >= keep.impact * 1.4 + 0.1;
+    if (keep && keep !== best) { const held = now - fvPick.at < 20000, cut = (best.poLine && !keep.poLine) || (best.onLine && !keep.onLine && !(keepPO && !best.poLine)), bestPO = best.poLine || best.offP.concat(best.defP).some((y) => playoffPairs(y.L) && isPlayoffM(y.L, y.m)), clearly = best.impact >= keep.impact * (keepPO && !bestPO ? 2 : 1.4) + 0.1; // (a consolation drive needs 2x to take the field from a playoff one)
       d = cut || (!held && clearly) ? best : keep; }
     if (!fvPick || fvPick.id !== d.g.id) fvPick = { id: d.g.id, at: now };
     return { g: d.g, d, td: tds.find((t) => t.g.id === d.g.id) || null };
@@ -407,7 +416,7 @@
   // "(Shotgun) T.Lawrence pass short right to B.Thomas to PIT 12 for 14 yards (J.Smith)." -> PASS · Lawrence -> B.Thomas · +14,
   // with a chip for each fantasy team that has one of the players in it
   function readPlay(text) {
-    const full = String(text || '').replace(/^(?:\s*\([^)]*\))+\s*/, ''), t = full.split(/PENALTY/i)[0], nm = "(?<![A-Za-z.])([A-Z][a-z]?\\.\\s?[A-Z][A-Za-z'.-]+)";
+    const full = String(text || '').trim().replace(/^(?:\s*\([^)]*\))+\s*/, ''), t = full.split(/PENALTY/i)[0].trim(), /* (live text can start with a space) */ nm = "(?<![A-Za-z.])([A-Z][a-z]?\\.\\s?[A-Z][A-Za-z'.-]+)";
     const yd = /for (-?\d+) yards?/i.exec(t), no = /no gain/i.test(t), yards = yd ? Number(yd[1]) : no ? 0 : null;
     let kind = 'PLAY', a = null, b = null, m;
     if (/timeout/i.test(t) && !/ pass | left | right | middle /i.test(t)) return { kind: 'TIMEOUT', a: null, b: null, yards: null };
@@ -724,9 +733,6 @@
     if (s2.playId && fv.dataset.fxp !== s2.playId) { fv.dataset.fxp = s2.playId;
       try { playFx(fv, g, s2, fxPrevX, d ? fvX(d) : null, fxPrevOff || (d && d.off.abbr), d && fxPrevOff === d.off.abbr && /^1st/i.test(d.dd || '') && fxPrevDd && !/^1st/i.test(fxPrevDd)); } catch (e) { /* (a play we can't draw just isn't drawn) */ } }
     fv.dataset.dd = d ? d.dd || '' : '';
-    // the camera: in the red zone it leans in toward the goal line
-    { const cam = !!(d && d.red), cx = cam ? Math.max(-6, Math.min(6, (50 - fvX(d)) * 0.12)) : 0; const tf = q('.fv-turf');
-      tf.style.setProperty('--camx', cx.toFixed(2) + '%'); tf.style.setProperty('--camz', cam ? '1.07' : '1'); }
     // between drives (no ball in the feed): say what's next instead of naming a team with the ball
     if (!d && !td && !half) { const lk = readPlay(s2.last || '').kind; q('.fv-logo').style.visibility = 'hidden'; q('.fv-dd').textContent = ''; q('.fv-spot').textContent = `${g.away.abbr} ${g.away.score} · ${g.home.score} ${g.home.abbr}`;
       q('.fv-ball').textContent = /INTERCEPTED|FUMBLE|FG MISSED/.test(lk) || /turnover on downs/i.test(s2.last || '') ? 'Turnover' : /FIELD GOAL|EXTRA POINT|TOUCHDOWN|TWO-POINT/.test(lk) ? 'Kickoff next' : lk === 'PUNT' ? 'Punt return' : lk === 'SAFETY' ? 'Free kick next' : 'Between plays'; }
@@ -2445,7 +2451,9 @@
   // round's, while the league-wide ones (scoreboards, report cards, records, leaders...) still cover everyone.
   const ALL_GAMES = new Set(['scoreboard', 'preview', 'reportcards', 'recap', 'records', 'leaders', 'benchwatch', 'lineupiq', 'drama', 'comebacks', 'moves', 'power',
     'standings', 'bracket', 'tale', 'champLive', 'champion', 'mvps', 'positions', 'form', 'swap', 'history', 'hall', 'dyk', 'transactions', 'news', 'nfl', 'countdown',
-    'timing', 'rundown', 'tendencies', 'flashback', 'arcs', 'pickups', 'since', 'race']);
+    'timing', 'rundown', 'projections', 'benchwatch', 'tendencies', 'flashback', 'arcs', 'pickups', 'since', 'race',
+    // (the whole-week views show every game -- consolation included; only the spotlights narrow to the playoffs)
+    'wpall', 'movers', 'momentum', 'drift', 'lapse', 'curvelapse', 'whip', 'garbage', 'chase', 'halftime']);
   for (const k of Object.keys(SEGMENTS)) {
     if (ALL_GAMES.has(k)) continue; const f = SEGMENTS[k];
     SEGMENTS[k] = function (L, ...a) {
@@ -3378,10 +3386,6 @@
   const storyQ = [];
   function onEvent(ev) {
     if (ev.old) return publishEvent(ev);
-    // (in a playoff round, a consolation game's moments go on the rundown and ticker, not on air)
-    if (ev.league && ev.matchup && isConsolation(ev.league, ev.league.matchups.find((x) => x.id === ev.matchup.id) || ev.matchup)) return publishEvent(ev);
-    // (a consolation team's news -- injuries, lineup alerts -- isn't the story in a playoff week: not even the rundown)
-    if (ev.league && ev.team && ev.team.id != null && !ev.matchup && isConsTeam(ev.league, ev.team.id)) return;
     if (!gather.length) gatherFirst = Date.now();
     gather.push(ev);
     clearTimeout(gatherTimer);
