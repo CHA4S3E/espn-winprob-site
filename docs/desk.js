@@ -693,6 +693,18 @@
     LV: { bg: '#232323', fg: '#a5acaf', font: 'wide', img: true, imgBg: '#282828' },
     MIA: { bg: '#008e97', fg: '#ffffff', st: '#fc4c02', font: 'mont', word: 'Dolphins', marks: ['team', 'team'], img: true, imgBg: '#188e93' },
     MIN: { bg: '#4f2683', fg: '#ffffff', font: 'roman', img: true, imgBg: '#553278' },
+    ATL: { bg: '#a20d2c', fg: '#ffffff', font: 'sans', img: true, imgBg: '#a20d2c' },
+    NE: { bg: 'turf', fg: '#ffffff', font: 'sans', img: true, imgBg: 'turf' },
+    NO: { bg: 'turf', fg: '#ffffff', font: 'sans', img: true, imgBg: 'turf' },
+    NYG: { bg: '#0f4178', fg: '#ffffff', font: 'sans', img: true, imgBg: '#0f4178' },
+    NYJ: { bg: '#1d5b40', fg: '#ffffff', font: 'sans', img: true, imgBg: '#1d5b40' },
+    PHI: { bg: '#0d5551', fg: '#ffffff', font: 'sans', img: true, imgBg: '#0d5551' },
+    PIT: { bg: '#0f0f0f', fg: '#ffffff', font: 'sans', img: true, imgBg: '#0f0f0f' },
+    SF: { bg: 'turf', fg: '#ffffff', font: 'sans', img: true, imgBg: 'turf' },
+    SEA: { bg: '#0f284b', fg: '#ffffff', font: 'sans', img: true, imgBg: '#0f284b' },
+    TB: { bg: 'turf', fg: '#ffffff', font: 'sans', img: true, imgBg: 'turf' },
+    TEN: { bg: '#4794cc', fg: '#ffffff', font: 'sans', img: true, imgBg: '#4794cc' },
+    WSH: { bg: 'turf', fg: '#ffffff', font: 'sans', img: true, imgBg: 'turf' },
   };
   function fieldHTML(g) {
     const H = g.home, A = g.away, nums = [10, 20, 30, 40, 50, 40, 30, 20, 10];
