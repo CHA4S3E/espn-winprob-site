@@ -2662,6 +2662,52 @@
       shots.push({ S, d: 2.6, hold: true, cam: (u) => { const a = u * 0.5, dx = CAM.x - FC.x, dz = CAM.z - FC.z, k = 1 - 0.12 * u; // a slow arc round them, easing in
         return { pos: V(FC.x + (dx * Math.cos(a) - dz * Math.sin(a)) * k, CAM.y - u * 0.15, FC.z + (dx * Math.sin(a) + dz * Math.cos(a)) * k), look: V(FC.x, FC.y - 0.45, FC.z) }; } });
     }
+    // ---- the champion's film (opts.champion = { id }): instead of the roll call, one league's map at night,
+    // every stadium dark; the champion's floodlights snap on, the camera dives into their stadium, a gold cup
+    // rises out of midfield with their emblem on the front, fireworks over the stands (about 20 s)
+    let CH = null;
+    if (opts.champion) {
+      const S = BR.rigs.has(opts.champion.id) ? BR : NE.rigs.has(opts.champion.id) ? NE : null, rg = S && S.rigs.get(opts.champion.id);
+      if (rg) {
+        CH = { id: opts.champion.id, S, rg, R: rg.hover / 0.75, on: 4.2, up: 10.6, fw: [] };
+        for (const b of bank) if (b.sp.parent) b.sp.parent.remove(b.sp); bank.length = 0; // (no roll-call clouds)
+        NE_IN.shot = { t0: -1e6 }; NE_IN.pos = V(0, -1e6, 0);
+        shots.length = 0;
+        const a = V(rg.at.x, rg.at.y, rg.at.z), R = CH.R, dir = V(-0.55, 0, 1).normalize(), side = V(dir.z, 0, -dir.x), up = (h) => V(0, h, 0);
+        const P = (d, h, ang = 0) => { const dd = dir.clone().applyAxisAngle(V(0, 1, 0), ang); return a.clone().addScaledVector(dd, d * R).add(up(h * R)); }; // (in stadium radii)
+        const rise = [...S.rigs.keys()].map((id) => ({ id, t: id === CH.id ? CH.on : -5, style: id === CH.id ? 'beam' : 'rise' }));
+        // 1. high over the dark map, drifting toward the one stadium about to light up
+        shots.push({ S, d: 5.0, rise, cam: (u) => { const e = flow(u); return { pos: P(lerp(30, 13, e), lerp(15, 7.5, e), lerp(-0.35, 0, e)).add(side.clone().multiplyScalar(lerp(4, 0, e) * R)), look: a.clone().addScaledVector(dir, lerp(-8, -1, e) * R).add(up(0)) }; } });
+        // 2. the dive: down over the stands into the bowl
+        shots.push({ S, d: 5.4, cam: (u) => { const e = ease(u); return { pos: P(lerp(13, 1.9, e), lerp(7.5, 1.35, e), lerp(0, 0.25, e)), look: a.clone().add(up(lerp(0, 0.3, e) * R)) }; } });
+        // 3. the cup rises at midfield; a slow arc round it
+        shots.push({ S, d: 6.0, cam: (u) => ({ pos: P(lerp(1.9, 1.6, u), lerp(1.35, 1.15, u), lerp(0.25, 1.05, flow(u))), look: a.clone().add(up(R * lerp(0.3, 0.36, u))) }) });
+        // 4. up and out over the stands, fireworks overhead
+        shots.push({ S, d: 4.2, finale: true, cam: (u) => { const e = ease(u); return { pos: P(lerp(1.6, 4.6, e), lerp(1.15, 3.2, e), lerp(1.05, 1.45, u)), look: a.clone().add(up(R * lerp(0.36, 0.9, e))) }; } });
+        // the cup: a classic two-handled gold trophy on a stepped base, the champion's emblem on its front
+        const gold = new THREE.MeshStandardMaterial({ color: 0xffcf5a, metalness: 0.85, roughness: 0.28, envMap: w.env || null, envMapIntensity: 2.4, emissive: 0x7a5410, emissiveIntensity: 0.35 }); // (a little glow of its own: polished metal at night reflected only darkness and read brown)
+        const dark = new THREE.MeshStandardMaterial({ color: 0x2a1d10, metalness: 0.2, roughness: 0.6 });
+        const cup = new THREE.Group(), H = R * 0.62; // (about the field's radius: big, but inside the bowl)
+        const prof = [[0, 0], [0.34, 0], [0.34, 0.05], [0.28, 0.06], [0.28, 0.12], [0.22, 0.13], [0.08, 0.16], [0.06, 0.3], [0.1, 0.36], [0.06, 0.4], [0.08, 0.44], [0.2, 0.48], [0.3, 0.56], [0.36, 0.68], [0.38, 0.82], [0.4, 0.95], [0.42, 1], [0.39, 1], [0.36, 0.95], [0, 0.95]];
+        const body = new THREE.Mesh(new THREE.LatheGeometry(prof.map(([x, y]) => new THREE.Vector2(x * H, y * H)), 96), gold); body.castShadow = true; cup.add(body);
+        const plinth = new THREE.Mesh(new THREE.CylinderGeometry(H * 0.3, H * 0.36, H * 0.12, 64), dark); plinth.position.y = -H * 0.06; cup.add(plinth);
+        for (const sx of [-1, 1]) { const hd = new THREE.Mesh(new THREE.TorusGeometry(H * 0.15, H * 0.034, 16, 48), gold); hd.position.set(sx * H * 0.41, H * 0.74, 0); hd.castShadow = true; cup.add(hd); } // (a ring each side, half sunk in the bowl: the handles)
+        const badge = rg.g.clone(); badge.scale.setScalar(H * 0.3); badge.position.set(0, H * 0.74, H * 0.41); cup.add(badge); // (a copy of their emblem, on the front)
+        const glow = new THREE.PointLight(0xffd98a, 0, R * 3, 2); glow.position.set(0, H * 1.4, H * 0.8); cup.add(glow);
+        CH.dimLights = []; let nDim = 0;
+        if (rg.st.light) rg.st.light.distance = R * 2.4; // (their floodlights light their own bowl, not the neighbors)
+        for (const [id, r2] of S.rigs) { if (id === CH.id) continue; r2.st.g.traverse((o) => { if (o.isLight) CH.dimLights.push(o);
+          for (const m of o.material ? [].concat(o.material) : []) { if (m.userData.chDim) continue; m.userData.chDim = true;
+            if (m.emissive && m.emissiveIntensity) m.emissiveIntensity *= 0.05; if (m.color) m.color.multiplyScalar(0.3); nDim++; if (m.transparent && m.blending === THREE.AdditiveBlending || (m.transparent && !m.map && m.opacity < 0.9)) m.opacity *= 0.1; } }); }
+        console.log('[world] champion film: dimmed', nDim, 'materials and', CH.dimLights.length, 'lights in', S.rigs.size - 1, 'other stadiums');
+        cup.position.set(a.x, a.y + R * 0.055, a.z); cup.visible = false; S.root.add(cup); CH.cup = cup; CH.H = H; CH.glow = glow;
+        // fireworks over the stadium, in the champion's color, gold and white
+        const rr = rng(4242), cols = [new THREE.Color(rg.g.userData.team.color || '#ffd400'), new THREE.Color('#ffd400'), new THREE.Color('#ffffff')];
+        for (let k = 0; k < 8; k++) { const ang = rr() * Math.PI * 2, d0 = R * (0.8 + rr() * 1.6), x = a.x + Math.cos(ang) * d0, z = a.z + Math.sin(ang) * d0 - R * 0.6, y = a.y + R * (2.6 + rr() * 1.6);
+          const fw = makeFirework(THREE, S.scene, { x, y, z, y0: a.y + R * 0.5, rad: R * (0.9 + rr() * 0.5), N: 170, size: R * 0.08, color: cols[k % 3], period: 2.2 + rr() * 0.8, phase: 0, seed: 600 + k, light: k % 2 ? 0 : 1.4, ground: 0 });
+          CH.fw.push({ tick: (tt) => fw(tt), start: CH.up + 1.2 + k * 0.38 + rr() * 0.2 }); }
+      }
+    }
     let t = 0; for (const s of shots) { s.t0 = t; t += s.d; }
     const total = t, finaleShot = shots.find((s) => s.finale), trackEnd = finaleShot.t0 + 3.6;
     const rises = new Map(); for (const s of shots) for (const r2 of s.rise || []) rises.set(r2.id, { t: s.t0 + r2.t, S: s.S, style: r2.style });
@@ -2716,7 +2762,8 @@
     const camFor = (sTime) => {
       const c = camRaw(sTime), S2 = c.S; if (!S2 || !S2.groundAt) return c;
       let gmax = -1e9; for (const [dx, dz] of [[0, 0], [0.04, 0], [-0.04, 0], [0, 0.04], [0, -0.04]]) gmax = Math.max(gmax, S2.groundAt(c.pos.x + dx * (S2 === NE ? 8 : 1), c.pos.z + dz * (S2 === NE ? 8 : 1)));
-      const floor = gmax + S2.clearance; if (c.pos.y < floor + S2.clearance) { const need = floor + S2.clearance; c.pos.y = c.pos.y < floor ? floor + (need - floor) * 0.5 : c.pos.y + (need - c.pos.y) * 0.5 * clamp01((need - c.pos.y) / S2.clearance); }
+      const clr = CH && S2 === CH.S && Math.hypot(c.pos.x - CH.rg.at.x, c.pos.z - CH.rg.at.z) < CH.R * 6 ? Math.min(S2.clearance, CH.R * 0.12) : S2.clearance; // (the champion's film flies down into their bowl)
+      const floor = gmax + clr; if (c.pos.y < floor + clr) { const need = floor + clr; c.pos.y = c.pos.y < floor ? floor + (need - floor) * 0.5 : c.pos.y + (need - c.pos.y) * 0.5 * clamp01((need - c.pos.y) / clr); }
       return c;
     };
     // ---- frame
@@ -2768,11 +2815,26 @@
         if (rg.g.parent !== S.scene) S.scene.add(rg.g);
         place(S, rg, sTime, r2.style, since);
       }
+      if (CH && S === CH.S) {
+        for (const l of CH.dimLights) l.intensity = 0;
+        for (const [id, rg] of S.rigs) { if (id === CH.id) continue; // every other stadium stays dark, no emblem
+          if (rg.g.parent) rg.g.parent.remove(rg.g); if (rg.st.light) rg.st.light.intensity = 0; rg.beam.material.opacity = 0; rg.ring.material.opacity = 0;
+          for (const tw of rg.st.towers) { tw.material.emissiveIntensity = 0.04; if (tw.userData.glow) tw.userData.glow.material.opacity = 0.02; } }
+        const k = clamp01((sTime - CH.up) / 2.0), cup = CH.cup, rg = CH.rg, a = rg.at;
+        cup.visible = sTime > CH.up - 0.05;
+        if (cup.visible) { const e = easeOut(k), yaw = Math.atan2(camera.position.x - a.x, camera.position.z - a.z);
+          cup.position.y = a.y + CH.R * 0.055 + lerp(-CH.H * 1.3, 0, e); cup.scale.setScalar(lerp(0.6, 1, e)); cup.rotation.y = yaw + (1 - e) * Math.PI * 4;
+          CH.glow.intensity = 0.7 * e;
+          rg.beam.material.opacity = Math.max(rg.beam.material.opacity, Math.sin(clamp01((sTime - CH.up) / 2.6) * Math.PI) * 0.22); }
+        // their emblem floats over the field until the cup comes up, then shrinks away into it
+        const kE = clamp01((sTime - CH.up - 0.3) / 0.7); if (kE > 0 && rg.g.parent) { if (kE >= 1) rg.g.parent.remove(rg.g); else rg.g.scale.multiplyScalar(1 - easeIn(kE)); }
+        for (const fw of CH.fw) fw.tick(sTime - fw.start);
+      }
       // Family League landmarks spring up with their town's first arrival (like the venues)
       if (S === NE) for (const lp of NE.lmPops || []) { const sp = (opts.northeast.spots || []).find((x) => x.key === lp.key); const ts = sp ? sp.ids.map((id) => rises.get(id)).filter(Boolean).map((r2) => r2.t) : []; const since = ts.length ? sTime - Math.min(...ts) : 99;
         const k = clamp01((since - 0.5) / 0.6), sc = k <= 0 ? 0.001 : k >= 1 ? 1 : 1 + 2.4 * Math.pow(k - 1, 3) + 1.4 * Math.pow(k - 1, 2); lp.grp.scale.setScalar(Math.max(0.001, sc)); lp.grp.visible = k > 0; }
       // finale: everyone comes together in the sky
-      if (S === NE) {
+      if (S === NE && !CH) {
         const ft = sTime - finaleShot.t0;
         const brOrigin = NE.P(41.0, -72.8); // over Long Island Sound, off Branford
         const cnt = { b: 0 };
@@ -2812,7 +2874,7 @@
         if (b.sp.material.opacity > 0.004 && !(b.ne && S !== NE)) camNear.see(b.sp.position, camera.position); }
       if (camNear.min < camera.near * 1.25) { camera.near = Math.max(0.02, camNear.min * 0.8); camera.updateProjectionMatrix(); }
       // the finale's fireworks, bursting behind the gathered emblems
-      if (S === NE) { const ft = sTime - finaleShot.t0; for (const fw of finaleFw) fw.tick(ft); }
+      if (S === NE && !CH) { const ft = sTime - finaleShot.t0; for (const fw of finaleFw) fw.tick(ft); }
       let ex = (night ? 1.55 : 1.12)
       // the dissolve into the Northeast: how far into it this moment is (0..1)
       const xk = sh.xfade ? clamp01((sTime - (sh.t0 + sh.d - sh.xfade)) / sh.xfade) : 0;
@@ -2825,6 +2887,7 @@
       // the climb's whiteout: builds over the last second in the clouds, all grey across the swap, then clears
       const tH = NE_IN.shot.t0, wUp = clamp01((sTime - (tH - 0.7)) / 0.6), wDn = clamp01((sTime - (tH + 0.2)) / 1.3);
       const white = Math.min(wUp * wUp * (3 - 2 * wUp), 1 - wDn * wDn * (3 - 2 * wDn));
+      if (CH && S === CH.S) ex *= lerp(0.62, 1, clamp01((camera.position.distanceTo(V(CH.rg.at.x, CH.rg.at.y, CH.rg.at.z)) - CH.R * 2) / (CH.R * 8))); // (bright stadium, white roof: down a stop in close)
       return { S, white, ex, focus, ap: sh.xfade ? 4 : sh.ap, curve: curve0, xk: xk * xk * (3 - 2 * xk), look: c.look.clone(), aoK: S === NE ? 0.55 * clamp01((sTime - NE_IN.shot.t0 - 1.0) / 1.4) : 0.55 }; // (no AO through the cloud carpet: the trees under it would speckle it)
     };
     // A finished video frame: K sub-frames across a 180-degree shutter (motion blur), each with a

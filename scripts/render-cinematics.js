@@ -23,6 +23,8 @@
 //   node scripts/render-cinematics.js --cutouts         just the transparent emblem cut-outs (door transitions)
 //   node scripts/render-cinematics.js --roll            just the roll-call clips
 //   node scripts/render-cinematics.js --rollcall        just the one-shot kickoff roll call
+//   node scripts/render-cinematics.js --champion=<team id or name>   a champion's film (into their stadium, the cup rising);
+//     with --keyframes / --preview like the roll call. Quicker, lower quality: CINE_RENDER=1280x720 CINE_SUBFRAMES=1 CINE_CULL=1
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -44,7 +46,8 @@ const ROLL = process.argv.includes('--roll'); // only (re)make the roll-call spi
 const ROLLCALL = process.argv.includes('--rollcall');
 const KEYFRAMES = (process.argv.find((a) => a.startsWith('--keyframes=')) || '').slice(12); // e.g. --keyframes=2,9,20 --out=/tmp/k : stills only
 const KF_OUT = (process.argv.find((a) => a.startsWith('--out=')) || '').slice(6);
-const NIGHT = process.argv.includes('--night'); // only (re)make the one-shot kickoff roll call
+const CHAMP = (process.argv.find((a) => a.startsWith('--champion=')) || '').slice(11); // a champion's film (team id or its first characters, or the team's name)
+const NIGHT = process.argv.includes('--night') || !!CHAMP; // only (re)make the one-shot kickoff roll call (the champion's film is always at night)
 
 function serve(dir) {
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png' };
@@ -88,6 +91,9 @@ const PAGE = `<!doctype html><meta charset="utf-8">
       for (const [lid, list] of Object.entries(byLeague)) { const pal = WPChart.leaguePalette(list, true); for (const t of list) out.push(Object.assign({}, t, { color: pal[t.id] || t.color, league: lid })); }
       return out;
     });
+    const champT = CHAMP ? teams.find((t) => t.id.startsWith(CHAMP) || t.name.toLowerCase() === CHAMP.toLowerCase()) : null;
+    if (CHAMP && !champT) throw new Error('no team matches --champion=' + CHAMP);
+    const champOpt = champT ? { id: champT.id } : null;
     await page.exposeFunction('saveFrame', (dir, i, dataUrl) => fs.writeFileSync(path.join(dir, String(i).padStart(4, '0') + '.jpg'), Buffer.from(dataUrl.split(',')[1], 'base64')));
     await page.evaluate(() => Logo3D.warm());
     // cutout: the emblem alone on green, keyed into a transparent PNG cropped to the emblem
@@ -211,10 +217,10 @@ const PAGE = `<!doctype html><meta charset="utf-8">
       const times = KEYFRAMES.split(',').map(Number), out = KF_OUT || path.join(require('os').tmpdir(), 'keyframes');
       fs.mkdirSync(out, { recursive: true });
       await page.exposeFunction('saveKey', (i, dataUrl) => fs.writeFileSync(path.join(out, `${NIGHT ? 'night' : 'day'}-${String(times[i]).padStart(5, '0')}.jpg`), Buffer.from(dataUrl.split(',')[1], 'base64')));
-      const res = await page.evaluate(async ({ world, landmarks, night, times, pathLog, lod, cull }) => {
+      const res = await page.evaluate(async ({ world, landmarks, night, times, pathLog, lod, cull, champion }) => {
         const geo = await (await fetch('cinematics/world-geo.json')).json();
-        return DeskWorld.render(document.getElementById('host'), { geo, branford: world.branford, northeast: world.northeast, landmarks, night, lodScale: lod, cull: !!cull, keyframes: { times, pathLog, onFrame: (cv, i) => window.saveKey(i, cv.toDataURL('image/jpeg', 0.92)) } });
-      }, { world, landmarks: spotsCfg.landmarks || {}, night: NIGHT, times, pathLog: !!process.env.CINE_PATHLOG, lod: Number(process.env.CINE_LOD) || 1, cull: !!process.env.CINE_CULL });
+        return DeskWorld.render(document.getElementById('host'), { geo, branford: world.branford, northeast: world.northeast, landmarks, night, champion, lodScale: lod, cull: !!cull, keyframes: { times, pathLog, onFrame: (cv, i) => window.saveKey(i, cv.toDataURL('image/jpeg', 0.92)) } });
+      }, { champion: champOpt, world, landmarks: spotsCfg.landmarks || {}, night: NIGHT, times, pathLog: !!process.env.CINE_PATHLOG, lod: Number(process.env.CINE_LOD) || 1, cull: !!process.env.CINE_CULL });
       console.log('keyframes saved to', out, '| total', res.total.toFixed(1) + 's', '| shots', JSON.stringify(res.shots.map((s) => +s.t0.toFixed(1))));
     } else if (world && process.argv.includes('--preview')) { // the whole film in motion, quick, for review (not published)
       const out = KF_OUT || path.join(require('os').tmpdir(), 'preview'); fs.mkdirSync(out, { recursive: true });
@@ -223,17 +229,30 @@ const PAGE = `<!doctype html><meta charset="utf-8">
       // encode; run n of these side by side (the software GPU uses one core each), then encode the folder
       const [shI, shN] = (process.env.CINE_SHARD || '0/1').split('/').map(Number);
       await page.exposeFunction('savePv', (i, dataUrl) => fs.writeFileSync(path.join(out, String(i).padStart(4, '0') + '.jpg'), Buffer.from(dataUrl.split(',')[1], 'base64')));
-      const res = await page.evaluate(async ({ world, fps, sub, landmarks, night, shI, shN, skip, lod, cull }) => {
+      const res = await page.evaluate(async ({ world, fps, sub, landmarks, night, shI, shN, skip, lod, cull, champion }) => {
         const geo = await (await fetch('cinematics/world-geo.json')).json();
-        return DeskWorld.render(document.getElementById('host'), { geo, branford: world.branford, northeast: world.northeast, landmarks, night, lodScale: lod, cull: !!cull, subframes: sub, record: { fps, shard: [shI, shN], skip, onFrame: (cv, i) => window.savePv(i, cv.toDataURL('image/jpeg', 0.92)) } });
-      }, { world, fps, sub, landmarks: spotsCfg.landmarks || {}, night: NIGHT, shI, shN, lod: Number(process.env.CINE_LOD) || 1, cull: !!process.env.CINE_CULL, skip: fs.readdirSync(out).filter((f) => /^\d{4}\.jpg$/.test(f) && fs.statSync(path.join(out, f)).size > 10000).map((f) => Number(f.slice(0, 4))) });
+        return DeskWorld.render(document.getElementById('host'), { geo, branford: world.branford, northeast: world.northeast, landmarks, night, champion, lodScale: lod, cull: !!cull, subframes: sub, record: { fps, shard: [shI, shN], skip, onFrame: (cv, i) => window.savePv(i, cv.toDataURL('image/jpeg', 0.92)) } });
+      }, { champion: champOpt, world, fps, sub, landmarks: spotsCfg.landmarks || {}, night: NIGHT, shI, shN, lod: Number(process.env.CINE_LOD) || 1, cull: !!process.env.CINE_CULL, skip: fs.readdirSync(out).filter((f) => /^\d{4}\.jpg$/.test(f) && fs.statSync(path.join(out, f)).size > 10000).map((f) => Number(f.slice(0, 4))) });
       // the film's timing (and the stamp the weekly re-record checks), so a sharded render can be assembled and
       // published elsewhere (the render-rollcall workflow) with a correct manifest entry
-      fs.writeFileSync(path.join(out, `res-${shI}.json`), JSON.stringify({ trackEnd: res.trackEnd, total: res.total, slots: res.slots, stamp: rcStampAll, night: NIGHT, fps }));
+      fs.writeFileSync(path.join(out, `res-${shI}.json`), JSON.stringify({ trackEnd: res.trackEnd, total: res.total, slots: res.slots, stamp: rcStampAll, night: NIGHT, fps, champion: champT ? champT.id : null }));
       if (shN > 1) { console.log(`preview shard ${shI}/${shN} done | ${((Date.now() - t0) / 60000).toFixed(0)} min`); return; }
-      const file = path.join(out, (NIGHT ? 'preview-night' : 'preview-day') + '.mp4');
+      const file = path.join(out, (champT ? 'champ-' + champT.id.slice(0, 8) : NIGHT ? 'preview-night' : 'preview-day') + '.mp4');
       execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', path.join(out, '%04d.jpg'), '-vf', 'scale=1920:1080:flags=lanczos', '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', file]);
       console.log(`preview: ${file} | ${((Date.now() - t0) / 60000).toFixed(0)} min | total ${res.total.toFixed(1)}s`);
+    } else if (world && champT) { // a champion's film, published: cinematics/champ-<id>.mp4 and its manifest entry
+      console.log(`rendering ${champT.name}'s champion film (${RENDER.join('x')}, ${WORLD_SUB} sub-frames)`);
+      const dir = fs.mkdtempSync(path.join(tmp, 'champ-')), t0 = Date.now();
+      const res = await page.evaluate(async ({ world, fps, subframes, dir, landmarks, champion, cull }) => {
+        const geo = await (await fetch('cinematics/world-geo.json')).json();
+        return DeskWorld.render(document.getElementById('host'), { geo, branford: world.branford, northeast: world.northeast, landmarks, night: true, champion, cull: !!cull, subframes, record: { fps, onFrame: (cv, i) => window.saveFrame(dir, i, cv.toDataURL('image/jpeg', 0.93)) } });
+      }, { world, fps: WORLD_FPS, subframes: WORLD_SUB, dir, landmarks: spotsCfg.landmarks || {}, champion: champOpt, cull: !!process.env.CINE_CULL });
+      const file = `cinematics/champ-${champT.id.slice(0, 8)}.mp4`;
+      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(WORLD_FPS), '-i', path.join(dir, '%04d.jpg'), '-vf', 'scale=1920:1080:flags=lanczos', '-c:v', 'libx264', '-preset', 'slow', '-tune', 'film', '-crf', '24', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', path.join(DOCS, file)]);
+      fs.rmSync(dir, { recursive: true, force: true });
+      manifest.champ = manifest.champ || {}; manifest.champ[champT.id] = { file, total: res.total, quality: `${RENDER.join('x')}/${WORLD_SUB}` };
+      fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 1));
+      console.log(`  champion film: ${((Date.now() - t0) / 60000).toFixed(0)} min, ${file}`);
     } else if (world && !ONLY && !TILES && !ROLL && !CUTOUTS && (ROLLCALL || ALL || !manifest[NIGHT ? 'rollcallNight' : 'rollcall'] || manifest[NIGHT ? 'rollcallNight' : 'rollcall'].stamp !== rcStampAll)) {
       console.log(`rendering the world roll call (${NIGHT ? 'night' : 'day'})`);
       const dir = fs.mkdtempSync(path.join(tmp, 'world-')), t0 = Date.now();

@@ -98,5 +98,18 @@
     if (ids.size !== teams.length || !teams.every((t) => ids.has(t.id) && clip(t, 'tile'))) return null;
     return rc;
   }
-  window.Cine = { load, has, preload, play, tile, clipOf, rollcall, get ready() { return !!manifest; } };
+  // A champion's film (into their stadium, the cup rising -- scripts/render-cinematics.js --champion), if rendered
+  function champFilm(teamId) { const e = manifest && manifest.champ && manifest.champ[teamId]; return e && e.file ? e.file : null; }
+  // One film, full frame, start to finish; resolves true when it played (false if it couldn't load)
+  async function playFile(host, src, onTime) {
+    const v = video(src); if (!(await ready(v, 6000))) return false;
+    const stage = document.createElement('div'); stage.className = 'cine'; const layer = document.createElement('div'); layer.className = 'cine-shot'; layer.appendChild(v); stage.appendChild(layer); host.appendChild(stage);
+    v.currentTime = 0; requestAnimationFrame(() => stage.classList.add('on'));
+    const tick = onTime ? setInterval(() => onTime(v.currentTime), 200) : null;
+    await v.play().catch(() => {});
+    await new Promise((res) => { const end = () => { v.removeEventListener('ended', end); clearTimeout(tm); res(); }; const tm = setTimeout(end, (v.duration || 20) * 1000 + 800); v.addEventListener('ended', end); });
+    clearInterval(tick); stage.classList.remove('on'); await new Promise((r) => setTimeout(r, 450)); stage.remove();
+    return true;
+  }
+  window.Cine = { load, has, preload, play, tile, clipOf, rollcall, champFilm, playFile, get ready() { return !!manifest; } };
 })();

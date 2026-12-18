@@ -1,0 +1,133 @@
+name: Render a champion film
+
+# A champion's film for the desk (docs/desk-world.js, champion mode): night over their league's map, their
+# stadium's floodlights snap on, the camera dives into the bowl and a gold cup rises out of midfield with their
+# emblem on the front, fireworks overhead (about 20 s). The desk plays it when the final ends, once per device
+# after that, and now and then before the champion segment.
+#
+# Run it by hand from the Actions tab for each finalist (the two teams in a league's championship game), so the
+# winner's film is ready the moment the final ends. "preview" is a quicker, lower-quality render (720p, no
+# motion blur, far trees left out: well under an hour); "full" matches the roll call (1080p, motion-blurred,
+# about 3 hours). Each run opens a pull request with the finished film; merging puts it on the desk.
+on:
+  workflow_dispatch:
+    inputs:
+      team:
+        description: 'Team (its name as on the desk, or its id)'
+        type: string
+        required: true
+      quality:
+        description: 'Quality'
+        type: choice
+        options: [preview, full]
+        default: preview
+
+permissions:
+  contents: write
+  pull-requests: write
+
+env:
+  RUNNERS: 12
+  PER_RUNNER: 3
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install the renderer (Playwright Chromium, fonts, ffmpeg)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-inter fonts-liberation fonts-liberation2 fonts-noto-color-emoji fonts-dejavu-core
+          sudo cp scripts/fonts/56-prefer-inter.conf /etc/fonts/conf.d/ && fc-cache -f >/dev/null
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps chromium
+
+      - name: Render this runner's slices
+        timeout-minutes: 330
+        env:
+          TEAM: ${{ inputs.team }}
+        run: |
+          N=$((RUNNERS * PER_RUNNER))
+          if [ "${{ inputs.quality }}" = full ]; then Q="CINE_SUBFRAMES=6 CINE_LOD=3"; else Q="CINE_SUBFRAMES=1 CINE_RENDER=1280x720 CINE_CULL=1"; fi
+          mkdir -p frames
+          for k in $(seq 0 $((PER_RUNNER - 1))); do
+            i=$(( ${{ matrix.runner }} * PER_RUNNER + k ))
+            ( for a in 1 2 3 4 5; do
+                env $Q CINE_SHARD=$i/$N node scripts/render-cinematics.js --champion="$TEAM" --preview --out=$PWD/frames >> log-$i.txt 2>&1 && break
+                echo "slice $i attempt $a failed" >> log-$i.txt; sleep 5
+              done ) &
+            sleep 20
+          done
+          wait
+          tail -n 3 log-*.txt
+          ls frames | grep -c '\.jpg$'
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frames-${{ matrix.runner }}
+          path: frames/
+          retention-days: 3
+
+  assemble:
+    needs: render
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          path: frames
+          merge-multiple: true
+
+      - name: Check every frame is there
+        run: |
+          want=$(node -e "const r=require('./frames/res-0.json');console.log(Math.round(r.total*r.fps))")
+          have=$(ls frames | grep -c '^[0-9]\{4\}\.jpg$')
+          echo "frames: $have of $want"
+          if [ "$have" -lt "$want" ]; then echo "## Not finished: $have of $want frames" >> $GITHUB_STEP_SUMMARY; exit 1; fi
+
+      - name: Encode and update the manifest
+        run: |
+          id=$(node -e "console.log(require('./frames/res-0.json').champion)")
+          FILE=docs/cinematics/champ-${id:0:8}.mp4
+          ffmpeg -y -loglevel error -framerate 30 -i frames/%04d.jpg -vf scale=1920:1080:flags=lanczos -c:v libx264 -preset slow -tune film -crf 23 -pix_fmt yuv420p -movflags +faststart "$FILE"
+          ls -la "$FILE"
+          node -e "
+            const fs = require('fs'), r = require('./frames/res-0.json'), p = 'docs/cinematics/manifest.json', m = JSON.parse(fs.readFileSync(p, 'utf8'));
+            m.champ = m.champ || {}; m.champ[r.champion] = { file: 'cinematics/champ-' + r.champion.slice(0, 8) + '.mp4', total: r.total, quality: '${{ inputs.quality }}' };
+            fs.writeFileSync(p, JSON.stringify(m, null, 1));
+          "
+          echo "FILE=$FILE" >> $GITHUB_ENV
+
+      - name: Open a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEAM: ${{ inputs.team }}
+        run: |
+          branch="auto/champ-$(date +%Y%m%d-%H%M%S)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add docs/cinematics
+          git commit -m "Champion film for $TEAM (${{ inputs.quality }})"
+          git push -u origin "$branch"
+          gh pr create --base main --head "$branch" \
+            --title "Champion film: $TEAM (${{ inputs.quality }})" \
+            --body "The champion film for $TEAM, rendered by the render-champion workflow (${{ inputs.quality }} quality). Merging puts it on the desk: it plays if they win their final."

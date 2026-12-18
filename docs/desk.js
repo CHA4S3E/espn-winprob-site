@@ -3047,6 +3047,7 @@
     if ((key === 'spotlight' || key === 'champLive') && seg.matchup && Date.now() - lastBumper > 4 * 60 * 1000) { lastBumper = Date.now(); bumped = true; await logoBumper(cur, seg.matchup, key === 'champLive'); }
     // the doors: always into a featured game (unless the cinematic just played), now and then elsewhere
     const pair = seg.matchup ? [seg.matchup.home, seg.matchup.away] : seg.teamId ? [seg.teamId] : null;
+    if (key === 'champion' && !busy && Date.now() - lastFilmAt > 45 * 60000) { const br = bracketOf(cur); if (br && br.champion) { busy = true; const ok = await champFilm(cur, br.champion); busy = false; if (ok) bumped = true; } } // (the film now and then, at most every 45 minutes)
     if (!bumped && !busy && !REPLAYS.has(key) && (seg.matchup || Math.random() < 0.3)) await doors(cur, pair, () => showSegment(seg, true)); // (a time-lapse cuts straight in: behind the doors its first seconds were hidden)
     else if (!bumped && currentSeg && !REPLAYS.has(key)) await bumper(seg, () => showSegment(seg, true)); // (between segments: a quick bumper with its title)
     else showSegment(seg, true);
@@ -3402,10 +3403,23 @@
   }
 
   let confettiRaf = 0;
-  async function champFinale(L, championId, quiet) {
+  // The champion's film: into their stadium, their floodlights on, the gold cup rising out of midfield (rendered
+  // ahead: scripts/render-cinematics.js --champion). Full screen, the champions sting as the cup comes up.
+  let lastFilmAt = 0;
+  async function champFilm(L, championId) {
+    const film = window.Cine && Cine.ready && Cine.champFilm ? Cine.champFilm(championId) : null; if (!film) return false;
+    const fx = $('champFx'); fx.innerHTML = ''; fx.className = 'show film'; if (M.hold) M.hold();
+    let stung = false; const ok = await Cine.playFile(fx, film, (t) => { if (!stung && t >= 10.6) { stung = true; M.sting('champion'); } });
+    if (M.release) M.release(); fx.className = ''; fx.innerHTML = ''; if (ok) lastFilmAt = Date.now(); return ok;
+  }
+  const filmSeenKey = (L) => 'deskChampFilm:' + L.id + ':' + L.year;
+  async function champFinale(L, championId, quiet, withFilm) {
     const br = bracketOf(L); if (!br) return;
     busy = true; stopRecap();
     if (L !== cur && lock === 'auto') { busy = false; await handoff(L); busy = true; }
+    // the film first: always when the final ends, and once per device when the desk opens after it
+    let seen = false; try { seen = !!localStorage.getItem(filmSeenKey(L)); } catch (e) { /* private mode */ }
+    if ((withFilm || (!quiet || !seen)) && await champFilm(L, championId)) { quiet = true; try { localStorage.setItem(filmSeenKey(L), '1'); } catch (e) { /* private mode */ } }
     const t = T(L, championId), f = br.final, pro = L.studio === 'pro';
     const opp = f ? T(L, f.winner === f.a ? f.b : f.a) : null;
     const ws = f ? (f.winner === f.a ? f.sa : f.sb) : null, ls = f ? (f.winner === f.a ? f.sb : f.sa) : null;

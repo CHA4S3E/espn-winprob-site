@@ -1306,7 +1306,7 @@ html[data-champ="on"] #tv::after { content: ''; position: absolute; inset: -30%;
 /* ---- championship takeovers (intro + finale) ---- */
 #champFx { position: absolute; inset: 0; z-index: 25; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 22px; text-align: center; color: #fff;
   background: radial-gradient(ellipse at 50% 40%, #2a1d05 0%, #0b0803 60%, #000 100%); overflow: hidden; }
-#champFx.show { display: flex; animation: fadeIn .6s ease both; } #champFx.out { opacity: 0; transition: opacity .8s; }
+#champFx.show { display: flex; animation: fadeIn .6s ease both; } #champFx.film { background: #000; } #champFx.film .cine { position: absolute; inset: 0; } #champFx.out { opacity: 0; transition: opacity .8s; }
 @keyframes fadeIn { from { opacity: 0; } }
 .cf-beams { position: absolute; inset: -40%; background: repeating-conic-gradient(from 0deg at 50% 50%, rgba(255,217,138,.4) 0deg 3deg, transparent 3deg 20deg); -webkit-mask-image: radial-gradient(circle, #000 0%, transparent 60%); mask-image: radial-gradient(circle, #000 0%, transparent 60%); animation: spinSlow 40s linear infinite; z-index: 0; }
 @keyframes spinSlow { to { transform: rotate(360deg); } }
@@ -1459,8 +1459,8 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-analytics.js?v=6"></script>
 <script src="desk-stats.js?v=4"></script>
 <script src="desk-logo3d.js?v=24"></script>
-<script src="desk-cine.js?v=5"></script>
+<script src="desk-cine.js?v=6"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=165"></script>
+<script src="desk.js?v=166"></script>
 </body>
 </html>
