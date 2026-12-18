@@ -215,7 +215,7 @@
   const proKey = (a) => { const k = String(a || '').toUpperCase(); return PRO_FIX[k] || k; };
   function ourPlayers() { // NFL team -> our starters still to finish, in fantasy games not yet decided
     const map = new Map();
-    for (const L of leagues) for (const m of L.matchups) { if (m.done) continue; // (consolation games' players too: their strips and pills show; the game choice counts them a quarter)
+    for (const L of leagues) for (const m of L.matchups) { if (m.done) continue;
       for (const id of [m.home, m.away]) for (const p of L.lineups.get(id) || []) {
         if (p.bench || p.g === 'post') continue; const k = proKey(p.tm); if (!k) continue;
         if (!map.has(k)) map.set(k, []);
@@ -264,9 +264,8 @@
     for (const [k, { x, n }] of byM) {
       const m = x.m, wp = Number(m.wp), w = Number.isFinite(wp) ? wp : 50, close = Math.max(0, 1 - Math.abs(w - 50) / 50);
       let left = cache.get(k); if (left == null) { left = [m.home, m.away].reduce((t, id) => t + (x.L.lineups.get(id) || []).filter((p) => !p.bench && D.pointsLeft(p) > 0.05).length, 0); cache.set(k, left); }
-      const cons = isConsolation(x.L, m) ? 0.25 : 1; // (a consolation game barely counts in a playoff week)
-      impact += close * (left <= 2 ? 1.6 : left <= 4 ? 1.25 : 1) * (1 + 0.25 * (n - 1)) * cons;
-      if (w >= 30 && w <= 70 && left <= 2 && cons === 1) onLine = true;
+      impact += close * (left <= 2 ? 1.6 : left <= 4 ? 1.25 : 1) * (1 + 0.25 * (n - 1));
+      if (w >= 30 && w <= 70 && left <= 2) onLine = true;
     }
     return { impact: impact * (toGo == null ? 1 : 1 + (100 - toGo) / 100), onLine };
   }
@@ -390,7 +389,7 @@
   function pickField(drives, tds) {
     // (a pending touchdown keeps the game as it was when it was caught: show the game as it is now)
     tds = tds.map((t) => { const g = D.nfl.games.find((x) => String(x.id) === String(t.g.id)); return g && g !== t.g ? Object.assign({}, t, { g }) : t; });
-    const now = Date.now(), fresh = tds.find((t) => now - t.at < 25000 && t.who.some((w) => !isConsTeam(w.L, w.teamId))); // (a consolation team's touchdown doesn't pull the field over)
+    const now = Date.now(), fresh = tds.find((t) => now - t.at < 25000);
     // 1. a touchdown by one of ours takes the field for its 25 seconds; after it, the best drive is picked afresh
     if (fresh) { fvPick = { id: fresh.g.id, at: 0 }; return { g: fresh.g, d: drives.find((x) => x.g.id === fresh.g.id) || null, td: fresh }; }
     if (!drives.length) { if (tds[0]) return { g: tds[0].g, d: null, td: tds[0] }; const h = halfGame(); return h ? { g: h, d: null, td: null, half: h.state === 'post' ? 'final' : /half/i.test(h.detail || '') ? 'half' : false } : null; }
@@ -3375,10 +3374,6 @@
   const storyQ = [];
   function onEvent(ev) {
     if (ev.old) return publishEvent(ev);
-    // (in a playoff round, a consolation game's moments go on the rundown and ticker, not on air)
-    if (ev.league && ev.matchup && isConsolation(ev.league, ev.league.matchups.find((x) => x.id === ev.matchup.id) || ev.matchup)) return publishEvent(ev);
-    // (a consolation team's news -- injuries, lineup alerts -- goes on the rundown and ticker, not on air)
-    if (ev.league && ev.team && ev.team.id != null && !ev.matchup && isConsTeam(ev.league, ev.team.id)) return publishEvent(ev);
     if (!gather.length) gatherFirst = Date.now();
     gather.push(ev);
     clearTimeout(gatherTimer);
