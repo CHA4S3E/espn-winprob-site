@@ -533,6 +533,7 @@
           gain: sit.lastPlay && sit.lastPlay.statYardage != null ? Number(sit.lastPlay.statYardage) : null,
           lastTeam: sit.lastPlay && sit.lastPlay.team && sit.lastPlay.team.id != null ? (String(sit.lastPlay.team.id) === String(hs.tid) ? 'home' : String(sit.lastPlay.team.id) === String(as.tid) ? 'away' : null) : null,
           drive: sit.lastPlay && sit.lastPlay.drive && sit.lastPlay.drive.description ? String(sit.lastPlay.drive.description) : '',
+          hto: sit.homeTimeouts != null ? Number(sit.homeTimeouts) : null, ato: sit.awayTimeouts != null ? Number(sit.awayTimeouts) : null,
           homeWp: sit.lastPlay && sit.lastPlay.probability && sit.lastPlay.probability.homeWinPercentage != null ? Number(sit.lastPlay.probability.homeWinPercentage) : null,
           // (for the live layer: which play this is, and its type -- touchdown overturned, field goal...)
           yl: sit.yardLine != null ? Number(sit.yardLine) : null, // (yards from the HOME team's goal line: the spot when possessionText is missing)
