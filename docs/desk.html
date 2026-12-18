@@ -868,11 +868,14 @@ html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart
 .fv-turf { position: absolute; left: 2%; right: 2%; top: 6px; height: 134px; transform: rotateX(38deg); transform-origin: 50% 100%; transform-style: preserve-3d; border-radius: 8px; /* (no overflow clip: it would flatten the pin standing up off the turf) */
   background: repeating-linear-gradient(90deg, #2d7a3c 0 4.1667%, #276e35 4.1667% 8.333%); box-shadow: 0 18px 30px rgba(0,0,0,.45), inset 0 0 0 2px rgba(255,255,255,.55); }
 /* end zones in team colors, names along them, goalposts at the back line */
-.fv-ez { position: absolute; top: 0; bottom: 0; width: 8.333%; display: grid; place-items: center; overflow: hidden; }
-.fv-ez.a { left: 0; border-radius: 8px 0 0 8px; background: repeating-linear-gradient(135deg, var(--ac) 0 10px, color-mix(in srgb, var(--ac) 80%, #000) 10px 20px); border-right: 2px solid rgba(255,255,255,.85); }
-.fv-ez.h { right: 0; border-radius: 0 8px 8px 0; background: repeating-linear-gradient(135deg, var(--hc) 0 10px, color-mix(in srgb, var(--hc) 80%, #000) 10px 20px); border-left: 2px solid rgba(255,255,255,.85); }
-.fv-ez span { writing-mode: vertical-rl; font: italic 900 15px/1 'Barlow Condensed', sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.6); white-space: nowrap; } .fv-ez.a span { transform: rotate(180deg); }
+.fv-ez { position: absolute; top: 0; bottom: 0; width: 8.333%; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 6px 0; overflow: hidden;
+  background: var(--ez); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ez2) 70%, transparent), inset 0 0 18px rgba(0,0,0,.35); }
+.fv-ez.a { left: 0; border-radius: 8px 0 0 8px; border-right: 2px solid rgba(255,255,255,.9); } .fv-ez.h { right: 0; border-radius: 0 8px 8px 0; border-left: 2px solid rgba(255,255,255,.9); }
+.fv-ez span { writing-mode: vertical-rl; font: italic 900 18px/1 'Barlow Condensed', sans-serif; letter-spacing: .06em; color: #fff; -webkit-text-stroke: 1.2px var(--ez2); paint-order: stroke fill; text-shadow: 0 1px 2px rgba(0,0,0,.45); white-space: nowrap; }
+.fv-ez.a span { transform: rotate(180deg); }
+.fv-ezl { width: 14px; height: 14px; object-fit: contain; opacity: .95; filter: drop-shadow(0 0 1px rgba(255,255,255,.6)); } .fv-ez.a .fv-ezl { transform: rotate(90deg); } .fv-ez.h .fv-ezl { transform: rotate(-90deg); }
 .fv-ez::after { content: ''; position: absolute; top: 50%; width: 3px; height: 34px; margin-top: -17px; background: #ffd400; box-shadow: 0 0 8px #ffd400; } .fv-ez.a::after { left: 3px; } .fv-ez.h::after { right: 3px; }
+.fv-mid { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; object-fit: contain; opacity: .55; pointer-events: none; }
 /* yard lines every 5 (brighter every 10), hash marks */
 .fv-play { position: absolute; left: 0; right: 0; top: 0; bottom: 0; transform-style: preserve-3d; }
 .fv-play::before { content: ''; position: absolute; left: 8.333%; right: 8.333%; top: 0; bottom: 0; background: repeating-linear-gradient(90deg, rgba(255,255,255,.75) 0 2px, transparent 2px 5%, rgba(255,255,255,.3) 5% calc(5% + 1px), transparent calc(5% + 1px) 10%); }
@@ -1340,7 +1343,7 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-music.js?v=12"></script>
 <script src="desk-fx.js?v=9"></script>
 <script src="upset-watch.js?v=1"></script>
-<script src="desk-data.js?v=23"></script>
+<script src="desk-data.js?v=24"></script>
 <script src="desk-records.js?v=2"></script>
 <script src="wp-chart.js?v=2"></script>
 <script src="desk-playoffs.js?v=2"></script>
@@ -1349,6 +1352,6 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=143"></script>
+<script src="desk.js?v=146"></script>
 </body>
 </html>

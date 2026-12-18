@@ -666,7 +666,14 @@
     return `<div class="fv" style="--hc:${esc(H.color)};--ac:${esc(A.color)}">
       <div class="fv-top"><img class="fv-logo" alt=""><b class="fv-ball"></b><span class="fv-dd"></span><span class="fv-spot"></span><i class="fv-rz">RED ZONE</i><em class="fv-clock"></em></div>
       <div class="fv-stage"><div class="fv-turf">
-          <div class="fv-ez a"><span>${esc(A.name || A.abbr)}</span></div><div class="fv-ez h"><span>${esc(H.name || H.abbr)}</span></div>
+          ${(() => { // each team's end zone in its own look: solid team color, the name in big block letters outlined in its
+            // second color, its logo at each end
+            const lum = (hex) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '')); if (!m) return 0.5; const n = parseInt(m[1], 16); return (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255; };
+            const ez = (T2, cls) => { const alt = T2.alt && Math.abs(lum(T2.alt) - lum(T2.color)) > 0.18 ? T2.alt : lum(T2.color) > 0.6 ? '#111111' : '#ffffff', w = String(T2.name || T2.abbr || '').toUpperCase();
+              const lg = T2.logo ? `<img class="fv-ezl" src="${esc(T2.logo)}" alt="">` : '';
+              return `<div class="fv-ez ${cls}" style="--ez:${esc(T2.color)};--ez2:${esc(alt)}">${lg}<span style="font-size:${Math.max(12, Math.min(22, 150 / Math.max(4, w.length)))}px">${esc(w)}</span>${lg}</div>`; };
+            return ez(A, 'a') + ez(H, 'h') + (H.logo ? `<img class="fv-mid" src="${esc(H.logo)}" alt="">` : ''); // (and the home team's logo at midfield: whose stadium it is)
+          })()}
           <div class="fv-play"><div class="fv-dvs"></div><div class="fv-evt"></div><div class="fv-hash"></div><div class="fv-red"></div><div class="fv-drive"><i></i></div><div class="fv-fd"></div><div class="fv-los"></div><div class="fv-lgs"></div><div class="fv-fly"></div>
             <div class="fv-pin"><span class="fv-ring"></span><span class="fv-head"><img alt=""></span><span class="fv-pop"></span></div></div>
           </div>
