@@ -376,6 +376,7 @@
   // (and between drives -- a kickoff after a score, a timeout, a review -- when the feed briefly has no ball:
   // the field stays on the game it was showing, still live, rather than flipping away)
   const finalSeen = new Map(); // game id -> when we first saw it final
+  const otSeen = new Set(); // game id|period: overtime banners already shown
   const ptsBase = new Map(); // drive|league|player -> his official points before this drive's plays
   const provPlays = new Map(); // game id -> plays seen on the scoreboard that the drive feed doesn't have yet
   // the current drive's plays: the drive feed's, plus any newer the scoreboard already showed
@@ -415,7 +416,18 @@
   }
   // "(Shotgun) T.Lawrence pass short right to B.Thomas to PIT 12 for 14 yards (J.Smith)." -> PASS · Lawrence -> B.Thomas · +14,
   // with a chip for each fantasy team that has one of the players in it
+  // A replay review in the play text: under review, or how it came out ("...the play was Upheld." / "REVERSED.")
+  function reviewOf(text) { const t = String(text || ''); if (!/replay|challenge|review/i.test(t)) return null;
+    const chal = /\bchallenged\b/i.test(t);
+    if (/\b(?:reversed|overturned)\b/i.test(t)) return { st: 'OVERTURNED', ok: false, chal };
+    if (/\bupheld\b|\bconfirmed\b/i.test(t)) return { st: 'CALL UPHELD', ok: true, chal };
+    if (/\bstands\b/i.test(t)) return { st: 'CALL STANDS', ok: true, chal };
+    return /under review|being reviewed|is reviewing|review(?:ing)? the|challenged|replay assistant/i.test(t) ? { st: 'UNDER REVIEW', live: true, chal } : null; }
+  // the play as it finally stands: after a reversal the text reads old play, review, new play -- keep the new one
+  const reviewed = (text) => String(text || '').replace(/^[\s\S]*?\b(?:REVERSED|OVERTURNED)\.\s*/i, '')
+    .replace(/\s*(?:[A-Z]{2,3} challenged|The Replay (?:Official|Assistant)|Replay (?:Official|Assistant))[^.]*?(?:Upheld|Reversed|Overturned|stands|confirmed)?\.\s*/gi, ' ').trim();
   function readPlay(text) {
+    text = reviewed(text);
     const full = String(text || '').trim().replace(/^(?:\s*\([^)]*\))+\s*/, ''), t = full.split(/PENALTY/i)[0].trim(), /* (live text can start with a space) */ nm = "(?<![A-Za-z.])([A-Z][a-z]?\\.\\s?[A-Z][A-Za-z'.-]+)";
     const yd = /for (-?\d+) yards?/i.exec(t), no = /no gain/i.test(t), yards = yd ? Number(yd[1]) : no ? 0 : null;
     let kind = 'PLAY', a = null, b = null, m;
@@ -468,7 +480,8 @@
     const yards = P.yards == null || /PUNT|FIELD GOAL|EXTRA|PENALTY|FG|INTERCEPTED|TWO-POINT|SPIKE/.test(P.kind) ? '' : P.yards > 0 ? `+${P.yards}` : P.yards < 0 ? `−${Math.abs(P.yards)}` : '0';
     // and the drive so far ("6 plays, 48 yards, 3:12")
     const dv = det && det.drive && d && proKey(det.team) === proKey(d.off.abbr) ? `<em class="fv-dsum">Drive: ${esc(String(det.drive).replace(/,\s*/g, ' · '))}</em>` : '';
-    return `<span class="fv-kind k-${P.kind.toLowerCase().replace(/\s+/g, '-')}">${P.kind}</span>${who ? `<b class="fv-pw">${esc(who)}</b>` : ''}${yards ? `<span class="fv-yd ${P.yards < 0 ? 'neg' : ''}">${yards}</span>` : ''}${P.kind === 'PENALTY' && P.pen && P.pen.yds ? `<span class="fv-yd pen">${P.pen.yds} yds</span>` : ''}${P.kind !== 'PENALTY' && P.pen ? '<span class="fv-flag">FLAG</span>' : ''}${dv}`;
+    const rv = reviewOf(text), rvTag = rv ? `<span class="fv-rev${rv.ok ? ' ok' : ''}${rv.live ? ' live' : ''}">${rv.st}</span>` : '';
+    return rvTag + `<span class="fv-kind k-${P.kind.toLowerCase().replace(/\s+/g, '-')}">${P.kind}</span>${who ? `<b class="fv-pw">${esc(who)}</b>` : ''}${yards ? `<span class="fv-yd ${P.yards < 0 ? 'neg' : ''}">${yards}</span>` : ''}${P.kind === 'PENALTY' && P.pen && P.pen.yds ? `<span class="fv-yd pen">${P.pen.yds} yds</span>` : ''}${P.kind !== 'PENALTY' && P.pen ? '<span class="fv-flag">FLAG</span>' : ''}${dv}`;
   }
   // Fantasy points our players have picked up on the current drive, read play by play from its text (instant,
   // ahead of the poller): passing 0.04/yd and 4 a TD, -2 a pick; rushing and receiving 0.1/yd, 1 a catch, 6 a TD.
@@ -612,7 +625,7 @@
   // x is field position, 0 = the away team's goal line (left); the home team attacks to the left.
   function playFx(fv, g, s2, x0, x1, offAbbr, firstDown) {
     const lay = fv.querySelector('.fv-fly'); if (!lay) return;
-    const t = String(s2.last || '').replace(/^(?:\s*\([^)]*\))+\s*/, ''), P = readPlay(t); if (!t) return;
+    const raw0 = String(s2.last || ''), rv = reviewOf(raw0), t = reviewed(raw0).replace(/^(?:\s*\([^)]*\))+\s*/, ''), P = readPlay(t); if (!t && !rv) return;
     const side = (ab, n) => (proKey(ab) === proKey(g.away.abbr) ? Number(n) : 100 - Number(n));
     const offT = offAbbr && proKey(offAbbr) === proKey(g.home.abbr) ? g.home : offAbbr ? g.away : null, defT = offT === g.home ? g.away : g.home;
     const dir = offT === g.home ? -1 : 1, W = (a, b) => (Math.abs(b - a) * 0.8333).toFixed(2) + '%', L0 = (a, b) => fvL(Math.min(a, b));
@@ -659,6 +672,9 @@
       if (firstDown && !big && P.kind !== 'TOUCHDOWN') html += burst(x1, 'FIRST DOWN', 'chain', fxDelay);
     }
     if (!P.noPlay) html += flag;
+    // a replay review: a red flag where the play ended, with how it came out (a challenge's flag is the coach's)
+    const rvX = x1 != null ? x1 : x0;
+    if (rv && rvX != null) html += `<div class="fy-flag rev${rv.ok ? ' ok' : ''}" style="left:${fvL(rvX)}"><i></i><em>${rv.chal ? 'CHALLENGE · ' : 'REVIEW · '}${rv.st}</em></div>`;
     if (!html) return;
     // (the play's path stays on the field until the next play replaces it)
     lay.querySelectorAll('.fy-w').forEach((x) => x.remove());
@@ -768,11 +784,12 @@
     for (const [k, T2, to] of [['a', g.away, s2.ato], ['h', g.home, s2.hto]]) { const el = q('.fv-sbt.' + k); el.querySelector('.fv-sc').textContent = String(T2.score);
       el.classList.toggle('pos', !!(d && proKey(off.abbr) === proKey(T2.abbr))); el.querySelectorAll('.fv-to i').forEach((x, i) => x.classList.toggle('on', to != null && i < to)); el.querySelector('.fv-to').style.visibility = to == null ? 'hidden' : ''; }
     q('.fv-q').textContent = g.detail || ''; q('.fv-clock').textContent = '';
+    // overtime: the clock goes gold, and the first time we see each overtime period an OVERTIME banner sweeps the field
+    fv.classList.toggle('ot', (g.period || 0) >= 5);
+    if (g.state === 'in' && (g.period || 0) >= 5 && !otSeen.has(g.id + '|' + g.period)) { otSeen.add(g.id + '|' + g.period);
+      const o = document.createElement('div'); o.innerHTML = `<div class="fy-burst gold big" style="left:50%;--dl:.3s"><b>${g.period === 5 ? 'OVERTIME' : (g.period - 4) + 'OT'}</b></div>`; q('.fv-fly').appendChild(o); setTimeout(() => o.remove(), 3500); }
     const hw = s2.homeWp != null ? Math.round(s2.homeWp * (s2.homeWp <= 1 ? 100 : 1)) : null; fv.classList.toggle('nowp', hw == null);
     if (hw != null) { q('.fv-wp i').style.width = (100 - hw) + '%'; const lead = hw >= 50 ? g.home : g.away; q('.fv-wpt').textContent = `${lead.abbr} ${Math.max(hw, 100 - hw)}% to win`; }
-    // the lights: a night game under the stadium lights, a dome game indoors (no weather there)
-    const etH = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }).format(new Date(g.date || Date.now()))) % 24;
-    fv.classList.toggle('dome', !!g.indoor); fv.classList.toggle('night', !g.indoor && etH >= 17);
     fv.classList.toggle('rz', !!(d && d.red)); fv.style.setProperty('--oc', off.color || '#e11d2e');
     // (text in the team's color only when it reads on the card: the Steelers' black didn't)
     const lum = (hex) => { const m2 = /^#?([0-9a-f]{6})$/i.exec(String(hex || '')); if (!m2) return 0.5; const n = parseInt(m2[1], 16), c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
@@ -826,8 +843,8 @@
     fv.classList.toggle('half', !!half);
     if (half) {
       const fin = half === 'final'; driveSegs(fv, g, null); // (no drive now: its strips and logos go)
-      q('.fv-logo').style.visibility = 'hidden'; q('.fv-ball').textContent = fin ? 'Final' : 'Second half up next'; q('.fv-dd').textContent = ''; q('.fv-spot').textContent = '';
-      setHTML(q('.fv-ht'), `<b>${fin ? 'FINAL' : 'HALFTIME'}</b><span><img src="${esc(g.away.logo || '')}" alt="">${esc(g.away.abbr)} ${g.away.score}<i>·</i>${g.home.score} ${esc(g.home.abbr)}<img src="${esc(g.home.logo || '')}" alt=""></span>`);
+      q('.fv-logo').style.visibility = 'hidden'; q('.fv-ball').textContent = fin ? ((g.period || 0) >= 5 ? 'Final in overtime' : 'Final') : 'Second half up next'; q('.fv-dd').textContent = ''; q('.fv-spot').textContent = '';
+      setHTML(q('.fv-ht'), `<b>${fin ? ((g.period || 0) >= 5 ? 'FINAL / OT' : 'FINAL') : 'HALFTIME'}</b><span><img src="${esc(g.away.logo || '')}" alt="">${esc(g.away.abbr)} ${g.away.score}<i>·</i>${g.home.score} ${esc(g.home.abbr)}<img src="${esc(g.home.logo || '')}" alt=""></span>`);
       const dl = (fv._drives || []), tally = (ab) => { const r = dl.filter((x) => proKey(x.abbr) === proKey(ab)), c = (re) => r.filter((x) => re.test(x.res)).length, td = c(/touchdown/i), fg = c(/^field goal$|^fg$/i);
         return `<b class="fv-pw">${esc(ab)}</b><em>${r.length} drives${td ? ` · ${td} TD` : ''}${fg ? ` · ${fg} FG` : ''}</em>`; };
       setHTML(q('.fv-who'), `<span class="fv-kind">${fin ? 'GAME' : '1ST HALF'}</span>${dl.length ? tally(g.away.abbr) + tally(g.home.abbr) : ''}`);
@@ -853,6 +870,52 @@
       lastDet.set(String(g.id), v);
       if (v.plays && g.situation && (!g.situation.detail || g.situation.detail !== v)) { const had = g.situation.detail; g.situation.detail = v; if (!half) driveSegs(fv, g, d); if (!half && d && (!had || had.playId !== v.playId)) { const dp = drivePoints(g, d); setHTML(q('.fv-pts'), `<span class="fv-kind k-drive">THIS DRIVE</span>${dp.length ? ptsPills(dp.map((r) => ({ t: r.t, L: r.L, who: [...r.who].join(', '), pts: r.pts, pend: r.pend })), 3) : '<em class="fv-none">no fantasy points for our teams yet</em>'}`); } } if (half && first) fieldCard(drives, tds); /* (once, for the halftime tally: not again, or it would loop) */ }).catch(() => {});
     // the game's weather, falling on the field
+    if (window.DeskFx && DeskFx.weather) DeskFx.weather(wxKind(g.weather), q('.fv-wx'));
+  }
+  // Between games: the next game with our players, kicking off within the hour (none live meanwhile)
+  function nextUpGame() {
+    const ours = ourPlayers(), n = (g) => (ours.get(proKey(g.home.abbr)) || []).length + (ours.get(proKey(g.away.abbr)) || []).length, now = Date.now();
+    return D.nfl.games.filter((g) => g.state === 'pre' && g.date && g.date - now < 3600000 && g.date - now > -1800000 && n(g) > 0).sort((a, b) => a.date - b.date || n(b) - n(a))[0] || null;
+  }
+  // ...and its field before kickoff: the grounds crew at work. The end zones are painted in as kickoff nears (empty
+  // an hour out, done at kickoff), a painter rolling at the edge of the paint; a mower crossing the field, a worker
+  // walking a measuring wheel, cones and a wet-paint sign by each end zone
+  const WORKER = (tool) => `<svg viewBox="0 0 20 26"><rect class="lg1" x="6" y="16" width="2.8" height="9" rx="1.2" fill="#2b3a55"/><rect class="lg2" x="10" y="16" width="2.8" height="9" rx="1.2" fill="#2b3a55"/>
+    <rect x="5" y="8.5" width="9" height="8.5" rx="2.2" fill="#ff7a00"/><rect x="5" y="12" width="9" height="1.4" fill="#e8f0ff"/><circle cx="9.5" cy="5.6" r="3" fill="#d9a87e"/>
+    <path d="M5.8 5.2 Q9.5 0.2 13.2 5.2 Z" fill="#ffd400"/><rect x="5.2" y="4.6" width="8.6" height="1.2" rx=".6" fill="#ffd400"/>${tool}</svg>`;
+  const ROLLER = '<path d="M13 12 L18 22" stroke="#9aa4b2" stroke-width="1.1"/><rect x="15" y="21.4" width="5" height="2.6" rx="1.1" fill="#fff"/>';
+  const MWHEEL = '<path d="M13 12 L17.5 22" stroke="#9aa4b2" stroke-width="1"/><circle class="whl" cx="17.5" cy="23" r="2.6" fill="none" stroke="#ffd400" stroke-width="1.2" stroke-dasharray="2 1.2"/>';
+  const MOWER = `<svg viewBox="0 0 32 24"><rect x="3" y="13" width="22" height="6" rx="2.5" fill="#1f8a3b"/><rect x="18" y="9" width="8" height="5" rx="1.5" fill="#1f8a3b"/><rect x="5" y="10" width="5" height="4" rx="1" fill="#333"/>
+    <circle cx="7" cy="20" r="3.2" fill="#222"/><circle cx="22" cy="20.5" r="2.6" fill="#222"/><circle cx="7" cy="20" r="1.2" fill="#ffd400"/><circle cx="22" cy="20.5" r="1" fill="#ffd400"/>
+    <rect x="10" y="5.5" width="6" height="7" rx="1.8" fill="#ff7a00"/><circle cx="13" cy="3.4" r="2.4" fill="#d9a87e"/><path d="M10.2 3 Q13 -1 15.8 3 Z" fill="#ffd400"/><path d="M15 8 L20 10" stroke="#555" stroke-width="1.2"/>
+    <g fill="#9be37a" opacity=".85"><circle cx="1" cy="17" r="1"/><circle cx="-1.5" cy="15" r=".8"/><circle cx="-3" cy="18" r=".7"/></g></svg>`;
+  const CONE = '<svg viewBox="0 0 8 10"><path d="M4 0 L7 9 H1 Z" fill="#ff6a00"/><rect x="2.2" y="4" width="3.6" height="1.4" fill="#fff"/><rect x="0" y="9" width="8" height="1" rx=".5" fill="#ff6a00"/></svg>';
+  const SIGN = '<svg viewBox="0 0 24 18"><path d="M5 9 L3 18 M19 9 L21 18" stroke="#c9a46a" stroke-width="1.2"/><rect x="0.5" y="0.5" width="23" height="10" rx="1.5" fill="#ffd400" stroke="#111" stroke-width=".8"/><text x="12" y="7.6" text-anchor="middle" font-size="5.6" font-weight="800" font-family="Barlow Condensed, sans-serif" fill="#111">WET PAINT</text></svg>';
+  function crewCard(g) {
+    const body = $('otherBody'); let fv = body.querySelector('.fv');
+    if (!fv || fv.dataset.g !== 'n' + g.id) { body.innerHTML = fieldHTML(g); fv = body.querySelector('.fv'); fv.dataset.g = 'n' + g.id; fv.classList.add('nextup', 'nod');
+      fv.addEventListener('error', (e) => { if (e.target && e.target.tagName === 'IMG') e.target.setAttribute('data-bad', ''); }, true); requestAnimationFrame(() => fv.classList.add('in'));
+      const cw = (cls, x, y, svg) => `<div class="cw ${cls}" style="${x != null ? `left:${x}%;` : ''}${y != null ? `top:${y}%` : ''}"><b>${svg}</b></div>`;
+      fv.querySelector('.fv-play').insertAdjacentHTML('afterbegin', `<div class="fv-crew"><div class="cw-ghost a"></div><div class="cw-ghost h"></div>
+        ${cw('paint pa', 4.17, 0, WORKER(ROLLER))}${cw('paint ph', 95.83, 0, WORKER(ROLLER))}${cw('mow', null, null, MOWER)}${cw('wheel', null, null, WORKER(MWHEEL))}
+        ${[[9.5, 4], [9.5, 96], [90.5, 4], [90.5, 96]].map(([x, y]) => cw('cone', x, y, CONE)).join('')}${cw('sign', 12.5, 50, SIGN)}${cw('sign', 87.5, 50, SIGN)}</div>`); }
+    const left = Math.max(0, g.date - Date.now()), pp = Math.max(0.06, Math.min(1, 1 - left / 3600000)), pct = Math.round(pp * 100);
+    fv.style.setProperty('--pp', pct + '%'); fv.style.setProperty('--pq', String(pp));
+    fv.querySelectorAll('.cw.paint').forEach((x) => { x.style.top = Math.min(96, pct) + '%'; x.style.opacity = pp >= 1 ? '0' : '1'; });
+    const q = (c) => fv.querySelector(c), when = new Date(g.date).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }), mins = Math.ceil(left / 60000);
+    $('otherTitle').innerHTML = `Next up <small>${esc(g.away.abbr)} at ${esc(g.home.abbr)} · ${esc(when)}</small>`;
+    for (const k of ['a', 'h']) { const el = q('.fv-sbt.' + k); el.querySelector('.fv-sc').textContent = ''; el.querySelector('.fv-to').style.visibility = 'hidden'; }
+    q('.fv-q').textContent = `KICKOFF ${when}`; fv.classList.add('nowp'); q('.fv-logo').style.visibility = 'hidden';
+    q('.fv-ball').textContent = mins > 0 ? `Kickoff in ${mins} min` : 'Kickoff any minute'; q('.fv-dd').textContent = ''; q('.fv-spot').textContent = g.broadcast || '';
+    const job = pp >= 1 ? 'Field ready' : pct < 70 ? `Painting the end zones · ${pct}%` : `Finishing touches · ${pct}%`;
+    const setHTML = (el, h) => { if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } };
+    setHTML(q('.fv-who'), `<span class="fv-kind">GROUNDS CREW</span><em>${esc(job)}</em>`);
+    // who of ours plays in it
+    const ours = ourPlayers(), rows = [];
+    for (const ab of [g.away.abbr, g.home.abbr]) for (const x of ours.get(proKey(ab)) || []) rows.push({ t: T(x.L, x.teamId), L: x.L, who: whoOf(x), pts: Number(x.p.proj) || 0 });
+    const by = new Map(); for (const r of rows) { const k = r.L.id + '|' + r.t.name; if (!by.has(k)) by.set(k, { t: r.t, L: r.L, who: [], n: 0 }); by.get(k).who.push(r.who); by.get(k).n++; }
+    const tm = [...by.values()].sort((a, b) => b.n - a.n);
+    setHTML(q('.fv-pts'), tm.length ? `<span class="fv-kind">SUITING UP</span>${tm.slice(0, 3).map((x) => `<span class="fv-chip" style="--cc:${esc(x.t.color)}"><span title="${esc(x.t.name)}">${icon(x.t)}</span><em class="pl">${esc(listTxt([...new Set(x.who)], 2))}</em></span>`).join('')}${tm.length > 3 ? `<em>+${tm.length - 3}</em>` : ''}` : '');
     if (window.DeskFx && DeskFx.weather) DeskFx.weather(wxKind(g.weather), q('.fv-wx'));
   }
   let lastDrives = null, lastDrivesAt = 0;
@@ -905,14 +968,17 @@
     const tds = pendingTds(), field = drives.length > 0 || tds.length > 0 || !!halfGame();
     // a league whose season is over while this one still plays: its champions take this card whenever no game is live
     const doneL = lock === 'auto' ? leagues.find((L) => L !== cur && sidelined(L)) : null;
-    $('otherStudio').hidden = !other && !field && !doneL;
-    $('otherStudio').classList.toggle('field', !!field);
-    $('otherStudio').classList.toggle('champ', !field && !!doneL);
+    // between games: the next one with our players, kicking off within the hour, its field being got ready
+    const nx = !field ? nextUpGame() : null;
+    $('otherStudio').hidden = !other && !field && !nx && !doneL;
+    $('otherStudio').classList.toggle('field', !!(field || nx));
+    $('otherStudio').classList.toggle('champ', !field && !nx && !!doneL);
     if (field) fieldCard(drives, tds);
+    else if (nx) crewCard(nx);
     else if (window.DeskFx && DeskFx.weather) DeskFx.weather(null);
-    const cc = !field && doneL ? champCard(doneL) : null;
+    const cc = !field && !nx && doneL ? champCard(doneL) : null;
     if (cc) { $('otherTitle').innerHTML = cc.title; if ($('otherBody').dataset.h !== cc.html || !$('otherBody').querySelector('.cc')) { $('otherBody').dataset.h = cc.html; $('otherBody').innerHTML = cc.html; } }
-    else if (!field && other) { $('otherBody').dataset.h = '';
+    else if (!field && !nx && other) { $('otherBody').dataset.h = '';
       $('otherTitle').innerHTML = `Across the hall <small>${esc(other.name)}</small>`;
       const po = other.matchups.filter((m) => isPlayoffM(other, m)), ms = (po.length ? po : other.matchups).slice().sort((a, b) => Math.abs(a.wp - 50) - Math.abs(b.wp - 50)).slice(0, 3); // (its playoff games, in a playoff week)
       $('otherBody').innerHTML = ms.map((m) => {

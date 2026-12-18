@@ -875,18 +875,36 @@ html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart
 .fv-sbm { display: grid; justify-items: center; gap: 2px; min-width: 120px; } .fv-q { font: 800 13px var(--font-body); font-style: normal; white-space: nowrap; }
 .fv-wp { width: 120px; height: 5px; border-radius: 3px; overflow: hidden; background: var(--hc); } .fv-wp i { display: block; height: 100%; width: 50%; background: var(--ac); transition: width .8s; box-shadow: 1px 0 0 #fff; }
 .fv-wpt { font: 700 10px var(--font-body); letter-spacing: .06em; color: var(--muted); white-space: nowrap; } .fv.nowp .fv-wp, .fv.nowp .fv-wpt { display: none; }
-/* night under the lights: darker turf, light pooling from the stadium banks; a dome: indoor, flat even light, no weather */
-.fv.night .fv-turf { filter: brightness(.82) saturate(1.1); }
-.fv.night .fv-turf::after { content: ''; position: absolute; inset: 0; border-radius: 8px; pointer-events: none; background: radial-gradient(ellipse 30% 70% at 8% 0%, rgba(255,250,220,.28), transparent 70%), radial-gradient(ellipse 30% 70% at 92% 0%, rgba(255,250,220,.28), transparent 70%), radial-gradient(ellipse 40% 50% at 50% 0%, rgba(255,250,220,.16), transparent 70%); }
-.fv.night .fv-stage::before { content: ''; position: absolute; left: 0; right: 0; top: -2px; height: 10px; pointer-events: none; background: radial-gradient(circle 4px at 6% 50%, #fffbe6, transparent), radial-gradient(circle 5px at 26% 50%, #fffbe6, transparent), radial-gradient(circle 5px at 74% 50%, #fffbe6, transparent), radial-gradient(circle 5px at 94% 50%, #fffbe6, transparent); filter: drop-shadow(0 0 6px #fffbe6); }
-.fv.dome .fv-turf { filter: saturate(1.15) brightness(1.04); }
-.fv.dome .fv-turf::after { content: ''; position: absolute; inset: 0; border-radius: 8px; pointer-events: none; background: linear-gradient(180deg, rgba(255,255,255,.14), transparent 40%); }
-.fv.dome .fv-wx { display: none; }
 /* a penalty flag where it was thrown, its foul and yards (held until the next play) */
 .fy-flag { position: absolute; top: 50%; width: 0; height: 0; transform-style: preserve-3d; }
 .fy-flag i { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border-radius: 2px; background: #ffd400; box-shadow: 0 0 10px #ffd400; animation: fyFlag .7s cubic-bezier(.3,1.5,.5,1) both; }
 .fy-flag em { position: absolute; left: 50%; bottom: 58px; transform-origin: 50% 100%; transform: translateX(-50%) rotateX(-38deg); white-space: nowrap; font: italic 800 14px/1 'Barlow Condensed', sans-serif; letter-spacing: .05em; color: #111; background: #ffd400; padding: 3px 7px; border-radius: 4px; box-shadow: 0 0 14px rgba(255,212,0,.6); animation: fyShow .25s ease-out .4s both; }
 @keyframes fyFlag { from { transform: translate(-30px, -40px) rotate(-200deg); opacity: 0; } to { transform: none; opacity: 1; } }
+/* a replay review: a red flag where the play ended, and how it came out */
+.fy-flag.rev em { bottom: 92px; } .fy-flag.rev i { background: #e11d2e; box-shadow: 0 0 10px #e11d2e; } .fy-flag.rev em { background: #e11d2e; color: #fff; box-shadow: 0 0 14px rgba(225,29,46,.6); }
+.fy-flag.rev.ok em { background: #1f9d55; box-shadow: 0 0 14px rgba(31,157,85,.6); }
+.fv-rev { flex: none; font: 800 10px var(--font-body); letter-spacing: .12em; padding: 3px 7px; border-radius: 5px; background: #e11d2e; color: #fff; } .fv-rev.ok { background: #1f9d55; }
+.fv-rev.live { animation: devTag 1s ease-in-out infinite alternate; }
+/* overtime: the clock in gold */
+.fv.ot .fv-q { color: #ffd400; }
+/* before kickoff: the grounds crew getting the field ready -- the end zones painted in as kickoff nears, a mower, a
+   worker with a measuring wheel, cones and a wet-paint sign */
+.fv-crew { position: absolute; inset: 0; transform-style: preserve-3d; pointer-events: none; z-index: 3; }
+.fv.nextup .fv-ez { clip-path: inset(0 0 calc(100% - var(--pp, 0%)) 0); transition: clip-path 1.2s; }
+.fv.nextup .fv-mid { opacity: calc(.55 * var(--pq, 0)); }
+.cw-ghost { position: absolute; top: 0; bottom: 0; width: 8.333%; border: 1.5px dashed rgba(255,255,255,.45); box-sizing: border-box; } .cw-ghost.a { left: 0; border-radius: 8px 0 0 8px; } .cw-ghost.h { right: 0; border-radius: 0 8px 8px 0; }
+.cw { position: absolute; width: 0; height: 0; transform-style: preserve-3d; } .cw > b { position: absolute; bottom: 0; transform-origin: 50% 100%; transform: rotateX(-38deg); display: block; }
+.cw svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.cw.paint { transition: top 1.2s; } .cw.paint > b { left: -14px; width: 28px; height: 36px; } .cw.paint svg { animation: cwRoll 1.1s ease-in-out infinite alternate; }
+@keyframes cwRoll { from { transform: translateX(-5px); } to { transform: translateX(5px); } }
+.cw .lg1, .cw .lg2 { transform-box: fill-box; transform-origin: 50% 0; animation: cwLeg .45s ease-in-out infinite alternate; } .cw .lg2 { animation-direction: alternate-reverse; }
+@keyframes cwLeg { from { transform: rotate(-16deg); } to { transform: rotate(16deg); } }
+.cw.mow { top: 70%; animation: cwMow 26s linear infinite; } .cw.mow > b { left: -22px; width: 44px; height: 33px; } .cw.mow svg { animation: cwFlip 26s step-end infinite; }
+@keyframes cwMow { 0% { left: 14%; } 50% { left: 84%; } 100% { left: 14%; } } @keyframes cwFlip { 0% { transform: none; } 50% { transform: scaleX(-1); } }
+.cw.wheel { top: 30%; animation: cwWheel 34s linear infinite; } .cw.wheel > b { left: -15px; width: 30px; height: 36px; } .cw.wheel svg { animation: cwFlip 34s step-end infinite; }
+@keyframes cwWheel { 0% { left: 70%; } 50% { left: 30%; } 100% { left: 70%; } } .cw.wheel .whl { transform-box: fill-box; transform-origin: 50% 50%; animation: cwSpin 1s linear infinite; } @keyframes cwSpin { to { transform: rotate(-360deg); } }
+.cw.cone > b { left: -5px; width: 10px; height: 13px; } .cw.sign > b { left: -16px; width: 32px; height: 24px; }
+.fv.nextup .fv-pts em.fv-none, .fv.nextup .fv-who em { color: var(--muted); }
 /* the field: tilted turf in perspective */
 .fv-stage { position: relative; height: 156px; perspective: 560px; perspective-origin: 50% 0%; }
 .fv-turf { position: absolute; left: 2%; right: 2%; top: -26px; height: 176px; transform: rotateX(38deg); transform-origin: 50% 100%; transform-style: preserve-3d; border-radius: 8px; /* (no overflow clip: it would flatten the pin standing up off the turf) */
@@ -1396,7 +1414,7 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-music.js?v=12"></script>
 <script src="desk-fx.js?v=9"></script>
 <script src="upset-watch.js?v=1"></script>
-<script src="desk-data.js?v=25"></script>
+<script src="desk-data.js?v=26"></script>
 <script src="desk-records.js?v=2"></script>
 <script src="wp-chart.js?v=2"></script>
 <script src="desk-playoffs.js?v=2"></script>
@@ -1405,6 +1423,6 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=160"></script>
+<script src="desk.js?v=161"></script>
 </body>
 </html>

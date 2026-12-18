@@ -541,7 +541,7 @@
         // the weather where it's being played (outdoor stadiums only; ESPN gives a condition and a temperature)
         const wx = e.weather || c.weather || null, venue = c.venue || {};
         const weather = wx && !venue.indoor ? { text: String(wx.displayValue || ''), cond: String(wx.conditionId || ''), temp: wx.temperature != null ? Number(wx.temperature) : null, city: (venue.address && venue.address.city) || '' } : null;
-        return { weather, id: e.id, date: Date.parse(e.date), state: e.status && e.status.type && e.status.type.state, detail: e.status && e.status.type && e.status.type.shortDetail, period: e.status && e.status.period, clock: e.status && e.status.displayClock, home: hs, away: as, situation, indoor: !!venue.indoor, broadcast: (c.broadcasts && c.broadcasts[0] && c.broadcasts[0].names || [])[0] || '' };
+        return { weather, id: e.id, date: Date.parse(e.date), state: e.status && e.status.type && e.status.type.state, detail: e.status && e.status.type && e.status.type.shortDetail, period: e.status && e.status.period, clock: e.status && e.status.displayClock, home: hs, away: as, situation, broadcast: (c.broadcasts && c.broadcasts[0] && c.broadcasts[0].names || [])[0] || '' };
       }).sort((a, b) => a.date - b.date);
       const first = !nfl.at;
       for (const g of games) {
