@@ -612,7 +612,7 @@
   // x is field position, 0 = the away team's goal line (left); the home team attacks to the left.
   function playFx(fv, g, s2, x0, x1, offAbbr, firstDown) {
     const lay = fv.querySelector('.fv-fly'); if (!lay) return;
-    const t = String(s2.last || '').replace(/^(?:\s*\([^)]*\))+\s*/, ''), P = readPlay(t); if (!t || P.noPlay) return;
+    const t = String(s2.last || '').replace(/^(?:\s*\([^)]*\))+\s*/, ''), P = readPlay(t); if (!t) return;
     const side = (ab, n) => (proKey(ab) === proKey(g.away.abbr) ? Number(n) : 100 - Number(n));
     const offT = offAbbr && proKey(offAbbr) === proKey(g.home.abbr) ? g.home : offAbbr ? g.away : null, defT = offT === g.home ? g.away : g.home;
     const dir = offT === g.home ? -1 : 1, W = (a, b) => (Math.abs(b - a) * 0.8333).toFixed(2) + '%', L0 = (a, b) => fvL(Math.min(a, b));
@@ -621,7 +621,11 @@
     const burst = (x, text, cls, delay = 0) => `<div class="fy-burst ${cls || ''}" style="left:${fvL(x)};--dl:${delay}s"><b>${esc(text)}</b></div>`;
     const ends = (team) => (team === g.home ? 100 : 0); // a team's own goal line
     let html = '';
-    if (/ kicks /.test(t) && /yards? from/.test(t)) { // kickoff: from the tee, into the air, then the return
+    // a flag on the play: thrown at the line of scrimmage, the foul and its yards (held until the next play); a
+    // no-play penalty is only the flag, anything else is the play as run with the flag beside it
+    const flagX = x0 != null ? x0 : x1, flag = P.pen && flagX != null ? `<div class="fy-flag" style="left:${fvL(flagX)}"><i></i><em>${esc(P.pen.name || "Penalty")}${P.pen.yds != null ? ` · ${P.pen.yds} yds` : ''}${P.pen.team ? ` · ${esc(P.pen.team)}` : ''}</em></div>` : '';
+    if (P.noPlay) html = flag;
+    else if (/ kicks /.test(t) && /yards? from/.test(t)) { // kickoff: from the tee, into the air, then the return
       const fm = /from ([A-Z]{2,3}) (\d+)/.exec(t), lm = /yards? from [A-Z]{2,3} \d+ to ([A-Z]{2,3}) (-?\d+)/.exec(t), kickT = fm && proKey(fm[1]) === proKey(g.home.abbr) ? g.home : g.away, recT = kickT === g.home ? g.away : g.home;
       const from = fm ? side(fm[1], fm[2]) : 50, land = lm ? side(lm[1], lm[2]) : ends(recT) + (recT === g.home ? 5 : -5);
       const rm = /\.\s+[A-Z][a-z]?\.\s?[A-Za-z'.-]+ (?:to|pushed ob at|ran ob at) ([A-Z]{2,3}) (\d+) for (-?\d+) yards?/.exec(t);
@@ -654,6 +658,7 @@
       if (big) html += burst(x1, `BIG PLAY +${P.yards}`, 'gold', fxDelay);
       if (firstDown && !big && P.kind !== 'TOUCHDOWN') html += burst(x1, 'FIRST DOWN', 'chain', fxDelay);
     }
+    if (!P.noPlay) html += flag;
     if (!html) return;
     // (the play's path stays on the field until the next play replaces it)
     lay.querySelectorAll('.fy-w').forEach((x) => x.remove());
@@ -709,6 +714,7 @@
   function fieldHTML(g) {
     const H = g.home, A = g.away, nums = [10, 20, 30, 40, 50, 40, 30, 20, 10];
     return `<div class="fv" style="--hc:${esc(H.color)};--ac:${esc(A.color)}">
+      <div class="fv-sb">${[['a', A], ['h', H]].map(([k, T2]) => `<div class="fv-sbt ${k}" style="--c:${esc(T2.color)}"><img src="${esc(T2.logo || '')}" alt=""><b>${esc(T2.abbr)}</b><span class="fv-sc"></span><span class="fv-to"><i></i><i></i><i></i></span></div>`).join('<div class="fv-sbm"><em class="fv-q"></em><div class="fv-wp"><i></i></div><small class="fv-wpt"></small></div>')}</div>
       <div class="fv-top"><img class="fv-logo" alt=""><b class="fv-ball"></b><span class="fv-dd"></span><span class="fv-spot"></span><i class="fv-rz">RED ZONE</i><em class="fv-clock"></em></div>
       <div class="fv-stage"><div class="fv-turf">
           ${(() => { // each team's end zone in its own look -- its real one where we have it (END_ZONES, from pictures of
@@ -758,6 +764,15 @@
     setImg(q('.fv-logo'), off.logo); q('.fv-logo').style.visibility = off.logo ? '' : 'hidden';
     q('.fv-ball').textContent = d ? `${off.abbr} ball` : `${off.abbr}`; q('.fv-dd').textContent = d && d.dd ? d.dd : '';
     q('.fv-spot').textContent = d && d.spot ? `Ball on ${d.spot}` : ''; q('.fv-clock').textContent = g.detail || '';
+    // the score bar: both teams, their scores and timeouts left, the quarter and clock, and ESPN's win probability
+    for (const [k, T2, to] of [['a', g.away, s2.ato], ['h', g.home, s2.hto]]) { const el = q('.fv-sbt.' + k); el.querySelector('.fv-sc').textContent = String(T2.score);
+      el.classList.toggle('pos', !!(d && proKey(off.abbr) === proKey(T2.abbr))); el.querySelectorAll('.fv-to i').forEach((x, i) => x.classList.toggle('on', to != null && i < to)); el.querySelector('.fv-to').style.visibility = to == null ? 'hidden' : ''; }
+    q('.fv-q').textContent = g.detail || ''; q('.fv-clock').textContent = '';
+    const hw = s2.homeWp != null ? Math.round(s2.homeWp * (s2.homeWp <= 1 ? 100 : 1)) : null; fv.classList.toggle('nowp', hw == null);
+    if (hw != null) { q('.fv-wp i').style.width = (100 - hw) + '%'; const lead = hw >= 50 ? g.home : g.away; q('.fv-wpt').textContent = `${lead.abbr} ${Math.max(hw, 100 - hw)}% to win`; }
+    // the lights: a night game under the stadium lights, a dome game indoors (no weather there)
+    const etH = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }).format(new Date(g.date || Date.now()))) % 24;
+    fv.classList.toggle('dome', !!g.indoor); fv.classList.toggle('night', !g.indoor && etH >= 17);
     fv.classList.toggle('rz', !!(d && d.red)); fv.style.setProperty('--oc', off.color || '#e11d2e');
     // (text in the team's color only when it reads on the card: the Steelers' black didn't)
     const lum = (hex) => { const m2 = /^#?([0-9a-f]{6})$/i.exec(String(hex || '')); if (!m2) return 0.5; const n = parseInt(m2[1], 16), c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
