@@ -237,7 +237,10 @@
       const off = s.poss === 'home' ? g.home : g.away, def = s.poss === 'home' ? g.away : g.home;
       if (driveOver(s.last, off.abbr)) continue; // (the feed's down & distance lags the kick: no drive until the next one starts)
       const offP = (ours.get(proKey(off.abbr)) || []).filter((x) => x.p.pos !== 'D/ST'), defP = (ours.get(proKey(def.abbr)) || []).filter((x) => x.p.pos === 'D/ST');
-      if (!offP.length && !defP.length) continue;
+      // (the other team's drives too, in a game ours are in: the field is a view of the game, both ways -- the
+      // Chargers' drives left it frozen when ours were all 49ers. Those count for less when picking the game)
+      const sideP = (ours.get(proKey(def.abbr)) || []).filter((x) => x.p.pos !== 'D/ST').concat((ours.get(proKey(off.abbr)) || []).filter((x) => x.p.pos === 'D/ST'));
+      if (!offP.length && !defP.length && !sideP.length) continue;
       // yards to the end zone: from the spot text, else the scoreboard's yard line (measured from the home goal
       // line), else the game summary's drive (merged in by liveTick)
       const sp = /([A-Z]{2,3})\s+(\d+)/.exec(s.spot || ''), det = s.detail;
@@ -248,8 +251,9 @@
       const spot = s.spot || (det && proKey(det.team) === proKey(off.abbr) && det.spot) || (toGo == null ? '' : toGo === 50 ? 'the 50' : toGo < 50 ? `${def.abbr} ${toGo}` : `${off.abbr} ${100 - toGo}`);
       const dd = s.dd || (det && proKey(det.team) === proKey(off.abbr) ? det.short : '');
       if (toGo != null && toGo <= 0) continue; // (the ball in the end zone: they just scored -- the try, not a drive; never "at the 0")
-      const imp = driveImpact(offP, defP, toGo, leftCache);
-      out.push({ g, s, off, def, offP, defP, toGo, spot, dd, red: !!s.red || (toGo != null && toGo <= 20), weight: offP.filter((x) => x.close).length * 2 + offP.length + defP.filter((x) => x.close).length, impact: imp.impact, onLine: imp.onLine, poLine: imp.poLine });
+      const imp = offP.length || defP.length ? driveImpact(offP, defP, toGo, leftCache) : driveImpact(sideP, [], null, leftCache);
+      if (!offP.length && !defP.length) { imp.impact *= 0.3; imp.onLine = false; imp.poLine = false; }
+      out.push({ g, s, off, def, offP, defP, sideP, toGo, spot, dd, red: !!s.red || (toGo != null && toGo <= 20), weight: offP.filter((x) => x.close).length * 2 + offP.length + defP.filter((x) => x.close).length, impact: imp.impact, onLine: imp.onLine, poLine: imp.poLine });
     }
     return out.sort((a, b) => b.impact - a.impact || (b.red - a.red) || (b.weight - a.weight));
   }
