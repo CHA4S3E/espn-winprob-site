@@ -519,7 +519,7 @@
       const j = await (await fetch(NFL_SB)).json();
       const games = (j.events || []).map((e) => {
         const c = (e.competitions && e.competitions[0]) || {};
-        const side = (ha) => { const t = (c.competitors || []).find((x) => x.homeAway === ha) || {}; return { abbr: t.team && t.team.abbreviation, name: t.team && t.team.shortDisplayName, score: Number(t.score || 0), color: t.team && t.team.color ? '#' + t.team.color : '#666', logo: t.team && t.team.logo, tid: t.team && t.team.id }; };
+        const side = (ha) => { const t = (c.competitors || []).find((x) => x.homeAway === ha) || {}; return { abbr: t.team && t.team.abbreviation, name: t.team && t.team.shortDisplayName, score: Number(t.score || 0), color: t.team && t.team.color ? '#' + t.team.color : '#666', alt: t.team && t.team.alternateColor ? '#' + t.team.alternateColor : '#ffffff', city: t.team && t.team.location, logo: t.team && t.team.logo, tid: t.team && t.team.id }; };
         // Live situation (only while a game is on): who has the ball, down & distance, red zone.
         const sit = c.situation || null, hs = side('home'), as = side('away');
         // (none at halftime, the end of a quarter or a delay: the feed keeps a stale down & distance with no ball then)
