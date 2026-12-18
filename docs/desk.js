@@ -686,7 +686,7 @@
     GB: { bg: 'turf', fg: '#ffcb05', st: '#9a7a10', font: 'rslab', img: true, imgBg: 'turf' },
     HOU: { bg: '#2e3038', fg: '#c8102e', st: '#ffffff', font: 'russo', marks: ['team', 'hstar'], img: true, imgBg: '#333337' },
     IND: { bg: '#003b8f', fg: '#ffffff', font: 'cond', marks: ['nfl', 'afc'], img: true, imgBg: '#033381' },
-    JAX: { bg: 'turf', fg: '#ffffff', font: 'cond', sub: 'JACKSONVILLE', img: true, imgBg: 'turf' },
+    JAX: { bg: '#006779', fg: '#ffffff', font: 'cond', sub: 'JACKSONVILLE', img: true, imgBg: '#006779' },
     KC: { bg: 'turf', fg: '#e31837', st: '#ffffff', font: 'kanit', img: true, imgBg: 'turf' },
     LAC: { bg: '#0080c6', fg: '#ffffff', font: 'exo', marks: ['team', 'team'], img: true, imgBg: '#0780c4' },
     LAR: { bg: '#003594', fg: '#ffd100', font: 'mont', marks: ['ramhorn', 'nfl'], img: true, imgBg: '#163d91' },
