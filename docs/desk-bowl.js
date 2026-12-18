@@ -113,12 +113,48 @@
       const v = !s ? 0 : p.pos === 'D/ST' ? s.dst[key(p.tm)] || 0 : s.pts[String(p.id)] || 0; rows.push({ tid, p, pts: Math.round(v * 10) / 10, line: s && p.pos !== 'D/ST' ? s.lines[String(p.id)] || '' : '' }); }
     return rows.sort((a, b) => b.pts - a.pts);
   }
+  // the bowl as a game between two of our teams: the owner (the most players in it) on the NFL side where he has
+  // more, against the team with the most on the other side. Each side scores with all its players in the game.
+  function matchup(L, g) {
+    const o = owner(L, g); if (!o) return null;
+    const on = (tid, ab) => rosterOf(L, tid).filter((p) => key(p.tm) === ab).length;
+    const oA = on(o.tid, g.away.abbr), oH = on(o.tid, g.home.abbr), oSide = oA >= oH ? g.away : g.home, other = oSide === g.away ? g.home : g.away;
+    let opp = null; for (const tid of teamIds(L)) { if (tid === o.tid) continue; const n = on(tid, other.abbr); if (!n) continue; const pts = inGame(L, g).filter((r) => r.tid === tid).reduce((t, r) => t + r.pts, 0);
+      if (!opp || n > opp.n || (n === opp.n && pts > opp.pts)) opp = { tid, n, pts }; }
+    if (!opp) return null; // (no one of ours on the other side: no game, just a bowl)
+    const sc = (tid) => Math.round(inGame(L, g).filter((r) => r.tid === tid).reduce((t, r) => t + r.pts, 0) * 10) / 10;
+    const a = { tid: o.tid, nfl: oSide, n: oSide === g.away ? oA : oH, pts: sc(o.tid) }, b = { tid: opp.tid, nfl: other, n: opp.n, pts: sc(opp.tid) };
+    const fin = g.state === 'post', win = fin && a.pts !== b.pts ? (a.pts > b.pts ? a : b) : null;
+    return { g, a, b, fin, win, lose: win ? (win === a ? b : a) : null };
+  }
+  // each team's bowl record (wins and losses in finished bowls)
+  function records(L) { const r = new Map(), get = (tid) => { if (!r.has(tid)) r.set(tid, { w: 0, l: 0 }); return r.get(tid); };
+    for (const g of st.games) { if (g.state !== 'post') continue; const m = matchup(L, g); if (!m || !m.win) continue; get(m.win.tid).w++; get(m.lose.tid).l++; } return r; }
+  // each team's players still in it, by NFL team ({ tid, alive: [{ abbr, n, logo }], out: n })
+  function alive(L) {
+    const gone = out(), teams = new Map(); for (const g of st.games) for (const s2 of [g.home, g.away]) teams.set(s2.abbr, s2);
+    return teamIds(L).map((tid) => { const by = new Map(); let dead = 0;
+      for (const p of rosterOf(L, tid)) { const ab = key(p.tm); if (!teams.has(ab)) continue; if (gone.has(ab)) { dead++; continue; } by.set(ab, (by.get(ab) || 0) + 1); }
+      return { tid, alive: [...by].map(([abbr, n]) => ({ abbr, n, logo: teams.get(abbr).logo, color: teams.get(abbr).color })).sort((a, b) => b.n - a.n), n: [...by.values()].reduce((t, x) => t + x, 0), dead }; })
+      .sort((a, b) => b.n - a.n);
+  }
+  // bowl headlines for the rundown and ticker: winners, big games, last players standing (newest first)
+  function news(L, name) {
+    const outN = [], fin = st.games.filter((g) => g.state !== 'pre').sort((a, b) => a.date - b.date), seen = new Set();
+    for (const g of fin) { const ts = g.state === 'post' ? g.date + 3.4 * 3600000 : Date.now() - 60000, m = matchup(L, g), top = inGame(L, g)[0];
+      if (m && m.win) outN.push({ ts, priority: 3, head: `${name(m.win.tid)} win ${name(null, g)}`, body: `${m.win.pts}–${m.lose.pts} over ${name(m.lose.tid)}.`, tid: m.win.tid });
+      if (top && top.pts >= 15) outN.push({ ts: ts - 1000, priority: top.pts >= 25 ? 3 : 2, head: `${top.p.n}: ${top.pts}`, body: `${g.state === 'in' ? 'So far in' : 'In'} ${name(null, g)} for ${name(top.tid)}${top.line ? ` (${top.line})` : ''}.`, tid: top.tid });
+      if (g.state === 'post') { const lost = g.home.winner ? g.away.abbr : g.home.abbr, gone = new Set(fin.filter((x) => x.state === 'post' && x.date <= g.date).map((x) => (x.home.winner ? x.away.abbr : x.home.abbr)));
+        for (const tid of teamIds(L)) { if (seen.has(tid)) continue; const nfl = rosterOf(L, tid).map((p) => key(p.tm)).filter((ab) => st.games.some((x) => x.home.abbr === ab || x.away.abbr === ab));
+          if (nfl.includes(lost) && nfl.every((ab) => gone.has(ab))) { seen.add(tid); outN.push({ ts: ts - 2000, priority: 2, head: `${name(tid)} are out`, body: `Their last player standing went out with ${lost}.`, tid }); } } } }
+    return outN.sort((a, b) => b.ts - a.ts);
+  }
   const done = () => { const sb = st.games.find((g) => g.week === 5); return !!(sb && sb.state === 'post'); };
   const sbDate = () => { const sb = st.games.find((g) => g.week === 5); return sb ? sb.date : null; };
 
   window.DeskBowl = {
     test: TEST, get games() { return st.games; }, get ready() { return st.at > 0; },
-    yearFor: (L) => TEST || (L && L.year), refresh, board, owner, inGame, ptsFor, done, scoreGame,
+    yearFor: (L) => TEST || (L && L.year), refresh, board, owner, inGame, ptsFor, done, scoreGame, matchup, records, alive, news,
     // bowl season runs from the end of both fantasy seasons until a week after the Super Bowl
     window: () => { const d = sbDate(); return TEST ? true : !d || Date.now() < d + 7 * 86400000; },
   };

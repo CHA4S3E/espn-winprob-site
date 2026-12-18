@@ -925,6 +925,21 @@ html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart
 .bw-row em { font: 700 12px var(--font-body); font-style: normal; color: var(--muted); letter-spacing: .04em; } .bw-row .pts { font: 800 26px var(--font-head); font-variant-numeric: tabular-nums; min-width: 2.6em; text-align: right; }
 .bw-row:first-child { background: color-mix(in srgb, var(--c) 20%, var(--panel-2)); }
 .fv.bowl .fv-td i { display: none; }
+.bw-vs { display: flex; align-items: center; gap: 10px; } .bw-vs > i { font: italic 800 14px var(--font-body); color: var(--muted); }
+.bw-side { display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 5px; border-radius: 999px; background: color-mix(in srgb, var(--c) 26%, var(--panel)); } .bw-side .ic { width: 34px; height: 34px; font-size: 24px; }
+.bw-side > div { display: grid; line-height: 1.1; } .bw-side b { font: 800 16px var(--font-head); white-space: nowrap; } .bw-side span { font: 600 12px var(--font-body); color: var(--muted); } .bw-side em { font: 800 20px var(--font-head); font-style: normal; margin-left: 4px; }
+.bw-w { color: var(--c); filter: brightness(1.3); } .bw-rec { margin-right: 8px; color: var(--fg); font: 800 14px var(--font-head); }
+.bw-win { display: grid; grid-template-columns: 200px 1fr; gap: 30px; align-items: center; padding: 26px 30px; border-radius: 16px; background: radial-gradient(circle at 15% 50%, rgba(224,178,61,.28), transparent 45%), linear-gradient(90deg, color-mix(in srgb, var(--c) 25%, var(--panel-2)), var(--panel-2)); }
+.bw-cup { width: 100%; height: auto; filter: drop-shadow(0 0 22px rgba(224,178,61,.55)); animation: bwCup 1s cubic-bezier(.2,1.4,.4,1) both; } @keyframes bwCup { from { transform: scale(.4) rotate(-12deg); opacity: 0; } }
+.bw-wt { display: grid; gap: 8px; min-width: 0; } .bw-wt small { font: 800 13px var(--font-body); letter-spacing: .16em; color: var(--muted); } .bw-wn { font: 800 16px var(--font-body); letter-spacing: .18em; color: #e0b23d; }
+.bw-wteam { display: flex; align-items: center; gap: 16px; } .bw-wteam .ic { width: 84px; height: 84px; font-size: 60px; } .bw-wteam b { font: 800 56px/1 var(--font-head); color: var(--c); filter: brightness(1.3); }
+.bw-wsc { font: 600 22px var(--font-body); } .bw-wsc em { font: 800 30px var(--font-head); font-style: normal; } .bw-wstar { font: 600 17px var(--font-body); color: var(--muted); } .bw-wstar b { color: var(--fg); }
+.bw-win.sb .bw-wteam b { font-size: 68px; } .bw-win.sb .bw-wn { font-size: 20px; }
+.bw-alive { display: grid; gap: 8px; } .bw-arow { display: grid; grid-template-columns: 40px 240px 1fr auto; gap: 12px; align-items: center; padding: 7px 14px; border-radius: 10px; background: var(--panel-2); border-left: 3px solid var(--c); }
+.bw-arow .ic { width: 36px; height: 36px; font-size: 26px; } .bw-arow > b { font: 800 19px var(--font-head); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .bw-arow.out { opacity: .45; }
+.bw-anfl { display: flex; flex-wrap: wrap; gap: 6px; } .bw-anfl span { display: flex; align-items: center; gap: 4px; padding: 3px 8px 3px 4px; border-radius: 999px; background: color-mix(in srgb, var(--c) 35%, var(--panel)); font: 700 13px var(--font-body); }
+.bw-anfl img { width: 20px; height: 20px; object-fit: contain; } .bw-anfl em { font: 800 15px var(--font-head); font-style: normal; } .bw-anfl i { color: var(--muted); font: 600 14px var(--font-body); } .bw-an { font: 800 28px var(--font-head); font-style: normal; min-width: 1.5em; text-align: right; }
+.fv-bw { display: flex; align-items: center; gap: 6px; font: 800 14px var(--font-body); font-style: normal; color: #ffd400; letter-spacing: .04em; } .fv-bw .bw-cup { width: 22px; animation: none; }
 .bw-champ { padding: 18px 10px 26px; } .bw-champ .cc-ic .ic { width: 120px; height: 120px; font-size: 84px; } .bw-champ .cc-t b { font-size: 54px; } .bw-champ .cc-t small { font-size: 15px; }
 .bw-champ .cc-t span { font-size: 19px; } .bw-champ .cc-star { font-size: 40px; } .bw-board.one { grid-template-columns: 1fr; max-width: 760px; }
 /* the field: tilted turf in perspective */
@@ -1440,12 +1455,12 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-records.js?v=2"></script>
 <script src="wp-chart.js?v=2"></script>
 <script src="desk-playoffs.js?v=2"></script>
-<script src="desk-bowl.js?v=1"></script>
+<script src="desk-bowl.js?v=2"></script>
 <script src="desk-analytics.js?v=6"></script>
 <script src="desk-stats.js?v=4"></script>
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=163"></script>
+<script src="desk.js?v=164"></script>
 </body>
 </html>
