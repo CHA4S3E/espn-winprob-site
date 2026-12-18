@@ -661,17 +661,43 @@
     // (a drive-ending card -- FIELD GOAL, a pick -- waits until the kick or the play has been seen)
     fv.classList.add('fxhold'); clearTimeout(fv._fxh); fv._fxh = setTimeout(() => fv.classList.remove('fxhold'), 2600);
   }
+  // Each team's real team-name end zone (from pictures of each stadium): the end zone ('turf' = unpainted grass), the
+  // letters, their outline, the lettering style (serif / sans / cond / italic), a pattern, the word as painted, logos.
+  const END_ZONES = {
+    ARI: { bg: 'turf', fg: '#2b1a1f', st: '#97233f', font: 'sans' },
+    BAL: { bg: '#2f2564', fg: '#f4efe2', st: '#c9a227', font: 'serif' },
+    BUF: { bg: '#c8243f', fg: '#ffffff', font: 'serif' },
+    CAR: { bg: '#101810', fg: '#0085ca', font: 'italic' },
+    CHI: { bg: '#24364a', fg: '#c83803', st: '#ffffff', font: 'serif' },
+    CIN: { pat: 'tiger', fg: '#111111', st: '#ffffff', font: 'serif' },
+    CLE: { bg: 'turf', fg: '#ffffff', st: '#ff3c00', font: 'cond' },
+    DAL: { bg: '#00297a', fg: '#b9bec4', st: '#ffffff', font: 'serif', logos: true },
+    DEN: { bg: '#e8483a', fg: '#0b2a5b', st: '#ffffff', font: 'serif' },
+    DET: { bg: '#0076b6', fg: '#0076b6', st: '#ffffff', font: 'italic' },
+    GB: { bg: 'turf', fg: '#ffcb05', st: '#9a7a10', font: 'cond' },
+    HOU: { bg: '#2e3038', fg: '#c8102e', st: '#ffffff', font: 'sans', logos: true },
+    IND: { bg: '#003b8f', fg: '#ffffff', font: 'cond' },
+    JAX: { bg: 'turf', fg: '#ffffff', font: 'cond' },
+    KC: { bg: 'turf', fg: '#e31837', st: '#ffffff', font: 'italic' },
+    LAC: { bg: '#0080c6', fg: '#ffffff', font: 'italic', logos: true },
+    LAR: { bg: '#003594', fg: '#ffd100', font: 'italic', logos: true },
+    LV: { bg: '#232323', fg: '#a5acaf', font: 'wide' },
+    MIA: { bg: '#008e97', fg: '#ffffff', st: '#fc4c02', font: 'italic', word: 'Dolphins', logos: true },
+    MIN: { bg: '#4f2683', fg: '#ffffff', font: 'serif' },
+  };
   function fieldHTML(g) {
     const H = g.home, A = g.away, nums = [10, 20, 30, 40, 50, 40, 30, 20, 10];
     return `<div class="fv" style="--hc:${esc(H.color)};--ac:${esc(A.color)}">
       <div class="fv-top"><img class="fv-logo" alt=""><b class="fv-ball"></b><span class="fv-dd"></span><span class="fv-spot"></span><i class="fv-rz">RED ZONE</i><em class="fv-clock"></em></div>
       <div class="fv-stage"><div class="fv-turf">
-          ${(() => { // each team's end zone in its own look: solid team color, the name in big block letters outlined in its
-            // second color, its logo at each end
+          ${(() => { // each team's end zone in its own look -- its real one where we have it (END_ZONES, from pictures of
+            // each stadium's team-name end zone), else solid team color with the name outlined in its second color
             const lum = (hex) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '')); if (!m) return 0.5; const n = parseInt(m[1], 16); return (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255; };
-            const ez = (T2, cls) => { const alt = T2.alt && Math.abs(lum(T2.alt) - lum(T2.color)) > 0.18 ? T2.alt : lum(T2.color) > 0.6 ? '#111111' : '#ffffff', w = String(T2.name || T2.abbr || '').toUpperCase();
-              const lg = T2.logo ? `<img class="fv-ezl" src="${esc(T2.logo)}" alt="">` : '';
-              return `<div class="fv-ez ${cls}" style="--ez:${esc(T2.color)};--ez2:${esc(alt)}">${lg}<span style="font-size:${Math.max(12, Math.min(22, 150 / Math.max(4, w.length)))}px">${esc(w)}</span>${lg}</div>`; };
+            const ez = (T2, cls) => {
+              const z = END_ZONES[proKey(T2.abbr)], alt = T2.alt && Math.abs(lum(T2.alt) - lum(T2.color)) > 0.18 ? T2.alt : lum(T2.color) > 0.6 ? '#111111' : '#ffffff';
+              const w = z && z.word || String(T2.name || T2.abbr || '').toUpperCase(), lg = T2.logo && (!z || z.logos) ? `<img class="fv-ezl" src="${esc(T2.logo)}" alt="">` : '';
+              const bg = !z ? T2.color : z.bg === 'turf' ? 'transparent' : z.bg, sty = z ? `--ezbg:${z.pat === 'tiger' ? 'repeating-linear-gradient(118deg, #fb4f14 0 9px, #111 9px 15px, #fb4f14 15px 24px, #111 24px 27px)' : bg};--ezfg:${z.fg};--ezst:${z.st || 'transparent'};--ezsw:${z.st ? '1.4px' : '0'}` : `--ezbg:${T2.color};--ezfg:#fff;--ezst:${alt};--ezsw:1.2px`;
+              return `<div class="fv-ez ${cls} ${z ? 'real f-' + (z.font || 'sans') : ''} ${z && z.bg === 'turf' ? 'turf' : ''}" style="--ez:${esc(T2.color)};--ez2:${esc(alt)};${sty}">${lg}<span style="font-size:${Math.max(12, Math.min(22, 150 / Math.max(4, w.length)))}px">${esc(w)}</span>${lg}</div>`; };
             return ez(A, 'a') + ez(H, 'h') + (H.logo ? `<img class="fv-mid" src="${esc(H.logo)}" alt="">` : ''); // (and the home team's logo at midfield: whose stadium it is)
           })()}
           <div class="fv-play"><div class="fv-dvs"></div><div class="fv-evt"></div><div class="fv-hash"></div><div class="fv-red"></div><div class="fv-drive"><i></i></div><div class="fv-fd"></div><div class="fv-los"></div><div class="fv-lgs"></div><div class="fv-fly"></div>

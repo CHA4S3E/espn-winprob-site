@@ -875,6 +875,13 @@ html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart
 .fv-ez.a span { transform: rotate(180deg); }
 .fv-ezl { width: 14px; height: 14px; object-fit: contain; opacity: .95; filter: drop-shadow(0 0 1px rgba(255,255,255,.6)); } .fv-ez.a .fv-ezl { transform: rotate(90deg); } .fv-ez.h .fv-ezl { transform: rotate(-90deg); }
 .fv-ez::after { content: ''; position: absolute; top: 50%; width: 3px; height: 34px; margin-top: -17px; background: #ffd400; box-shadow: 0 0 8px #ffd400; } .fv-ez.a::after { left: 3px; } .fv-ez.h::after { right: 3px; }
+.fv-ez.real { background: var(--ezbg); } .fv-ez.real span { color: var(--ezfg); -webkit-text-stroke: var(--ezsw) var(--ezst); }
+.fv-ez.turf { box-shadow: none; } .fv-ez.turf span { text-shadow: none; }
+.fv-ez.f-serif span { font-family: 'Georgia', 'Times New Roman', serif; font-style: normal; font-weight: 900; letter-spacing: .04em; }
+.fv-ez.f-sans span { font-family: 'Arial Black', 'Helvetica Neue', Arial, sans-serif; font-style: normal; font-weight: 900; letter-spacing: .02em; }
+.fv-ez.f-cond span { font-family: 'Barlow Condensed', sans-serif; font-style: normal; font-weight: 900; letter-spacing: .04em; }
+.fv-ez.f-italic span { font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 900; letter-spacing: .02em; }
+.fv-ez.f-wide span { font-family: 'Arial Black', Arial, sans-serif; font-style: normal; font-weight: 900; letter-spacing: .22em; }
 .fv-mid { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; object-fit: contain; opacity: .55; pointer-events: none; }
 /* yard lines every 5 (brighter every 10), hash marks */
 .fv-play { position: absolute; left: 0; right: 0; top: 0; bottom: 0; transform-style: preserve-3d; }
@@ -1352,6 +1359,6 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=146"></script>
+<script src="desk.js?v=147"></script>
 </body>
 </html>
