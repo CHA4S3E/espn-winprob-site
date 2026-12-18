@@ -678,7 +678,7 @@
     BUF: { bg: '#c8243f', fg: '#ffffff', font: 'slab', marks: ['afc', 'nfl'], img: true, imgBg: '#c12b3d' },
     CAR: { bg: '#101810', fg: '#0085ca', font: 'barlowi', img: true, imgBg: '#131d0c' },
     CHI: { bg: '#24364a', fg: '#c83803', st: '#ffffff', font: 'slab', marks: ['nfl', 'nfc'], img: true, imgBg: '#293a47' },
-    CIN: { pat: 'tiger', fg: '#111111', st: '#ffffff', font: 'slab', img: true, imgBg: '#ef6a32', imgFit: 'fill' },
+    CIN: { pat: 'tiger', fg: '#111111', st: '#ffffff', font: 'slab', img: true, imgBg: '#1d2226' },
     CLE: { bg: 'turf', fg: '#ffffff', st: '#ff3c00', font: 'cond', img: true, imgBg: 'turf' },
     DAL: { bg: '#00297a', fg: '#b9bec4', st: '#ffffff', font: 'slab', marks: ['helmet', 'helmet'], img: true, imgBg: '#002776' },
     DEN: { bg: '#e8483a', fg: '#0b2a5b', st: '#ffffff', font: 'slab', img: true, imgBg: '#e64632' },
