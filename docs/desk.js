@@ -908,6 +908,13 @@
     <path d="M5.8 5.2 Q9.5 0.2 13.2 5.2 Z" fill="#ffd400"/><rect x="5.2" y="4.6" width="8.6" height="1.2" rx=".6" fill="#ffd400"/>${tool}</svg>`;
   const ROLLER = '<path d="M13 12 L18 22" stroke="#9aa4b2" stroke-width="1.1"/><rect x="15" y="21.4" width="5" height="2.6" rx="1.1" fill="#fff"/>';
   const MWHEEL = '<path d="M13 12 L17.5 22" stroke="#9aa4b2" stroke-width="1"/><circle class="whl" cx="17.5" cy="23" r="2.6" fill="none" stroke="#ffd400" stroke-width="1.2" stroke-dasharray="2 1.2"/>';
+  // a general hand: carries crates and paint cans, rakes behind the mower, sweeps, sets cones, rolls the logo (class t-* picks the tool)
+  const HAND = WORKER('<g class="t-carry"><rect x="5.5" y="11.5" width="8.5" height="6.5" fill="#b98a4e" stroke="#7a5a2e" stroke-width=".6"/><path d="M5.5 14.5h8.5" stroke="#7a5a2e" stroke-width=".5"/></g>'
+    + '<g class="t-rake"><path d="M13 12 L18 23" stroke="#8a6a3a" stroke-width="1"/><path d="M15.5 23h5M16.3 23v1.4M18 23v1.4M19.7 23v1.4" stroke="#666" stroke-width=".9"/></g>'
+    + '<g class="t-broom"><path d="M13 12 L17 22" stroke="#8a6a3a" stroke-width="1"/><path d="M14.8 21.6l4.4-1.2 1.2 3.4-4.4 1.2z" fill="#d8b45a"/></g>'
+    + '<g class="t-cone"><path d="M15 15 L17.5 22 H12.5 Z" fill="#ff6a00"/><rect x="13.6" y="18" width="2.8" height="1" fill="#fff"/></g>'
+    + '<g class="t-roll"><path d="M13 12 L18 22" stroke="#9aa4b2" stroke-width="1.1"/><rect x="15" y="21.4" width="5" height="2.6" rx="1.1" fill="#fff"/></g>'
+    + '<g class="t-can"><rect x="5.6" y="12.5" width="5" height="6" rx=".8" fill="#e8f0ff" stroke="#9aa4b2" stroke-width=".5"/><path d="M6.2 12.5 Q8.1 10.4 10 12.5" fill="none" stroke="#555" stroke-width=".5"/></g>');
   const MOWER = `<svg viewBox="0 0 32 24"><rect x="3" y="13" width="22" height="6" rx="2.5" fill="#d63a3a"/><rect x="18" y="9" width="8" height="5" rx="1.5" fill="#d63a3a"/><rect x="5" y="10" width="5" height="4" rx="1" fill="#333"/>
     <circle cx="7" cy="20" r="3.2" fill="#222"/><circle cx="22" cy="20.5" r="2.6" fill="#222"/><circle cx="7" cy="20" r="1.2" fill="#ffd400"/><circle cx="22" cy="20.5" r="1" fill="#ffd400"/>
     <rect x="10" y="5.5" width="6" height="7" rx="1.8" fill="#ff7a00"/><circle cx="13" cy="3.4" r="2.4" fill="#d9a87e"/><path d="M10.2 3 Q13 -1 15.8 3 Z" fill="#ffd400"/><path d="M15 8 L20 10" stroke="#555" stroke-width="1.2"/>
@@ -968,9 +975,9 @@
       const cw = (cls, x, y, svg) => `<div class="cw ${cls}" style="${x != null ? `left:${x}%;` : ''}${y != null ? `top:${y}%` : ''}"><b>${svg}</b></div>`;
       fv.querySelector('.fv-turf').insertAdjacentHTML('afterbegin', '<div class="cw-mowed"></div>'); // (the mown stripes, revealed behind the mower)
       fv.querySelector('.fv-play').insertAdjacentHTML('afterbegin', `<div class="fv-crew"><div class="cw-fresh"></div><div class="cw-ghost a"></div><div class="cw-ghost h"></div>
-        ${cw('paint pa', 4.17, 0, WORKER(ROLLER))}${cw('paint ph', 95.83, 0, WORKER(ROLLER))}${cw('mow', null, null, MOWER)}${cw('wheel', null, null, WORKER(MWHEEL))}
-        ${cw('truck', 50, 97, TRUCK)}${cw('crate c1', 46, 90, CRATE)}${cw('crate c2', 54, 90, CRATE)}${[[9.5, 4], [9.5, 96], [90.5, 4], [90.5, 96]].map(([x, y]) => cw('cone', x, y, CONE)).join('')}
-        ${cw('striper', 8.33, 50, STRIPER)}${[[8.33, 1], [8.33, 99], [91.67, 1], [91.67, 99]].map(([x, y], i) => cw('pylon py' + i, x, y, PYLON)).join('')}${cw('post pa', 0.4, 50, POST)}${cw('post ph', 99.6, 50, POST)}${cw('sign', 12.5, 50, SIGN)}${cw('sign', 87.5, 50, SIGN)}</div>`); }
+        ${cw('paint pa', 42, 93, WORKER(ROLLER))}${cw('paint ph', 58, 93, WORKER(ROLLER))}${cw('mow', 40, 92, MOWER)}${cw('wheel', 60, 93, WORKER(MWHEEL))}
+        ${cw('truck', 50, 97, TRUCK)}${cw('crate c1', 30, 90, CRATE)}${cw('crate c2', 70, 90, CRATE)}${cw('crate c3', 14, 90, CRATE)}${[[9.5, 4], [9.5, 96], [90.5, 4], [90.5, 96]].map(([x, y]) => cw('cone', x, y, CONE)).join('')}
+        ${cw('striper', 8.33, 50, STRIPER)}${[[8.33, 1], [8.33, 99], [91.67, 1], [91.67, 99]].map(([x, y], i) => cw('pylon py' + i, x, y, PYLON)).join('')}${cw('post pa', 0.4, 50, POST)}${cw('post ph', 99.6, 50, POST)}${cw('sign', 12.5, 50, SIGN)}${cw('sign', 87.5, 50, SIGN)}${['k1', 'k2', 'k3'].map((k, i) => cw('hand ' + k, 47 + i * 3, 93, HAND)).join('')}</div>`); }
     // the crew's 90 minutes, in stages (minutes before kickoff): arrive and unload 90-75, mow 75-60, freshen the lines
     // and numbers 60-35, paint the end zones 35-10, then the midfield logo, pylons and goalposts; the truck leaves at kickoff
     const left = Math.max(0, g.date - Date.now()), Lm = left / 60000, clamp1 = (v) => Math.max(0, Math.min(1, v)), sp = (a, b) => clamp1((a - Lm) / (a - b));
@@ -978,16 +985,60 @@
     const pu = sp(90, 75), pm = sp(75, 60), pl = sp(60, 35), pe = sp(35, 10), pq = sp(10, 4), pf = sp(5, 1), off = sp(2, 0);
     const prep = st.k === 'unload', pp = pe, pct = Math.round(pe * 100);
     for (const x of CREW_STAGES) fv.classList.toggle('st-' + x.k, x === st); fv.classList.toggle('prep', prep);
-    fv.style.setProperty('--pm', (8.333 + pm * 83.33).toFixed(2) + '%'); fv.style.setProperty('--pl', (8.333 + pl * 83.33).toFixed(2) + '%'); fv.style.setProperty('--pf', pf.toFixed(3));
-    const at = (sel, x, y) => { const e = fv.querySelector(sel); if (e) { if (x != null) e.style.left = x + '%'; if (y != null) e.style.top = y + '%'; } return e; };
-    at('.cw.truck', (off > 0 ? 50 + off * 65 : -12 + 62 * clamp1(pu / 0.25)).toFixed(1)); // (drives in at the start, off at kickoff)
-    at('.cw.mow', st.k === 'mow' ? (8.333 + pm * 83.33).toFixed(2) : 44, st.k === 'mow' ? 50 : 92);
-    at('.cw.striper', (8.333 + pl * 83.33).toFixed(2)); at('.cw.wheel', st.k === 'lines' ? (8.333 + pl * 83.33 + 4).toFixed(2) : 57, st.k === 'lines' ? 30 : 92);
+    fv.style.setProperty('--pm', (pm * 100).toFixed(2) + '%'); // (mown end line to end line, so both end zones carry the stripes until they're painted) fv.style.setProperty('--pl', (8.333 + pl * 83.33).toFixed(2) + '%'); fv.style.setProperty('--pf', pf.toFixed(3));
+    // everyone moves on the 15-second refresh and glides there at walking pace (legs only move while they're moving);
+    // anyone without a job waits by the truck, and at kickoff they all walk back to it and the truck pulls away
+    const truckX = off > 0 ? 50 + off * 65 : -12 + 62 * clamp1(pu / 0.25), f2 = (v) => (+v).toFixed(2);
+    const place = (sel, x, y, o = {}) => { const e = fv.querySelector(sel); if (!e) return null;
+      const nx = f2(x), ny = f2(y), moved = e.dataset.x != null && (Math.abs(nx - e.dataset.x) > 0.15 || Math.abs(ny - e.dataset.y) > 0.15);
+      if (moved && !o.still) e.classList.toggle('face', nx < +e.dataset.x); // (turn to face the way they're walking)
+      e.dataset.x = nx; e.dataset.y = ny; e.style.left = nx + '%'; e.style.top = ny + '%';
+      e.classList.toggle('walk', !!(o.walk || (moved && !o.still))); e.classList.toggle('shuttle', !!o.shuttle); e.classList.toggle('work', !!o.work);
+      if (o.shuttle) { e.style.setProperty('--fo', +o.shuttle[1] < +o.shuttle[0] ? -1 : 1); e.style.setProperty('--x0', o.shuttle[0] + '%'); e.style.setProperty('--x1', o.shuttle[1] + '%'); e.style.setProperty('--sd', (o.sd || 9) + 's'); e.style.setProperty('--sdl', (o.dl || 0) + 's'); }
+      for (const t of ['carry', 'rake', 'broom', 'cone', 'roll', 'can']) e.classList.toggle('t-' + t, o.tool === t);
+      e.style.opacity = o.hide ? '0' : ''; return e; };
+    const home = (i) => [truckX - 7 + i * 3.5, 92 + (i % 2) * 2], going = off > 0.05, gone = off > 0.6;
+    const idle = (sel, i, tool) => place(sel, ...home(i), { tool, hide: gone || (pu < 0.2 && !off) });
+    place('.cw.truck', truckX, 97);
+    // the mower: rows across the field while mowing, parked by the truck before and after
+    if (st.k === 'mow' && !going) place('.cw.mow', Math.max(3, Math.min(97, pm * 100)), 50); else place('.cw.mow', truckX - 10, 92, { hide: gone || pu < 0.15 });
+    // the striper and the measuring wheel walk the lines together
+    place('.cw.striper', 8.333 + pl * 83.33, 50);
+    if (st.k === 'lines' && !going) place('.cw.wheel', 8.333 + pl * 83.33 + 4, 30, { walk: pl < 1 }); else if (st.k === 'final' && !going && pf > 0) place('.cw.wheel', 97.5, 58, { still: true }); else idle('.cw.wheel', 4);
     fv.querySelectorAll('.fv-fnum').forEach((n) => n.classList.toggle('fresh', parseFloat(n.style.left) <= 8.333 + pl * 83.33 + 0.5));
     fv.querySelectorAll('.cw.pylon').forEach((e, i) => { e.style.transform = `scale(${clamp1(pf * 2.2 - i * 0.3)})`; });
     fv.querySelectorAll('.cw.post').forEach((e, i) => { e.style.setProperty('--rise', clamp1(pf * 1.6 - 0.4 - i * 0.2).toFixed(3)); });
     fv.style.setProperty('--pp', pct + '%'); fv.style.setProperty('--pq', String(pq));
-    fv.querySelectorAll('.cw.paint').forEach((x) => { x.style.top = Math.min(96, pct) + '%'; x.style.opacity = pe >= 1 ? '0' : '1'; });
+    // the end-zone painters walk down their end zones rolling paint
+    for (const [k, x, i] of [['pa', 4.17, 0], ['ph', 95.83, 5]]) {
+      if (st.k === 'ez' && !going && pe < 1) place('.cw.paint.' + k, x, Math.min(96, Math.max(3, pct)), { walk: true, work: true }); else idle('.cw.paint.' + k, i, null); }
+    // the hands: crates off the truck, raking behind the mower, cones and the numbers, sweeping and fetching paint,
+    // the midfield logo, holding the goalposts up and setting the pylons
+    const mx = Math.max(3, Math.min(97, pm * 100)), sx = 8.333 + pl * 83.33, P = [[8.33, 4], [8.33, 96], [91.67, 4], [91.67, 96]];
+    if (going) { idle('.cw.hand.k1', 1); idle('.cw.hand.k2', 2); idle('.cw.hand.k3', 3); }
+    else if (st.k === 'unload') {
+      place('.cw.hand.k1', truckX, 93, { shuttle: [f2(truckX - 2), 30], sd: 9, tool: 'carry', hide: pu < 0.2 });
+      place('.cw.hand.k2', truckX, 94, { shuttle: [f2(truckX + 2), 70], sd: 9, dl: -4.5, tool: 'carry', hide: pu < 0.2 });
+      place('.cw.hand.k3', truckX, 92, { shuttle: [f2(truckX - 1), 14], sd: 14, dl: -3, tool: 'carry', hide: pu < 0.2 }); }
+    else if (st.k === 'mow') {
+      place('.cw.hand.k1', Math.max(4, mx - 4.5), 50, { walk: pm < 1, tool: 'rake', work: true });
+      place('.cw.hand.k2', 50, 22, { shuttle: [14, 86], sd: 40, tool: 'rake' });
+      place('.cw.hand.k3', 50, 95, { shuttle: [86, 14], sd: 46, dl: -11, tool: 'rake' }); }
+    else if (st.k === 'lines') {
+      place('.cw.hand.k1', Math.min(92, sx + 9), 22, { walk: pl < 1, tool: 'cone' });
+      place('.cw.hand.k2', Math.max(9, sx - 3), 82, { walk: pl < 1, tool: 'roll', work: true });
+      place('.cw.hand.k3', Math.max(9, sx - 3), 30, { walk: pl < 1, tool: 'roll', work: true }); }
+    else if (st.k === 'ez') {
+      place('.cw.hand.k1', 50, 50, { shuttle: [32, 68], sd: 16, tool: 'broom' });
+      place('.cw.hand.k2', truckX, 93, { shuttle: [f2(truckX - 2), 13], sd: 12, tool: 'can' });
+      place('.cw.hand.k3', truckX, 94, { shuttle: [f2(truckX + 2), 87], sd: 12, dl: -6, tool: 'can' }); }
+    else { // logo first, then the posts go up (two hands steadying them) and the pylons go in one by one
+      const pi = Math.min(3, Math.floor(pf * 4));
+      if (pf <= 0) place('.cw.hand.k1', 50, 50, { tool: 'roll', work: true, still: false }); else place('.cw.hand.k1', 2.5, 42, { still: true, work: true });
+      place('.cw.hand.k2', pf > 0 ? 3 : 47, pf > 0 ? 58 : 44, { tool: pf > 0 ? null : 'roll', work: true });
+      place('.cw.hand.k3', P[pi][0] + (pi < 2 ? 2.5 : -2.5), P[pi][1] < 50 ? 22 : 90, { tool: pf > 0 ? null : 'cone' }); }
+    fv.classList.toggle('going', going);
+    fv.querySelectorAll('.cw.crate').forEach((e, i) => { e.style.transform = `scale(${st.k === 'unload' ? clamp1((pu - 0.3) * 1.8 - i * 0.1).toFixed(2) : 1})`; e.style.opacity = gone ? '0' : ''; });
     const q = (c) => fv.querySelector(c), when = new Date(g.date).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }), mins = Math.ceil(left / 60000);
     const bn = bowlOwnerName(cur, g); $('otherTitle').innerHTML = `${bn ? 'Next up: ' + esc(bn) : 'Next up'} <small>${esc(g.away.abbr)} at ${esc(g.home.abbr)} · ${esc(when)}</small>`;
     for (const k of ['a', 'h']) { const el = q('.fv-sbt.' + k); el.querySelector('.fv-sc').textContent = ''; el.querySelector('.fv-to').style.visibility = 'hidden'; }
