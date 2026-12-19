@@ -914,8 +914,8 @@
     <g fill="#9be37a" opacity=".85"><circle cx="1" cy="17" r="1"/><circle cx="-1.5" cy="15" r=".8"/><circle cx="-3" cy="18" r=".7"/></g></svg>`;
   const CONE = '<svg viewBox="0 0 8 10"><path d="M4 0 L7 9 H1 Z" fill="#ff6a00"/><rect x="2.2" y="4" width="3.6" height="1.4" fill="#fff"/><rect x="0" y="9" width="8" height="1" rx=".5" fill="#ff6a00"/></svg>';
   const SIGN = '<svg viewBox="0 0 24 18"><path d="M5 9 L3 18 M19 9 L21 18" stroke="#c9a46a" stroke-width="1.2"/><rect x="0.5" y="0.5" width="23" height="10" rx="1.5" fill="#ffd400" stroke="#111" stroke-width=".8"/><text x="12" y="7.6" text-anchor="middle" font-size="5.6" font-weight="800" font-family="Barlow Condensed, sans-serif" fill="#111">WET PAINT</text></svg>';
-  const CREW_STAGES = [{ k: 'unload', to: 75, label: 'Arriving and unloading' }, { k: 'mow', to: 60, label: 'Mowing the field' }, { k: 'lines', to: 35, label: 'Freshening the lines and numbers' },
-    { k: 'ez', to: 10, label: 'Painting the end zones' }, { k: 'final', to: -1, label: 'Logo, pylons and goalposts' }];
+  const CREW_STAGES = [{ k: 'unload', to: 75, label: 'Unloading the truck' }, { k: 'mow', to: 60, label: 'Mowing' }, { k: 'lines', to: 35, label: 'Lines and numbers' },
+    { k: 'ez', to: 10, label: 'Painting end zones' }, { k: 'final', to: -1, label: 'Logo, pylons, goalposts' }];
   const STRIPER = '<svg viewBox="0 0 30 24"><rect x="2" y="10" width="16" height="8" rx="2" fill="#f4f6fb" stroke="#1b2433" stroke-width=".8"/><circle cx="6" cy="19.5" r="2.4" fill="#222"/><circle cx="15" cy="19.5" r="2.4" fill="#222"/><path d="M18 12l8-6" stroke="#555" stroke-width="1.4"/><rect x="5" y="4" width="7" height="7" rx="1.6" fill="#ff7a00"/><circle cx="8.5" cy="2.6" r="2.2" fill="#d9a87e"/><path d="M6.3 2.4Q8.5-.8 10.7 2.4Z" fill="#ffd400"/><path d="M4 21h10" stroke="#fff" stroke-width="1.6"/></svg>';
   const PYLON = '<svg viewBox="0 0 8 12"><rect x="1" y="0" width="6" height="12" rx="1" fill="#ff6a00"/><rect x="1" y="4" width="6" height="1.4" fill="#fff"/></svg>';
   const POST = '<svg viewBox="0 0 30 40"><rect x="14" y="22" width="2.4" height="18" fill="#ffd400"/><rect x="3" y="20" width="24" height="2.4" fill="#ffd400"/><rect x="3" y="2" width="2.2" height="20" fill="#ffd400"/><rect x="24.8" y="2" width="2.2" height="20" fill="#ffd400"/></svg>';
@@ -994,15 +994,18 @@
     q('.fv-q').textContent = `KICKOFF ${when}`; fv.classList.add('nowp'); q('.fv-logo').style.visibility = 'hidden';
     q('.fv-ball').textContent = mins > 0 ? `Kickoff in ${mins} min` : 'Kickoff any minute'; q('.fv-dd').textContent = ''; q('.fv-spot').textContent = g.broadcast || '';
     const stp = st.k === 'unload' ? pu : st.k === 'mow' ? pm : st.k === 'lines' ? pl : st.k === 'ez' ? pe : Math.max(pq, pf);
-    const job = left <= 0 ? 'Field ready' : `Stage ${si + 1} of ${CREW_STAGES.length} · ${st.label} · ${Math.round(stp * 100)}%`;
+    const job = left <= 0 ? 'Field ready' : `${si + 1}/${CREW_STAGES.length} · ${st.label} · ${Math.round(stp * 100)}%`;
     const setHTML = (el, h) => { if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } };
     setHTML(q('.fv-who'), `<span class="fv-kind">GROUNDS CREW</span><em>${esc(job)}</em>`);
     // who of ours plays in it
     const ours = ourPlayers(), rows = [];
     for (const ab of [g.away.abbr, g.home.abbr]) for (const x of ours.get(proKey(ab)) || []) rows.push({ t: T(x.L, x.teamId), L: x.L, who: whoOf(x), pts: Number(x.p.proj) || 0 });
-    const by = new Map(); for (const r of rows) { const k = r.L.id + '|' + r.t.name; if (!by.has(k)) by.set(k, { t: r.t, L: r.L, who: [], n: 0 }); by.get(k).who.push(r.who); by.get(k).n++; }
-    const tm = [...by.values()].sort((a, b) => b.n - a.n);
-    setHTML(q('.fv-pts'), tm.length ? `<span class="fv-kind">SUITING UP</span>${tm.slice(0, 3).map((x) => `<span class="fv-chip" style="--cc:${esc(x.t.color)}"><span title="${esc(x.t.name)}">${icon(x.t)}</span><em class="pl">${esc(listTxt([...new Set(x.who)], 2))}</em></span>`).join('')}${tm.length > 3 ? `<em>+${tm.length - 3}</em>` : ''}` : '');
+    // one pill per player, biggest projection first; a player on more than one of our teams (in either league) gets
+    // one pill with each team's logo, like the drive pills -- not the same name twice
+    const byP = new Map(); for (const r of rows) { if (!byP.has(r.who)) byP.set(r.who, { who: r.who, pts: r.pts, ts: new Map() }); const e = byP.get(r.who); e.pts = Math.max(e.pts, r.pts); e.ts.set(r.L.id + '|' + r.t.name, r.t); }
+    const suit = [...byP.values()].sort((a, b) => b.ts.size - a.ts.size || b.pts - a.pts);
+    setHTML(q('.fv-pts'), suit.length ? `<span class="fv-kind">SUITING UP</span>${suit.slice(0, 4).map((x) => { const ts = [...x.ts.values()];
+      return `<span class="fv-chip${ts.length > 1 ? ' multi' : ''}" style="--cc:${esc(ts[0].color)}">${ts.map((t) => `<span title="${esc(t.name)}">${icon(t)}</span>`).join('')}<em class="pl">${esc(x.who)}</em></span>`; }).join('')}${suit.length > 4 ? `<em>+${suit.length - 4}</em>` : ''}` : '');
     fv.classList.toggle('snow', wxKind(g.weather) === 'snow'); // (a snow game: the field under snow, lines and numbers cleared)
     if (window.DeskFx && DeskFx.weather) DeskFx.weather(wxKind(g.weather), q('.fv-wx'));
   }
