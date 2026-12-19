@@ -625,6 +625,7 @@
   .sub { text-align: center; color: var(--muted); font-size: var(--text-sm); margin-bottom: 18px; }
   #freshness:not(:empty)::before { content: ' · '; }
   #freshness.stale { color: var(--warn, #c2410c); font-weight: 600; }
+  #pollHealth.poll-ok { color: var(--muted); } #pollHealth.poll-bad { color: var(--warn, #c2410c); font-weight: 600; }
 
   /* Team settings used to sit in the top nav as its own tab; it's a
      rarely-used, PIN-gated admin page, not a view anyone switches to
@@ -1189,6 +1190,7 @@
   .espn-card.tier-champ .tier-ribbon, .needle-card.tier-champ .tier-ribbon { color: var(--tier-champ); }
   .espn-card.tier-third .tier-ribbon, .needle-card.tier-third .tier-ribbon { color: var(--tier-third); }
   .espn-card.tier-other .tier-ribbon, .needle-card.tier-other .tier-ribbon { color: var(--tier-other); }
+  .espn-card.tier-cons .tier-ribbon, .needle-card.tier-cons .tier-ribbon { color: var(--muted, #8a93a3); opacity: .8; }
 
   /* ---- Seasonal card decor (Thanksgiving/Christmas) -- see
      decorateSeasonalCard in app.js, which is the only thing that adds
@@ -1872,7 +1874,7 @@
     <a class="top-nav-link" href="standings.html">Standings</a>
     <a class="top-nav-link" href="outlook.html">Outlook</a>
     <a class="top-nav-link" href="year-in-review.html">Year in Review</a>
-    <a class="top-nav-link" href="desk.html" title="Live TV-style News Desk">📺 News Desk</a>
+    <a class="top-nav-link" href="desk.html" title="Live TV-style News Desk">News Desk</a>
     <a class="top-nav-link" href="preferences.html">Display</a>
   </nav>
 
@@ -1926,7 +1928,7 @@
     </div>
   </div>
 
-  <a id="yearInReviewLink" href="year-in-review.html" hidden>🏆 Year in Review</a>
+  <a id="yearInReviewLink" href="year-in-review.html" hidden>Year in Review</a>
 
   <!-- Restructured to hold a small confined particle canvas alongside the
        label/time text (see the "Kickoff countdown" seasonal-hint block in
@@ -1969,9 +1971,10 @@
 <script src="page-state.js?v=1"></script>
 <script src="wp-chart.js?v=2"></script>
 <script src="recap-video.js?v=5"></script>
-<button id="festMeteor" type="button" hidden aria-label="Replay the meteor strike" title="Replay the meteor strike"><span class="fm-crater"></span><span class="fm-glow"></span><i></i><i></i><i></i><span class="fm-rock"></span><span class="fm-sleigh">🛷</span><span class="fm-label">Replay the impact</span></button>
+<button id="festMeteor" type="button" hidden aria-label="Replay the meteor strike" title="Replay the meteor strike"><span class="fm-crater"></span><span class="fm-glow"></span><i></i><i></i><i></i><span class="fm-rock"></span><span class="fm-sleigh"></span><span class="fm-label">Replay the impact</span></button>
 <script src="week-cinema.js?v=1"></script>
 <script src="upset-watch.js?v=1"></script>
-<script src="app.js?v=78"></script>
+<script src="standings-core.js?v=1"></script>
+<script src="app.js?v=79"></script>
 </body>
 </html>

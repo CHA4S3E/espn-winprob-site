@@ -234,6 +234,8 @@ const PAGE = `<!doctype html><meta charset="utf-8">
       const file = path.join(out, (NIGHT ? 'preview-night' : 'preview-day') + '.mp4');
       execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', path.join(out, '%04d.jpg'), '-vf', 'scale=1920:1080:flags=lanczos', '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', file]);
       console.log(`preview: ${file} | ${((Date.now() - t0) / 60000).toFixed(0)} min | total ${res.total.toFixed(1)}s`);
+    } else if (world && process.argv.includes('--no-world')) { // (the weekly re-record: the world roll call is made by its own workflow)
+      console.log('world roll call: skipped here (render-rollcall workflow)');
     } else if (world && !ONLY && !TILES && !ROLL && !CUTOUTS && (ROLLCALL || ALL || !manifest[NIGHT ? 'rollcallNight' : 'rollcall'] || manifest[NIGHT ? 'rollcallNight' : 'rollcall'].stamp !== rcStampAll)) {
       console.log(`rendering the world roll call (${NIGHT ? 'night' : 'day'})`);
       const dir = fs.mkdtempSync(path.join(tmp, 'world-')), t0 = Date.now();

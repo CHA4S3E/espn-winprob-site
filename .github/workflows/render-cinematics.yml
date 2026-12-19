@@ -35,11 +35,12 @@ jobs:
       - name: Install the renderer (Playwright Chromium + ffmpeg)
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
-          npm install --no-save --no-package-lock playwright@1.48.2
+          npm install --no-save --no-package-lock playwright@1.63.0 # (the same browser build as the roll-call render)
           npx playwright install --with-deps chromium
 
       - name: Record
-        run: node scripts/render-cinematics.js ${{ inputs.all && '--all' || '' }}
+        # (--no-world: the world roll call takes a day on one machine; it has its own workflow, render-rollcall)
+        run: node scripts/render-cinematics.js --no-world ${{ inputs.all && '--all' || '' }}
 
       - name: Open a pull request if anything changed
         env:

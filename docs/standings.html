@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,700;1,800&family=Doppio+One&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<script src="site.js?v=2"></script>
+<script src="site.js?v=3"></script>
 <link rel="stylesheet" href="site.css?v=2">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
@@ -62,7 +62,7 @@
     .team-name { font-size: var(--text-base); white-space: normal; line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   }
 
-  #projectedLabel {
+  #projectedLabel, #medianLabel {
     display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-sm);
     color: var(--muted); cursor: pointer; user-select: none;
   }
@@ -115,7 +115,7 @@
     <a class="top-nav-link is-active" href="standings.html">Standings</a>
     <a class="top-nav-link" href="outlook.html">Outlook</a>
     <a class="top-nav-link" href="year-in-review.html">Year in Review</a>
-    <a class="top-nav-link" href="desk.html" title="Live TV-style News Desk">📺 News Desk</a>
+    <a class="top-nav-link" href="desk.html" title="Live TV-style News Desk">News Desk</a>
     <a class="top-nav-link" href="preferences.html">Display</a>
     <button class="top-nav-link" id="themeToggle" type="button"></button>
   </nav>
@@ -124,6 +124,7 @@
     <select id="leagueSelect"></select>
     <select id="weekSelect"></select>
     <label id="projectedLabel"><input type="checkbox" id="projectedToggle" checked> Projected</label>
+    <label id="medianLabel" title="Every week, the top half of the league by score gets an extra win and the bottom half an extra loss"><input type="checkbox" id="medianToggle"> Median</label>
   </div>
 
   <div id="loadingState">Loading standings…</div>
@@ -138,6 +139,7 @@
 
 <script src="config.js"></script>
 <script src="page-state.js?v=1"></script>
-<script src="standings.js?v=4"></script>
+<script src="standings-core.js?v=1"></script>
+<script src="standings.js?v=5"></script>
 </body>
 </html>

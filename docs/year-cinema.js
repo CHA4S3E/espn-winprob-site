@@ -32,7 +32,7 @@
   #yc_s0y.in { filter: none; letter-spacing: .02em; transform: none; transition: opacity 1s, filter 1.8s ease-out, letter-spacing 2.4s cubic-bezier(.2,.8,.2,1), transform 2.4s cubic-bezier(.2,.8,.2,1); }
   #yc_cine .flare { position: absolute; left: 50%; top: 50%; width: 130%; height: 3px; transform: translate(-50%, -50%) scaleX(0); background: linear-gradient(90deg, transparent, rgba(160,190,255,.9), #fff, rgba(160,190,255,.9), transparent); filter: blur(1px); z-index: 3; pointer-events: none; opacity: 0; }
   #yc_cine .flare.go { animation: ycflare 1.6s ease-out; } @keyframes ycflare { 0% { transform: translate(-50%,-50%) scaleX(0); opacity: 1; } 40% { transform: translate(-50%,-50%) scaleX(1); opacity: 1; } 100% { transform: translate(-50%,-50%) scaleX(1.2); opacity: 0; } }
-  #yc_cine .rrow.lead .bar { box-shadow: 0 0 26px var(--c); filter: brightness(1.12); } #yc_cine .rrow.lead .nm::after { content: ' 👑'; }
+  #yc_cine .rrow.lead .bar { box-shadow: 0 0 26px var(--c); filter: brightness(1.12); } #yc_cine .rrow.lead .nm::after { content: ' \\25C6'; }
   #yc_raceWrap.bump { animation: ycbump .5s ease-out; } @keyframes ycbump { 0% { transform: scale(1); } 30% { transform: scale(1.025); } 100% { transform: scale(1); } }
   #yc_chap { position: absolute; z-index: 4; left: 50%; top: 50%; transform: translate(-50%,-50%) scale(1.06); text-align: center; opacity: 0; pointer-events: none; transition: opacity .45s ease, transform 1.6s cubic-bezier(.2,.8,.2,1); }
   #yc_chap.on { opacity: 1; transform: translate(-50%,-50%) scale(1); }
@@ -240,8 +240,8 @@
       rank.forEach((k, r) => { const row = rows[k]; row.style.transform = `translateY(${r * 44}px)`; row.querySelector('.rk').textContent = r + 1; const pct = Math.max(6, (vals[k] - 0.62 * mx) / (0.38 * mx) * 100); row.querySelector('.bar').style.width = `calc(${pct}% - 70px)`; const v = row.querySelector('.val'); v.style.left = `calc(${pct}% - 70px)`; v.textContent = Math.round(vals[k]).toLocaleString(); });
       const leader = rank[0], lid = P.order[leader];
       if (w === 0) cap(`Week ${P.weekNums[0]}: ${nm(lid)} come out of the gate`);
-      else if (w === WEEKS - 1) cap(`🏁 ${nm(lid)} finish #1 in points`);
-      else if (leader !== lastLeader) cap(`👑 ${nm(lid)} take over first place`);
+      else if (w === WEEKS - 1) cap(`${nm(lid)} finish #1 in points`);
+      else if (leader !== lastLeader) cap(`${nm(lid)} take over first place`);
       rows.forEach((r, i) => { r.classList.toggle('lead', i === leader); r.style.setProperty('--c', vis(team(P.order[i]).color)); });
       if (leader !== lastLeader && w > 0) { const rw = $('raceWrap'); rw.classList.remove('bump'); void rw.offsetWidth; rw.classList.add('bump'); }
       lastLeader = leader;

@@ -16,14 +16,18 @@ on:
   workflow_dispatch: {} # lets you trigger a run manually from the Actions tab
 
  
+# One poll at a time: runs come from two schedules and the external 2-minute trigger, and nothing else stops
+# two from overlapping. A new run waits for the one in progress; anything more queued behind it is dropped
+# (the next trigger is two minutes away anyway).
+concurrency:
+  group: poll
+  cancel-in-progress: false
+
 jobs:
   poll:
     runs-on: ubuntu-latest
-    # Caps a single run well under the 5-minute interval so a slow/stuck
-    # ESPN request can't still be "in progress" when the next tick fires --
-    # GitHub skips (rather than queues) a scheduled run if the previous one
-    # hasn't finished, so an unbounded run can silently cascade into
-    # dropped ticks on top of normal platform lag.
+    # Caps a single run well under the trigger interval, so a slow or stuck ESPN request can't hold up the
+    # runs queued behind it.
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v4

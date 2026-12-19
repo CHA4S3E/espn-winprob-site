@@ -288,7 +288,7 @@
       <div class="bk-scaler" id="bkScaler"><div class="bk-sizer" id="bkSizer"><div class="bk-stage" id="bkStage">
         <div class="bk-camwrap" id="bkCamwrap"><div class="bk-cam" id="bkCam">
           <svg class="bk-lines" id="bkLines"></svg><div id="bkLabels"></div>
-          <div class="bk-trophy" id="bkTrophy"><div class="bk-tag">Champion</div><div class="bk-cup">🏆</div><div class="bk-champ" id="bkChamp"></div></div>
+          <div class="bk-trophy" id="bkTrophy"><div class="bk-tag">Champion</div><div class="bk-cup"><svg viewBox="0 0 64 72" width="1em" height="1.1em" aria-hidden="true"><path d="M16 10H6c0 12 5 18 12 19M48 10h10c0 12-5 18-12 19" fill="none" stroke="#e0b23d" stroke-width="4"/><path d="M16 6h32v14c0 12-7 21-16 21S16 32 16 20z" fill="#e8b84a"/><rect x="28" y="40" width="8" height="12" fill="#c9971f"/><rect x="18" y="52" width="28" height="8" rx="2" fill="#e0b23d"/><rect x="14" y="60" width="36" height="8" rx="2" fill="#a8791a"/></svg></div><div class="bk-champ" id="bkChamp"></div></div>
           <div id="bkSlots"></div><div class="bk-token" id="bkToken"></div>
         </div></div>
         <div class="bk-below" id="bkBelow">
@@ -602,7 +602,7 @@
     $('bkFin').classList.add('show');
     $('bkAPc').textContent = (winnerIsA ? 100 : 0) + '%'; $('bkBPc').textContent = (winnerIsA ? 0 : 100) + '%';
     $('bkFl').style.width = (winnerIsA ? 100 : 0) + '%'; $('bkFr').style.width = (winnerIsA ? 0 : 100) + '%'; $('bkKnob').style.left = (winnerIsA ? 100 : 0) + '%';
-    if (upset) flash('⚡ UPSET', true);
+    if (upset) flash('▲ UPSET', true);
     await sleep(upset ? 1500 : 1000, id);
     const winSlot = winnerIsA ? 'a' : 'b';
     slotEl(`${k}|${gm.pos}|${winnerIsA ? 'b' : 'a'}`).classList.add('out');

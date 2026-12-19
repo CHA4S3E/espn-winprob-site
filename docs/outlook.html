@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,700;1,800&family=Doppio+One&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<script src="site.js?v=2"></script>
+<script src="site.js?v=3"></script>
 <link rel="stylesheet" href="site.css?v=2">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
@@ -116,7 +116,8 @@
   .bk-slot.proj .nm { opacity: .85; font-style: italic; }
   .bk-slot.locked { border-color: var(--tc, var(--bk-lineon)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--tc, #888) 25%, transparent); }
   .bk-slot.locked .pc { font-size: 11px; font-weight: 700; }
-  .bk-slot.hasbye .pc { font-size: 9px; letter-spacing: .1em; color: var(--muted); }
+  .bk-slot.hasbye .pc { position: absolute; top: 3px; right: 7px; font-size: 8px; line-height: 1; letter-spacing: .1em; color: var(--muted); } /* (tucked in the corner: the name gets the full width -- "Gary and the..." was cut off) */
+  .bk-slot.hasbye .nm { padding-right: 14px; -webkit-line-clamp: 3; font-size: 11px; line-height: 1.02; } /* (three short lines: "Gary and the / Conquerors" didn't fit in two) */
   .bk-slot.empty { border-style: dashed; opacity: .55; }
   .bk-slot.empty .nm { color: var(--muted); font-style: italic; }
   .bk-slot.out { opacity: .4; filter: grayscale(1); }
@@ -249,7 +250,7 @@
     <a class="top-nav-link" href="standings.html">Standings</a>
     <a class="top-nav-link is-active" href="outlook.html">Outlook</a>
     <a class="top-nav-link" href="year-in-review.html">Year in Review</a>
-    <a class="top-nav-link" href="desk.html" title="Live TV-style News Desk">📺 News Desk</a>
+    <a class="top-nav-link" href="desk.html" title="Live TV-style News Desk">News Desk</a>
     <a class="top-nav-link" href="preferences.html">Display</a>
     <button class="top-nav-link" id="themeToggle" type="button"></button>
   </nav>
@@ -285,7 +286,8 @@
 
 <script src="config.js"></script>
 <script src="page-state.js?v=1"></script>
-<script src="outlook.js?v=13"></script>
-<script src="bracket.js?v=2"></script>
+<script src="standings-core.js?v=1"></script>
+<script src="outlook.js?v=14"></script>
+<script src="bracket.js?v=3"></script>
 </body>
 </html>

@@ -25,10 +25,10 @@ let unlocked = sessionStorage.getItem('settingsUnlocked') === 'true';
 
 function updateLockUI() {
   if (unlocked) {
-    lockText.textContent = '🔓 Unlocked -- edits will save';
+    lockText.textContent = '◇ Unlocked -- edits will save';
     unlockBtn.textContent = 'Lock';
   } else {
-    lockText.textContent = '🔒 Locked -- enter the PIN to edit';
+    lockText.textContent = '◆ Locked -- enter the PIN to edit';
     unlockBtn.textContent = 'Unlock';
   }
   teamList.querySelectorAll('input').forEach((el) => (el.disabled = !unlocked));
