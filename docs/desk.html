@@ -946,6 +946,7 @@ html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart
 /* the grounds crew's flight: a flight tracker -- the lower 48, every stadium a dot, the route bowed up, the flown part
    solid, the plane gliding to where it is now; the trip's details underneath */
 .cf { position: relative; display: grid; grid-template-rows: 1fr auto; gap: 10px; height: 100%; }
+.cf.mini { display: block; height: auto; } .cf.mini .cf-info { display: none; } .cf.mini .cf-map { height: 176px; max-height: none; } /* (the side card's copy: just the map) */
 .cf-map { width: 100%; height: 100%; max-height: 470px; display: block; }
 .cf-land { fill: color-mix(in srgb, var(--fg) 9%, transparent); fill-rule: evenodd; } .cf-borders { fill: none; stroke: color-mix(in srgb, var(--fg) 22%, transparent); stroke-width: .8; stroke-linejoin: round; }
 .cf-dot { fill: color-mix(in srgb, var(--fg) 30%, transparent); }
@@ -990,6 +991,17 @@ html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart
 .fv.st-mow:not(.going) .cw.hand.k1 > b { animation: cwRows 3.2s ease-in-out -.6s infinite alternate; } /* (the raker follows the mower's rows) */
 .fv.nextup .cw.wheel:not(.walk) .whl { animation-play-state: paused; }
 .fv.going .cw.mow > b, .fv.going .cw.striper > b { animation: none; }
+/* goalposts at each back line, standing up off the turf; on a kick they light up (good) or shudder (no good) */
+.fv-gp { position: absolute; top: 50%; width: 0; height: 0; transform-style: preserve-3d; pointer-events: none; z-index: 2; } .fv-gp.a { left: 0.4%; } .fv-gp.h { left: 99.6%; }
+.fv-gp > b { position: absolute; bottom: 0; left: -15px; width: 30px; height: 40px; transform-origin: 50% 100%; transform: rotateX(-38deg); display: block; } .fv-gp svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.fv.nextup .fv-gp { display: none; } /* (before kickoff the crew puts them up) */
+.fy-upr { display: none; }
+.fv-play:has(.fy-upr.a.good) .fv-gp.a svg, .fv-play:has(.fy-upr.h.good) .fv-gp.h svg { animation: gpGood .45s ease-in-out 1.35s 4 alternate; }
+.fv-play:has(.fy-upr.pat.a.good) .fv-gp.a svg, .fv-play:has(.fy-upr.pat.h.good) .fv-gp.h svg { animation-delay: 1.05s; }
+.fv-play:has(.fy-upr.a.miss) .fv-gp.a > b, .fv-play:has(.fy-upr.h.miss) .fv-gp.h > b { animation: gpMiss .12s linear 1.35s 6 alternate; }
+@keyframes gpGood { to { filter: drop-shadow(0 0 4px #ffd400) drop-shadow(0 0 10px #ffd400) brightness(1.4); } }
+@keyframes gpMiss { from { transform: rotateX(-38deg) rotate(-2.5deg); } to { transform: rotateX(-38deg) rotate(2.5deg); } }
+.fv-crew .cw.sign, .fv-crew .cw.cone, .cw-ghost { transition: opacity 1.4s; }
 /* the field: tilted turf in perspective */
 .fv-stage { position: relative; height: 156px; perspective: 560px; perspective-origin: 50% 0%; }
 .fv-turf { position: absolute; left: 2%; right: 2%; top: -26px; height: 176px; transform: rotateX(38deg); transform-origin: 50% 100%; transform-style: preserve-3d; border-radius: 8px; /* (no overflow clip: it would flatten the pin standing up off the turf) */
@@ -1046,7 +1058,8 @@ html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart
 .fv-hash { position: absolute; left: 8.333%; right: 8.333%; top: 38%; height: 24%; background: repeating-linear-gradient(90deg, rgba(255,255,255,.55) 0 1px, transparent 1px 1%); -webkit-mask: linear-gradient(transparent 0 0, #000 0 18%, transparent 18% 82%, #000 82%); mask: linear-gradient(#000 0 18%, transparent 18% 82%, #000 82%); }
 /* the red zone the offense is attacking (it pulses when they're in it), the drive, the lines */
 .fv-red { position: absolute; top: 0; bottom: 0; background: linear-gradient(90deg, rgba(225,29,46,.18), rgba(225,29,46,.3)); transition: left .6s, opacity .4s; opacity: .6; }
-.fv.rz .fv-red { animation: fvRed 1.4s ease-in-out infinite alternate; } @keyframes fvRed { to { background: rgba(225,29,46,.48); } }
+/* (the pulse is a glow layer fading in and out -- opacity runs on the GPU; animating the gradient itself can't blend, so it snapped and flickered) */
+.fv-red::after { content: ''; position: absolute; inset: 0; background: rgba(225,29,46,.42); opacity: 0; will-change: opacity; } .fv.rz .fv-red::after { animation: fvRed 1.4s ease-in-out infinite alternate; } @keyframes fvRed { to { opacity: 1; } }
 .fv-drive { position: absolute; top: 46.2%; height: 7.6%; z-index: 2; transition: left .9s cubic-bezier(.3,.8,.3,1), width .9s cubic-bezier(.3,.8,.3,1), opacity .4s; }
 .fv-drive i { position: absolute; inset: 0; border-radius: 4px; background: repeating-linear-gradient(90deg, var(--oc) 0 10px, color-mix(in srgb, var(--oc) 55%, #fff) 10px 14px); background-size: 28px 100%; animation: fvMarch .8s linear infinite; box-shadow: 0 0 10px color-mix(in srgb, var(--oc) 70%, transparent); }
 .fv-drive.back i { animation-direction: reverse; } @keyframes fvMarch { to { background-position: 28px 0; } }
@@ -1518,6 +1531,6 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=178"></script>
+<script src="desk.js?v=181"></script>
 </body>
 </html>

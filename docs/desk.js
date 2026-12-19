@@ -669,10 +669,11 @@
       html = arc(x0, land, 70, 1.6, 'kick', `PUNT · ${pm ? pm[1] : '?'} yds${/touchback/i.test(t) ? ' · touchback' : /fair catch/i.test(t) ? ' · fair catch' : ''}`, offT && offT.color) + (rm ? streak(land, side(rm[1], rm[2]), 1.1, recT.color, 1.6) : '');
     } else if ((P.kind === 'FIELD GOAL' || P.kind === 'FG MISSED') && x0 != null) { // at the uprights
       const from = x0 - dir * 7, post = dir > 0 ? 110 : -10, good = P.kind === 'FIELD GOAL';
-      html = arc(from, post, 58, 1.4, 'kick fg', `${P.fg || ''} yds`, offT && offT.color) + burst(post, good ? 'GOOD' : /blocked/i.test(t) ? 'BLOCKED' : 'NO GOOD', good ? 'gold big' : 'red big', 1.35);
+      html = arc(from, post, 58, 1.4, 'kick fg', `${P.fg || ''} yds`, offT && offT.color) + burst(post, good ? 'GOOD' : /blocked/i.test(t) ? 'BLOCKED' : 'NO GOOD', good ? 'gold big' : 'red big', 1.35)
+        + `<i class="fy-upr ${dir > 0 ? 'h' : 'a'} ${good ? 'good' : 'miss'}"></i>`; // (the uprights light up, or shudder)
     } else if (P.kind === 'EXTRA POINT') {
       const post = dir > 0 ? 110 : -10, from = (dir > 0 ? 100 : 0) - dir * 15, good = !/no good|missed|blocked/i.test(t);
-      html = arc(from, post, 40, 1.1, 'kick fg', '', offT && offT.color) + burst(post, good ? 'PAT GOOD' : 'PAT NO GOOD', good ? 'gold' : 'red', 1.05);
+      html = arc(from, post, 40, 1.1, 'kick fg', '', offT && offT.color) + burst(post, good ? 'PAT GOOD' : 'PAT NO GOOD', good ? 'gold' : 'red', 1.05) + `<i class="fy-upr pat ${dir > 0 ? 'h' : 'a'} ${good ? 'good' : 'miss'}"></i>`;
     } else if (x0 != null && x1 != null && offT) {
       const big = P.yards != null && P.yards >= 20;
       let fxDelay = 0.8;
@@ -771,7 +772,7 @@
             return ez(A, 'a') + ez(H, 'h') + (H.logo ? `<img class="fv-mid" src="${esc(H.logo)}" alt="">` : ''); // (and the home team's logo at midfield: whose stadium it is)
           })()}
           ${[10, 20, 30, 40, 50, 40, 30, 20, 10].map((n, i) => `<i class="fv-fnum near" style="left:${fvL((i + 1) * 10)}">${n}</i><i class="fv-fnum far" style="left:${fvL((i + 1) * 10)}">${n}</i>`).join('')}
-          <div class="fv-play"><div class="fv-dvs"></div><div class="fv-evt"></div><div class="fv-hash"></div><div class="fv-red"></div><div class="fv-drive"><i></i></div><div class="fv-fd"></div><div class="fv-los"></div><div class="fv-lgs"></div><div class="fv-fly"></div>
+          <div class="fv-play"><div class="fv-dvs"></div><div class="fv-evt"></div><div class="fv-hash"></div><div class="fv-red"></div><div class="fv-drive"><i></i></div><div class="fv-fd"></div><div class="fv-los"></div><div class="fv-lgs"></div><div class="fv-gp a"><b>${POST}</b></div><div class="fv-gp h"><b>${POST}</b></div><div class="fv-fly"></div>
             <div class="fv-pin"><span class="fv-ring"></span><span class="fv-head"><img alt=""></span><span class="fv-pop"></span></div></div>
           </div>
         <div class="fv-wx"></div>
@@ -955,18 +956,42 @@
   function usXY(lat, lon) { const m = US_MAP && US_MAP.proj; if (!m) return [0, 0]; const R = Math.PI / 180, p1 = m.p1 * R, p2 = m.p2 * R, n = (Math.sin(p1) + Math.sin(p2)) / 2, C = Math.cos(p1) ** 2 + 2 * n * Math.sin(p1);
     const raw = (lo, la) => { const r = Math.sqrt(C - 2 * n * Math.sin(la * R)) / n, t = n * (lo + m.rot) * R; return [r * Math.sin(t), -r * Math.cos(t)]; };
     const [x, y] = raw(lon, lat), [xc, yc] = raw(m.center[0], m.center[1]); return [m.tx + m.scale * (x - xc), m.ty - m.scale * (y - yc)]; }
+  // when each game we saw live went final (the feed has no end time; unseen ones are estimated at 3.4 hours)
+  const seenLive = new Set(), endSeen = new Map();
+  const crewEnd = (g) => endSeen.get(String(g.id)) || g.date + 3.4 * 3600000;
+  function noteFinals() { const now = Date.now(); for (const g of D.nfl.games) { const id = String(g.id); if (g.state === 'in') seenLive.add(id); else if (g.state === 'post' && seenLive.has(id) && !endSeen.has(id)) endSeen.set(id, now); } }
+  const crewCount = () => { const ours = ourPlayers(); return (g) => (ours.get(proKey(g.home.abbr)) || []).length + (ours.get(proKey(g.away.abbr)) || []).length; };
+  // the crew's last job before this game: the latest finished game with any of our starters in it
+  function lastCrewGame(next) {
+    return D.nfl.games.filter((g) => g.state === 'post' && g.date < next.date).filter((g) => {
+      for (const L of leagues) for (const ps of L.lineups.values()) for (const p of ps) if (!p.bench && [proKey(g.home.abbr), proKey(g.away.abbr)].includes(proKey(p.tm))) return true; return false; }).sort((a, b) => b.date - a.date)[0] || null;
+  }
   function crewFlight() {
-    const now = Date.now(), ours = ourPlayers(), n = (g) => (ours.get(proKey(g.home.abbr)) || []).length + (ours.get(proKey(g.away.abbr)) || []).length;
+    const now = Date.now(), n = crewCount();
     if (D.nfl.games.some((g) => g.state === 'in' && n(g) > 0)) return null; // (they're working a game)
     const next = D.nfl.games.filter((g) => g.state === 'pre' && g.date > now && n(g) > 0).sort((a, b) => a.date - b.date || n(b) - n(a))[0]; if (!next) return null;
-    const nv = venueOf(next), depart = next.date - (nv.abroad ? 24 : 12) * 3600000, land = next.date - CREW_FIELD_MS; if (now < depart || now >= land) return null; // (overseas: a day before)
-    // where they were: the last game of the week with our players in it (finished), else home base
-    const prev = D.nfl.games.filter((g) => g.state === 'post' && g.date < next.date).filter((g) => { // (a finished game with any of our starters in it)
-      for (const L of leagues) for (const ps of L.lineups.values()) for (const p of ps) if (!p.bench && [proKey(g.home.abbr), proKey(g.away.abbr)].includes(proKey(p.tm))) return true; return false; }).sort((a, b) => b.date - a.date)[0];
-    if (prev && prev.date + 3.4 * 3600000 > depart) return null; // (no downtime between the windows: no flight)
+    const nv = venueOf(next), prev = lastCrewGame(next), land = next.date - CREW_FIELD_MS;
+    // off 12 hours before kickoff (a day, overseas) -- or, after a game the same day, half an hour after it ends
+    const depart = Math.max(next.date - (nv.abroad ? 24 : 12) * 3600000, prev ? crewEnd(prev) + 30 * 60000 : 0);
+    if (land - depart < 45 * 60000 || now < depart || now >= land) return null; // (too short a hop to fly: they drive, and the field shows)
     const pv = prev ? venueOf(prev) : null, to = nv.spot, from = pv ? pv.spot : CREW_HQ; if (!to || !from) return null;
     if (from[0] === to[0] && from[1] === to[1]) return null; // (same stadium: they stay put)
     return { next, prev, from, to, abroad: nv.abroad, fromAbroad: !!(pv && pv.abroad), fromAbbr: prev ? (pv.abroad ? from[2].split(',')[0] : proKey(prev.home.abbr)) : 'HQ', toAbbr: nv.abroad ? to[2].split(',')[0] : proKey(next.home.abbr), depart, land, p: (now - depart) / (land - depart) };
+  }
+  // after a game ends with another of ours later the same day and no flight to make (same stadium, or too short a
+  // hop): the crew is already at the next field, so that's what this card shows
+  function crewStandby() {
+    const now = Date.now(), n = crewCount();
+    if (D.nfl.games.some((g) => g.state === 'in' && n(g) > 0)) return null;
+    const next = D.nfl.games.filter((g) => g.state === 'pre' && g.date > now && g.date - now < 12 * 3600000 && n(g) > 0).sort((a, b) => a.date - b.date || n(b) - n(a))[0]; if (!next) return null;
+    const prev = lastCrewGame(next); return prev && now - crewEnd(prev) < 14 * 3600000 ? next : null;
+  }
+  // the side card while they're in the air: the route map, small
+  function flightCard(seg, f) {
+    const t = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date(f.land));
+    $('otherTitle').innerHTML = `Grounds crew in the air <small>${esc(f.fromAbbr === 'HQ' ? 'Branford' : f.fromAbbr)} to ${esc(f.toAbbr)} · lands ${esc(t)}</small>`;
+    const body = $('otherBody'), h = seg.html.replace('class="cf"', 'class="cf mini"');
+    if (body.dataset.h !== h) { body.dataset.h = h; body.innerHTML = h; }
   }
   function crewCard(g) {
     const body = $('otherBody'); let fv = body.querySelector('.fv');
@@ -976,19 +1001,22 @@
       fv.querySelector('.fv-turf').insertAdjacentHTML('afterbegin', '<div class="cw-mowed"></div>'); // (the mown stripes, revealed behind the mower)
       fv.querySelector('.fv-play').insertAdjacentHTML('afterbegin', `<div class="fv-crew"><div class="cw-fresh"></div><div class="cw-ghost a"></div><div class="cw-ghost h"></div>
         ${cw('paint pa', 42, 93, WORKER(ROLLER))}${cw('paint ph', 58, 93, WORKER(ROLLER))}${cw('mow', 40, 92, MOWER)}${cw('wheel', 60, 93, WORKER(MWHEEL))}
-        ${cw('truck', 50, 97, TRUCK)}${cw('crate c1', 30, 90, CRATE)}${cw('crate c2', 70, 90, CRATE)}${cw('crate c3', 14, 90, CRATE)}${[[9.5, 4], [9.5, 96], [90.5, 4], [90.5, 96]].map(([x, y]) => cw('cone', x, y, CONE)).join('')}
-        ${cw('striper', 8.33, 50, STRIPER)}${[[8.33, 1], [8.33, 99], [91.67, 1], [91.67, 99]].map(([x, y], i) => cw('pylon py' + i, x, y, PYLON)).join('')}${cw('post pa', 0.4, 50, POST)}${cw('post ph', 99.6, 50, POST)}${cw('sign', 12.5, 50, SIGN)}${cw('sign', 87.5, 50, SIGN)}${['k1', 'k2', 'k3'].map((k, i) => cw('hand ' + k, 47 + i * 3, 93, HAND)).join('')}</div>`); }
+        ${cw('truck', 50, 97, TRUCK)}${cw('crate c1', 30, 90, CRATE)}${cw('crate c2', 70, 90, CRATE)}${cw('crate c3', 14, 90, CRATE)}${[[9.5, 4], [9.5, 96], [90.5, 4], [90.5, 96]].map(([x, y]) => cw('cone ' + (x < 50 ? 'gL' : 'gR'), x, y, CONE)).join('')}
+        ${cw('striper', 8.33, 50, STRIPER)}${[[8.33, 1], [8.33, 99], [91.67, 1], [91.67, 99]].map(([x, y], i) => cw('pylon py' + i, x, y, PYLON)).join('')}${cw('post pa', 0.4, 50, POST)}${cw('post ph', 99.6, 50, POST)}${cw('sign gL', 12.5, 50, SIGN)}${cw('sign gR', 87.5, 50, SIGN)}${['k1', 'k2', 'k3'].map((k, i) => cw('hand ' + k, 47 + i * 3, 93, HAND)).join('')}</div>`); }
     // the crew's 90 minutes, in stages (minutes before kickoff): arrive and unload 90-75, mow 75-60, freshen the lines
     // and numbers 60-35, paint the end zones 35-10, then the midfield logo, pylons and goalposts; the truck leaves at kickoff
-    const left = Math.max(0, g.date - Date.now()), Lm = left / 60000, clamp1 = (v) => Math.max(0, Math.min(1, v)), sp = (a, b) => clamp1((a - Lm) / (a - b));
+    // a short gap after the last game squeezes the hour and a half into whatever time there is (at least 15 minutes);
+    // before the work starts they're on site, the truck parked and the crew standing by
+    const prvG = lastCrewGame(g), W = prvG ? Math.max(15, Math.min(90, (g.date - crewEnd(prvG) - 5 * 60000) / 60000)) : 90;
+    const left = Math.max(0, g.date - Date.now()), Lm = left / 60000 * 90 / W, standby = Lm > 90, clamp1 = (v) => Math.max(0, Math.min(1, v)), sp = (a, b) => clamp1((a - Lm) / (a - b));
     const st = CREW_STAGES.find((x) => Lm > x.to) || CREW_STAGES[CREW_STAGES.length - 1], si = CREW_STAGES.indexOf(st);
     const pu = sp(90, 75), pm = sp(75, 60), pl = sp(60, 35), pe = sp(35, 10), pq = sp(10, 4), pf = sp(5, 1), off = sp(2, 0);
     const prep = st.k === 'unload', pp = pe, pct = Math.round(pe * 100);
     for (const x of CREW_STAGES) fv.classList.toggle('st-' + x.k, x === st); fv.classList.toggle('prep', prep);
-    fv.style.setProperty('--pm', (pm * 100).toFixed(2) + '%'); // (mown end line to end line, so both end zones carry the stripes until they're painted) fv.style.setProperty('--pl', (8.333 + pl * 83.33).toFixed(2) + '%'); fv.style.setProperty('--pf', pf.toFixed(3));
+    fv.style.setProperty('--pm', (pm * 100).toFixed(2) + '%'); /* (mown end line to end line, so both end zones carry the stripes until they're painted) */ fv.style.setProperty('--pl', (8.333 + pl * 83.33).toFixed(2) + '%'); fv.style.setProperty('--pf', pf.toFixed(3));
     // everyone moves on the 15-second refresh and glides there at walking pace (legs only move while they're moving);
     // anyone without a job waits by the truck, and at kickoff they all walk back to it and the truck pulls away
-    const truckX = off > 0 ? 50 + off * 65 : -12 + 62 * clamp1(pu / 0.25), f2 = (v) => (+v).toFixed(2);
+    const truckX = off > 0 ? 50 + clamp1((off - 0.72) / 0.28) * 65 : standby ? 50 : -12 + 62 * clamp1(pu / 0.25), f2 = (v) => (+v).toFixed(2);
     // (positions go in --x/--y and the browser glides them with a GPU translate, so the refresh's main-thread work
     // never makes them hitch; a worker who started a walk keeps their legs going until they get there)
     const crew = fv.querySelector('.fv-crew'); crew.style.setProperty('--cwW', crew.offsetWidth + 'px'); crew.style.setProperty('--cwH', crew.offsetHeight + 'px');
@@ -1000,11 +1028,11 @@
       if (o.shuttle) { e.style.setProperty('--fo', +o.shuttle[1] < +o.shuttle[0] ? -1 : 1); e.style.setProperty('--x0', o.shuttle[0]); e.style.setProperty('--x1', o.shuttle[1]); e.style.setProperty('--sd', (o.sd || 9) + 's'); e.style.setProperty('--sdl', (o.dl || 0) + 's'); }
       for (const t of ['carry', 'rake', 'broom', 'cone', 'roll', 'can']) e.classList.toggle('t-' + t, o.tool === t);
       e.style.opacity = o.hide ? '0' : ''; return e; };
-    const home = (i) => [truckX - 7 + i * 3.5, 92 + (i % 2) * 2], going = off > 0.05, gone = off > 0.6;
-    const idle = (sel, i, tool) => place(sel, ...home(i), { tool, hide: gone || (pu < 0.2 && !off) });
+    const home = (i) => [truckX - 7 + i * 3.5, 92 + (i % 2) * 2], going = off > 0.02, gone = off > 0.7;
+    const idle = (sel, i, tool) => place(sel, ...home(i), { tool, hide: gone || (pu < 0.2 && !off && !standby) });
     place('.cw.truck', truckX, 97);
     // the mower: rows across the field while mowing, parked by the truck before and after
-    if (st.k === 'mow' && !going) place('.cw.mow', Math.max(3, Math.min(97, pm * 100)), 50); else place('.cw.mow', truckX - 10, 92, { hide: gone || pu < 0.15 });
+    if (st.k === 'mow' && !going) place('.cw.mow', Math.max(3, Math.min(97, pm * 100)), 50); else place('.cw.mow', truckX - 10, 92, { hide: gone || (pu < 0.15 && !standby) });
     // the striper and the measuring wheel walk the lines together
     place('.cw.striper', 8.333 + pl * 83.33, 50);
     if (st.k === 'lines' && !going) place('.cw.wheel', 8.333 + pl * 83.33 + 4, 30, { walk: pl < 1 }); else if (st.k === 'final' && !going && pf > 0) place('.cw.wheel', 97.5, 58, { still: true }); else idle('.cw.wheel', 4);
@@ -1018,7 +1046,10 @@
     // the hands: crates off the truck, raking behind the mower, cones and the numbers, sweeping and fetching paint,
     // the midfield logo, holding the goalposts up and setting the pylons
     const mx = Math.max(3, Math.min(97, pm * 100)), sx = 8.333 + pl * 83.33, P = [[8.33, 4], [8.33, 96], [91.67, 4], [91.67, 96]];
-    if (going) { idle('.cw.hand.k1', 1); idle('.cw.hand.k2', 2); idle('.cw.hand.k3', 3); }
+    if (standby) { idle('.cw.hand.k1', 1); idle('.cw.hand.k2', 2); idle('.cw.hand.k3', 3); }
+    else if (going) { // packing up: the signs and cones from each end, the crates, then everyone back to the truck
+      const pick = (sel, i, x, y, at, tool) => off < at ? place(sel, x, y, { walk: true }) : idle(sel, i, tool);
+      pick('.cw.hand.k1', 1, 12, 50, 0.3, 'carry'); pick('.cw.hand.k2', 2, 88, 50, 0.3, 'carry'); pick('.cw.hand.k3', 3, 30, 90, 0.22, 'carry'); }
     else if (st.k === 'unload') {
       place('.cw.hand.k1', truckX, 93, { shuttle: [f2(truckX - 2), 30], sd: 9, tool: 'carry', hide: pu < 0.2 });
       place('.cw.hand.k2', truckX, 94, { shuttle: [f2(truckX + 2), 70], sd: 9, dl: -4.5, tool: 'carry', hide: pu < 0.2 });
@@ -1041,14 +1072,18 @@
       place('.cw.hand.k2', pf > 0 ? 3 : 47, pf > 0 ? 58 : 44, { tool: pf > 0 ? null : 'roll', work: true });
       place('.cw.hand.k3', P[pi][0] + (pi < 2 ? 2.5 : -2.5), P[pi][1] < 50 ? 22 : 90, { tool: pf > 0 ? null : 'cone' }); }
     fv.classList.toggle('going', going);
-    fv.querySelectorAll('.cw.crate').forEach((e, i) => { e.style.transform = `scale(${st.k === 'unload' ? clamp1((pu - 0.3) * 1.8 - i * 0.1).toFixed(2) : 1})`; e.style.opacity = gone ? '0' : ''; });
+    // the gear goes once it's been picked up: signs and cones, then the crates, and the end-zone outlines once they're painted
+    const packed = (at) => off >= at ? '0' : '';
+    fv.querySelectorAll('.cw.sign, .cw.cone').forEach((e) => { e.style.opacity = packed(0.26); });
+    fv.querySelectorAll('.cw-ghost').forEach((e) => { e.style.opacity = pe >= 1 ? '0' : ''; });
+    fv.querySelectorAll('.cw.crate').forEach((e, i) => { e.style.transform = `scale(${st.k === 'unload' ? clamp1((pu - 0.3) * 1.8 - i * 0.1).toFixed(2) : 1})`; e.style.opacity = off >= 0.2 ? '0' : ''; });
     const q = (c) => fv.querySelector(c), when = new Date(g.date).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }), mins = Math.ceil(left / 60000);
     const bn = bowlOwnerName(cur, g); $('otherTitle').innerHTML = `${bn ? 'Next up: ' + esc(bn) : 'Next up'} <small>${esc(g.away.abbr)} at ${esc(g.home.abbr)} · ${esc(when)}</small>`;
     for (const k of ['a', 'h']) { const el = q('.fv-sbt.' + k); el.querySelector('.fv-sc').textContent = ''; el.querySelector('.fv-to').style.visibility = 'hidden'; }
     q('.fv-q').textContent = `KICKOFF ${when}`; fv.classList.add('nowp'); q('.fv-logo').style.visibility = 'hidden';
     q('.fv-ball').textContent = mins > 0 ? `Kickoff in ${mins} min` : 'Kickoff any minute'; q('.fv-dd').textContent = ''; q('.fv-spot').textContent = g.broadcast || '';
     const stp = st.k === 'unload' ? pu : st.k === 'mow' ? pm : st.k === 'lines' ? pl : st.k === 'ez' ? pe : Math.max(pq, pf);
-    const job = left <= 0 ? 'Field ready' : `${si + 1}/${CREW_STAGES.length} · ${st.label} · ${Math.round(stp * 100)}%`;
+    const job = left <= 0 ? 'Field ready' : standby ? `On site · work starts ${new Date(g.date - W * 60000).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' })}` : `${si + 1}/${CREW_STAGES.length} · ${st.label} · ${Math.round(stp * 100)}%`;
     const setHTML = (el, h) => { if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } };
     setHTML(q('.fv-who'), `<span class="fv-kind">GROUNDS CREW</span><em>${esc(job)}</em>`);
     // who of ours plays in it
@@ -1114,16 +1149,21 @@
     // a league whose season is over while this one still plays: its champions take this card whenever no game is live
     const doneL = lock === 'auto' ? leagues.find((L) => L !== cur && sidelined(L)) : null;
     // between games: the next one with our players, kicking off within the hour, its field being got ready
-    const nx = !field ? nextUpGame() : null;
-    $('otherStudio').hidden = !other && !field && !nx && !doneL;
+    // ...or, after a game, the crew flying to the next one, or already at its field when there's no flight to make
+    noteFinals();
+    const fl = !field && !nextUpGame() ? crewFlight() : null, flSeg = fl ? SEGMENTS.crewflight(cur) : null;
+    const nx = !field && !flSeg ? (nextUpGame() || crewStandby()) : null;
+    $('otherStudio').hidden = !other && !field && !nx && !flSeg && !doneL;
     $('otherStudio').classList.toggle('field', !!(field || nx));
-    $('otherStudio').classList.toggle('champ', !field && !nx && !!doneL);
+    $('otherStudio').classList.toggle('flight', !!flSeg);
+    $('otherStudio').classList.toggle('champ', !field && !nx && !flSeg && !!doneL);
     if (field) fieldCard(drives, tds);
     else if (nx) crewCard(nx);
+    else if (flSeg) flightCard(flSeg, fl);
     else if (window.DeskFx && DeskFx.weather) DeskFx.weather(null);
-    const cc = !field && !nx && doneL ? champCard(doneL) : null;
+    const cc = !field && !nx && !flSeg && doneL ? champCard(doneL) : null;
     if (cc) { $('otherTitle').innerHTML = cc.title; if ($('otherBody').dataset.h !== cc.html || !$('otherBody').querySelector('.cc')) { $('otherBody').dataset.h = cc.html; $('otherBody').innerHTML = cc.html; } }
-    else if (!field && !nx && other) { $('otherBody').dataset.h = '';
+    else if (!field && !nx && !flSeg && other) { $('otherBody').dataset.h = '';
       $('otherTitle').innerHTML = `Across the hall <small>${esc(other.name)}</small>`;
       const po = other.matchups.filter((m) => isPlayoffM(other, m)), ms = (po.length ? po : other.matchups).slice().sort((a, b) => Math.abs(a.wp - 50) - Math.abs(b.wp - 50)).slice(0, 3); // (its playoff games, in a playoff week)
       $('otherBody').innerHTML = ms.map((m) => {
