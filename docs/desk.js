@@ -977,7 +977,8 @@
     const nv = venueOf(next), prev = lastCrewGame(next), land = next.date - CREW_FIELD_MS;
     // off 12 hours before kickoff (a day, overseas) -- or, after a game the same day, half an hour after it ends
     const depart = Math.max(next.date - (nv.abroad ? 24 : 12) * 3600000, prev ? crewEnd(prev) + 30 * 60000 : 0);
-    if (land - depart < 45 * 60000 || now < (prev ? Math.min(depart, crewEnd(prev)) : depart) || now >= land) return null; // (too short a hop to fly: they drive, and the field shows; after a game the map shows while they pack)
+    if (land - depart < 45 * 60000 || now >= land) return null; // (too short a hop to fly: they drive, and the field shows)
+    if (now < depart && !(prev && now >= crewEnd(prev) && now < crewEnd(prev) + 30 * 60000)) return null; // (the map shows them packing only in the half hour after a game, not for days before a far-off one)
     const pv = prev ? venueOf(prev) : null, to = nv.spot, from = pv ? pv.spot : CREW_HQ; if (!to || !from) return null;
     if (from[0] === to[0] && from[1] === to[1]) return null; // (same stadium: they stay put)
     return { next, prev, from, to, abroad: nv.abroad, fromAbroad: !!(pv && pv.abroad), fromAbbr: prev ? (pv.abroad ? from[2].split(',')[0] : proKey(prev.home.abbr)) : 'HQ', toAbbr: nv.abroad ? to[2].split(',')[0] : proKey(next.home.abbr), depart, land, packing: now < depart, p: Math.max(0, (now - depart) / (land - depart)) };
