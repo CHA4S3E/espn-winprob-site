@@ -929,6 +929,15 @@
     NYJ: [40.814, -74.074, 'East Rutherford'], PHI: [39.901, -75.168, 'Philadelphia'], PIT: [40.447, -80.016, 'Pittsburgh'], SF: [37.403, -121.97, 'Santa Clara'], SEA: [47.595, -122.332, 'Seattle'],
     TB: [27.976, -82.503, 'Tampa'], TEN: [36.166, -86.771, 'Nashville'], WSH: [38.908, -76.865, 'Landover'] };
   const CREW_HQ = [41.279, -72.815, 'Branford, CT'];
+  // international games (ESPN marks them neutral-site, with the city and country): where the crew really flies
+  const ABROAD = { london: [51.56, -0.17, 'London'], munich: [48.219, 11.625, 'Munich'], frankfurt: [50.069, 8.645, 'Frankfurt'], berlin: [52.515, 13.239, 'Berlin'],
+    madrid: [40.453, -3.688, 'Madrid'], barcelona: [41.381, 2.123, 'Barcelona'], dublin: [53.335, -6.228, 'Dublin'], paris: [48.924, 2.36, 'Paris'], 'mexico city': [19.303, -99.15, 'Mexico City'],
+    'sao paulo': [-23.545, -46.474, 'São Paulo'], 'rio de janeiro': [-22.912, -43.23, 'Rio de Janeiro'], melbourne: [-37.82, 144.983, 'Melbourne'], sydney: [-33.847, 151.063, 'Sydney'],
+    toronto: [43.641, -79.389, 'Toronto'], tokyo: [35.705, 139.752, 'Tokyo'], rome: [41.934, 12.455, 'Rome'] };
+  const venueOf = (g) => { const v = g.venue || {}, ab = v.country && !/^(usa|united states)$/i.test(v.country);
+    if (!ab) return { spot: STADIUMS[proKey(g.home.abbr)], abroad: false };
+    const k = String(v.city || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), hit = ABROAD[k];
+    return { spot: hit ? [hit[0], hit[1], hit[2] + ', ' + v.country] : null, abroad: true, city: v.city, country: v.country }; };
   let US_MAP = null; const usMap = () => { if (US_MAP === null) { US_MAP = false; fetch('us-map.json').then((r) => r.json()).then((j) => { US_MAP = j; }).catch(() => { US_MAP = null; }); } return US_MAP || null; };
   // the same conic projection the map was drawn with (scripts: Albers, parallels 29.5/45.5, centered on the lower 48)
   function usXY(lat, lon) { const m = US_MAP && US_MAP.proj; if (!m) return [0, 0]; const R = Math.PI / 180, p1 = m.p1 * R, p2 = m.p2 * R, n = (Math.sin(p1) + Math.sin(p2)) / 2, C = Math.cos(p1) ** 2 + 2 * n * Math.sin(p1);
@@ -938,14 +947,14 @@
     const now = Date.now(), ours = ourPlayers(), n = (g) => (ours.get(proKey(g.home.abbr)) || []).length + (ours.get(proKey(g.away.abbr)) || []).length;
     if (D.nfl.games.some((g) => g.state === 'in' && n(g) > 0)) return null; // (they're working a game)
     const next = D.nfl.games.filter((g) => g.state === 'pre' && g.date > now && n(g) > 0).sort((a, b) => a.date - b.date || n(b) - n(a))[0]; if (!next) return null;
-    const depart = next.date - 12 * 3600000, land = next.date - CREW_FIELD_MS; if (now < depart || now >= land) return null;
+    const nv = venueOf(next), depart = next.date - (nv.abroad ? 24 : 12) * 3600000, land = next.date - CREW_FIELD_MS; if (now < depart || now >= land) return null; // (overseas: a day before)
     // where they were: the last game of the week with our players in it (finished), else home base
     const prev = D.nfl.games.filter((g) => g.state === 'post' && g.date < next.date).filter((g) => { // (a finished game with any of our starters in it)
       for (const L of leagues) for (const ps of L.lineups.values()) for (const p of ps) if (!p.bench && [proKey(g.home.abbr), proKey(g.away.abbr)].includes(proKey(p.tm))) return true; return false; }).sort((a, b) => b.date - a.date)[0];
     if (prev && prev.date + 3.4 * 3600000 > depart) return null; // (no downtime between the windows: no flight)
-    const to = STADIUMS[proKey(next.home.abbr)], from = prev ? STADIUMS[proKey(prev.home.abbr)] : CREW_HQ; if (!to || !from) return null;
-    if (prev && proKey(prev.home.abbr) === proKey(next.home.abbr)) return null; // (same stadium: they stay put)
-    return { next, prev, from, to, fromAbbr: prev ? proKey(prev.home.abbr) : 'HQ', toAbbr: proKey(next.home.abbr), depart, land, p: (now - depart) / (land - depart) };
+    const pv = prev ? venueOf(prev) : null, to = nv.spot, from = pv ? pv.spot : CREW_HQ; if (!to || !from) return null;
+    if (from[0] === to[0] && from[1] === to[1]) return null; // (same stadium: they stay put)
+    return { next, prev, from, to, abroad: nv.abroad, fromAbroad: !!(pv && pv.abroad), fromAbbr: prev ? (pv.abroad ? from[2].split(',')[0] : proKey(prev.home.abbr)) : 'HQ', toAbbr: nv.abroad ? to[2].split(',')[0] : proKey(next.home.abbr), depart, land, p: (now - depart) / (land - depart) };
   }
   function crewCard(g) {
     const body = $('otherBody'); let fv = body.querySelector('.fv');
@@ -1174,7 +1183,18 @@
     // the grounds crew in the air, on a flight tracker: where they left from, where they're going, when they land
     crewflight(L) {
       const f = crewFlight(), M = usMap(); if (!f || !M) return null; const pro = voice(L) === 'pro';
-      const A = usXY(f.from[0], f.from[1]), B = usXY(f.to[0], f.to[1]), dx = B[0] - A[0], dy = B[1] - A[1], dist = Math.hypot(dx, dy) || 1;
+      // an end overseas sits off the map: the route runs to the map's edge toward it (east for Europe, south for
+      // Mexico and Brazil, west across the Pacific), with a callout saying where
+      // (the map's conic projection bends places far outside the US -- London lands just above Maine -- so each
+      // region leaves by a fixed side: Europe and Africa east over the Atlantic, South America off the bottom right,
+      // Mexico below Texas, Asia and Australia west over the Pacific)
+      const offMap = (ll) => { const W = M.w, H = M.h, pad = 26, [lat, lon] = ll, us = lat > 24 && lat < 50 && lon > -126 && lon < -66;
+        if (us) return { P: usXY(lat, lon), edge: false };
+        if (lon > 100 || lon < -140) return { P: [pad, usXY(36, -124)[1]], edge: true };
+        if (lon > -35) return { P: [W - pad, usXY(42, -70)[1]], edge: true };
+        if (lat < 12) return { P: [usXY(26, -78)[0] + 40, H - pad], edge: true };
+        return { P: [usXY(26, -101)[0], H - pad], edge: true }; };
+      const eA = offMap(f.from), eB = offMap(f.to), A = eA.P, B = eB.P, lbl2 = (c) => (String(c).split(', ')[1] || c), dx = B[0] - A[0], dy = B[1] - A[1], dist = Math.hypot(dx, dy) || 1;
       let nx = dy / dist, ny = -dx / dist; if (ny > 0) { nx = -nx; ny = -ny; } // (the side of the line that's "up" on the map)
       const C = [(A[0] + B[0]) / 2 + nx * dist * 0.22, (A[1] + B[1]) / 2 + ny * dist * 0.22]; // (a route bowed upward, like a flight path)
       const path = `M${A[0].toFixed(1)},${A[1].toFixed(1)} Q${C[0].toFixed(1)},${C[1].toFixed(1)} ${B[0].toFixed(1)},${B[1].toFixed(1)}`, pct = Math.max(0, Math.min(1, f.p));
@@ -1183,17 +1203,20 @@
       const miles = Math.round(3959 * 2 * Math.asin(Math.sqrt(Math.sin(((f.to[0] - f.from[0]) * Math.PI) / 360) ** 2 + Math.cos((f.from[0] * Math.PI) / 180) * Math.cos((f.to[0] * Math.PI) / 180) * Math.sin(((f.to[1] - f.from[1]) * Math.PI) / 360) ** 2)));
       const dots = Object.entries(STADIUMS).filter(([k]) => k !== 'LAR' && k !== 'NYJ').map(([, v]) => { const [x, y] = usXY(v[0], v[1]); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.6" class="cf-dot"/>`; }).join('');
       const bn = bowlOwnerName(L, f.next), gameTxt = `${f.next.away.abbr} at ${f.next.home.abbr}`;
-      const end = (P, lbl, city, logo, cls) => `<g class="cf-end ${cls}" transform="translate(${P[0].toFixed(1)},${P[1].toFixed(1)})"><circle r="9" class="cf-ring"/><circle r="4.5" class="cf-pin"/>${logo ? `<image href="${esc(logo)}" x="-15" y="-44" width="30" height="30" onerror="this.remove()"/>` : ''}<text y="26" class="cf-lbl">${esc(lbl)}</text><text y="40" class="cf-city">${esc(city)}</text></g>`;
+      const end = (P, lbl, city, logo, cls, edge) => edge
+        ? `<g class="cf-end ${cls} far" transform="translate(${P[0].toFixed(1)},${P[1].toFixed(1)})"><circle r="9" class="cf-ring"/><circle r="4.5" class="cf-pin"/><g transform="translate(${P[0] > M.w / 2 ? -14 : 14},${P[1] > M.h / 2 ? -30 : 30})"><rect x="${P[0] > M.w / 2 ? -150 : 0}" y="-16" width="150" height="34" rx="8" class="cf-callout"/><text x="${P[0] > M.w / 2 ? -75 : 75}" y="-1" class="cf-lbl">${esc(lbl)}</text><text x="${P[0] > M.w / 2 ? -75 : 75}" y="13" class="cf-city">${esc(city)}</text></g></g>`
+        : `<g class="cf-end ${cls}" transform="translate(${P[0].toFixed(1)},${P[1].toFixed(1)})"><circle r="9" class="cf-ring"/><circle r="4.5" class="cf-pin"/>${logo ? `<image href="${esc(logo)}" x="-15" y="-44" width="30" height="30" onerror="this.remove()"/>` : ''}<text y="26" class="cf-lbl">${esc(lbl)}</text><text y="40" class="cf-city">${esc(city)}</text></g>`;
       const html = `<div class="cf"><svg class="cf-map" viewBox="0 0 ${M.w} ${M.h}" preserveAspectRatio="xMidYMid meet"><path d="${M.land}" class="cf-land"/><path d="${M.borders}" class="cf-borders"/>${dots}
           <path d="${path}" class="cf-route"/><path d="${path}" class="cf-flown" pathLength="1" style="stroke-dasharray:${pct} 1"/>
-          ${end(A, f.fromAbbr === 'HQ' ? 'CREW HQ' : f.fromAbbr, f.from[2], f.prev && f.prev.home.logo, 'from')}${end(B, f.toAbbr, f.to[2], f.next.home.logo, 'to')}
+          ${end(A, f.fromAbbr === 'HQ' ? 'CREW HQ' : f.fromAbbr, eA.edge ? lbl2(f.from[2]) : f.from[2], f.prev && f.prev.home.logo, 'from', eA.edge)}${end(B, f.toAbbr, eB.edge ? lbl2(f.to[2]) : f.to[2], f.next.home.logo, 'to', eB.edge)}
           <g class="cf-plane"><animateMotion dur="2.4s" fill="freeze" calcMode="spline" keySplines=".2 .6 .3 1" keyPoints="${Math.max(0, pct - 0.03).toFixed(3)};${pct.toFixed(3)}" keyTimes="0;1" rotate="auto" path="${path}"/>
             <g transform="translate(-18,-18) scale(.9)"><path d="M38 20c0-1.6-1.6-2.4-3.6-2.4H25L15 3h-4l5 14.6H7L4 13H1l2 7-2 7h3l3-4.6h9L11 37h4l10-14.6h9.4c2 0 3.6-.8 3.6-2.4z" fill="#f4f6fb" stroke="#1b2433" stroke-width="1.2"/></g></g></svg>
-        <div class="cf-info"><small>GROUNDS CREW · IN THE AIR</small><b>${esc(f.fromAbbr === 'HQ' ? 'Branford' : f.from[2])} <i>to</i> ${esc(f.to[2])}</b>
+        <div class="cf-info"><small>GROUNDS CREW · IN THE AIR${f.abroad ? ' · INTERNATIONAL GAME' : ''}</small><b>${esc(f.fromAbbr === 'HQ' ? 'Branford' : f.from[2].split(',')[0])} <i>to</i> ${esc(f.to[2])}</b>
           <div class="cf-row"><span><em>Departed</em>${esc(t(f.depart))}</span><span><em>Lands</em>${esc(t(f.land))}</span><span><em>Time left</em>${hh ? hh + 'h ' : ''}${mm}m</span><span><em>Distance</em>${miles.toLocaleString()} mi</span></div>
           <div class="cf-next"><em>Then</em>30 minutes unloading, an hour getting the field ready, and kickoff: ${esc(bn || gameTxt)}${bn ? ` <span>${esc(gameTxt)}</span>` : ''} at ${esc(t(f.next.date))}</div></div></div>`;
       return { key: 'crewflight', title: pro ? 'Grounds crew en route' : 'The crew is flying in!', html, dur: 14000,
-        line: pro ? `The grounds crew is in the air to ${f.to[2]}, ${miles.toLocaleString()} miles, landing at ${t(f.land)} for ${bn || gameTxt}.` : `Our crew is flying to ${f.to[2]}! They land at ${t(f.land)} and get to work on ${bn || gameTxt}.` };
+        line: f.abroad ? (pro ? `The grounds crew is crossing the ocean: ${miles.toLocaleString()} miles to ${f.to[2]} for ${bn || gameTxt}, landing at ${t(f.land)}.` : `Passports ready! Our crew is flying ${miles.toLocaleString()} miles to ${f.to[2]} for ${bn || gameTxt}!`)
+          : pro ? `The grounds crew is in the air to ${f.to[2]}, ${miles.toLocaleString()} miles, landing at ${t(f.land)} for ${bn || gameTxt}.` : `Our crew is flying to ${f.to[2]}! They land at ${t(f.land)} and get to work on ${bn || gameTxt}.` };
     },
     // ---- bowl season (desk-bowl.js): the NFL playoffs as bowl games, each named for our team with the most players in it
     bowlslate(L) {
