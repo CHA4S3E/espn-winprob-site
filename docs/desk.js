@@ -772,7 +772,7 @@
             return ez(A, 'a') + ez(H, 'h') + (H.logo ? `<img class="fv-mid" src="${esc(H.logo)}" alt="">` : ''); // (and the home team's logo at midfield: whose stadium it is)
           })()}
           ${[10, 20, 30, 40, 50, 40, 30, 20, 10].map((n, i) => `<i class="fv-fnum near" style="left:${fvL((i + 1) * 10)}">${n}</i><i class="fv-fnum far" style="left:${fvL((i + 1) * 10)}">${n}</i>`).join('')}
-          <div class="fv-play"><div class="fv-dvs"></div><div class="fv-evt"></div><div class="fv-hash"></div><div class="fv-red"></div><div class="fv-drive"><i></i></div><div class="fv-fd"></div><div class="fv-los"></div><div class="fv-lgs"></div><div class="fv-gp a"><b>${POST}</b></div><div class="fv-gp h"><b>${POST}</b></div><div class="fv-fly"></div>
+          <div class="fv-play"><div class="fv-dvs"></div><div class="fv-evt"></div><div class="fv-hash"></div><div class="fv-red"></div><div class="fv-drive"><i></i></div><div class="fv-fd"></div><div class="fv-los"></div><div class="fv-lgs"></div>${GOALPOST("a")}${GOALPOST("h")}<div class="fv-fly"></div>
             <div class="fv-pin"><span class="fv-ring"></span><span class="fv-head"><img alt=""></span><span class="fv-pop"></span></div></div>
           </div>
         <div class="fv-wx"></div>
@@ -926,7 +926,12 @@
     { k: 'ez', to: 10, label: 'Painting end zones' }, { k: 'final', to: -1, label: 'Logo, pylons, goalposts' }];
   const STRIPER = '<svg viewBox="0 0 30 24"><rect x="2" y="10" width="16" height="8" rx="2" fill="#f4f6fb" stroke="#1b2433" stroke-width=".8"/><circle cx="6" cy="19.5" r="2.4" fill="#222"/><circle cx="15" cy="19.5" r="2.4" fill="#222"/><path d="M18 12l8-6" stroke="#555" stroke-width="1.4"/><rect x="5" y="4" width="7" height="7" rx="1.6" fill="#ff7a00"/><circle cx="8.5" cy="2.6" r="2.2" fill="#d9a87e"/><path d="M6.3 2.4Q8.5-.8 10.7 2.4Z" fill="#ffd400"/><path d="M4 21h10" stroke="#fff" stroke-width="1.6"/></svg>';
   const PYLON = '<svg viewBox="0 0 8 12"><rect x="1" y="0" width="6" height="12" rx="1" fill="#ff6a00"/><rect x="1" y="4" width="6" height="1.4" fill="#fff"/></svg>';
-  const POST = '<svg viewBox="0 0 30 40"><rect x="14" y="22" width="2.4" height="18" fill="#ffd400"/><rect x="3" y="20" width="24" height="2.4" fill="#ffd400"/><rect x="3" y="2" width="2.2" height="20" fill="#ffd400"/><rect x="24.8" y="2" width="2.2" height="20" fill="#ffd400"/></svg>';
+  // a goalpost as the sideline camera sees it: the padded base outside the end line, the gooseneck curving up into
+  // the crossbar, which runs away across the field -- so the far upright stands higher and further in than the near
+  // one (drawn for the home end; the away end is its mirror image)
+  const GOALPOST = (k) => `<div class="fv-gp ${k}"><b><svg viewBox="0 0 17 58"><g stroke="#ffd400" stroke-width="2.3" stroke-linecap="round" fill="none">
+    <path d="M2.6 1.5 V31.2"/><path d="M2.6 31.2 L8.8 48.6"/><path d="M5.9 40.2 Q6.6 46.4 11.3 48.4 Q13.3 49.2 13.3 50.6"/><path d="M8.8 10.6 V48.6"/></g>
+    <rect x="11" y="49.4" width="4.6" height="8.4" rx="1.3" fill="#6b7280"/><rect x="11" y="49.4" width="1.4" height="8.4" rx=".7" fill="#8b93a1"/></svg></b></div>`;
   const CREW_FIELD_MS = 90 * 60000, CREW_WORK_MS = 60 * 60000; // (the crew's field shows 90 minutes out: 30 of prep, an hour of work)
   const TRUCK = '<svg viewBox="0 0 40 20"><rect x="1" y="3" width="24" height="12" rx="1.5" fill="#f4f6fb"/><rect x="1" y="3" width="24" height="3" fill="#ff7a00"/><path d="M25 7h8l5 5v3H25z" fill="#d63a3a"/><rect x="28" y="8" width="5" height="3.4" rx=".6" fill="#9fd3ff"/><circle cx="8" cy="16" r="2.8" fill="#222"/><circle cx="31" cy="16" r="2.8" fill="#222"/><text x="13" y="12.6" text-anchor="middle" font-size="4.6" font-weight="800" font-family="Barlow Condensed, sans-serif" fill="#1b2433">GROUNDS</text></svg>';
   const CRATE = '<svg viewBox="0 0 10 9"><rect x=".5" y=".5" width="9" height="8" fill="#b98a4e" stroke="#7a5a2e" stroke-width=".7"/><path d="M.5 .5l9 8M9.5 .5l-9 8" stroke="#7a5a2e" stroke-width=".5"/></svg>';
@@ -1010,7 +1015,7 @@
       fv.querySelector('.fv-play').insertAdjacentHTML('afterbegin', `<div class="fv-crew"><div class="cw-fresh"></div><div class="cw-ghost a"></div><div class="cw-ghost h"></div>
         ${cw('paint pa', 42, 93, WORKER(ROLLER))}${cw('paint ph', 58, 93, WORKER(ROLLER))}${cw('mow', 40, 92, MOWER)}${cw('wheel', 60, 93, WORKER(MWHEEL))}
         ${cw('truck', 50, 97, TRUCK)}${cw('crate c1', 30, 90, CRATE)}${cw('crate c2', 70, 90, CRATE)}${cw('crate c3', 14, 90, CRATE)}${[[9.5, 4], [9.5, 96], [90.5, 4], [90.5, 96]].map(([x, y]) => cw('cone ' + (x < 50 ? 'gL' : 'gR'), x, y, CONE)).join('')}
-        ${cw('striper', 8.33, 50, STRIPER)}${[[8.33, 1], [8.33, 99], [91.67, 1], [91.67, 99]].map(([x, y], i) => cw('pylon py' + i, x, y, PYLON)).join('')}${cw('post pa', 0.4, 50, POST)}${cw('post ph', 99.6, 50, POST)}${cw('sign gL', 12.5, 50, SIGN)}${cw('sign gR', 87.5, 50, SIGN)}${['k1', 'k2', 'k3'].map((k, i) => cw('hand ' + k, 47 + i * 3, 93, HAND)).join('')}</div>`); }
+        ${cw('striper', 8.33, 50, STRIPER)}${[[8.33, 1], [8.33, 99], [91.67, 1], [91.67, 99]].map(([x, y], i) => cw('pylon py' + i, x, y, PYLON)).join('')}${cw('sign gL', 12.5, 50, SIGN)}${cw('sign gR', 87.5, 50, SIGN)}${['k1', 'k2', 'k3'].map((k, i) => cw('hand ' + k, 47 + i * 3, 93, HAND)).join('')}</div>`); }
     // the crew's 90 minutes, in stages (minutes before kickoff): arrive and unload 90-75, mow 75-60, freshen the lines
     // and numbers 60-35, paint the end zones 35-10, then the midfield logo, pylons and goalposts; the truck leaves at kickoff
     // a short gap after the last game squeezes the hour and a half into whatever time there is (at least 15 minutes);
@@ -1046,7 +1051,7 @@
     if (st.k === 'lines' && !going) place('.cw.wheel', 8.333 + pl * 83.33 + 4, 30, { walk: pl < 1 }); else if (st.k === 'final' && !going && pf > 0) place('.cw.wheel', 97.5, 58, { still: true }); else idle('.cw.wheel', 4);
     fv.querySelectorAll('.fv-fnum').forEach((n) => n.classList.toggle('fresh', parseFloat(n.style.left) <= 8.333 + pl * 83.33 + 0.5));
     fv.querySelectorAll('.cw.pylon').forEach((e, i) => { e.style.transform = `scale(${clamp1(pf * 2.2 - i * 0.3)})`; });
-    fv.querySelectorAll('.cw.post').forEach((e, i) => { e.style.setProperty('--rise', clamp1(pf * 1.6 - 0.4 - i * 0.2).toFixed(3)); });
+    fv.style.setProperty('--rise-a', clamp1(pf * 1.6 - 0.4).toFixed(3)); fv.style.setProperty('--rise-h', clamp1(pf * 1.6 - 0.6).toFixed(3)); // (the goalposts go up)
     fv.style.setProperty('--pp', pct + '%'); fv.style.setProperty('--pq', String(pq));
     // the end-zone painters walk down their end zones rolling paint
     for (const [k, x, i] of [['pa', 4.17, 0], ['ph', 95.83, 5]]) {

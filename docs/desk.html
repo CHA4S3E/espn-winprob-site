@@ -974,7 +974,6 @@ html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart
 .fv.nextup .cw.wheel { animation: none; } .fv.nextup:not(.st-lines) .cw.wheel svg, .fv.nextup:not(.st-lines) .cw .whl { animation-play-state: paused; } .fv.nextup .cw.wheel svg { animation: none; }
 .cw.striper { display: none; } .cw.striper > b { left: -15px; width: 30px; height: 24px; } .fv.st-lines .cw.striper { display: block; } .fv.st-lines .cw.striper > b { animation: cwRows 2.6s ease-in-out infinite alternate; }
 .cw.pylon { transform: scale(0); transition: transform .8s cubic-bezier(.2,1.4,.4,1); } .cw.pylon > b { left: -3px; width: 6px; height: 9px; }
-.cw.post > b { left: -15px; width: 30px; height: 40px; transform-origin: 50% 100%; transform: rotateX(-38deg) scaleY(var(--rise, 0)); transition: transform 1s cubic-bezier(.2,1.3,.4,1); }
 .fv.nextup:not(.st-ez) .cw.paint svg { animation: none; }
 /* the crew at work: everyone glides to where the 15-second refresh puts them, at walking pace */
 .fv.nextup .cw.mv { left: 0; top: 0; transform: translate(calc(var(--x, 50) * var(--cwW, 500px) / 100), calc(var(--y, 50) * var(--cwH, 176px) / 100)); transition: transform 15s linear, opacity 1.6s; will-change: transform; }
@@ -992,15 +991,17 @@ html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart
 .fv.nextup .cw.wheel:not(.walk) .whl { animation-play-state: paused; }
 .fv.going .cw.mow > b, .fv.going .cw.striper > b { animation: none; }
 /* goalposts at each back line, standing up off the turf; on a kick they light up (good) or shudder (no good) */
-.fv-gp { position: absolute; top: 50%; width: 0; height: 0; transform-style: preserve-3d; pointer-events: none; z-index: 2; } .fv-gp.a { left: 0.4%; } .fv-gp.h { left: 99.6%; }
-.fv-gp > b { position: absolute; bottom: 0; left: -15px; width: 30px; height: 40px; transform-origin: 50% 100%; transform: rotateX(-38deg); display: block; } .fv-gp svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.fv.nextup .fv-gp { display: none; } /* (before kickoff the crew puts them up) */
+.fv-gp { position: absolute; top: 50%; width: 0; height: 0; transform-style: preserve-3d; pointer-events: none; z-index: 2; } .fv-gp.a { left: -0.9%; } .fv-gp.h { left: 100.9%; }
+.fv-gp > b { position: absolute; bottom: 0; left: -17.2px; width: 22px; height: 75px; display: block; transform-origin: 17.2px 100%; transform: rotateX(-38deg); }
+.fv-gp.a > b { left: -4.8px; transform-origin: 4.8px 100%; } .fv-gp.a svg { transform: scaleX(-1); } /* (the pad sits right on the anchor at both ends) */
+.fv-gp svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.fv.nextup .fv-gp.a > b { transform: rotateX(-38deg) scaleY(var(--rise-a, 0)); transition: transform 1s cubic-bezier(.2,1.3,.4,1); } .fv.nextup .fv-gp.h > b { transform: rotateX(-38deg) scaleY(var(--rise-h, 0)); transition: transform 1s cubic-bezier(.2,1.3,.4,1); } /* (the crew puts them up) */
 .fy-upr { display: none; }
 .fv-play:has(.fy-upr.a.good) .fv-gp.a svg, .fv-play:has(.fy-upr.h.good) .fv-gp.h svg { animation: gpGood .45s ease-in-out 1.35s 4 alternate; }
 .fv-play:has(.fy-upr.pat.a.good) .fv-gp.a svg, .fv-play:has(.fy-upr.pat.h.good) .fv-gp.h svg { animation-delay: 1.05s; }
-.fv-play:has(.fy-upr.a.miss) .fv-gp.a > b, .fv-play:has(.fy-upr.h.miss) .fv-gp.h > b { animation: gpMiss .12s linear 1.35s 6 alternate; }
-@keyframes gpGood { to { filter: drop-shadow(0 0 4px #ffd400) drop-shadow(0 0 10px #ffd400) brightness(1.4); } }
-@keyframes gpMiss { from { transform: rotateX(-38deg) rotate(-2.5deg); } to { transform: rotateX(-38deg) rotate(2.5deg); } }
+.fv-play:has(.fy-upr.a.miss) .fv-gp.a, .fv-play:has(.fy-upr.h.miss) .fv-gp.h { animation: gpMiss .12s linear 1.35s 6 alternate; }
+@keyframes gpGood { to { filter: brightness(1.5) drop-shadow(0 0 3px #ffd400); } }
+@keyframes gpMiss { from { translate: -1.5px 0; } to { translate: 1.5px 0; } }
 .fv-crew .cw.sign, .fv-crew .cw.cone, .cw-ghost { transition: opacity 1.4s; }
 /* the field: tilted turf in perspective */
 .fv-stage { position: relative; height: 156px; perspective: 560px; perspective-origin: 50% 0%; }
@@ -1531,6 +1532,6 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=185"></script>
+<script src="desk.js?v=188"></script>
 </body>
 </html>
