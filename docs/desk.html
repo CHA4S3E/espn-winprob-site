@@ -946,6 +946,14 @@ html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart
 .fv-stage { position: relative; height: 156px; perspective: 560px; perspective-origin: 50% 0%; }
 .fv-turf { position: absolute; left: 2%; right: 2%; top: -26px; height: 176px; transform: rotateX(38deg); transform-origin: 50% 100%; transform-style: preserve-3d; border-radius: 8px; /* (no overflow clip: it would flatten the pin standing up off the turf) */
   background: repeating-linear-gradient(90deg, #2d7a3c 0 4.1667%, #276e35 4.1667% 8.333%); box-shadow: 0 18px 30px rgba(0,0,0,.45), inset 0 0 0 2px rgba(255,255,255,.55); }
+/* a snow game: the turf under a white blanket (faint streaks where it's been brushed and trampled), the yard lines,
+   hash marks and numbers cleared to the grass, the end zones dusted over, the midfield logo cleared */
+.fv.snow .fv-turf { background: repeating-linear-gradient(90deg, rgba(255,255,255,.55) 0 1px, transparent 1px 3px), repeating-linear-gradient(0deg, rgba(196,206,220,.28) 0 1px, transparent 1px 5px), linear-gradient(180deg, #f1f4f8, #e2e8ef); }
+.fv.snow .fv-play::before { background: repeating-linear-gradient(90deg, rgba(104,148,74,.9) 0 2px, transparent 2px 5%, rgba(104,148,74,.55) 5% calc(5% + 1px), transparent calc(5% + 1px) 10%); }
+.fv.snow .fv-hash { background: repeating-linear-gradient(90deg, rgba(104,148,74,.8) 0 1px, transparent 1px 1%); }
+.fv.snow .fv-fnum { color: #f4f7fa; background: #6c9650; padding: 1px 3px 0; border-radius: 2px; text-shadow: none; box-shadow: 0 0 0 1.5px #6c9650; }
+.fv.snow .fv-ez::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: repeating-linear-gradient(90deg, rgba(255,255,255,.35) 0 1px, transparent 1px 3px), rgba(238,242,247,.55); }
+.fv.snow .fv-mid { opacity: .8; filter: drop-shadow(0 0 3px #6c9650); }
 /* the yard numbers painted on the turf: the near row upright, the far row upside down, like a real field */
 .fv-fnum { position: absolute; transform: translateX(-50%); font: 800 13px/1 'Barlow Condensed', sans-serif; letter-spacing: .04em; color: rgba(255,255,255,.78); text-shadow: 0 1px 1px rgba(0,0,0,.25); pointer-events: none; }
 .fv-fnum.near { top: 76%; } .fv-fnum.far { top: 12%; transform: translateX(-50%) rotate(180deg); }
@@ -1461,6 +1469,6 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=166"></script>
+<script src="desk.js?v=167"></script>
 </body>
 </html>
