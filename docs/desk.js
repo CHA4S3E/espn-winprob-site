@@ -4352,6 +4352,15 @@
     let hideUi = 0;
     const showUi = (ms) => { document.body.classList.add('ui'); clearTimeout(hideUi); hideUi = setTimeout(() => document.body.classList.remove('ui'), ms); };
     addEventListener('mousemove', () => showUi(2500));
+    // the controls box: put away for good with Hide (remembered on this device); H or a double-click brings it back.
+    // A click on any of its buttons lets go of focus, so the box fades on its own afterwards.
+    const setNoCtl = (on) => { document.body.classList.toggle('noctl', on); try { localStorage.setItem('deskHideControls', on ? '1' : ''); } catch (e) { /* private mode */ } if (!on) showUi(4000); };
+    try { if (localStorage.getItem('deskHideControls') === '1') document.body.classList.add('noctl'); } catch (e) { /* private mode */ }
+    $('btnHideUi').addEventListener('click', () => setNoCtl(true));
+    addEventListener('keydown', (e) => { if ((e.key === 'h' || e.key === 'H') && !e.ctrlKey && !e.metaKey && !e.altKey && !/input|select|textarea/i.test((e.target && e.target.tagName) || '')) setNoCtl(!document.body.classList.contains('noctl')); });
+    addEventListener('dblclick', () => { if (document.body.classList.contains('noctl')) setNoCtl(false); });
+    { let lastTap = 0; addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') return; const t = Date.now(); if (t - lastTap < 350 && document.body.classList.contains('noctl')) setNoCtl(false); lastTap = t; }, { passive: true }); } // (a double-tap, on phones and tablets)
+    $('controls').addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('button'); if (b && e.detail > 0) b.blur(); });
     addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') showUi(5000); }, { passive: true }); // (phones and tablets: a tap shows them)
     D.on(onEvent);
     D.__emit = onEvent;

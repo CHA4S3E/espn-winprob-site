@@ -287,7 +287,8 @@ table.st .mv-up { color: var(--good); font-weight: 800; } table.st .mv-dn { colo
 
 /* ---- controls (appear on mouse move, or a tap) ---- */
 #controls { position: fixed; right: 18px; top: 18px; z-index: 50; display: flex; gap: 8px; align-items: center; padding: 8px; border-radius: 12px; background: rgba(0,0,0,.7); color: #fff; font: 600 14px 'Inter', sans-serif; opacity: 0; transition: opacity .3s; }
-body.ui #controls, #controls:focus-within { opacity: 1; }
+body.ui #controls, #controls:has(:focus-visible) { opacity: 1; } /* (keyboard focus keeps it up; a mouse click no longer does -- the clicked button kept focus and the box never faded) */
+body.noctl #controls { display: none; } /* (hidden: H or a double-click brings it back) */
 #controls button, #controls select { font: inherit; color: #fff; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.25); border-radius: 8px; padding: 7px 12px; cursor: pointer; }
 #controls input[type=range] { width: 90px; }
 #soundGate { position: fixed; left: 50%; top: 22px; transform: translateX(-50%); z-index: 60; padding: 18px 30px; border-radius: 999px; border: 0; cursor: pointer; font: 800 24px 'Inter', sans-serif; background: #fff; color: #000; box-shadow: 0 10px 40px rgba(0,0,0,.5); animation: pulse 2s infinite; }
@@ -1451,6 +1452,7 @@ html[data-lite] #tickerRun { will-change: auto; }
   <select id="studioLock" aria-label="Studio"><option value="auto">Both studios</option></select>
   <button id="btnDemo" type="button" title="Play a sample breaking story">▶ Demo</button>
   <button id="btnFull" type="button">⛶ Full screen</button>
+  <button id="btnHideUi" type="button" title="Hide these controls (press H or double-click to bring them back)">▾ Hide</button>
   <a href="index.html" style="color:#fff;text-decoration:none;padding:7px 10px">✕</a>
 </div>
 <script src="config.js"></script>
@@ -1469,6 +1471,6 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=167"></script>
+<script src="desk.js?v=168"></script>
 </body>
 </html>
