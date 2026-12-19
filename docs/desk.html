@@ -925,7 +925,7 @@ html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart
 .bw-row > div { display: grid; min-width: 0; } .bw-row > div b { font: 800 19px/1.1 var(--font-head); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .bw-row > div span { font: 600 13px var(--font-body); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bw-row em { font: 700 12px var(--font-body); font-style: normal; color: var(--muted); letter-spacing: .04em; } .bw-row .pts { font: 800 26px var(--font-head); font-variant-numeric: tabular-nums; min-width: 2.6em; text-align: right; }
 .bw-row:first-child { background: color-mix(in srgb, var(--c) 20%, var(--panel-2)); }
-.fv.bowl .fv-td i { display: none; }
+.fv.bowl .fv-td i { display: none; } .fv.fg .fv-td i { display: none; } /* (a field goal's points are in already: no pending tag) */
 .bw-vs { display: flex; align-items: center; gap: 10px; } .bw-vs > i { font: italic 800 14px var(--font-body); color: var(--muted); }
 .bw-side { display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 5px; border-radius: 999px; background: color-mix(in srgb, var(--c) 26%, var(--panel)); } .bw-side .ic { width: 34px; height: 34px; font-size: 24px; }
 .bw-side > div { display: grid; line-height: 1.1; } .bw-side b { font: 800 16px var(--font-head); white-space: nowrap; } .bw-side span { font: 600 12px var(--font-body); color: var(--muted); } .bw-side em { font: 800 20px var(--font-head); font-style: normal; margin-left: 4px; }
@@ -1113,7 +1113,7 @@ html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart
 .fy-burst.ring::before { content: ''; position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%; border: 3px solid #ff4d5e; animation: fyRing .9s ease-out var(--dl) both; }
 @keyframes fyPop { 0% { opacity: 0; transform: translateX(-50%) rotateX(-38deg) scale(.4); } 14% { opacity: 1; transform: translateX(-50%) rotateX(-38deg) scale(1.12); } 22% { transform: translateX(-50%) rotateX(-38deg) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateX(-50%) rotateX(-38deg) translateY(-8px); } }
 @keyframes fyRing { from { transform: scale(.2); opacity: 1; } to { transform: scale(2.2); opacity: 0; } }
-html[data-lite] .fy, html[data-lite] .fy-run { display: none; } html[data-lite] .fy-burst b { animation-duration: 2.6s; }
+/* (lite: the kicks, passes and runs still play out -- only their glow goes, the costly part) */ html[data-lite] .fy path { filter: none; } html[data-lite] .fy-run { box-shadow: none; } html[data-lite] .fy-burst b { animation-duration: 2.6s; }
 .sb.cons { position: relative; } .sb .sb-cons { position: absolute; top: 6px; right: 10px; font: 800 10px var(--font-body); font-style: normal; letter-spacing: .12em; color: var(--muted); }
 
 .fv-pts { display: flex; align-items: center; gap: 7px; min-width: 0; white-space: nowrap; overflow: hidden; font: 600 12px var(--font-body); } .fv-pts > em { font-style: normal; color: var(--muted); }
@@ -1532,6 +1532,6 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=188"></script>
+<script src="desk.js?v=190"></script>
 </body>
 </html>

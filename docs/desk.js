@@ -331,8 +331,8 @@
       if (g.state !== 'in') { liveSeen.delete(g.id); continue; }
       const s = g.situation, d = byGame.get(g.id), prev = liveSeen.get(g.id);
       const offAbbr = s && s.poss ? proKey((s.poss === 'home' ? g.home : g.away).abbr) : prev ? prev.off : null;
-      const now = { off: offAbbr, red: d ? d.red : !!(s && s.red), hs: g.home.score, as: g.away.score, playId: s ? s.playId : prev && prev.playId, list: d ? d.offP : [], redzone: false, door: false };
-      if (prev && prev.off === now.off) { now.redzone = prev.redzone; now.door = prev.door; now.startX = prev.startX; if (!now.list.length) now.list = prev.list; }
+      const now = { off: offAbbr, red: d ? d.red : !!(s && s.red), hs: g.home.score, as: g.away.score, playId: s ? s.playId : prev && prev.playId, list: d ? d.offP : [], redzone: false, door: false, toGo: d && d.toGo != null ? d.toGo : null };
+      if (prev && prev.off === now.off) { now.redzone = prev.redzone; now.door = prev.door; now.startX = prev.startX; if (!now.list.length) now.list = prev.list; if (now.toGo == null) now.toGo = prev.toGo; }
       if (d && now.startX == null) now.startX = fvX(d); // (where this drive started, for the field view's arrow)
       // a touchdown on the scoreboard (a jump of 6 to 9): our players on that team get a "points pending" row in
       // On the field until the poller's points for them arrive -- the poller itself runs as always
@@ -352,6 +352,21 @@
         const who = named.length ? named : defensive ? dst : [];
         if (!who.length) continue; // (not one of ours: it doesn't matter to anyone here)
         pendingTd.set(g.id + '|' + team.abbr, { g, team, at: Date.now(), named: true, who: who.map((x) => ({ L: x.L, teamId: x.teamId, p: x.p, pts0: Number(x.p.pts) || 0 })) });
+      }
+      // a field goal on the scoreboard (a jump of exactly 3) in a game with any of ours: it takes the field for a few
+      // seconds -- the kick at the uprights and a banner. The drive it ends drops out of the live drives at once, and
+      // by the next refresh the feed's last play is often the kickoff, so it's caught here from the score instead
+      if (prev && ourPlayers().has(proKey(g.home.abbr)) + ourPlayers().has(proKey(g.away.abbr))) for (const [team, before, after] of [[g.home, prev.hs, g.home.score], [g.away, prev.as, g.away.score]]) {
+        if (after - before !== 3) continue;
+        let text = String((s && s.last) || '');
+        if (!/field goal/i.test(text) && D.driveDetail) { const v = await D.driveDetail(g.id, true), sc = v && v.scoring; if (sc && /field goal/i.test(sc.text + ' ' + (sc.type || ''))) text = sc.text; }
+        // (the distance: from the play, else from where the drive last had the ball -- the kick is 17 yards behind the goal line)
+        const P = /field goal/i.test(text) ? readPlay(text) : null, home = team === g.home, yds = P && P.fg ? Number(P.fg) : prev.off === proKey(team.abbr) && prev.toGo != null ? prev.toGo + 17 : null;
+        const ks = (ourPlayers().get(proKey(team.abbr)) || []).filter((x) => x.p.pos === 'K'), last = (n) => String(n || '').split(' ').slice(-1)[0];
+        const kicker = (P && P.a) || (ks[0] && ks[0].p.n) || '';
+        pendingFg.set(String(g.id), { g, team, at: Date.now(), yds, kicker, who: ks.filter((x) => !kicker || last(x.p.n) && kicker.includes(last(x.p.n))),
+          text: P ? text : `${kicker ? kicker.split(' ')[0][0] + '.' + kicker.split(' ').slice(-1)[0] : 'K.Kicker'} ${yds || 30} yard field goal is GOOD`, // (the feed's own style, 'C.Little', so it reads as a kick)
+           x0: yds ? (home ? yds - 17 : 117 - yds) : (home ? 15 : 85) }); // (the snap: 17 yards behind the kick's distance)
       }
       // how a red-zone trip by our players ended: a field goal instead of a touchdown, or nothing at all
       if (prev && prev.red && prev.off && prev.list.length && (now.off !== prev.off || !now.red)) {
@@ -421,6 +436,8 @@
     const fresh = recent.find(poTd) || recent.find((t) => !onPO || String(t.g.id) === String(fvPick && fvPick.id));
     // 1. a touchdown by one of ours takes the field for its 25 seconds; after it, the best drive is picked afresh
     if (fresh) { fvPick = { id: fresh.g.id, at: 0 }; return { g: fresh.g, d: drives.find((x) => x.g.id === fresh.g.id) || null, td: fresh }; }
+    // 1b. a field goal in a game with ours: its few seconds (the kick, the banner), then back to the drives
+    const fg = recentFgs()[0]; if (fg) { const g = D.nfl.games.find((x) => String(x.id) === String(fg.g.id)) || fg.g; fvPick = { id: g.id, at: 0 }; return { g, d: null, td: null, fg }; }
     if (!drives.length) { if (tds[0]) return { g: tds[0].g, d: null, td: tds[0] }; const h = halfGame(); return h ? { g: h, d: null, td: null, half: h.state === 'post' ? 'final' : /half/i.test(h.detail || '') ? 'half' : false } : null; }
     // 2. the drive with the most impact; the one on screen keeps the field unless another clearly beats it (1.4x)
     // once it's had 20 seconds -- or right away when another's matchup is on the line and this one's isn't
@@ -783,7 +800,7 @@
   }
   function fieldCard(drives, tds = []) {
     const pk = pickField(drives, tds), body = $('otherBody'); if (!pk) return;
-    const { g, d, td, half } = pk, s2 = g.situation || {}, off = d ? d.off : td ? td.team : g.home;
+    const { g, d, td, half, fg } = pk, s2 = g.situation || {}, off = d ? d.off : td ? td.team : fg ? fg.team : g.home;
     // (a scoreboard refresh brings a fresh game without the drive feed: put the last one back until the next arrives)
     if (g.situation && !g.situation.detail && lastDet.has(String(g.id))) g.situation.detail = lastDet.get(String(g.id));
     let fv = body.querySelector('.fv');
@@ -845,8 +862,13 @@
       }
     } else fv.classList.add('nod');
     // a touchdown: the banner sweeps across (then stays as a smaller tag until the points come through)
-    fv.classList.toggle('td', !!td); fv.classList.toggle('tdbig', !!(td && Date.now() - td.at < 25000));
-    if (!td || fv.dataset.td !== String(td.at)) { fv.dataset.td = td ? String(td.at) : ''; fv.classList.remove('tdseen'); }
+    const sc = td || fg; // (a field goal gets the same banner, gold, without the points-pending tag)
+    fv.classList.toggle('td', !!sc); fv.classList.toggle('fg', !!fg && !td); fv.classList.toggle('tdbig', !!(sc && Date.now() - sc.at < (td ? 25000 : FG_HOLD)));
+    if (!sc || fv.dataset.td !== String(sc.at)) { fv.dataset.td = sc ? String(sc.at) : ''; fv.classList.remove('tdseen'); }
+    if (q('.fv-td b').textContent !== (fg && !td ? 'FIELD GOAL' : 'TOUCHDOWN')) q('.fv-td b').textContent = fg && !td ? 'FIELD GOAL' : 'TOUCHDOWN';
+    if (fg && !td) { fv.style.setProperty('--tc', fg.team.color || '#b8860b'); fv.classList.toggle('tdh', proKey(fg.team.abbr) === proKey(g.home.abbr));
+      const fw = `${fg.team.abbr}${fg.kicker ? ' · ' + fg.kicker : ''}${fg.yds ? ' · ' + fg.yds + ' yds' : ''}${fg.who.length ? ' → ' + listTxt(whoTeams(fg.who), 2) : ''}`; if (q('.fv-td-who').textContent !== fw) q('.fv-td-who').textContent = fw;
+      if (s2.playId) fv.dataset.fxp = s2.playId; /* (the feed's own play for it -- or the kickoff after -- isn't acted out over the kick) */ if (fv.dataset.fgx !== String(fg.at)) { fv.dataset.fgx = String(fg.at); try { playFx(fv, g, { last: fg.text, playId: 'fg' + fg.at }, fg.x0, null, fg.team.abbr, false); } catch (e) { /* (a kick we can't draw isn't drawn) */ } } }
     if (td) { fv.style.setProperty('--tc', td.team.color || '#e11d2e'); fv.classList.toggle('tdh', proKey(td.team.abbr) === proKey(g.home.abbr));
       const tw = `${td.team.abbr}${td.named ? ' · ' + listTxt([...new Set(td.who.map((w) => w.p.n))], 2) : ''} → ${listTxt(whoTeams(td.who), 2)}`; if (q('.fv-td-who').textContent !== tw) q('.fv-td-who').textContent = tw; }
     // each new play, acted out on the field: the ball's flight, the punt, the kick at the uprights, the big play
@@ -855,7 +877,7 @@
     fv.dataset.dd = d ? d.dd || '' : '';
     // between drives (no ball in the feed): say what's next instead of naming a team with the ball
     if (!d && !td && !half) { const lk = readPlay(s2.last || '').kind; q('.fv-logo').style.visibility = 'hidden'; q('.fv-dd').textContent = ''; q('.fv-spot').textContent = `${g.away.abbr} ${g.away.score} · ${g.home.score} ${g.home.abbr}`;
-      q('.fv-ball').textContent = /INTERCEPTED|FUMBLE|FG MISSED/.test(lk) || /turnover on downs/i.test(s2.last || '') ? 'Turnover' : /FIELD GOAL|EXTRA POINT|TOUCHDOWN|TWO-POINT/.test(lk) ? 'Kickoff next' : lk === 'PUNT' ? 'Punt return' : lk === 'SAFETY' ? 'Free kick next' : 'Between plays'; }
+      q('.fv-ball').textContent = fg ? 'Kickoff next' : /INTERCEPTED|FUMBLE|FG MISSED/.test(lk) || /turnover on downs/i.test(s2.last || '') ? 'Turnover' : /FIELD GOAL|EXTRA POINT|TOUCHDOWN|TWO-POINT/.test(lk) ? 'Kickoff next' : lk === 'PUNT' ? 'Punt return' : lk === 'SAFETY' ? 'Free kick next' : 'Between plays'; }
     // halftime: the score in the middle of the field, and who of ours is in this game for the second half
     // an interception: the throw, the pick, the return -- and what it cost (and paid) our fantasy teams
     const intP = !d && !td && !half ? driveEnd(g, s2.last, fv.dataset.off, fv.dataset.los) : null;
@@ -1113,7 +1135,8 @@
   }
   let lastDrives = null, lastDrivesAt = 0;
   // touchdowns seen on the live scoreboard whose fantasy points haven't come through yet
-  const pendingTd = new Map();
+  const pendingTd = new Map(), pendingFg = new Map(); const FG_HOLD = 14000;
+  const recentFgs = () => { const now = Date.now(); for (const [k, f] of pendingFg) if (now - f.at > FG_HOLD) pendingFg.delete(k); return [...pendingFg.values()].sort((a, b) => b.at - a.at); };
   function pendingTds() {
     for (const [k, t] of pendingTd) {
       // done once one of its players' points has moved (the poller caught up), or after 5 minutes
@@ -1158,7 +1181,7 @@
       const pend = new Set(pendingTds().map((t) => String(t.g.id))), cur = (d) => D.nfl.games.find((x) => String(x.id) === String(d.g.id));
       drives = lastDrives.filter((d) => { const g = cur(d); return !pend.has(String(d.g.id)) && (!g || g.state === 'in') && (!g || g.home.score + g.away.score === d.g.home.score + d.g.away.score)
         && (!g || !g.situation || !driveOver(g.situation.last, d.off.abbr)); }); }
-    const tds = pendingTds(), field = drives.length > 0 || tds.length > 0 || !!halfGame();
+    const tds = pendingTds(), field = drives.length > 0 || tds.length > 0 || recentFgs().length > 0 || !!halfGame();
     // a league whose season is over while this one still plays: its champions take this card whenever no game is live
     const doneL = lock === 'auto' ? leagues.find((L) => L !== cur && sidelined(L)) : null;
     // between games: the next one with our players, kicking off within the hour, its field being got ready
@@ -4641,7 +4664,7 @@
     // while our players are on the field, the NFL side (ball, field position, red zone, how drives end) is checked
     // every 5 s straight from ESPN's live scoreboard -- the fantasy points still come with the regular refresh
     // (ESPN's scoreboard beat Sleeper's feed by 6-8 s on every change in a live test; the lag was our own timer)
-    setInterval(async () => { if (document.hidden || !D.nfl.games.some((g) => g.state === 'in') || !liveDrives().length) return;
+    setInterval(async () => { if (document.hidden || !D.nfl.games.some((g) => g.state === 'in') || (!liveDrives().length && !fvPick)) return; // (between drives too: a field goal ends one, and its play is gone from the feed within seconds)
       try { await D.refreshNfl(); await liveTick(); renderSide(); } catch (e) { /* the regular refresh catches up */ } }, 5000);
     setInterval(() => { renderTop(); renderSide(); }, 15000);
 
