@@ -892,6 +892,7 @@
       lastDet.set(String(g.id), v);
       if (v.plays && g.situation && (!g.situation.detail || g.situation.detail !== v)) { const had = g.situation.detail; g.situation.detail = v; if (!half) driveSegs(fv, g, d); if (!half && d && (!had || had.playId !== v.playId)) { const dp = drivePoints(g, d); setHTML(q('.fv-pts'), `<span class="fv-kind k-drive">THIS DRIVE</span>${dp.length ? ptsPills(dp.map((r) => ({ t: r.t, L: r.L, who: [...r.who].join(', '), pts: r.pts, pend: r.pend })), 3) : '<em class="fv-none">no fantasy points for our teams yet</em>'}`); } } if (half && first) fieldCard(drives, tds); /* (once, for the halftime tally: not again, or it would loop) */ }).catch(() => {});
     // the game's weather, falling on the field
+    fv.classList.toggle('snow', wxKind(g.weather) === 'snow'); // (a snow game: the field under snow, lines and numbers cleared)
     if (window.DeskFx && DeskFx.weather) DeskFx.weather(wxKind(g.weather), q('.fv-wx'));
   }
   // Between games: the next game with our players, kicking off within the hour (none live meanwhile)
@@ -938,6 +939,7 @@
     const by = new Map(); for (const r of rows) { const k = r.L.id + '|' + r.t.name; if (!by.has(k)) by.set(k, { t: r.t, L: r.L, who: [], n: 0 }); by.get(k).who.push(r.who); by.get(k).n++; }
     const tm = [...by.values()].sort((a, b) => b.n - a.n);
     setHTML(q('.fv-pts'), tm.length ? `<span class="fv-kind">SUITING UP</span>${tm.slice(0, 3).map((x) => `<span class="fv-chip" style="--cc:${esc(x.t.color)}"><span title="${esc(x.t.name)}">${icon(x.t)}</span><em class="pl">${esc(listTxt([...new Set(x.who)], 2))}</em></span>`).join('')}${tm.length > 3 ? `<em>+${tm.length - 3}</em>` : ''}` : '');
+    fv.classList.toggle('snow', wxKind(g.weather) === 'snow'); // (a snow game: the field under snow, lines and numbers cleared)
     if (window.DeskFx && DeskFx.weather) DeskFx.weather(wxKind(g.weather), q('.fv-wx'));
   }
   let lastDrives = null, lastDrivesAt = 0;
