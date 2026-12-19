@@ -1,7 +1,8 @@
 // outlook.js -- Season Outlook page (replaces Playoff Race).
 //
 // The first block below (config, paging, Power Ratings, standings, color
-// helpers, lastCompletedWeek) is duplicated from playoff-race.js / standings.js,
+// helpers, lastCompletedWeek) is duplicated from standings.js (standings
+// themselves come from the shared standings-core.js),
 // the same cross-file-duplication convention every standalone page on this
 // site follows. Everything after it is new.
 
@@ -15,8 +16,10 @@ const sb = window.supabase.createClient(url, anonKey);
 
 const PAGE_SIZE = 1000;
 async function fetchAllRows(buildQuery) {
+  // (a page that fails -- Supabase sometimes answers a heavy read with a 500 -- is tried twice more before giving up)
+  const tryQuery = async (from, to) => { for (let a = 0; ; a++) { const r = await buildQuery(from, to); if (!r.error || a >= 2) return r; await new Promise((res) => setTimeout(res, 700 * (a + 1))); } };
   // First page alone, then further pages in parallel batches.
-  const first = await buildQuery(0, PAGE_SIZE - 1);
+  const first = await tryQuery(0, PAGE_SIZE - 1);
   if (first.error) throw first.error;
   let all = first.data || [];
   if (all.length < PAGE_SIZE) return all;
@@ -27,7 +30,7 @@ async function fetchAllRows(buildQuery) {
     const results = await Promise.all(
       Array.from({ length: BATCH }, (_, i) => {
         const from = (page + i) * PAGE_SIZE;
-        return buildQuery(from, from + PAGE_SIZE - 1);
+        return tryQuery(from, from + PAGE_SIZE - 1);
       })
     );
     let done = false;
@@ -90,57 +93,7 @@ function extractPregameWinProb(rows) {
   return result;
 }
 
-function computeStandings(rows, teamInfoMap, throughWeek) {
-  const latestByKey = new Map();
-  for (const r of rows) {
-    if (throughWeek != null && r.week > throughWeek) continue;
-    const key = `${r.year}|${r.week}|${r.matchup_id}|${r.team_id}`;
-    const existing = latestByKey.get(key);
-    if (!existing || new Date(r.ts) > new Date(existing.ts)) latestByKey.set(key, r);
-  }
-
-  const matchupGroups = new Map();
-  for (const r of latestByKey.values()) {
-    const mKey = `${r.year}|${r.week}|${r.matchup_id}`;
-    if (!matchupGroups.has(mKey)) matchupGroups.set(mKey, []);
-    matchupGroups.get(mKey).push(r);
-  }
-
-  const records = new Map();
-  function getRecord(teamId) {
-    if (!records.has(teamId)) records.set(teamId, { wins: 0, losses: 0, ties: 0, pointsFor: 0, pointsAgainst: 0 });
-    return records.get(teamId);
-  }
-
-  for (const sides of matchupGroups.values()) {
-    if (sides.length !== 2) continue;
-    const [a, b] = sides;
-    if (!a.all_starters_done || !b.all_starters_done) continue;
-    const recA = getRecord(a.team_id), recB = getRecord(b.team_id);
-    recA.pointsFor += a.actual_score; recA.pointsAgainst += b.actual_score;
-    recB.pointsFor += b.actual_score; recB.pointsAgainst += a.actual_score;
-    if (a.actual_score > b.actual_score) { recA.wins++; recB.losses++; }
-    else if (b.actual_score > a.actual_score) { recB.wins++; recA.losses++; }
-    else { recA.ties++; recB.ties++; }
-  }
-
-  const standings = [];
-  for (const [teamId, rec] of records) {
-    const gamesPlayed = rec.wins + rec.losses + rec.ties;
-    const winPct = gamesPlayed ? (rec.wins + rec.ties * 0.5) / gamesPlayed : 0;
-    standings.push({
-      teamId, team: teamInfoMap[teamId] || { name: 'Unknown', color: '#888' },
-      wins: rec.wins, losses: rec.losses, ties: rec.ties, winPct,
-      pointsFor: rec.pointsFor, pointsAgainst: rec.pointsAgainst,
-    });
-  }
-
-  // Points-for tiebreaker: ESPN's most common default -- same caveat as
-  // standings.js: a league with a different real tiebreaker rule could
-  // misorder two teams tied on record.
-  standings.sort((x, y) => y.winPct - x.winPct || y.pointsFor - x.pointsFor);
-  return standings;
-}
+// computeStandings: the shared one, in standings-core.js (loaded first)
 
 // computeStandings only ever returns a row for a team that has at least
 // one FINISHED matchup -- fine for the main Standings page (nothing to
@@ -1191,7 +1144,7 @@ asOfSlider.addEventListener('input', () => { asOfWeek = Number(asOfSlider.value)
 playBtn.addEventListener('click', () => {
   if (playTimer) { clearInterval(playTimer); playTimer = null; playBtn.textContent = '▶ Play'; return; }
   if (asOfWeek >= state.cw) asOfWeek = 1;
-  playBtn.textContent = '⏸ Pause'; render(true);
+  playBtn.textContent = '❚❚ Pause'; render(true);
   playTimer = setInterval(() => {
     if (asOfWeek >= state.cw) { clearInterval(playTimer); playTimer = null; playBtn.textContent = '▶ Play'; return; }
     asOfWeek++; render(true);

@@ -30,14 +30,16 @@ if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY);
 let rawColumnOk = true; // flips off if migration 004 (snapshots.win_prob_raw) has not been run yet
 
-// Figures out the current NFL week number from ESPN's own scoreboard
-// response so we don't have to hardcode a schedule.
-async function currentNflWeek(year) {
-  const res = await fetch(
-    `https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?year=${year}`
-  );
+// The current NFL season, season type and week, from ESPN's own scoreboard -- not the calendar. The season runs
+// into January (2026's Week 17 is Dec 31 - Jan 4, and its Thursday game is already Jan 1 in UTC, where the poller
+// runs), so the calendar year would ask ESPN for next year's fantasy season in championship week.
+// type: 1 preseason, 2 regular season, 3 postseason, 4 offseason.
+async function currentNflSeason() {
+  const res = await fetch('https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard');
+  if (!res.ok) throw new Error(`ESPN NFL scoreboard ${res.status} ${res.statusText}`);
   const data = await res.json();
-  return data.week?.number || 1;
+  const now = new Date(), fallbackYear = now.getUTCMonth() < 7 ? now.getUTCFullYear() - 1 : now.getUTCFullYear(); // (Jan-Jul belong to last season)
+  return { year: Number(data.season?.year) || fallbackYear, type: Number(data.season?.type) || 2, week: data.week?.number || 1 };
 }
 
 function attachProTeamAbbrev(player) {
@@ -261,18 +263,18 @@ async function ensureTeams(leagueId, espnTeams, teamIdByEspnId) {
 // 4 minutes of each half hour, which lands on at least one run per half hour
 // with a 2-minute cron (and any cadence of 4 minutes or faster).
 // FORCE_SLOW_TASKS=1 runs them every time.
-const RUN_SLOW_TASKS = process.env.FORCE_SLOW_TASKS === '1' || (new Date().getMinutes() % 30) < 2;
+const RUN_SLOW_TASKS = process.env.FORCE_SLOW_TASKS === '1' || (new Date().getMinutes() % 30) < 4; // (4 minutes: a 2-minute trigger that runs late still lands in it)
 
 // Idle-run skipping. The cron fires every 2 minutes all week, but nothing
 // can change while no NFL game is in progress or about to start. A run is
 // only "full" when (a) a game is live, (b) the next kickoff is within
 // 45 minutes (or already past -- a delayed start), or (c) it's the
-// once-per-15-minutes catch-up run (minute % 15 < 2), which also picks up
+// once-per-15-minutes catch-up run (minute % 15 < 3), which also picks up
 // final scores shortly after the last game ends, refreshes the Power
 // Rankings cache, and (every other time) does the slow housekeeping above.
 // If the NFL scoreboard can't tell us, the run is never skipped.
 // FORCE_FULL_POLL=1 disables skipping entirely.
-const CATCH_UP_RUN = (new Date().getMinutes() % 15) < 2;
+const CATCH_UP_RUN = (new Date().getMinutes() % 15) < 3; // (3 minutes, so a late 2-minute trigger still hits it)
 const PRE_KICKOFF_LEAD_MS = 45 * 60 * 1000;
 
 async function upsertTeam(leagueId, espnTeam) {
@@ -328,6 +330,23 @@ const HOLD_MIN_ACTUAL_MOVEMENT = 1;
 // ESPN's response already includes every week's pairings, not just this
 // week's. Best-effort on purpose: a failure here (e.g. the migration hasn't
 // been run yet) must never stop the snapshot polling that actually matters.
+// The season's podium (champion, runner-up, third), into season_results -- the same rows the settings page's
+// past-seasons editor writes by hand -- as soon as ESPN has ranked the final standings (rankCalculatedFinal is 0
+// until the championship is over). Only writes what's missing or different. Best-effort, like the schedule save.
+async function saveSeasonResults(league, year, leagueData, teamIdByEspnId) {
+  try {
+    const ranked = (leagueData.teams || []).filter((t) => Number(t.rankCalculatedFinal) >= 1 && Number(t.rankCalculatedFinal) <= 3 && teamIdByEspnId[t.id]);
+    if (ranked.length < 3) return; // (the season isn't over yet)
+    const want = ranked.map((t) => ({ league_id: league.id, year, place: Number(t.rankCalculatedFinal), live_team_id: teamIdByEspnId[t.id], legacy_team_id: null }));
+    const { data: have } = await supabase.from('season_results').select('place, live_team_id').eq('league_id', league.id).eq('year', year);
+    const same = (r) => (have || []).some((h) => Number(h.place) === r.place && h.live_team_id === r.live_team_id);
+    const rows = want.filter((r) => !same(r)); if (!rows.length) return;
+    const { error } = await supabase.from('season_results').upsert(rows, { onConflict: 'league_id,year,place' });
+    if (error) console.warn(`[${league.slug}] could not save the season's podium: ${error.message}`);
+    else console.log(`[${league.slug}] saved the ${year} podium: ${rows.map((r) => r.place).join(', ')}`);
+  } catch (err) { console.warn(`[${league.slug}] season results skipped: ${err.message || err}`); }
+}
+
 async function saveFullSchedule(league, year, leagueData, teamIdByEspnId) {
   const byKey = new Map(), playoffWeeks = new Set();
   for (const m of leagueData.schedule || []) {
@@ -371,6 +390,7 @@ async function pollLeagueWeek(league, year, week, teamIdByEspnId, { plottingOpen
   await ensureTeams(league.id, leagueData.teams || [], teamIdByEspnId);
 
   if (saveSchedule) await saveFullSchedule(league, year, leagueData, teamIdByEspnId);
+  if (saveSchedule) await saveSeasonResults(league, year, leagueData, teamIdByEspnId);
 
   let schedule = (leagueData.schedule || []).filter(
     (m) => m.matchupPeriodId === week && m.away // skip byes
@@ -741,9 +761,8 @@ async function saveTransactions(league, year, week, teamIdByEspnId) {
 // weeks are always "plotting open" -- they're already in the past, so
 // there's nothing left to gate; the plotting window only ever existed to
 // hold back an upcoming week's pregame reveal.
-async function pollLeague(league) {
-  const year = new Date().getFullYear();
-  const week = await currentNflWeek(year);
+async function pollLeague(league, season) {
+  const { year, week } = season;
 
   console.log(`[${league.slug}] polling year=${year} week=${week}`);
 
@@ -830,18 +849,33 @@ async function main() {
     return;
   }
 
+  const season = await currentNflSeason();
+  // Offseason mode: fantasy only runs during the NFL regular season. Before it (preseason, offseason) and after
+  // it (the NFL playoffs) there is nothing to poll -- one scoreboard call and done.
+  if (season.type !== 2 && process.env.FORCE_FULL_POLL !== '1') {
+    console.log(`NFL season ${season.year} is in its ${({ 1: 'preseason', 3: 'postseason', 4: 'offseason' })[season.type] || 'off weeks'}: nothing to poll`);
+    return;
+  }
+
+  // One league failing shouldn't stop the others. But a real failure -- ESPN refusing the league (an expired
+  // cookie: 401/403), a league that isn't found (404), or a bug -- fails the run, so it shows red on GitHub
+  // instead of passing quietly. A brief ESPN or network hiccup (5xx, a timeout, an empty scoreboard) only warns:
+  // the next run tries again a couple of minutes later.
+  const failed = [];
   for (const league of leagues) {
     try {
-      await pollLeague(league);
+      await pollLeague(league, season);
     } catch (err) {
-      // One league failing (e.g. a stale cookie) shouldn't stop the others.
-      console.error(`[${league.slug}] poll failed:`, err.message);
+      const msg = String(err && err.message || err), passing = /\b5\d\d\b|zero events|fetch failed|ETIMEDOUT|ECONNRESET|socket hang up|network/i.test(msg);
+      console.error(`[${league.slug}] poll failed${passing ? ' (transient -- will retry next run)' : ''}:`, msg);
+      if (!passing) failed.push(league.slug);
     }
   }
+  if (failed.length) { console.error(`Poll failed for: ${failed.join(', ')}`); process.exitCode = 1; }
 }
 
 main()
-  .then(() => process.exit(0))
+  .then(() => process.exit(process.exitCode || 0))
   .catch((err) => {
     console.error('Fatal poller error:', err);
     process.exit(1);

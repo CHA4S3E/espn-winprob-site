@@ -20,8 +20,10 @@ const sb = window.supabase.createClient(url, anonKey);
 const PAGE_SIZE = 1000;
 const lastLoad = { leagueId: null, rows: null, teams: null, maxTs: null }; // for incremental live refreshes
 async function fetchAllRows(buildQuery) {
+  // (a page that fails -- Supabase sometimes answers a heavy read with a 500 -- is tried twice more before giving up)
+  const tryQuery = async (from, to) => { for (let a = 0; ; a++) { const r = await buildQuery(from, to); if (!r.error || a >= 2) return r; await new Promise((res) => setTimeout(res, 700 * (a + 1))); } };
   // First page alone, then further pages in parallel batches.
-  const first = await buildQuery(0, PAGE_SIZE - 1);
+  const first = await tryQuery(0, PAGE_SIZE - 1);
   if (first.error) throw first.error;
   let all = first.data || [];
   if (all.length < PAGE_SIZE) return all;
@@ -32,7 +34,7 @@ async function fetchAllRows(buildQuery) {
     const results = await Promise.all(
       Array.from({ length: BATCH }, (_, i) => {
         const from = (page + i) * PAGE_SIZE;
-        return buildQuery(from, from + PAGE_SIZE - 1);
+        return tryQuery(from, from + PAGE_SIZE - 1);
       })
     );
     let done = false;
@@ -73,94 +75,7 @@ let teamInfo = {}; // team_id -> { name, color }
 // points-based tiebreaker, and the "through week X" historical filter)
 // before being wired up to real data here.
 // ============================================================
-function computeStandings(rows, teamInfoMap, throughWeek, includeProjected = false) {
-  const latestByKey = new Map();
-  for (const r of rows) {
-    if (throughWeek != null && r.week > throughWeek) continue;
-    const key = `${r.year}|${r.week}|${r.matchup_id}|${r.team_id}`;
-    const existing = latestByKey.get(key);
-    if (!existing || new Date(r.ts) > new Date(existing.ts)) latestByKey.set(key, r);
-  }
-
-  const matchupGroups = new Map();
-  for (const r of latestByKey.values()) {
-    const mKey = `${r.year}|${r.week}|${r.matchup_id}`;
-    if (!matchupGroups.has(mKey)) matchupGroups.set(mKey, []);
-    matchupGroups.get(mKey).push(r);
-  }
-
-  const records = new Map();
-  function getRecord(teamId) {
-    if (!records.has(teamId)) records.set(teamId, { wins: 0, losses: 0, ties: 0, pointsFor: 0, pointsAgainst: 0, projGames: 0, resultsByWeek: [] });
-    return records.get(teamId);
-  }
-
-  // Projection only ever applies to the NEWEST week in view -- the one
-  // actually in progress (or queued up next). An older week that's still
-  // marked unfinished is stale data, not a game anyone's waiting on, and
-  // counting it as a "projected" result would quietly corrupt the table.
-  let newestWeek = 0;
-  for (const r of latestByKey.values()) if (r.week > newestWeek) newestWeek = r.week;
-
-  for (const sides of matchupGroups.values()) {
-    if (sides.length !== 2) continue;
-    const [a, b] = sides;
-    if (!a.all_starters_done || !b.all_starters_done) {
-      if (!includeProjected || a.week !== newestWeek) continue;
-      // Live/upcoming matchup: each side's EXPECTED final score stands in
-      // for points (actual-so-far plus what's still projected to come),
-      // and the side the model currently favors takes the projected win.
-      // Exactly 50/50 falls back to expected score, then a projected tie.
-      const projA = a.expected_score != null ? a.expected_score : a.actual_score;
-      const projB = b.expected_score != null ? b.expected_score : b.actual_score;
-      const recA = getRecord(a.team_id), recB = getRecord(b.team_id);
-      recA.pointsFor += projA; recA.pointsAgainst += projB;
-      recB.pointsFor += projB; recB.pointsAgainst += projA;
-      recA.projGames++; recB.projGames++;
-      const edge = a.win_prob !== b.win_prob ? a.win_prob - b.win_prob : projA - projB;
-      if (edge > 0) { recA.wins++; recB.losses++; }
-      else if (edge < 0) { recB.wins++; recA.losses++; }
-      else { recA.ties++; recB.ties++; }
-      continue;
-    }
-    const recA = getRecord(a.team_id), recB = getRecord(b.team_id);
-    recA.pointsFor += a.actual_score; recA.pointsAgainst += b.actual_score;
-    recB.pointsFor += b.actual_score; recB.pointsAgainst += a.actual_score;
-    let resultA, resultB;
-    if (a.actual_score > b.actual_score) { recA.wins++; recB.losses++; resultA = 'W'; resultB = 'L'; }
-    else if (b.actual_score > a.actual_score) { recB.wins++; recA.losses++; resultA = 'L'; resultB = 'W'; }
-    else { recA.ties++; recB.ties++; resultA = 'T'; resultB = 'T'; }
-    recA.resultsByWeek.push({ week: a.week, result: resultA });
-    recB.resultsByWeek.push({ week: b.week, result: resultB });
-  }
-
-  const standings = [];
-  for (const [teamId, rec] of records) {
-    const gamesPlayed = rec.wins + rec.losses + rec.ties;
-    const winPct = gamesPlayed ? (rec.wins + rec.ties * 0.5) / gamesPlayed : 0;
-    rec.resultsByWeek.sort((x, y) => x.week - y.week);
-    let streak = '';
-    if (rec.resultsByWeek.length) {
-      const lastResult = rec.resultsByWeek[rec.resultsByWeek.length - 1].result;
-      let count = 0;
-      for (let i = rec.resultsByWeek.length - 1; i >= 0 && rec.resultsByWeek[i].result === lastResult; i--) count++;
-      streak = `${lastResult}${count}`;
-    }
-    standings.push({
-      teamId, team: teamInfoMap[teamId] || { name: 'Unknown', color: '#888' },
-      wins: rec.wins, losses: rec.losses, ties: rec.ties, winPct,
-      pointsFor: rec.pointsFor, pointsAgainst: rec.pointsAgainst, streak, projGames: rec.projGames,
-    });
-  }
-
-  // Points-for tiebreaker: ESPN's most common default. Actual league
-  // settings (head-to-head, division record, etc.) aren't something the
-  // poller currently reads -- if a league uses a different tiebreaker,
-  // this can misorder two teams tied on record. Worth flagging rather
-  // than silently assuming this is always right.
-  standings.sort((x, y) => y.winPct - x.winPct || y.pointsFor - x.pointsFor);
-  return standings;
-}
+// computeStandings: the shared one, in standings-core.js (loaded first)
 
 // ============================================================
 // Power Rankings
@@ -421,7 +336,15 @@ async function loadLeagueData(leagueId, { quiet = false } = {}) {
       logoUrl: settings.logo_url || '',
     };
   }
-  allRows = snapshots;
+  // Standings are one season's regular season: the newest season only (all of a league's seasons come back
+  // together), and only through its last regular-season week -- playoff games don't count toward the record.
+  // That week is the last one in the saved schedule (it holds regular-season weeks only).
+  const season = snapshots.reduce((m, r) => Math.max(m, r.year), 0);
+  if (!quiet || lastLoad.season !== season) {
+    lastLoad.season = season; lastLoad.regEnd = null;
+    try { const { data } = await sb.from('schedule').select('week').eq('league_id', leagueId).eq('year', season).order('week', { ascending: false }).limit(1); lastLoad.regEnd = data && data[0] ? Number(data[0].week) : null; } catch (e) { /* no schedule: no cap */ }
+  }
+  allRows = snapshots.filter((r) => r.year === season && (lastLoad.regEnd == null || r.week <= lastLoad.regEnd));
 
   const weeks = [...new Set(allRows.map((r) => r.week))].sort((a, b) => a - b);
   const keepWeek = weekSelect.value;
@@ -529,12 +452,14 @@ function render() {
   loadingState.style.display = 'none';
   const throughWeek = weekSelect.value ? Number(weekSelect.value) : null;
   const projecting = projectedToggle ? projectedToggle.checked : false;
+  const median = medianToggle ? medianToggle.checked : false;
   const standings = computeStandings(allRows, teamInfo, throughWeek, projecting);
+  if (median) StandingsCore.addMedianResults(standings, allRows, throughWeek); // (a win or loss against the league median each week)
   // Rank WITHOUT projections, only to show who a live result would move up
   // or down -- the arrows next to each rank.
   const baseRank = new Map();
   if (projecting && standings.some((s) => s.projGames)) {
-    computeStandings(allRows, teamInfo, throughWeek, false).forEach((s, i) => baseRank.set(s.teamId, i + 1));
+    { const b0 = computeStandings(allRows, teamInfo, throughWeek, false); if (median) StandingsCore.addMedianResults(b0, allRows, throughWeek); b0.forEach((s, i) => baseRank.set(s.teamId, i + 1)); }
   }
   const liveMatchups = standings.reduce((n, s) => n + s.projGames, 0) / 2;
 
@@ -551,7 +476,7 @@ function render() {
     : '';
   subtext.textContent = (throughWeek
     ? `Standings through week ${throughWeek}`
-    : 'Season record, based on completed weeks') + projNote;
+    : 'Regular-season record, based on completed weeks') + projNote + (median ? ' -- with a win or loss against the league median each week' : '');
 
   const header = `
     <div class="standings-header">
@@ -688,6 +613,17 @@ leagueSelect.addEventListener('change', () => loadLeagueData(leagueSelect.value)
 let urlWeekApplied = false; // a shared ?week= link applies once, on first load
 weekSelect.addEventListener('change', () => { animateNextRender = true; render(); if (window.PageState) PageState.set({ week: weekSelect.value || null }); });
 leagueSelect.addEventListener('change', () => { if (window.PageState) PageState.set({ week: null }); });
+
+// Median toggle (remembered per browser). Defaults OFF: the league's real standings.
+const medianToggle = document.getElementById('medianToggle');
+if (medianToggle) {
+  try { medianToggle.checked = localStorage.getItem('winProbStandingsMedian') === 'true'; } catch { /* keep default */ }
+  medianToggle.addEventListener('change', () => {
+    try { localStorage.setItem('winProbStandingsMedian', String(medianToggle.checked)); } catch { /* ignore */ }
+    animateNextRender = true;
+    render();
+  });
+}
 
 // Projections toggle (remembered per browser). Defaults ON.
 const projectedToggle = document.getElementById('projectedToggle');

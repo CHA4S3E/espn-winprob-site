@@ -379,6 +379,13 @@ function themeVar(lightVal, darkVal) {
 // still technically "Live" (not Final), but shouldn't visually pulse like
 // something is actively happening right now.
 const LIVE_STALE_MS = 20 * 60 * 1000; // 20 minutes, generous over ~1-min polling
+// The status badge's words: Final, "● Live" only while scores are moving, "Upcoming" before anyone has scored,
+// "In progress" between game windows (not final, but nobody in it is playing right now)
+function statusLabel(rows, done) {
+  if (done) return 'Final';
+  if (isRecentlyActive(rows)) return '\u25CF Live';
+  return rows.some((r) => Number(r.actual_score) > 0) ? 'In progress' : 'Upcoming';
+}
 function isRecentlyActive(rows) {
   if (!rows.length) return false;
   const latestTs = rows.reduce((max, r) => Math.max(max, new Date(r.ts).getTime()), 0);
@@ -395,7 +402,7 @@ function setTheme(next) {
   // tag's own comment in index.html for why this exists at all.
   const themeColorMeta = document.getElementById('themeColorMeta');
   if (themeColorMeta) themeColorMeta.setAttribute('content', theme === 'dark' ? '#14161a' : '#ffffff');
-  if (themeToggle) themeToggle.textContent = theme === 'dark' ? '\u2600\ufe0f Light' : '\ud83c\udf19 Dark';
+  if (themeToggle) themeToggle.textContent = theme === 'dark' ? 'Light mode' : 'Dark mode';
   loadMatchups({ preserveCharts: false }); // re-fetch so team colors re-run through themedColor()
 }
 
@@ -463,9 +470,11 @@ function rowsAreSettled(rows) {
 
 const PAGE_SIZE = 1000;
 async function fetchAllRows(buildQuery) {
+  // (a page that fails -- Supabase sometimes answers a heavy read with a 500 -- is tried twice more before giving up)
+  const tryQuery = async (from, to) => { for (let a = 0; ; a++) { const r = await buildQuery(from, to); if (!r.error || a >= 2) return r; await new Promise((res) => setTimeout(res, 700 * (a + 1))); } };
   // First page alone (most queries fit in it), then further pages fetched
   // in parallel batches rather than one round trip at a time.
-  const first = await buildQuery(0, PAGE_SIZE - 1);
+  const first = await tryQuery(0, PAGE_SIZE - 1);
   if (first.error) throw first.error;
   let all = first.data || [];
   if (all.length < PAGE_SIZE) return all;
@@ -476,7 +485,7 @@ async function fetchAllRows(buildQuery) {
     const results = await Promise.all(
       Array.from({ length: BATCH }, (_, i) => {
         const from = (page + i) * PAGE_SIZE;
-        return buildQuery(from, from + PAGE_SIZE - 1);
+        return tryQuery(from, from + PAGE_SIZE - 1);
       })
     );
     let done = false;
@@ -646,8 +655,8 @@ function computePlayoffTiers(byMatchup, seasonRows) {
   const tierByMatchup = {};
   scored.forEach((s, i) => {
     let label;
-    if (i === 0) label = '🏆 Championship';
-    else if (i === 1) label = '🥉 3rd Place Game';
+    if (i === 0) label = 'Championship';
+    else if (i === 1) label = '3rd Place Game';
     else label = `${ordinalLabel(i * 2 + 1)} Place Game`;
     tierByMatchup[s.mId] = { label, tier: i };
   });
@@ -660,23 +669,33 @@ function computePlayoffTiers(byMatchup, seasonRows) {
 // invalidated by actually switching league or year.
 let championshipTierCache = { key: null, rows: null };
 
-async function getPlayoffTiers(leagueId, year, byMatchup) {
+// The real playoff bracket for any playoff week (StandingsCore.playoffWeekLabels: the field from the regular
+// season, then who's been knocked out round by round) -- labels every game (Wild Card, Semifinal,
+// Championship, 3rd Place Game, Consolation) and names the teams on a playoff bye. The season's final rows, the
+// last regular-season week (the saved schedule holds only those) and the playoff spots are fetched once per
+// league+year. Falls back to the old record-based guess only for the championship preview toggle.
+async function getPlayoffTiers(leagueId, year, week, byMatchup) {
   const cacheKey = `${leagueId}|${year}`;
-  if (championshipTierCache.key !== cacheKey) {
-    let rows;
+  if (championshipTierCache.key !== cacheKey || Date.now() - (championshipTierCache.at || 0) > 5 * 60 * 1000) {
+    let rows = [], regEnd = null, spots = null;
     try {
-      rows = await fetchAllRows((from, to) =>
-        sb.from('snapshot_summary')
-          .select('week, matchup_id, team_id, actual_score, all_starters_done, ts')
-          .eq('league_id', leagueId).eq('year', year).lt('week', CHAMPIONSHIP_WEEK).eq('all_starters_done', true)
-          .range(from, to)
-      );
-    } catch {
-      rows = [];
-    }
-    championshipTierCache = { key: cacheKey, rows };
+      const [r1, sch, lg] = await Promise.all([
+        fetchAllRows((from, to) => sb.from('snapshot_summary').select('week, matchup_id, team_id, actual_score, all_starters_done, ts')
+          .eq('league_id', leagueId).eq('year', year).eq('all_starters_done', true).range(from, to)),
+        sb.from('schedule').select('week').eq('league_id', leagueId).eq('year', year).order('week', { ascending: false }).limit(1),
+        sb.from('leagues').select('playoff_spots').eq('id', leagueId).limit(1),
+      ]);
+      rows = r1.map((r) => Object.assign({ year }, r)); regEnd = sch.data && sch.data[0] ? Number(sch.data[0].week) : null; spots = lg.data && lg.data[0] ? Number(lg.data[0].playoff_spots) : null;
+    } catch { /* best-effort */ }
+    championshipTierCache = { key: cacheKey, rows, regEnd, spots, at: Date.now() };
   }
-  return computePlayoffTiers(byMatchup, championshipTierCache.rows || []);
+  const C = championshipTierCache, pairs = [];
+  for (const [id, rs] of Object.entries(byMatchup)) { const h = rs.find((r) => r.is_home), a = rs.find((r) => !r.is_home); if (h && a) pairs.push({ id, a: h.team_id, b: a.team_id }); }
+  const real = window.StandingsCore && C.regEnd && C.spots ? StandingsCore.playoffWeekLabels(C.rows, { regEnd: C.regEnd, spots: C.spots, week, pairs }) : null;
+  if (real) return { order: real.order, tierByMatchup: real.labels, champ: real.champ, byes: real.byes, playoff: true };
+  if (!debugChampionshipWeek) return null;
+  const t = computePlayoffTiers(byMatchup, C.rows.filter((r) => !C.regEnd || r.week <= C.regEnd)); // (the preview: a guess from records)
+  return Object.assign(t, { champ: t.order[0] || null, byes: [], playoff: false });
 }
 
 // Fills in one side of the hero banner's team flank (logo/icon + name),
@@ -813,13 +832,14 @@ function updateChampionshipStage(active, byMatchup, championshipTeams) {
 // like `.delta-badge` is always present but only populated when relevant.
 function applyTierRibbon(card, tierData) {
   const ribbon = card.querySelector('.tier-ribbon');
-  card.classList.remove('tier-champ', 'tier-third', 'tier-other');
+  card.classList.remove('tier-champ', 'tier-third', 'tier-other', 'tier-cons');
   if (!ribbon) return;
   if (!tierData) { ribbon.hidden = true; return; }
   ribbon.hidden = false;
   ribbon.textContent = tierData.label;
   if (tierData.tier === 0) card.classList.add('tier-champ');
   else if (tierData.tier === 1) card.classList.add('tier-third');
+  else if (tierData.tier === 9) card.classList.add('tier-cons'); // (consolation: labeled, but quieter)
   else card.classList.add('tier-other');
 }
 
@@ -1012,17 +1032,17 @@ async function determineSeasonalTheme(year, week) {
 
 // Shown instead of the 'christmas' hint when Christmas was moved a week early
 // to make room for Championship Week (it isn't literally Christmas week).
-const SEASONAL_HINT_COPY_FESTIVE = '🔔 Something is on its way…';
-const SEASONAL_HINT_COPY_WARN_XMAS = '🔔 Listen closely…';
-const SEASONAL_HINT_COPY_WARN = '⚠️ Brace for impact…';
+const SEASONAL_HINT_COPY_FESTIVE = '◆ Something is on its way…';
+const SEASONAL_HINT_COPY_WARN_XMAS = '◆ Listen closely…';
+const SEASONAL_HINT_COPY_WARN = '▲ Brace for impact…';
 const SEASONAL_HINT_COPY = {
   // The three comet holidays are deliberately vague -- the comet and the
   // countdown carry the surprise (see SEASONAL_HINT_COPY_WARN for the last hour).
-  thanksgiving: '☄️ Something is on its way…',
-  christmas: '🔔 Something is on its way…',
-  halloween: '☄️ Something is on its way…',
-  'coldsnap-pre': '🥶 Cold Snap week is settling in',
-  'coldsnap-post': '✨ The magic doesn’t end here',
+  thanksgiving: '◆ Something is on its way…',
+  christmas: '◆ Something is on its way…',
+  halloween: '◆ Something is on its way…',
+  'coldsnap-pre': '◆ Cold Snap week is settling in',
+  'coldsnap-post': '◆ The magic doesn’t end here',
 };
 
 // Cold Snap has two distinct theme tokens (coldsnap-pre/coldsnap-post)
@@ -1725,9 +1745,9 @@ requestAnimationFrame(skyTick);
 // "before Christmas" week is itself the week where Christmas is next week,
 // so the Christmas comet already covers it.
 const SKY_COMETS = {
-  halloween:    { emoji: '\u{1F383}', color: '#ff9a3c', label: 'Halloween is next week' },
-  thanksgiving: { emoji: '\u{1F983}', color: '#e0883a', label: 'Thanksgiving is next week' },
-  christmas:    { emoji: '\u{1F98C}\u{1F98C}\u{1F6F7}', color: '#4fd493', label: 'Something is coming…', sleigh: true },
+  halloween:    { art: 'pumpkin', color: '#ff9a3c', label: 'Halloween is next week' },
+  thanksgiving: { art: 'turkey', color: '#e0883a', label: 'Thanksgiving is next week' },
+  christmas:    { art: 'sleigh', color: '#4fd493', label: 'Something is coming…', sleigh: true },
 };
 // The comet APPROACHES over the week. Early on (Tuesday, when only Power
 // Picks are showing) it's a faint short dash of the event's color, far off
@@ -1796,7 +1816,7 @@ function renderComet(comet) {
     el.style.setProperty('--comet-i', imp.toFixed(3));
     el.classList.toggle('impact', imp > 0.55);
     const symEl = document.getElementById('cometSymbol');
-    if (symEl) symEl.textContent = comet.emoji;
+    if (symEl) symEl.innerHTML = SEASON_ART[comet.art] || '';
     el.classList.toggle('sleigh', !!comet.sleigh);
     // Don't give the event away in the tooltip until the emoji is visible.
     el.title = sym > 0 ? comet.label : '';
@@ -1866,12 +1886,40 @@ function buildSeasonalLights(container, colorA, colorB) {
 // random pick would reshuffle which leaf sits where every time the
 // garland gets rebuilt (theme switch, week change), which reads as
 // glitchy rather than like a real, consistently-hung decoration.
-const SEASONAL_LEAF_EMOJIS = ['🍁', '🍂', '🍃'];
+// Seasonal art, drawn (no emoji): each sized 1em, so the existing font-size rules still size it
+const SEASON_ART = (() => {
+  const sv = (body, vb = '0 0 24 24') => `<svg viewBox="${vb}" width="1em" height="1em" aria-hidden="true" style="display:block;overflow:visible">${body}</svg>`;
+  const leaf = (c) => sv(`<path d="M12 2C6.5 6.5 3.8 11.6 6 17.2c2.3 4.4 8.6 4.7 12 .8 2.9-5.2.7-11.2-6-16z" fill="${c}"/><path d="M7.5 21L16.5 6" stroke="#5b3a1e" stroke-width="1.3" fill="none" stroke-linecap="round"/>`);
+  return {
+    leaves: [leaf('#d9532c'), leaf('#e8913a'), leaf('#8aa83a')],
+    spider: sv('<g stroke="#1b1b1f" stroke-width="1.4" fill="none" stroke-linecap="round"><path d="M9 11L3 7M9 13L2 13M9 15L3 19M15 11L21 7M15 13L22 13M15 15L21 19"/><path d="M12 2V9"/></g><ellipse cx="12" cy="13" rx="4" ry="4.6" fill="#1b1b1f"/><circle cx="12" cy="8.6" r="2.4" fill="#1b1b1f"/><circle cx="11.2" cy="8.3" r=".5" fill="#e33"/><circle cx="12.8" cy="8.3" r=".5" fill="#e33"/>'),
+    pumpkin: sv('<path d="M12 6c1-2.4 2.6-3.4 4-3.6" stroke="#3f6b2a" stroke-width="2" fill="none" stroke-linecap="round"/><ellipse cx="7.8" cy="14" rx="5" ry="6.6" fill="#e27b1c"/><ellipse cx="16.2" cy="14" rx="5" ry="6.6" fill="#e27b1c"/><ellipse cx="12" cy="14" rx="4.6" ry="7" fill="#f28c28"/>'),
+    ghost: sv('<path d="M5 21V11a7 7 0 0 1 14 0v10l-2.4-1.8L14.3 21 12 19.2 9.7 21l-2.3-1.8z" fill="#f4f6fb"/><ellipse cx="9.6" cy="11" rx="1.2" ry="1.7" fill="#222"/><ellipse cx="14.4" cy="11" rx="1.2" ry="1.7" fill="#222"/>'),
+    bat: sv('<path d="M12 9c-1.5 0-2.2 1.2-2.4 2.4C7.8 9.4 4.6 8.6 2 10c1.6.5 2.4 1.8 2.4 3.4 1.6-.9 3.4-.7 4.6.6.4.9 1.6 1.6 3 1.6s2.6-.7 3-1.6c1.2-1.3 3-1.5 4.6-.6 0-1.6.8-2.9 2.4-3.4-2.6-1.4-5.8-.6-7.6 1.4C14.2 10.2 13.5 9 12 9z" fill="#2a2233"/>'),
+    corn: sv('<ellipse cx="12" cy="11" rx="4" ry="8" fill="#f2c94c"/><path d="M12 22c-4-2-6.5-6-6.5-10 2 2.6 4 4.2 6.5 5 2.5-.8 4.5-2.4 6.5-5 0 4-2.5 8-6.5 10z" fill="#6c9a3b"/>'),
+    pie: sv('<path d="M2 14h20a10 6 0 0 1-20 0z" fill="#c9853b"/><path d="M3 14a9 5 0 0 1 18 0z" fill="#e39a3f"/><path d="M5 13.5a7 3 0 0 1 14 0" stroke="#fff3d6" stroke-width="1.3" fill="none"/>'),
+    tree: sv('<path d="M12 2l5 7h-2.4l4.4 6h-2.6L21 20H3l4.6-5H5l4.4-6H7z" fill="#2f8a4a"/><rect x="10.6" y="20" width="2.8" height="3" fill="#7a4a24"/><circle cx="12" cy="2.4" r="1.6" fill="#ffd54a"/>'),
+    hat: sv('<path d="M4 18c2-7 6-12 12-13 2 2 2.5 5 1.5 8L20 18z" fill="#d63a3a"/><rect x="2.6" y="17" width="18.8" height="4" rx="2" fill="#f4f6fb"/><circle cx="18.6" cy="12.6" r="2" fill="#f4f6fb"/>'),
+    gift: sv('<rect x="3" y="9" width="18" height="12" rx="1.2" fill="#d63a3a"/><rect x="2" y="7" width="20" height="4" rx="1" fill="#e85050"/><rect x="10.6" y="7" width="2.8" height="14" fill="#ffd54a"/><path d="M12 7C10 3.6 6.6 4.4 8 7M12 7c2-3.4 5.4-2.6 4 0" stroke="#ffd54a" stroke-width="1.6" fill="none"/>'),
+    turkey: sv('<g fill="#c0582a"><ellipse cx="12" cy="9" rx="9" ry="7"/></g><g fill="#e3a23b"><ellipse cx="12" cy="10" rx="6.5" ry="5"/></g><ellipse cx="12" cy="15" rx="5" ry="5.4" fill="#7a4a24"/><circle cx="12" cy="9.6" r="2.6" fill="#7a4a24"/><path d="M12 10.4l1.4.9-1.4.6z" fill="#f0b43c"/><path d="M12.6 11.2q.6 1.6-.4 2.4" stroke="#d63a3a" stroke-width="1" fill="none"/>'),
+    sleigh: sv('<g fill="#7a4a24"><path d="M4 9l2-3 1 1-1.4 2zM7 6l1-2 1 .6-.8 1.8zM6.5 9h5l1.5 3h-7z"/><rect x="6" y="12" width="1" height="3"/><rect x="11" y="12" width="1" height="3"/><path d="M16 9l2-3 1 1-1.4 2zM19 6l1-2 1 .6-.8 1.8zM18.5 9h5l1.5 3h-7z"/><rect x="18" y="12" width="1" height="3"/><rect x="23" y="12" width="1" height="3"/></g><path d="M26 13h12v-4l3-2v6l-2 2H27z" fill="#d63a3a"/><path d="M26 16h14" stroke="#ffd54a" stroke-width="1.2"/><path d="M13 11h13" stroke="#ffd54a" stroke-width=".7"/>', '0 0 42 18'),
+    snowman: sv('<circle cx="12" cy="16" r="6" fill="#f4f6fb"/><circle cx="12" cy="7.4" r="4.2" fill="#f4f6fb"/><path d="M12 7.6l3 .8-3 .6z" fill="#f08a24"/><circle cx="10.6" cy="6.4" r=".6" fill="#222"/><circle cx="13.2" cy="6.4" r=".6" fill="#222"/>'),
+  };
+})();
+// a drawn piece onto a canvas (the meteor's symbol, the sleigh): each made into an image once
+const ART_IMG = {};
+function drawArt(ctx, key, x, y, w, h) {
+  const svg = SEASON_ART[key]; if (!svg) return;
+  let im = ART_IMG[key];
+  if (!im) { im = ART_IMG[key] = new Image(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ').replace(/width="1em" height="1em"/, 'width="96" height="96"')); }
+  if (im.complete && im.naturalWidth) ctx.drawImage(im, x - w / 2, y - h / 2, w, h);
+}
+const SEASONAL_LEAF_EMOJIS = SEASON_ART.leaves; // (drawn leaves)
 function buildSeasonalLeafGarland(container) {
   buildSeasonalGarland(container, 7, (el, p, i) => {
     const leaf = document.createElement('div');
     leaf.className = 'seasonal-leaf';
-    leaf.textContent = SEASONAL_LEAF_EMOJIS[i % SEASONAL_LEAF_EMOJIS.length];
+    leaf.innerHTML = SEASONAL_LEAF_EMOJIS[i % SEASONAL_LEAF_EMOJIS.length];
     leaf.style.left = (p.x / 400 * 100) + '%';
     leaf.style.top = (p.y / 30 * 100) + '%';
     leaf.style.animationDelay = (i * 0.3) + 's';
@@ -1886,7 +1934,7 @@ function buildSeasonalCobweb(container) {
   buildSeasonalGarland(container, 6, (el, p, i) => {
     const spider = document.createElement('div');
     spider.className = 'seasonal-spider';
-    spider.textContent = '🕷️';
+    spider.innerHTML = SEASON_ART.spider;
     spider.style.left = (p.x / 400 * 100) + '%';
     spider.style.top = (p.y / 30 * 100) + '%';
     spider.style.animationDelay = (i * 0.35) + 's';
@@ -1905,16 +1953,16 @@ function buildSeasonalCobweb(container) {
 // flicker/restart for a completely unrelated reason.
 // Festive page banner (Halloween / Thanksgiving / Christmas weeks only).
 const FEST_BANNERS = {
-  halloween: { emoji: '\u{1F383}', title: 'Happy Halloween!', sub: 'Spooky season is in full swing' },
-  thanksgiving: { emoji: '\u{1F983}', title: 'Happy Thanksgiving!', sub: 'Time to feast on some wins' },
-  christmas: { emoji: '\u{1F384}', title: 'Merry Christmas!', sub: 'Wishing you a week of nice-list scores' },
+  halloween: { art: 'pumpkin', title: 'Happy Halloween!', sub: 'Spooky season is in full swing' },
+  thanksgiving: { art: 'turkey', title: 'Happy Thanksgiving!', sub: 'Time to feast on some wins' },
+  christmas: { art: 'tree', title: 'Merry Christmas!', sub: 'Wishing you a week of nice-list scores' },
 };
 function renderFestBanner(theme, week) {
   const el = document.getElementById('festBanner');
   if (!el) return;
   const b = FEST_BANNERS[theme];
   if (!b) { el.hidden = true; return; }
-  el.querySelector('.fest-emoji').textContent = b.emoji;
+  el.querySelector('.fest-emoji').innerHTML = SEASON_ART[b.art] || '';
   el.querySelector('.fest-title').textContent = b.title;
   el.querySelector('.fest-sub').textContent = `Week ${week} \u00B7 ${b.sub}`;
   el.hidden = false;
@@ -1985,8 +2033,8 @@ function playFestCine(theme, { replay = false, fromBlack = false } = {}) {
   const W = window.innerWidth, H = window.innerHeight;
   canvas.width = W * dpr; canvas.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const flash = ov.querySelector('.flash'), titleEl = ov.querySelector('.fc-title'), dim = ov.querySelector('.fc-dim');
-  const b = FEST_BANNERS[theme] || { emoji: '', title: '', sub: '' };
-  titleEl.querySelector('.fc-emoji').textContent = b.emoji;
+  const b = FEST_BANNERS[theme] || { art: '', title: '', sub: '' };
+  titleEl.querySelector('.fc-emoji').innerHTML = SEASON_ART[b.art] || '';
   titleEl.querySelector('.fc-text').textContent = b.title;
   titleEl.querySelector('.fc-sub').textContent = b.sub;
   titleEl.classList.remove('show'); flash.classList.remove('go');
@@ -2110,8 +2158,7 @@ function playFestCine(theme, { replay = false, fromBlack = false } = {}) {
       const symA = clamp((p - 0.4) / 0.35, 0, 1);
       if (symA > 0) {
         ctx.save(); ctx.globalAlpha = symA; ctx.shadowColor = m.color; ctx.shadowBlur = r * 0.9;
-        ctx.font = `${Math.round(r * 1.5)}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(b.emoji, pos.x, pos.y + r * 0.06); ctx.restore();
+        drawArt(ctx, b.art, pos.x, pos.y + r * 0.06, r * 1.5, r * 1.5); ctx.restore();
       }
     } else if (!impacted) {
       // prelude: a few early streaks in the dark
@@ -2196,7 +2243,7 @@ function playChristmasCine({ replay = false, fromBlack = false } = {}) {
   canvas.width = W * dpr; canvas.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const flash = ov.querySelector('.flash'), titleEl = ov.querySelector('.fc-title'), dim = ov.querySelector('.fc-dim');
   const b = FEST_BANNERS[theme];
-  titleEl.querySelector('.fc-emoji').textContent = b.emoji;
+  titleEl.querySelector('.fc-emoji').innerHTML = SEASON_ART[b.art] || '';
   titleEl.querySelector('.fc-text').textContent = b.title;
   titleEl.querySelector('.fc-sub').textContent = b.sub;
   titleEl.classList.remove('show'); flash.classList.remove('go');
@@ -2269,7 +2316,7 @@ function playChristmasCine({ replay = false, fromBlack = false } = {}) {
       ctx.save(); ctx.translate(pos.x, pos.y); ctx.rotate(ang); ctx.scale(-1, 1);
       ctx.font = `${Math.round(size)}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.shadowColor = 'rgba(255,211,107,.95)'; ctx.shadowBlur = size * 0.35;
-      ctx.fillText('\u{1F98C}\u{1F98C}\u{1F6F7}', 0, 0); ctx.restore();
+      drawArt(ctx, 'sleigh', 0, 0, size * 3, size * 1.3); ctx.restore();
     }
     // glitter
     ctx.globalCompositeOperation = 'lighter';
@@ -2298,9 +2345,9 @@ document.addEventListener('click', (e) => { if (e.target.closest && e.target.clo
 // pumpkin/ghost corners (those are untouched): bottom corners for every
 // holiday, plus top corners for Christmas (which had none).
 const FEST_CORNERS = {
-  halloween: { bl: '\u{1F987}', br: '\u{1F383}' },
-  thanksgiving: { bl: '\u{1F33D}', br: '\u{1F967}' },
-  christmas: { tl: '\u{1F384}', tr: '\u{1F385}', bl: '\u{1F381}', br: '\u26C4' },
+  halloween: { bl: 'bat', br: 'pumpkin' },
+  thanksgiving: { bl: 'corn', br: 'pie' },
+  christmas: { tl: 'tree', tr: 'hat', bl: 'gift', br: 'snowman' },
 };
 
 function decorateSeasonalCard(card, theme, home, away) {
@@ -2311,7 +2358,7 @@ function decorateSeasonalCard(card, theme, home, away) {
     for (const [pos, emoji] of Object.entries(corners)) {
       const c = document.createElement('div');
       c.className = `fest-corner ${pos}`;
-      c.textContent = emoji;
+      c.innerHTML = SEASON_ART[emoji] || '';
       card.appendChild(c);
     }
   }
@@ -2580,10 +2627,30 @@ function renderFreshness() {
   if (latest && !weekIsIdle && age > STALE_AFTER_MS) refreshNflLive();
   const stale = latest && !weekIsIdle && nflLive && age > STALE_AFTER_MS;
   el.className = stale ? 'stale' : '';
-  el.textContent = weekIsIdle ? 'All games final' : stale ? `⚠ No new data since ${agoText(age)}` : `Updated ${agoText(age)}`;
+  el.textContent = weekIsIdle ? 'All games final' : stale ? `▲ No new data since ${agoText(age)}` : `Updated ${agoText(age)}`;
   el.title = 'Newest data: ' + new Date(lastDataAt).toLocaleString();
 }
 setInterval(() => { if (!document.hidden) renderFreshness(); }, 15000);
+// Poller health, next to the freshness line: the poll workflow's latest runs, from GitHub's public API (the repo
+// is public; no key needed). Shows when it last ran, and flags it when the last few runs failed or it has gone
+// quiet -- so a stalled poller shows up before Sunday, not during it. On a GitHub Pages address only.
+const POLL_REPO = (() => { const m = /^([\w-]+)\.github\.io$/i.exec(location.hostname), seg = location.pathname.split('/').filter(Boolean)[0]; return m && seg ? `${m[1]}/${seg}` : null; })();
+async function renderPollHealth() {
+  const fr = document.getElementById('freshness'); if (!fr || !POLL_REPO) return;
+  let el = document.getElementById('pollHealth');
+  if (!el) { el = document.createElement('span'); el.id = 'pollHealth'; fr.insertAdjacentElement('afterend', el); }
+  try {
+    const r = await fetch(`https://api.github.com/repos/${POLL_REPO}/actions/workflows/poll.yml/runs?per_page=6&status=completed`, { headers: { Accept: 'application/vnd.github+json' } });
+    if (!r.ok) { el.textContent = ''; return; }
+    const runs = ((await r.json()).workflow_runs || []).filter((x) => x.conclusion !== 'cancelled' && x.conclusion !== 'skipped');
+    if (!runs.length) { el.textContent = ''; return; }
+    const last = runs[0], age = Date.now() - Date.parse(last.updated_at), failing = runs.slice(0, 3).every((x) => x.conclusion === 'failure');
+    el.className = failing || age > 45 * 60000 ? 'poll-bad' : 'poll-ok';
+    el.textContent = failing ? ' \u00b7 \u25B2 Poller failing' : age > 45 * 60000 ? ` \u00b7 \u25B2 Poller quiet for ${agoText(age).replace(/ ago$/, '')}` : ` \u00b7 \u25CF Poller ran ${agoText(age)}`;
+    el.title = `Last poll run: ${new Date(last.updated_at).toLocaleString()} (${last.conclusion})`;
+  } catch { el.textContent = ''; }
+}
+renderPollHealth(); setInterval(() => { if (!document.hidden) renderPollHealth(); }, 5 * 60 * 1000);
 const IDLE_REFRESH_MS = 5 * 60 * 1000;
 let weekRowsCache = { key: null, rows: [], ids: new Set(), lastTs: null };
 const teamsCache = {}; // leagueId -> { at, data }
@@ -3093,18 +3160,26 @@ function computeByeTeams(byMatchup, teamInfo) {
   return byeTeams;
 }
 
-function renderByeWeekNote(byMatchup, teamInfo) {
+function renderByeWeekNote(byMatchup, teamInfo, tierInfo) {
   const note = document.getElementById('byeWeekNote');
   if (!note) return;
+  const list = (a) => (a.length <= 2 ? a.join(' and ') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+  // in the playoffs: the teams with a playoff bye (a first-round bye, waiting on their next opponent)
+  if (tierInfo && tierInfo.playoff) {
+    const names = (tierInfo.byes || []).map((id) => (teamInfo[id] && teamInfo[id].name) || 'Unknown');
+    note.hidden = !names.length; if (!names.length) return;
+    note.textContent = names.length === 1 ? `${names[0]} has a playoff bye this week.` : `${list(names)} have playoff byes this week.`;
+    return;
+  }
   const byeTeams = computeByeTeams(byMatchup, teamInfo);
   if (!byeTeams.length) {
     note.hidden = true;
     return;
   }
-  const names = byeTeams.map((t) => t.name).join(', ');
+  const names = list(byeTeams.map((t) => t.name));
   note.textContent = byeTeams.length === 1
-    ? `\ud83d\udecc ${names} is on a bye this week -- no matchup scheduled.`
-    : `\ud83d\udecc ${names} are on a bye this week -- no matchups scheduled.`;
+    ? `${names} is on a bye this week -- no matchup scheduled.`
+    : `${names} are on a bye this week -- no matchups scheduled.`;
   note.hidden = false;
 }
 
@@ -3264,22 +3339,22 @@ function computeWeeklyRecap(byMatchup, teamInfo) {
 // holiday week shows that week's holiday names.
 const RECAP_FEST = {
   halloween: {
-    title: '\u{1F383} Halloween Week Recap', closest: '\u{1F578}\uFE0F Closest Call', blowout: '\u26B0\uFE0F Buried Alive',
-    high: '\u{1F383} Great Pumpkin', low: '\u{1FAA6} Dead on Arrival', hiMatch: '\u{1F9EA} Bubbling Cauldron', loMatch: '\u{1F3DA}\uFE0F Haunted House',
-    over: '\u{1F36C} Treat of the Week', under: '\u{1F480} Trick of the Week', nearUpset: '\u{1F631} Close Encounter',
-    upsetHappened: '\u{1F9DB} Rise From the Grave', threat: '\u{1F47B} Biggest Scare', total: '\u{1F987} Candy Haul',
+    title: 'Halloween Week Recap', closest: 'Closest Call', blowout: 'Buried Alive',
+    high: 'Great Pumpkin', low: 'Dead on Arrival', hiMatch: 'Bubbling Cauldron', loMatch: 'Haunted House',
+    over: 'Treat of the Week', under: 'Trick of the Week', nearUpset: 'Close Encounter',
+    upsetHappened: 'Rise From the Grave', threat: 'Biggest Scare', total: 'Candy Haul',
   },
   thanksgiving: {
-    title: '\u{1F983} Thanksgiving Week Recap', closest: '\u{1F967} Last Slice', blowout: '\u{1F37D}\uFE0F Clean Plate',
-    high: '\u{1F967} Biggest Slice', low: '\u{1F983} Turkey of the Week', hiMatch: '\u{1F37D}\uFE0F The Whole Spread', loMatch: '\u{1F963} Thin Gravy',
-    over: '\u{1F33D} Cornucopia', under: '\u{1F525} Overcooked', nearUpset: '\u{1F342} Close Call at the Table',
-    upsetHappened: '\u{1FA91} Table Flip', threat: '\u{1F341} Gravy Scare', total: '\u{1F37D}\uFE0F Total Feast',
+    title: 'Thanksgiving Week Recap', closest: 'Last Slice', blowout: 'Clean Plate',
+    high: 'Biggest Slice', low: 'Turkey of the Week', hiMatch: 'The Whole Spread', loMatch: 'Thin Gravy',
+    over: 'Cornucopia', under: 'Overcooked', nearUpset: 'Close Call at the Table',
+    upsetHappened: 'Table Flip', threat: 'Gravy Scare', total: 'Total Feast',
   },
   christmas: {
-    title: '\u{1F384} Christmas Week Recap', closest: '\u26C4 Snow Day', blowout: '\u{1F328}\uFE0F Blizzard',
-    high: '\u{1F31F} Star on Top', low: '\u{1FAA8} Lump of Coal', hiMatch: '\u{1F381} Gift Exchange', loMatch: '\u{1F9CA} Frozen Over',
-    over: '\u{1F385} Nice List', under: '\u{1F608} Naughty List', nearUpset: '\u{1F514} Almost a Miracle',
-    upsetHappened: '\u{1F381} Santa\u2019s Surprise', threat: '\u2744\uFE0F Winter Scare', total: '\u{1F384} Total Haul',
+    title: 'Christmas Week Recap', closest: 'Snow Day', blowout: 'Blizzard',
+    high: 'Star on Top', low: 'Lump of Coal', hiMatch: 'Gift Exchange', loMatch: 'Frozen Over',
+    over: 'Nice List', under: 'Naughty List', nearUpset: 'Almost a Miracle',
+    upsetHappened: 'Santa\u2019s Surprise', threat: 'Winter Scare', total: 'Total Haul',
   },
 };
 
@@ -3315,7 +3390,7 @@ function renderRecapBanner(byMatchup, teamInfo, theme, weekLabel) {
     const g = recap.closestGame;
     highlights.push(`
       <div class="recap-card">
-        <div class="recap-card-label">${L('closest', '\ud83c\udfaf Closest Game')}</div>
+        <div class="recap-card-label">${L('closest', 'Closest Game')}</div>
         ${g.isTie
           ? `<div class="recap-card-value">${g.home.name} &amp; ${g.away.name} tied exactly</div>`
           : `<div class="recap-card-value"><b style="color:${g.winner.color}">${g.winner.name}</b> over ${g.loser.name}</div><div class="recap-card-sub">by ${g.margin.toFixed(1)}</div>`}
@@ -3326,7 +3401,7 @@ function renderRecapBanner(byMatchup, teamInfo, theme, weekLabel) {
     const g = recap.biggestBlowout;
     highlights.push(`
       <div class="recap-card">
-        <div class="recap-card-label">${L('blowout', '\ud83d\udca5 Biggest Blowout')}</div>
+        <div class="recap-card-label">${L('blowout', 'Biggest Blowout')}</div>
         <div class="recap-card-value"><b style="color:${g.winner.color}">${g.winner.name}</b> over ${g.loser.name}</div>
         <div class="recap-card-sub">by ${g.margin.toFixed(1)}</div>
       </div>`);
@@ -3335,7 +3410,7 @@ function renderRecapBanner(byMatchup, teamInfo, theme, weekLabel) {
   if (recap.highScore) {
     highlights.push(`
       <div class="recap-card">
-        <div class="recap-card-label">${L('high', '\ud83d\udcc8 Highest Score')}</div>
+        <div class="recap-card-label">${L('high', 'Highest Score')}</div>
         <div class="recap-card-value" style="color:${recap.highScore.team.color}"><b>${recap.highScore.team.name}</b></div>
         <div class="recap-card-sub">${recap.highScore.score.toFixed(1)} points</div>
       </div>`);
@@ -3344,7 +3419,7 @@ function renderRecapBanner(byMatchup, teamInfo, theme, weekLabel) {
   if (recap.lowScore) {
     highlights.push(`
       <div class="recap-card">
-        <div class="recap-card-label">${L('low', '\ud83d\udcc9 Lowest Score')}</div>
+        <div class="recap-card-label">${L('low', 'Lowest Score')}</div>
         <div class="recap-card-value" style="color:${recap.lowScore.team.color}"><b>${recap.lowScore.team.name}</b></div>
         <div class="recap-card-sub">${recap.lowScore.score.toFixed(1)} points</div>
       </div>`);
@@ -3354,7 +3429,7 @@ function renderRecapBanner(byMatchup, teamInfo, theme, weekLabel) {
     const m = recap.highestScoringMatchup;
     highlights.push(`
       <div class="recap-card">
-        <div class="recap-card-label">${L('hiMatch', '\ud83c\udfc8 Highest-Scoring Matchup')}</div>
+        <div class="recap-card-label">${L('hiMatch', 'Highest-Scoring Matchup')}</div>
         <div class="recap-card-value"><b style="color:${m.home.color}">${m.home.name}</b> vs ${m.away.name}</div>
         <div class="recap-card-sub">combined for ${m.combined.toFixed(1)} points</div>
       </div>`);
@@ -3364,7 +3439,7 @@ function renderRecapBanner(byMatchup, teamInfo, theme, weekLabel) {
     const m = recap.lowestScoringMatchup;
     highlights.push(`
       <div class="recap-card">
-        <div class="recap-card-label">${L('loMatch', '\ud83d\udee1\ufe0f Lowest-Scoring Matchup')}</div>
+        <div class="recap-card-label">${L('loMatch', 'Lowest-Scoring Matchup')}</div>
         <div class="recap-card-value"><b style="color:${m.home.color}">${m.home.name}</b> vs ${m.away.name}</div>
         <div class="recap-card-sub">combined for just ${m.combined.toFixed(1)} points</div>
       </div>`);
@@ -3374,7 +3449,7 @@ function renderRecapBanner(byMatchup, teamInfo, theme, weekLabel) {
     const o = recap.biggestOverperformer;
     highlights.push(`
       <div class="recap-card">
-        <div class="recap-card-label">${L('over', '\ud83d\ude80 Biggest Overperformer')}</div>
+        <div class="recap-card-label">${L('over', 'Biggest Overperformer')}</div>
         <div class="recap-card-value" style="color:${o.team.color}"><b>${o.team.name}</b></div>
         <div class="recap-card-sub">beat their pregame projection by ${o.delta.toFixed(1)} (${o.pregame.toFixed(0)} \u2192 ${o.final.toFixed(0)})</div>
       </div>`);
@@ -3384,7 +3459,7 @@ function renderRecapBanner(byMatchup, teamInfo, theme, weekLabel) {
     const u = recap.biggestUnderperformer;
     highlights.push(`
       <div class="recap-card">
-        <div class="recap-card-label">${L('under', '\ud83d\ude2c Biggest Underperformer')}</div>
+        <div class="recap-card-label">${L('under', 'Biggest Underperformer')}</div>
         <div class="recap-card-value" style="color:${u.team.color}"><b>${u.team.name}</b></div>
         <div class="recap-card-sub">fell short of their pregame projection by ${Math.abs(u.delta).toFixed(1)} (${u.pregame.toFixed(0)} \u2192 ${u.final.toFixed(0)})</div>
       </div>`);
@@ -3404,7 +3479,7 @@ function renderRecapBanner(byMatchup, teamInfo, theme, weekLabel) {
         : `${u.favorite.name} peaked at ${Math.round(u.favoritePeak)}% before the scare`;
     highlights.push(`
       <div class="recap-card recap-card-featured">
-        <div class="recap-card-label">${u.isTie ? L('nearUpset', '\ud83d\udea8 Near-Upset') : u.upsetHappened ? L('upsetHappened', '\ud83d\udea8 Biggest Upset') : L('threat', '\ud83d\udea8 Upset Threat')}</div>
+        <div class="recap-card-label">${u.isTie ? L('nearUpset', '\u25B2 Near-Upset') : u.upsetHappened ? L('upsetHappened', '\u25B2 Biggest Upset') : L('threat', '\u25B2 Upset Threat')}</div>
         <div class="recap-card-value">${value}</div>
         <div class="recap-card-sub">${sub}</div>
       </div>`);
@@ -3415,7 +3490,7 @@ function renderRecapBanner(byMatchup, teamInfo, theme, weekLabel) {
     // the grid.
     highlights.push(`
       <div class="recap-card recap-card-featured">
-        <div class="recap-card-label">${L('total', '\ud83d\udcca Total Points Scored')}</div>
+        <div class="recap-card-label">${L('total', 'Total Points Scored')}</div>
         <div class="recap-card-value"><b>${recap.totalPointsScored.toFixed(1)}</b> combined across the league</div>
         <div class="recap-card-sub">No Upset Watch alerts this week -- a quiet one.</div>
       </div>`);
@@ -3426,7 +3501,7 @@ function renderRecapBanner(byMatchup, teamInfo, theme, weekLabel) {
     <div class="recap-scores">${scoreLines}</div>
     <div class="recap-highlights">${highlights.join('')}</div>
     <button type="button" class="recap-play" id="recapPlay">\u25b6&nbsp; Play the week</button>
-    <button type="button" class="recap-play recap-video-btn" id="recapVideo">\ud83c\udfac&nbsp; Recap video (watch or download)</button>
+    <button type="button" class="recap-play recap-video-btn" id="recapVideo">\u25B6&nbsp; Recap video (watch or download)</button>
   `;
   banner.hidden = false;
   const videoBtn = document.getElementById('recapVideo');
@@ -3759,7 +3834,7 @@ function tickKickoffCountdown() {
   // in index.html.
   const labelEl = document.getElementById('kickoffCountdownLabelEl');
   const timeEl = document.getElementById('kickoffCountdownTimeEl');
-  if (labelEl) labelEl.textContent = warn ? (kcHintTheme === 'christmas' ? '🔔 SLEIGH BELLS RINGING · ARRIVAL IMMINENT' : '⚠ WARNING · IMPACT IMMINENT') : kickoffCountdownLabel;
+  if (labelEl) labelEl.textContent = warn ? (kcHintTheme === 'christmas' ? '◆ SLEIGH BELLS RINGING · ARRIVAL IMMINENT' : '▲ WARNING · IMPACT IMMINENT') : kickoffCountdownLabel;
   el.classList.toggle('kc-warn', warn);
   el.classList.toggle('kc-warn-xmas', warn && kcHintTheme === 'christmas');
   if (timeEl) timeEl.textContent = formatted;
@@ -3948,12 +4023,12 @@ function renderLineChartCard(rows, home, away, allDone, compact) {
   const upsetInfo = getLiveUpsetInfo(rows, home, away, allDone);
   if (upsetInfo) { card.classList.add('upset-watch'); applyUpsetColor(card, upsetInfo.upsetTeam.color); }
   card.innerHTML = `
-    <div class="upset-watch-badge${upsetInfo ? ' visible pulsing' : ''}">\ud83d\udea8 UPSET WATCH</div>
+    <div class="upset-watch-badge${upsetInfo ? ' visible pulsing' : ''}">\u25B2 UPSET WATCH</div>
     <div class="${titleClass}">
       <span><b style="color:${home.color}">${home.name}</b> vs <b style="color:${away.color}">${away.name}</b>
         <button class="why-btn" type="button" title="Why is this the number?">\u24d8</button>
       </span>
-      <span class="${isLive ? 'live' : ''}">${allDone ? 'Final' : '\u25CF Live'}</span>
+      <span class="${isLive ? 'live' : ''}">${statusLabel(rows, allDone)}</span>
     </div>
     <div class="why-blurb" hidden>${explainMatchup(rows, home, away, allDone)}</div>
     <div class="${chartBoxClass}"><canvas></canvas></div>
@@ -4085,7 +4160,7 @@ function updateLineChartCard(entry, rows, home, away, allDone) {
 
   const badge = entry.chart.canvas.closest('.matchup-card, .postcard')?.querySelector(`.${entry.titleClass} span:last-child`);
   if (badge) {
-    badge.textContent = allDone ? 'Final' : '\u25CF Live';
+    badge.textContent = statusLabel(rows, allDone);
     badge.className = (!allDone && isRecentlyActive(rows)) ? 'live' : '';
   }
 
@@ -4440,7 +4515,7 @@ function buildForecastSection(rows, home, away, allDone) {
     const favTeam = proximity.favoriteSide === 'home' ? home : away;
     const upsetTeam = proximity.favoriteSide === 'home' ? away : home;
     primedHtml = `<div class="fc-primed">
-      <div class="fc-primed-label">\u26a0 One Push From Upset Watch</div>
+      <div class="fc-primed-label">\u25B2 One Push From Upset Watch</div>
       <div class="fc-tile-note"><b>${upsetTeam.name}</b> is closing in on triggering an alert against <b>${favTeam.name}</b>.</div>
       <div class="fc-meter"><div class="fc-meter-fill" style="width:${proximity.proximityPct.toFixed(0)}%"></div><div class="fc-meter-marker" style="left:${proximity.proximityPct.toFixed(0)}%"></div></div>
       <div class="fc-meter-labels"><span>Peaked at ${proximity.peakPct.toFixed(0)}%</span><span>Triggers at ${proximity.triggerPct.toFixed(0)}%</span></div>
@@ -4529,14 +4604,14 @@ function renderNeedleCard(rows, home, away, allDone) {
   card.className = 'needle-card' + (upsetInfo ? ' upset-watch' : '');
   if (upsetInfo) applyUpsetColor(card, upsetInfo.upsetTeam.color);
   card.innerHTML = `
-    <div class="pumpkin-corner left">\ud83c\udf83</div>
-    <div class="pumpkin-corner right">\ud83c\udf83</div>
-    <div class="ghost-corner left">\ud83d\udc7b</div>
-    <div class="ghost-corner right">\ud83d\udc7b</div>
+    <div class="pumpkin-corner left">${SEASON_ART.pumpkin}</div>
+    <div class="pumpkin-corner right">${SEASON_ART.pumpkin}</div>
+    <div class="ghost-corner left">${SEASON_ART.ghost}</div>
+    <div class="ghost-corner right">${SEASON_ART.ghost}</div>
     <div class="seasonal-garland"></div>
     <div class="tier-ribbon" hidden></div>
-    <div class="upset-watch-badge${upsetInfo ? ' visible pulsing' : ''}">\ud83d\udea8 UPSET WATCH</div>
-    <div class="postcard-status ${isLive ? 'live' : ''}">${allDone ? 'Final' : '\u25CF Live'}</div>
+    <div class="upset-watch-badge${upsetInfo ? ' visible pulsing' : ''}">\u25B2 UPSET WATCH</div>
+    <div class="postcard-status ${isLive ? 'live' : ''}">${statusLabel(rows, allDone)}</div>
     <div class="fc-top-row">
       <div class="fc-gauge-col">
         <div class="needle-gauge">${buildNeedleSvg(home, away)}</div>
@@ -4588,7 +4663,7 @@ function updateNeedleCard(entry, rows, home, away, allDone) {
   const verdict = needleVerdict(homePct, home, away);
   const card = entry.el;
 
-  card.querySelector('.postcard-status').textContent = allDone ? 'Final' : '\u25CF Live';
+  card.querySelector('.postcard-status').textContent = statusLabel(rows, allDone);
   card.querySelector('.postcard-status').className = `postcard-status ${(!allDone && isRecentlyActive(rows)) ? 'live' : ''}`;
   const verdictEl = card.querySelector('.needle-verdict');
   verdictEl.textContent = verdict.text;
@@ -5141,17 +5216,17 @@ function renderEspnCard(rows, home, away, allDone) {
   setTimeout(() => card.classList.add('entered'), 1500);
   if (upsetInfo) applyUpsetColor(card, upsetInfo.upsetTeam.color);
   card.innerHTML = `
-    <div class="pumpkin-corner left">\ud83c\udf83</div>
-    <div class="pumpkin-corner right">\ud83c\udf83</div>
-    <div class="ghost-corner left">\ud83d\udc7b</div>
-    <div class="ghost-corner right">\ud83d\udc7b</div>
+    <div class="pumpkin-corner left">${SEASON_ART.pumpkin}</div>
+    <div class="pumpkin-corner right">${SEASON_ART.pumpkin}</div>
+    <div class="ghost-corner left">${SEASON_ART.ghost}</div>
+    <div class="ghost-corner right">${SEASON_ART.ghost}</div>
     <div class="seasonal-garland"></div>
     <div class="tier-ribbon" hidden></div>
-    <div class="upset-watch-badge${upsetInfo ? ' visible pulsing' : ''}">\ud83d\udea8 UPSET WATCH</div>
+    <div class="upset-watch-badge${upsetInfo ? ' visible pulsing' : ''}">\u25B2 UPSET WATCH</div>
     <div class="espn-header">
       <button class="why-btn" type="button" title="Why is this the number?">\u24d8</button>
       <div class="why-blurb" hidden>${explainMatchup(rows, home, away, allDone)}</div>
-      <span class="postcard-status ${isLive ? 'live' : ''}">${allDone ? 'Final' : '\u25CF Live'}</span>
+      <span class="postcard-status ${isLive ? 'live' : ''}">${statusLabel(rows, allDone)}</span>
     </div>
     <div class="espn-row espn-row-top">
       <span class="espn-emoji">${renderTeamIcon(home)}</span>
@@ -5428,13 +5503,13 @@ function renderEspnCard(rows, home, away, allDone) {
         // back-and-forth game -- e.g. home might have been the threat
         // earlier, away the threat now.
         const historicalColor = nearestEntry.upsetSide === 'home' ? home.color : away.color;
-        setUpsetBadgeState(canvas, { text: '\ud83d\udea8 Upset Watch was active here', visible: true, pulsing: false, color: historicalColor });
+        setUpsetBadgeState(canvas, { text: '\u25B2 Upset Watch was active here', visible: true, pulsing: false, color: historicalColor });
       } else if (isCurrentlyLive) {
         // No color override here -- falls back to inheriting the card's
         // own --upset, which already reflects the current live team.
-        setUpsetBadgeState(canvas, { text: '\ud83d\udea8 UPSET WATCH', visible: true, pulsing: false });
+        setUpsetBadgeState(canvas, { text: '\u25B2 UPSET WATCH', visible: true, pulsing: false });
       } else {
-        setUpsetBadgeState(canvas, { text: '\ud83d\udea8 UPSET WATCH', visible: false, pulsing: false });
+        setUpsetBadgeState(canvas, { text: '\u25B2 UPSET WATCH', visible: false, pulsing: false });
       }
     }
   });
@@ -5451,7 +5526,7 @@ function renderEspnCard(rows, home, away, allDone) {
     // text the hover happened to leave behind.
     if (showUpsetHistory) {
       const info = chart._state.currentUpsetInfo;
-      setUpsetBadgeState(canvas, { text: '\ud83d\udea8 UPSET WATCH', visible: !!info, pulsing: !!info });
+      setUpsetBadgeState(canvas, { text: '\u25B2 UPSET WATCH', visible: !!info, pulsing: !!info });
     }
   });
 
@@ -5538,7 +5613,7 @@ function updateEspnCard(entry, rows, home, away, allDone) {
 
   const badge = chart.canvas.closest('.espn-card')?.querySelector('.postcard-status');
   if (badge) {
-    badge.textContent = allDone ? 'Final' : '\u25CF Live';
+    badge.textContent = statusLabel(rows, allDone);
     badge.className = `postcard-status ${(!allDone && isRecentlyActive(rows)) ? 'live' : ''}`;
   }
 
@@ -5555,7 +5630,7 @@ function updateEspnCard(entry, rows, home, away, allDone) {
     // Same hovering guard as the pct labels above -- a background refresh
     // shouldn't yank a historical hover state out from under someone.
     if (!isHovering) {
-      setUpsetBadgeState(chart.canvas, { text: '\ud83d\udea8 UPSET WATCH', visible: !!upsetInfo, pulsing: !!upsetInfo });
+      setUpsetBadgeState(chart.canvas, { text: '\u25B2 UPSET WATCH', visible: !!upsetInfo, pulsing: !!upsetInfo });
     }
     applySeasonalUpsetState(card, currentSeasonalTheme, !!upsetInfo);
   }
@@ -5915,9 +5990,9 @@ async function renderPowerPicksView(leagueId, year, week, byMatchup, teamInfo, {
   const banner = document.createElement('div');
   banner.className = 'power-picks-banner';
   banner.innerHTML = forcedPreview
-    ? `<div class="pp-title">🔮 Power Picks -- Week ${week} <span class="pp-preview-tag">preview</span></div>` +
+    ? `<div class="pp-title">◆ Power Picks -- Week ${week} <span class="pp-preview-tag">preview</span></div>` +
       `<div class="pp-sub">Forced on via Preferences -- real polling is still running behind this in the background, untouched. Turn the toggle off to see the live view again.</div>`
-    : `<div class="pp-title">🔮 Power Picks -- Week ${week}</div>` +
+    : `<div class="pp-title">◆ Power Picks -- Week ${week}</div>` +
       `<div class="pp-sub">Predictions before kickoff, from the site's Power Rankings model -- live graphs take over once games start.</div>`;
   matchupsEl.appendChild(banner);
 
@@ -6074,7 +6149,7 @@ function computeHypotheticalPoints(rowsA, rowsB) {
 function buildWhatIfShell() {
   return `
     <div class="whatif-card" id="whatIfShell">
-      <div class="whatif-title">🔀 What If</div>
+      <div class="whatif-title">⇄ What If</div>
       <div class="whatif-sub">Pick any two teams from this week and see how the win-probability line would've moved if they'd played each other instead -- in the same ESPN-style card, including where a hypothetical Upset Watch would've fired.</div>
       <div class="whatif-picker">
         <select id="whatIfTeamASelect"></select>
@@ -6150,16 +6225,16 @@ function renderWhatIfEspnCard(rawPoints, points, maxX, a, b, bothDone) {
   card.className = 'espn-card' + (upsetInfo && viewMode !== 'models' ? ' upset-watch' : '');
   if (upsetInfo) applyUpsetColor(card, upsetInfo.upsetTeam.color);
   card.innerHTML = `
-    <div class="pumpkin-corner left">🎃</div>
-    <div class="pumpkin-corner right">🎃</div>
-    <div class="ghost-corner left">👻</div>
-    <div class="ghost-corner right">👻</div>
+    <div class="pumpkin-corner left">${SEASON_ART.pumpkin}</div>
+    <div class="pumpkin-corner right">${SEASON_ART.pumpkin}</div>
+    <div class="ghost-corner left">${SEASON_ART.ghost}</div>
+    <div class="ghost-corner right">${SEASON_ART.ghost}</div>
     <div class="seasonal-garland"></div>
-    <div class="upset-watch-badge${upsetInfo ? ' visible pulsing' : ''}">🚨 UPSET WATCH</div>
+    <div class="upset-watch-badge${upsetInfo ? ' visible pulsing' : ''}">▲ UPSET WATCH</div>
     <div class="espn-header">
       <button class="why-btn" type="button" title="Why is this the number?">ⓘ</button>
       <div class="why-blurb" hidden>This recombines ${a.info.name}'s and ${b.info.name}'s own real weekly performances into a hypothetical head-to-head, using the exact same win-probability model as the live site -- just re-paired against each other instead of their real opponents. Each team's own score is untouched; only who they're facing is hypothetical.</div>
-      <span class="postcard-status ${isLive ? 'live' : ''}">${bothDone ? 'Final' : '● Live'}</span>
+      <span class="postcard-status ${isLive ? 'live' : ''}">${bothDone ? 'Final' : isLive ? '\u25CF Live' : 'In progress'}</span>
     </div>
     <div class="espn-row espn-row-top">
       <span class="espn-emoji">${renderTeamIcon(a.info)}</span>
@@ -6284,11 +6359,11 @@ function renderWhatIfEspnCard(rawPoints, points, maxX, a, b, bothDone) {
       const isCurrentlyLive = !!whatIfChartInstance._state.currentUpsetInfo;
       if (wasActive) {
         const historicalColor = nearestEntry.upsetSide === 'home' ? a.info.color : b.info.color;
-        setUpsetBadgeState(canvas, { text: '🚨 Upset Watch would’ve been active here', visible: true, pulsing: false, color: historicalColor });
+        setUpsetBadgeState(canvas, { text: '▲ Upset Watch would’ve been active here', visible: true, pulsing: false, color: historicalColor });
       } else if (isCurrentlyLive) {
-        setUpsetBadgeState(canvas, { text: '🚨 UPSET WATCH', visible: true, pulsing: false });
+        setUpsetBadgeState(canvas, { text: '▲ UPSET WATCH', visible: true, pulsing: false });
       } else {
-        setUpsetBadgeState(canvas, { text: '🚨 UPSET WATCH', visible: false, pulsing: false });
+        setUpsetBadgeState(canvas, { text: '▲ UPSET WATCH', visible: false, pulsing: false });
       }
     }
   });
@@ -6301,7 +6376,7 @@ function renderWhatIfEspnCard(rawPoints, points, maxX, a, b, bothDone) {
     setEspnPctLabels(canvas, whatIfChartInstance._state.currentHomePct, { animate: false });
     if (showUpsetHistory) {
       const info = whatIfChartInstance._state.currentUpsetInfo;
-      setUpsetBadgeState(canvas, { text: '🚨 UPSET WATCH', visible: !!info, pulsing: !!info });
+      setUpsetBadgeState(canvas, { text: '▲ UPSET WATCH', visible: !!info, pulsing: !!info });
     }
   });
 
@@ -6484,15 +6559,14 @@ async function loadMatchupsInner({ preserveCharts = false, skel = false } = {}) 
   // need this fresh on every poll, and getPlayoffTiers is cheap on every
   // call after the first real fetch (its own season-rows cache, keyed by
   // league+year, is what was actually expensive, not the sort itself).
-  const championshipWeekActive = debugChampionshipWeek || week === CHAMPIONSHIP_WEEK;
   let tierInfo = null;
-  if (championshipWeekActive) {
-    try {
-      tierInfo = await getPlayoffTiers(leagueId, year, byMatchup);
-    } catch {
-      tierInfo = null; // best-effort -- falls back to natural matchup order below
-    }
+  try {
+    tierInfo = await getPlayoffTiers(leagueId, year, week, byMatchup);
+  } catch {
+    tierInfo = null; // best-effort -- falls back to natural matchup order below
   }
+  // the championship treatment: the week the real final is played (a two-week final: both weeks)
+  const championshipWeekActive = debugChampionshipWeek || !!(tierInfo && tierInfo.champ);
 
   // Championship-game team identity -- drives the leader bar's win-prob
   // split, the hero banner's team flanks (logo/name either side of the
@@ -6500,8 +6574,8 @@ async function loadMatchupsInner({ preserveCharts = false, skel = false } = {}) 
   // that recolor the starburst/beams/site-wide spotlights, and (further
   // below) the card order + ribbons.
   let championshipTeams = null;
-  if (tierInfo && tierInfo.order[0]) {
-    const champMatchupId = tierInfo.order[0];
+  if (tierInfo && tierInfo.champ) {
+    const champMatchupId = tierInfo.champ;
     const champRows = byMatchup[champMatchupId];
     const homeRow = champRows && champRows.find((r) => r.is_home);
     const awayRow = champRows && champRows.find((r) => !r.is_home);
@@ -6515,7 +6589,7 @@ async function loadMatchupsInner({ preserveCharts = false, skel = false } = {}) 
   }
 
   updateLeaderBar(byMatchup, teamInfo, championshipWeekActive, championshipTeams);
-  renderByeWeekNote(byMatchup, teamInfo);
+  renderByeWeekNote(byMatchup, teamInfo, tierInfo);
   updateKickoffCountdown(byMatchup, year, week); // fire-and-forget -- doesn't block matchup rendering
   trackLeadChanges(leagueId, year, week, byMatchup, teamInfo);
   updateSky(year, week); // fire-and-forget, same as the countdown above
@@ -6809,7 +6883,7 @@ async function init() {
   setupDebugOverlay();
 
   if (themeToggle) {
-    themeToggle.textContent = theme === 'dark' ? '\u2600\ufe0f Light' : '\ud83c\udf19 Dark';
+    themeToggle.textContent = theme === 'dark' ? 'Light mode' : 'Dark mode';
     themeToggle.addEventListener('click', () => setTheme(theme === 'dark' ? 'light' : 'dark'));
   }
 

@@ -44,7 +44,7 @@
     for (var k = 0; k < auto.length; k++) window.siteEnter(auto[k]);
     var btn = document.getElementById('themeToggle');
     if (!btn) return;
-    btn.textContent = theme === 'dark' ? '☀️ Light' : '🌙 Dark';
+    btn.textContent = theme === 'dark' ? 'Light mode' : 'Dark mode';
     btn.addEventListener('click', function () {
       try { localStorage.setItem('winProbTheme', theme === 'dark' ? 'light' : 'dark'); } catch (e) { /* ignore */ }
       // Team colors on these pages are computed per-theme when the page

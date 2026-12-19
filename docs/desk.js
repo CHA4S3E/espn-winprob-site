@@ -208,7 +208,9 @@
     if (bowlOn()) { const nx = DeskBowl.games.filter((g) => g.state !== 'post').sort((a, b) => a.date - b.date)[0]; $('brandSub').textContent = `Bowl season · ${nx ? nx.round + (nx.week === 5 ? '' : ' round') : 'complete'}`; }
     else $('brandSub').textContent = `Week ${cur.week || '–'} · ${cur.year || ''}` + (live ? ` · ${live} matchup${live === 1 ? '' : 's'} live` : waiting ? ' · games not started yet' : ' · all games final');
     $('live').classList.toggle('off', !D.anyLive());
-    $('live').querySelector('span').textContent = D.anyLive() ? 'LIVE' : (night() ? 'TONIGHT' : 'STUDIO');
+    // TONIGHT only in the evening (it's dark at 6 AM in December too): from 4 PM to 4 AM Eastern
+    const etH = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }).format(new Date())) % 24;
+    $('live').querySelector('span').textContent = D.anyLive() ? 'LIVE' : (night() && (etH >= 16 || etH < 4) ? 'TONIGHT' : 'STUDIO');
     const np = M.running && M.nowPlaying();
     $('np').textContent = np ? `♪ ${np.style} · ${np.key} · ${np.tempo} bpm` : '';
   }

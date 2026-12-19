@@ -3,8 +3,10 @@ const sb = window.supabase.createClient(url, anonKey);
 
 const PAGE_SIZE = 1000;
 async function fetchAllRows(buildQuery) {
+  // (a page that fails -- Supabase sometimes answers a heavy read with a 500 -- is tried twice more before giving up)
+  const tryQuery = async (from, to) => { for (let a = 0; ; a++) { const r = await buildQuery(from, to); if (!r.error || a >= 2) return r; await new Promise((res) => setTimeout(res, 700 * (a + 1))); } };
   // First page alone, then further pages in parallel batches.
-  const first = await buildQuery(0, PAGE_SIZE - 1);
+  const first = await tryQuery(0, PAGE_SIZE - 1);
   if (first.error) throw first.error;
   let all = first.data || [];
   if (all.length < PAGE_SIZE) return all;
@@ -15,7 +17,7 @@ async function fetchAllRows(buildQuery) {
     const results = await Promise.all(
       Array.from({ length: BATCH }, (_, i) => {
         const from = (page + i) * PAGE_SIZE;
-        return buildQuery(from, from + PAGE_SIZE - 1);
+        return tryQuery(from, from + PAGE_SIZE - 1);
       })
     );
     let done = false;
@@ -448,7 +450,8 @@ function renderLogoBanner(teamInfo) {
 
 function renderPodium(standings, teamInfo, podiumResults) {
   const placeClass = { 1: 'gold', 2: 'silver', 3: 'bronze' };
-  const placeTrophy = { 1: '🥇', 2: '🥈', 3: '🥉' };
+  const medal = (c, n) => `<svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" style="display:inline-block;vertical-align:middle"><path d="M7 2h4l1 6-3 1zM17 2h-4l-1 6 3 1z" fill="#4a78c2"/><circle cx="12" cy="15" r="7" fill="${c}"/><text x="12" y="18.6" text-anchor="middle" font-size="9" font-weight="800" fill="#3a2a10" font-family="sans-serif">${n}</text></svg>`;
+  const placeTrophy = { 1: medal('#f2c14e', 1), 2: medal('#c9ced6', 2), 3: medal('#cd8a4a', 3) }; // (drawn medals)
   const byPlace = {};
   for (const r of podiumResults) byPlace[r.place] = r.team_id;
 
@@ -476,7 +479,7 @@ function renderPeoplesChampion(champion, teamInfo, standings) {
     : `finished ${ordinal(champion.actualRank)}, not 1st`;
   el.innerHTML = `
     <div class="award-card" style="--accent-color:#e0b23d">
-      <div class="award-label">👑 The People's Champion</div>
+      <div class="award-label">The People's Champion</div>
       <div class="award-headline">${teamNameHtml(team)}</div>
       <div class="award-detail">Scored more total points than anyone in the league this season (${champion.totalPoints.toFixed(1)}) -- but ${finishText}. Standings are win-loss, not points. This is who actually had the best team.</div>
     </div>
@@ -1516,7 +1519,7 @@ function renderDramaAwards(standings, matchupTimeSeries, teamInfo) {
     const chartEpisode = { ...episode, homeColor: teamInfo[matchup.homeTeamId] ? teamInfo[matchup.homeTeamId].color : '#888', awayColor: teamInfo[matchup.awayTeamId] ? teamInfo[matchup.awayTeamId].color : '#888' };
     cards.push(`
       <div class="award-card" style="--accent-color:#ff8a3d">
-        <div class="award-label">⚠️ Biggest Upset</div>
+        <div class="award-label">Biggest Upset</div>
         <div class="award-headline">${teamNameHtml(upsetTeam)} over ${teamNameHtml(favoriteTeam)}</div>
         <div class="award-detail">${favoriteTeam ? favoriteTeam.name : 'The favorite'} peaked at ${episode.peakFavoritePct.toFixed(0)}% win probability in Week ${matchup.week} -- then completely fell apart. Here's the exact window where it happened, not the whole game:</div>
         <div class="upset-chart-wrap">${buildUpsetCropChart(matchup.homeWinProbs, chartEpisode)}</div>
@@ -1531,13 +1534,13 @@ function renderDramaAwards(standings, matchupTimeSeries, teamInfo) {
         <div class="award-pair">
           ${cb.closest ? `
           <div>
-            <div class="award-label">😬 Closest Game</div>
+            <div class="award-label">Closest Game</div>
             <div class="award-headline">${teamNameHtml(teamInfo[cb.closest.teamA])} ${cb.closest.scoreA.toFixed(1)} &ndash; ${cb.closest.scoreB.toFixed(1)} ${teamNameHtml(teamInfo[cb.closest.teamB])}</div>
             <div class="award-detail">Week ${cb.closest.week} &middot; decided by ${cb.closest.margin.toFixed(1)} points</div>
           </div>` : ''}
           ${cb.blowout ? `
           <div>
-            <div class="award-label">💥 Biggest Blowout</div>
+            <div class="award-label">Biggest Blowout</div>
             <div class="award-headline">${teamNameHtml(teamInfo[cb.blowout.teamA])} ${cb.blowout.scoreA.toFixed(1)} &ndash; ${cb.blowout.scoreB.toFixed(1)} ${teamNameHtml(teamInfo[cb.blowout.teamB])}</div>
             <div class="award-detail">Week ${cb.blowout.week} &middot; decided by ${cb.blowout.margin.toFixed(1)} points</div>
           </div>` : ''}
@@ -1553,13 +1556,13 @@ function renderDramaAwards(standings, matchupTimeSeries, teamInfo) {
         <div class="award-pair">
           ${grinder ? `
           <div>
-            <div class="award-label">🐢 The Grinder</div>
+            <div class="award-label">The Grinder</div>
             <div class="award-headline">${teamNameHtml(teamInfo[grinder.teamId])}</div>
             <div class="award-detail">Trailed for ${grinder.trailingPolls} of ${grinder.totalPolls} tracked polls before winning in Week ${grinder.matchup.week} -- the longest come-from-behind win of the season</div>
           </div>` : ''}
           ${mostNeverTrailed ? `
           <div>
-            <div class="award-label">🛡️ Never Trailed</div>
+            <div class="award-label">Never Trailed</div>
             <div class="award-headline">${teamNameHtml(teamInfo[mostNeverTrailed.teamId])}</div>
             <div class="award-detail">Led wire-to-wire in ${mostNeverTrailed.count} game${mostNeverTrailed.count === 1 ? '' : 's'} this season -- never dropped below 50% win probability</div>
           </div>` : ''}
@@ -1574,12 +1577,12 @@ function renderDramaAwards(standings, matchupTimeSeries, teamInfo) {
       <div class="award-card" style="--accent-color:#4d78d6">
         <div class="award-pair">
           <div>
-            <div class="award-label">😎 Wins Big, Loses Rare</div>
+            <div class="award-label">Wins Big, Loses Rare</div>
             <div class="award-headline">${teamNameHtml(teamInfo[am.winsBig.teamId])}</div>
             <div class="award-detail">Averaged a ${am.winsBig.avgWinMargin >= 0 ? '+' : ''}${am.winsBig.avgWinMargin.toFixed(1)} point margin in wins this season</div>
           </div>
           <div>
-            <div class="award-label">😩 Wins Small, Loses Huge</div>
+            <div class="award-label">Wins Small, Loses Huge</div>
             <div class="award-headline">${teamNameHtml(teamInfo[am.winsSmallLosesHuge.teamId])}</div>
             <div class="award-detail">Averaged ${am.winsSmallLosesHuge.avgWinMargin >= 0 ? '+' : ''}${am.winsSmallLosesHuge.avgWinMargin.toFixed(1)} in wins, but ${am.winsSmallLosesHuge.avgLossMargin.toFixed(1)} in losses</div>
           </div>
@@ -1595,26 +1598,26 @@ function renderDramaAwards(standings, matchupTimeSeries, teamInfo) {
 function renderNumbersAwards(standings, finalRows, teamInfo, isLite, pregameExpectedByKey) {
   const cards = [];
   const bw = findBestWorstWeek(standings);
-  if (bw.best) cards.push(`<div class="award-card" style="--accent-color:#4fbd82"><div class="award-label">🔥 Best Week</div><div class="award-headline">${teamNameHtml(teamInfo[bw.best.teamId])}</div><div class="award-detail">${bw.best.score.toFixed(1)} points, Week ${bw.best.week}</div></div>`);
-  if (bw.worst) cards.push(`<div class="award-card" style="--accent-color:#e0574a"><div class="award-label">🥶 Worst Week</div><div class="award-headline">${teamNameHtml(teamInfo[bw.worst.teamId])}</div><div class="award-detail">${bw.worst.score.toFixed(1)} points, Week ${bw.worst.week}</div></div>`);
+  if (bw.best) cards.push(`<div class="award-card" style="--accent-color:#4fbd82"><div class="award-label">Best Week</div><div class="award-headline">${teamNameHtml(teamInfo[bw.best.teamId])}</div><div class="award-detail">${bw.best.score.toFixed(1)} points, Week ${bw.best.week}</div></div>`);
+  if (bw.worst) cards.push(`<div class="award-card" style="--accent-color:#e0574a"><div class="award-label">Worst Week</div><div class="award-headline">${teamNameHtml(teamInfo[bw.worst.teamId])}</div><div class="award-detail">${bw.worst.score.toFixed(1)} points, Week ${bw.worst.week}</div></div>`);
 
   // Projection stats need each team's PREGAME expected_score, which legacy
   // (lite) years never recorded -- skipped entirely rather than computed
   // against missing data, which would otherwise silently produce NaN.
   const proj = isLite ? null : computeProjectionStats(finalRows, pregameExpectedByKey);
-  if (proj && proj.bestWeek) cards.push(`<div class="award-card" style="--accent-color:#4fbd82"><div class="award-label">📈 Biggest Overperformer</div><div class="award-headline">${teamNameHtml(teamInfo[proj.bestWeek.teamId])}</div><div class="award-detail">+${proj.bestWeek.diff.toFixed(1)} over projection, Week ${proj.bestWeek.week} (${proj.bestWeek.expected.toFixed(1)} projected &rarr; ${proj.bestWeek.actual.toFixed(1)} actual)</div></div>`);
-  if (proj && proj.worstWeek) cards.push(`<div class="award-card" style="--accent-color:#e0574a"><div class="award-label">📉 Biggest Underperformer</div><div class="award-headline">${teamNameHtml(teamInfo[proj.worstWeek.teamId])}</div><div class="award-detail">${proj.worstWeek.diff.toFixed(1)} under projection, Week ${proj.worstWeek.week} (${proj.worstWeek.expected.toFixed(1)} projected &rarr; ${proj.worstWeek.actual.toFixed(1)} actual)</div></div>`);
+  if (proj && proj.bestWeek) cards.push(`<div class="award-card" style="--accent-color:#4fbd82"><div class="award-label">Biggest Overperformer</div><div class="award-headline">${teamNameHtml(teamInfo[proj.bestWeek.teamId])}</div><div class="award-detail">+${proj.bestWeek.diff.toFixed(1)} over projection, Week ${proj.bestWeek.week} (${proj.bestWeek.expected.toFixed(1)} projected &rarr; ${proj.bestWeek.actual.toFixed(1)} actual)</div></div>`);
+  if (proj && proj.worstWeek) cards.push(`<div class="award-card" style="--accent-color:#e0574a"><div class="award-label">Biggest Underperformer</div><div class="award-headline">${teamNameHtml(teamInfo[proj.worstWeek.teamId])}</div><div class="award-detail">${proj.worstWeek.diff.toFixed(1)} under projection, Week ${proj.worstWeek.week} (${proj.worstWeek.expected.toFixed(1)} projected &rarr; ${proj.worstWeek.actual.toFixed(1)} actual)</div></div>`);
 
   const cons = computeConsistency(standings);
-  if (cons.mostConsistent) cards.push(`<div class="award-card" style="--accent-color:#2ec4c6"><div class="award-label">😌 Mr. Consistent</div><div class="award-headline">${teamNameHtml(teamInfo[cons.mostConsistent.teamId])}</div><div class="award-detail">Every week between ${cons.mostConsistent.min.toFixed(0)} and ${cons.mostConsistent.max.toFixed(0)} points -- the smallest range all season</div></div>`);
-  if (cons.boomOrBust) cards.push(`<div class="award-card" style="--accent-color:#d4a72c"><div class="award-label">🎢 Boom or Bust</div><div class="award-headline">${teamNameHtml(teamInfo[cons.boomOrBust.teamId])}</div><div class="award-detail">${cons.boomOrBust.min.toFixed(0)} to ${cons.boomOrBust.max.toFixed(0)} points -- the widest week-to-week swing all season</div></div>`);
+  if (cons.mostConsistent) cards.push(`<div class="award-card" style="--accent-color:#2ec4c6"><div class="award-label">Mr. Consistent</div><div class="award-headline">${teamNameHtml(teamInfo[cons.mostConsistent.teamId])}</div><div class="award-detail">Every week between ${cons.mostConsistent.min.toFixed(0)} and ${cons.mostConsistent.max.toFixed(0)} points -- the smallest range all season</div></div>`);
+  if (cons.boomOrBust) cards.push(`<div class="award-card" style="--accent-color:#d4a72c"><div class="award-label">Boom or Bust</div><div class="award-headline">${teamNameHtml(teamInfo[cons.boomOrBust.teamId])}</div><div class="award-detail">${cons.boomOrBust.min.toFixed(0)} to ${cons.boomOrBust.max.toFixed(0)} points -- the widest week-to-week swing all season</div></div>`);
 
   const streaks = computeLongestStreaks(standings);
-  if (streaks.longestWin) cards.push(`<div class="award-card" style="--accent-color:#4fbd82"><div class="award-label">🔥 Longest Win Streak</div><div class="award-headline">${teamNameHtml(teamInfo[streaks.longestWin.teamId])}</div><div class="award-detail">${streaks.longestWin.len} straight wins, Weeks ${streaks.longestWin.startWeek} through ${streaks.longestWin.endWeek}</div></div>`);
-  if (streaks.longestLoss) cards.push(`<div class="award-card" style="--accent-color:#e0574a"><div class="award-label">❄️ Longest Losing Streak</div><div class="award-headline">${teamNameHtml(teamInfo[streaks.longestLoss.teamId])}</div><div class="award-detail">${streaks.longestLoss.len} straight losses, Weeks ${streaks.longestLoss.startWeek} through ${streaks.longestLoss.endWeek}</div></div>`);
+  if (streaks.longestWin) cards.push(`<div class="award-card" style="--accent-color:#4fbd82"><div class="award-label">Longest Win Streak</div><div class="award-headline">${teamNameHtml(teamInfo[streaks.longestWin.teamId])}</div><div class="award-detail">${streaks.longestWin.len} straight wins, Weeks ${streaks.longestWin.startWeek} through ${streaks.longestWin.endWeek}</div></div>`);
+  if (streaks.longestLoss) cards.push(`<div class="award-card" style="--accent-color:#e0574a"><div class="award-label">Longest Losing Streak</div><div class="award-headline">${teamNameHtml(teamInfo[streaks.longestLoss.teamId])}</div><div class="award-detail">${streaks.longestLoss.len} straight losses, Weeks ${streaks.longestLoss.startWeek} through ${streaks.longestLoss.endWeek}</div></div>`);
 
-  if (proj && proj.bestAvg) cards.push(`<div class="award-card" style="--accent-color:#4fbd82"><div class="award-label">📊 Best Season-Long vs. Projection</div><div class="award-headline">${teamNameHtml(teamInfo[proj.bestAvg.teamId])}</div><div class="award-detail">Averaged ${proj.bestAvg.avgDiff >= 0 ? '+' : ''}${proj.bestAvg.avgDiff.toFixed(1)} points vs. their own projection across ${proj.bestAvg.weeksCounted} weeks</div></div>`);
-  if (proj && proj.worstAvg) cards.push(`<div class="award-card" style="--accent-color:#e0574a"><div class="award-label">📊 Worst Season-Long vs. Projection</div><div class="award-headline">${teamNameHtml(teamInfo[proj.worstAvg.teamId])}</div><div class="award-detail">Averaged ${proj.worstAvg.avgDiff.toFixed(1)} points vs. their own projection across ${proj.worstAvg.weeksCounted} weeks</div></div>`);
+  if (proj && proj.bestAvg) cards.push(`<div class="award-card" style="--accent-color:#4fbd82"><div class="award-label">Best Season-Long vs. Projection</div><div class="award-headline">${teamNameHtml(teamInfo[proj.bestAvg.teamId])}</div><div class="award-detail">Averaged ${proj.bestAvg.avgDiff >= 0 ? '+' : ''}${proj.bestAvg.avgDiff.toFixed(1)} points vs. their own projection across ${proj.bestAvg.weeksCounted} weeks</div></div>`);
+  if (proj && proj.worstAvg) cards.push(`<div class="award-card" style="--accent-color:#e0574a"><div class="award-label">Worst Season-Long vs. Projection</div><div class="award-headline">${teamNameHtml(teamInfo[proj.worstAvg.teamId])}</div><div class="award-detail">Averaged ${proj.worstAvg.avgDiff.toFixed(1)} points vs. their own projection across ${proj.worstAvg.weeksCounted} weeks</div></div>`);
 
   document.getElementById('numbersAwards').innerHTML = cards.join('');
   document.getElementById('numbersSection').style.display = cards.length ? '' : 'none';
@@ -1641,7 +1644,7 @@ function renderLuckAwards(standings, teamInfo) {
   if (unluckiest && luckiest && unluckiest.teamId !== luckiest.teamId) {
     cards.push(`
       <div class="award-card" style="--accent-color:#e0574a">
-        <div class="award-label">🍀 All-Play Record — Actual vs. If You'd Played Everyone Every Week</div>
+        <div class="award-label">All-Play Record — Actual vs. If You'd Played Everyone Every Week</div>
         <div class="allplay-row">
           <div class="allplay-team">${teamNameHtml(teamInfo[unluckiest.teamId])} <span style="color:var(--muted);font-family:var(--font-body);font-size:11px">— the unluckiest team all season</span></div>
           <div class="allplay-bars">
@@ -1666,12 +1669,12 @@ function renderLuckAwards(standings, teamInfo) {
       <div class="award-card" style="--accent-color:#d65a9e">
         <div class="award-pair">
           <div>
-            <div class="award-label">😤 Toughest Schedule</div>
+            <div class="award-label">Toughest Schedule</div>
             <div class="award-headline">${teamNameHtml(teamInfo[sl.toughest.teamId])}</div>
             <div class="award-detail">Opponents averaged ${sl.toughest.avgOpponentScore.toFixed(1)} pts/week against them &mdash; league average was ${sl.leagueAvg.toFixed(1)}</div>
           </div>
           <div>
-            <div class="award-label">🎯 Luckiest Schedule</div>
+            <div class="award-label">Luckiest Schedule</div>
             <div class="award-headline">${teamNameHtml(teamInfo[sl.luckiest.teamId])}</div>
             <div class="award-detail">Opponents averaged only ${sl.luckiest.avgOpponentScore.toFixed(1)} pts/week &mdash; well under the league average</div>
           </div>
@@ -1687,8 +1690,8 @@ function renderLuckAwards(standings, teamInfo) {
 function renderUpsetLeaderboard(matchupTimeSeries, teamInfo) {
   const { mostArmed, mostComebacks } = computeUpsetWatchLeaderboard(matchupTimeSeries);
   const cards = [];
-  if (mostArmed) cards.push(`<div class="award-card" style="--accent-color:#ff8a3d"><div class="award-label">🚨 Most Times Armed</div><div class="award-headline">${teamNameHtml(teamInfo[mostArmed.teamId])}</div><div class="award-detail">Reached 85%+ win probability ${mostArmed.count} separate time${mostArmed.count === 1 ? '' : 's'} this season</div></div>`);
-  if (mostComebacks) cards.push(`<div class="award-card" style="--accent-color:#b378d1"><div class="award-label">🔄 Most Comebacks Completed</div><div class="award-headline">${teamNameHtml(teamInfo[mostComebacks.teamId])}</div><div class="award-detail">Completed ${mostComebacks.count} separate Upset Watch comeback${mostComebacks.count === 1 ? '' : 's'} this season</div></div>`);
+  if (mostArmed) cards.push(`<div class="award-card" style="--accent-color:#ff8a3d"><div class="award-label">Most Times Armed</div><div class="award-headline">${teamNameHtml(teamInfo[mostArmed.teamId])}</div><div class="award-detail">Reached 85%+ win probability ${mostArmed.count} separate time${mostArmed.count === 1 ? '' : 's'} this season</div></div>`);
+  if (mostComebacks) cards.push(`<div class="award-card" style="--accent-color:#b378d1"><div class="award-label">Most Comebacks Completed</div><div class="award-headline">${teamNameHtml(teamInfo[mostComebacks.teamId])}</div><div class="award-detail">Completed ${mostComebacks.count} separate Upset Watch comeback${mostComebacks.count === 1 ? '' : 's'} this season</div></div>`);
   document.getElementById('upsetLeaderboard').innerHTML = cards.join('');
   document.getElementById('upsetLeaderboardSection').style.display = cards.length ? '' : 'none';
 }
@@ -1701,7 +1704,7 @@ function renderSoClose(standings, teamInfo, playoffSpots) {
   section.style.display = '';
   document.getElementById('soCloseAward').innerHTML = `
     <div class="award-card" style="--accent-color:#8a8f98">
-      <div class="award-label">😔 So Close</div>
+      <div class="award-label">So Close</div>
       <div class="award-headline">${teamNameHtml(teamInfo[team.teamId])}</div>
       <div class="award-detail">Finished ${ordinal(playoffSpots + 1)} -- one spot outside the ${playoffSpots}-team playoff cutoff.</div>
     </div>
