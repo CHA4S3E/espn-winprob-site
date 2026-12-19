@@ -957,14 +957,18 @@
     const raw = (lo, la) => { const r = Math.sqrt(C - 2 * n * Math.sin(la * R)) / n, t = n * (lo + m.rot) * R; return [r * Math.sin(t), -r * Math.cos(t)]; };
     const [x, y] = raw(lon, lat), [xc, yc] = raw(m.center[0], m.center[1]); return [m.tx + m.scale * (x - xc), m.ty - m.scale * (y - yc)]; }
   // when each game we saw live went final (the feed has no end time; unseen ones are estimated at 3.4 hours)
-  const seenLive = new Set(), endSeen = new Map();
-  const crewEnd = (g) => endSeen.get(String(g.id)) || g.date + 3.4 * 3600000;
-  function noteFinals() { const now = Date.now(); for (const g of D.nfl.games) { const id = String(g.id); if (g.state === 'in') seenLive.add(id); else if (g.state === 'post' && seenLive.has(id) && !endSeen.has(id)) endSeen.set(id, now); } }
+  // (kept in this browser so a reload still knows; overtime adds a quarter hour to the estimate)
+  const seenLive = new Set(), endSeen = new Map((() => { try { return Object.entries(JSON.parse(localStorage.getItem('deskGameEnds') || '{}')); } catch (e) { return []; } })());
+  const crewEnd = (g) => endSeen.get(String(g.id)) || Math.min(Date.now(), g.date + (3.4 + (g.period > 4 ? 0.25 : 0)) * 3600000); // (a final game never ends in the future)
+  function noteFinals() { const now = Date.now(); let ch = false;
+    for (const g of D.nfl.games) { const id = String(g.id); if (g.state === 'in') seenLive.add(id); else if (g.state === 'post' && seenLive.has(id) && !endSeen.has(id)) { endSeen.set(id, now); ch = true; } }
+    if (ch) try { for (const [k, t] of endSeen) if (now - t > 14 * 86400000) endSeen.delete(k); localStorage.setItem('deskGameEnds', JSON.stringify(Object.fromEntries(endSeen))); } catch (e) { /* (no storage: estimates it is) */ } }
   const crewCount = () => { const ours = ourPlayers(); return (g) => (ours.get(proKey(g.home.abbr)) || []).length + (ours.get(proKey(g.away.abbr)) || []).length; };
-  // the crew's last job before this game: the latest finished game with any of our starters in it
+  // the crew's last job before this game: of the finished games with any of our starters in it, the one that ended
+  // last (when several kick off together, the one that ran longest)
   function lastCrewGame(next) {
     return D.nfl.games.filter((g) => g.state === 'post' && g.date < next.date).filter((g) => {
-      for (const L of leagues) for (const ps of L.lineups.values()) for (const p of ps) if (!p.bench && [proKey(g.home.abbr), proKey(g.away.abbr)].includes(proKey(p.tm))) return true; return false; }).sort((a, b) => b.date - a.date)[0] || null;
+      for (const L of leagues) for (const ps of L.lineups.values()) for (const p of ps) if (!p.bench && [proKey(g.home.abbr), proKey(g.away.abbr)].includes(proKey(p.tm))) return true; return false; }).sort((a, b) => crewEnd(b) - crewEnd(a) || b.date - a.date)[0] || null;
   }
   function crewFlight() {
     const now = Date.now(), n = crewCount();
@@ -973,10 +977,10 @@
     const nv = venueOf(next), prev = lastCrewGame(next), land = next.date - CREW_FIELD_MS;
     // off 12 hours before kickoff (a day, overseas) -- or, after a game the same day, half an hour after it ends
     const depart = Math.max(next.date - (nv.abroad ? 24 : 12) * 3600000, prev ? crewEnd(prev) + 30 * 60000 : 0);
-    if (land - depart < 45 * 60000 || now < depart || now >= land) return null; // (too short a hop to fly: they drive, and the field shows)
+    if (land - depart < 45 * 60000 || now < (prev ? Math.min(depart, crewEnd(prev)) : depart) || now >= land) return null; // (too short a hop to fly: they drive, and the field shows; after a game the map shows while they pack)
     const pv = prev ? venueOf(prev) : null, to = nv.spot, from = pv ? pv.spot : CREW_HQ; if (!to || !from) return null;
     if (from[0] === to[0] && from[1] === to[1]) return null; // (same stadium: they stay put)
-    return { next, prev, from, to, abroad: nv.abroad, fromAbroad: !!(pv && pv.abroad), fromAbbr: prev ? (pv.abroad ? from[2].split(',')[0] : proKey(prev.home.abbr)) : 'HQ', toAbbr: nv.abroad ? to[2].split(',')[0] : proKey(next.home.abbr), depart, land, p: (now - depart) / (land - depart) };
+    return { next, prev, from, to, abroad: nv.abroad, fromAbroad: !!(pv && pv.abroad), fromAbbr: prev ? (pv.abroad ? from[2].split(',')[0] : proKey(prev.home.abbr)) : 'HQ', toAbbr: nv.abroad ? to[2].split(',')[0] : proKey(next.home.abbr), depart, land, packing: now < depart, p: Math.max(0, (now - depart) / (land - depart)) };
   }
   // after a game ends with another of ours later the same day and no flight to make (same stadium, or too short a
   // hop): the crew is already at the next field, so that's what this card shows
@@ -989,7 +993,9 @@
   // the side card while they're in the air: the route map, small
   function flightCard(seg, f) {
     const t = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date(f.land));
-    $('otherTitle').innerHTML = `Grounds crew in the air <small>${esc(f.fromAbbr === 'HQ' ? 'Branford' : f.fromAbbr)} to ${esc(f.toAbbr)} · lands ${esc(t)}</small>`;
+    const up = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date(f.depart));
+    $('otherTitle').innerHTML = f.packing ? `Grounds crew packing up <small>${esc(f.fromAbbr)} to ${esc(f.toAbbr)} · wheels up ${esc(up)}</small>`
+      : `Grounds crew in the air <small>${esc(f.fromAbbr === 'HQ' ? 'Branford' : f.fromAbbr)} to ${esc(f.toAbbr)} · lands ${esc(t)}</small>`;
     const body = $('otherBody'), h = seg.html.replace('class="cf"', 'class="cf mini"');
     if (body.dataset.h !== h) { body.dataset.h = h; body.innerHTML = h; }
   }
@@ -1328,11 +1334,11 @@
           ${end(A, f.fromAbbr === 'HQ' ? 'CREW HQ' : f.fromAbbr, eA.edge ? lbl2(f.from[2]) : f.from[2], f.prev && f.prev.home.logo, 'from', eA.edge)}${end(B, f.toAbbr, eB.edge ? lbl2(f.to[2]) : f.to[2], f.next.home.logo, 'to', eB.edge)}
           <g class="cf-plane"><animateMotion dur="2.4s" fill="freeze" calcMode="spline" keySplines=".2 .6 .3 1" keyPoints="${Math.max(0, pct - 0.03).toFixed(3)};${pct.toFixed(3)}" keyTimes="0;1" rotate="auto" path="${path}"/>
             <g transform="translate(-18,-18) scale(.9)"><path d="M38 20c0-1.6-1.6-2.4-3.6-2.4H25L15 3h-4l5 14.6H7L4 13H1l2 7-2 7h3l3-4.6h9L11 37h4l10-14.6h9.4c2 0 3.6-.8 3.6-2.4z" fill="#f4f6fb" stroke="#1b2433" stroke-width="1.2"/></g></g></svg>
-        <div class="cf-info"><small>GROUNDS CREW · IN THE AIR${f.abroad ? ' · INTERNATIONAL GAME' : ''}</small><b>${esc(f.fromAbbr === 'HQ' ? 'Branford' : f.from[2].split(',')[0])} <i>to</i> ${esc(f.to[2])}</b>
-          <div class="cf-row"><span><em>Departed</em>${esc(t(f.depart))}</span><span><em>Lands</em>${esc(t(f.land))}</span><span><em>Time left</em>${hh ? hh + 'h ' : ''}${mm}m</span><span><em>Distance</em>${miles.toLocaleString()} mi</span></div>
+        <div class="cf-info"><small>GROUNDS CREW · ${f.packing ? 'PACKING UP' : 'IN THE AIR'}${f.abroad ? ' · INTERNATIONAL GAME' : ''}</small><b>${esc(f.fromAbbr === 'HQ' ? 'Branford' : f.from[2].split(',')[0])} <i>to</i> ${esc(f.to[2])}</b>
+          <div class="cf-row"><span><em>${f.packing ? 'Wheels up' : 'Departed'}</em>${esc(t(f.depart))}</span><span><em>Lands</em>${esc(t(f.land))}</span><span><em>Time left</em>${hh ? hh + 'h ' : ''}${mm}m</span><span><em>Distance</em>${miles.toLocaleString()} mi</span></div>
           <div class="cf-next"><em>Then</em>30 minutes unloading, an hour getting the field ready, and kickoff: ${esc(bn || gameTxt)}${bn ? ` <span>${esc(gameTxt)}</span>` : ''} at ${esc(t(f.next.date))}</div></div></div>`;
-      return { key: 'crewflight', title: pro ? 'Grounds crew en route' : 'The crew is flying in!', html, dur: 14000,
-        line: f.abroad ? (pro ? `The grounds crew is crossing the ocean: ${miles.toLocaleString()} miles to ${f.to[2]} for ${bn || gameTxt}, landing at ${t(f.land)}.` : `Passports ready! Our crew is flying ${miles.toLocaleString()} miles to ${f.to[2]} for ${bn || gameTxt}!`)
+      return { key: 'crewflight', title: f.packing ? (pro ? 'Grounds crew packing up' : 'The crew is packing up!') : pro ? 'Grounds crew en route' : 'The crew is flying in!', html, dur: 14000,
+        line: f.packing ? (pro ? `The grounds crew is packing up in ${f.from[2].split(',')[0]}; wheels up at ${t(f.depart)}, ${miles.toLocaleString()} miles to ${f.to[2]} for ${bn || gameTxt}.` : `Our crew is packing up! Wheels up at ${t(f.depart)}, off to ${f.to[2]} for ${bn || gameTxt}.`) : f.abroad ? (pro ? `The grounds crew is crossing the ocean: ${miles.toLocaleString()} miles to ${f.to[2]} for ${bn || gameTxt}, landing at ${t(f.land)}.` : `Passports ready! Our crew is flying ${miles.toLocaleString()} miles to ${f.to[2]} for ${bn || gameTxt}!`)
           : pro ? `The grounds crew is in the air to ${f.to[2]}, ${miles.toLocaleString()} miles, landing at ${t(f.land)} for ${bn || gameTxt}.` : `Our crew is flying to ${f.to[2]}! They land at ${t(f.land)} and get to work on ${bn || gameTxt}.` };
     },
     // ---- bowl season (desk-bowl.js): the NFL playoffs as bowl games, each named for our team with the most players in it
