@@ -968,7 +968,7 @@ html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart
 .fv.nextup .fv-turf { background: repeating-linear-gradient(90deg, rgba(0,0,0,.05) 0 1px, transparent 1px 3px), repeating-linear-gradient(0deg, rgba(255,255,255,.03) 0 1px, transparent 1px 4px), #285f31; } /* (uncut: darker, a little shaggy) */ .fv.nextup .cw-mowed { display: block; } .fv.nextup.snow .cw-mowed { display: none; }
 .fv.nextup .fv-play::before { opacity: .45; } .fv.nextup .fv-fnum { opacity: .45; transition: opacity .8s; } .fv.nextup .fv-fnum.fresh { opacity: 1; text-shadow: 0 0 6px rgba(255,255,255,.7); }
 .cw-fresh { position: absolute; left: 8.333%; right: 8.333%; top: 0; bottom: 0; background: repeating-linear-gradient(90deg, rgba(255,255,255,.95) 0 2px, transparent 2px 5%, rgba(255,255,255,.4) 5% calc(5% + 1px), transparent calc(5% + 1px) 10%); clip-path: inset(0 calc(100% - (var(--pl, 8.333%) - 8.333%) * 1.2) 0 0); transition: clip-path 15s linear; pointer-events: none; }
-.fv.nextup .cw.mow { animation: none; top: 70%; } .fv.st-mow .cw.mow > b { animation: cwRows 3.2s ease-in-out infinite alternate; } .fv.nextup:not(.st-mow) .cw.mow svg { animation: none; } .fv.st-mow .cw.mow svg { animation: none; }
+.fv.nextup .cw.mow { animation: none; } .fv.st-mow .cw.mow > b { animation: cwRows 3.2s ease-in-out infinite alternate; } .fv.nextup:not(.st-mow) .cw.mow svg { animation: none; } .fv.st-mow .cw.mow svg { animation: none; }
 @keyframes cwRows { from { transform: translateY(-240%) rotateX(-38deg); } to { transform: translateY(160%) rotateX(-38deg); } } /* (slide along the turf first, then stand up: the other order tipped it under the field) */
 .fv.nextup .cw.wheel { animation: none; } .fv.nextup:not(.st-lines) .cw.wheel svg, .fv.nextup:not(.st-lines) .cw .whl { animation-play-state: paused; } .fv.nextup .cw.wheel svg { animation: none; }
 .cw.striper { display: none; } .cw.striper > b { left: -15px; width: 30px; height: 24px; } .fv.st-lines .cw.striper { display: block; } .fv.st-lines .cw.striper > b { animation: cwRows 2.6s ease-in-out infinite alternate; }
@@ -976,13 +976,13 @@ html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart
 .cw.post > b { left: -15px; width: 30px; height: 40px; transform-origin: 50% 100%; transform: rotateX(-38deg) scaleY(var(--rise, 0)); transition: transform 1s cubic-bezier(.2,1.3,.4,1); }
 .fv.nextup:not(.st-ez) .cw.paint svg { animation: none; }
 /* the crew at work: everyone glides to where the 15-second refresh puts them, at walking pace */
-.fv.nextup .cw.hand, .fv.nextup .cw.paint, .fv.nextup .cw.wheel, .fv.nextup .cw.mow, .fv.nextup .cw.striper, .fv.nextup .cw.truck { transition: left 15s linear, top 15s linear, opacity 1.6s; }
+.fv.nextup .cw.mv { left: 0; top: 0; transform: translate(calc(var(--x, 50) * var(--cwW, 500px) / 100), calc(var(--y, 50) * var(--cwH, 176px) / 100)); transition: transform 15s linear, opacity 1.6s; will-change: transform; }
 .fv.nextup .cw.crate { transition: transform 1.2s cubic-bezier(.2,1.3,.4,1), opacity 1.6s; }
 .cw.hand > b { left: -14px; width: 28px; height: 36px; } .cw.hand g[class^="t-"] { display: none; }
 .cw.t-carry .t-carry, .cw.t-rake .t-rake, .cw.t-broom .t-broom, .cw.t-cone .t-cone, .cw.t-roll .t-roll, .cw.t-can .t-can { display: inline; }
 .fv.nextup .cw.face svg { transform: scaleX(-1); } /* (facing left) */
-.cw.shuttle { animation: cwShuttle var(--sd, 9s) ease-in-out var(--sdl, 0s) infinite; } .cw.shuttle svg { animation: cwFaceS var(--sd, 9s) linear var(--sdl, 0s) infinite !important; }
-@keyframes cwShuttle { 0% { left: var(--x0); } 45%, 50% { left: var(--x1); } 95%, 100% { left: var(--x0); } }
+.fv.nextup .cw.mv.shuttle { animation: cwShuttle var(--sd, 9s) ease-in-out var(--sdl, 0s) infinite; } .cw.shuttle svg { animation: cwFaceS var(--sd, 9s) linear var(--sdl, 0s) infinite !important; }
+@keyframes cwShuttle { 0%, 95%, 100% { transform: translate(calc(var(--x0) * var(--cwW, 500px) / 100), calc(var(--y) * var(--cwH, 176px) / 100)); } 45%, 50% { transform: translate(calc(var(--x1) * var(--cwW, 500px) / 100), calc(var(--y) * var(--cwH, 176px) / 100)); } }
 @keyframes cwFaceS { 0%, 47% { transform: scaleX(var(--fo, 1)); } 47.5%, 97% { transform: scaleX(calc(var(--fo, 1) * -1)); } 97.5%, 100% { transform: scaleX(var(--fo, 1)); } }
 .cw.shuttle.t-carry .t-carry, .cw.shuttle.t-can .t-can { animation: cwHold var(--sd, 9s) step-end var(--sdl, 0s) infinite; } /* (loaded on the way out, empty-handed on the way back) */
 @keyframes cwHold { 0% { opacity: 1; } 47.5% { opacity: 0; } 97.5% { opacity: 1; } }
@@ -1518,6 +1518,6 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=177"></script>
+<script src="desk.js?v=178"></script>
 </body>
 </html>
