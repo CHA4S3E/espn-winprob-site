@@ -943,6 +943,27 @@ html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart
 .fv-bw { display: flex; align-items: center; gap: 6px; font: 800 14px var(--font-body); font-style: normal; color: #ffd400; letter-spacing: .04em; } .fv-bw .bw-cup { width: 22px; animation: none; }
 .bw-champ { padding: 18px 10px 26px; } .bw-champ .cc-ic .ic { width: 120px; height: 120px; font-size: 84px; } .bw-champ .cc-t b { font-size: 54px; } .bw-champ .cc-t small { font-size: 15px; }
 .bw-champ .cc-t span { font-size: 19px; } .bw-champ .cc-star { font-size: 40px; } .bw-board.one { grid-template-columns: 1fr; max-width: 760px; }
+/* the grounds crew's flight: a flight tracker -- the lower 48, every stadium a dot, the route bowed up, the flown part
+   solid, the plane gliding to where it is now; the trip's details underneath */
+.cf { position: relative; display: grid; grid-template-rows: 1fr auto; gap: 10px; height: 100%; }
+.cf-map { width: 100%; height: 100%; max-height: 470px; display: block; }
+.cf-land { fill: color-mix(in srgb, var(--fg) 9%, transparent); fill-rule: evenodd; } .cf-borders { fill: none; stroke: color-mix(in srgb, var(--fg) 22%, transparent); stroke-width: .8; stroke-linejoin: round; }
+.cf-dot { fill: color-mix(in srgb, var(--fg) 30%, transparent); }
+.cf-route { fill: none; stroke: color-mix(in srgb, #ffd400 55%, transparent); stroke-width: 2.4; stroke-dasharray: 7 7; }
+.cf-flown { fill: none; stroke: #ffd400; stroke-width: 3; stroke-linecap: round; filter: drop-shadow(0 0 5px #ffd400); }
+.cf-ring { fill: none; stroke: #ffd400; stroke-width: 2; opacity: .6; } .cf-end.to .cf-ring { animation: cfPing 1.6s ease-out infinite; transform-origin: center; transform-box: fill-box; }
+@keyframes cfPing { from { transform: scale(.6); opacity: .9; } to { transform: scale(2.2); opacity: 0; } }
+.cf-pin { fill: #ffd400; } .cf-end.from .cf-pin { fill: var(--fg); }
+.cf-lbl { font: 800 15px var(--font-head); fill: var(--fg); text-anchor: middle; letter-spacing: .04em; } .cf-city { font: 600 11px var(--font-body); fill: var(--muted); text-anchor: middle; }
+.cf-plane { filter: drop-shadow(0 3px 6px rgba(0,0,0,.45)); }
+.cf-info { display: grid; gap: 6px; padding: 12px 18px; border-radius: 12px; background: var(--panel-2); }
+.cf-info small { font: 800 12px var(--font-body); letter-spacing: .16em; color: #ffd400; } .cf-info > b { font: 800 30px/1 var(--font-head); } .cf-info > b i { font-style: normal; color: var(--muted); font-size: .7em; padding: 0 6px; }
+.cf-row { display: flex; gap: 26px; flex-wrap: wrap; } .cf-row span { display: grid; font: 700 18px var(--font-body); } .cf-row em, .cf-next em { font: 800 11px var(--font-body); font-style: normal; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.cf-next { font: 600 16px var(--font-body); color: var(--muted); } .cf-next em { margin-right: 8px; } .cf-next span { opacity: .8; }
+/* the crew's 30 minutes of prep: the truck parked on the sideline, crates out, nobody painting or mowing yet */
+.cw.truck > b { left: -22px; width: 44px; height: 22px; } .cw.crate > b { left: -5px; width: 10px; height: 9px; }
+.fv-crew .cw.truck, .fv-crew .cw.crate { display: none; } .fv.prep .fv-crew .cw.truck, .fv.prep .fv-crew .cw.crate { display: block; }
+.fv.prep .cw.mow, .fv.prep .cw.wheel, .fv.prep .cw.mow svg, .fv.prep .cw.wheel svg, .fv.prep .cw .whl { animation-play-state: paused; } .fv.prep .cw.paint svg { animation: none; } .fv.prep .cw.paint { opacity: .9; }
 /* the field: tilted turf in perspective */
 .fv-stage { position: relative; height: 156px; perspective: 560px; perspective-origin: 50% 0%; }
 .fv-turf { position: absolute; left: 2%; right: 2%; top: -26px; height: 176px; transform: rotateX(38deg); transform-origin: 50% 100%; transform-style: preserve-3d; border-radius: 8px; /* (no overflow clip: it would flatten the pin standing up off the turf) */
@@ -1471,6 +1492,6 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=168"></script>
+<script src="desk.js?v=169"></script>
 </body>
 </html>
