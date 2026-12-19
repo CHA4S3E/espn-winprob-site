@@ -592,7 +592,7 @@
   // one pill per player and points: fantasy teams sharing the same player (and so the same points) share a pill,
   // with each team's logo in it
   const ptsChip = (t, L, who, pts) => ptsPill([{ t, L }], who, pts);
-  const ptsPill = (ts, who, pts, pend) => `<span class="fv-chip${ts.length > 1 ? ' multi' : ''}${pend ? ' pend' : ''}" style="--cc:${esc(ts[0].t.color)}">${ts.map((x) => `<span title="${esc(x.t.name)}">${icon(x.t)}</span>`).join('')}<em class="pl">${esc(who)}</em><b class="${pts < 0 ? 'neg' : ''}">${pts < 0 ? '−' : '+'}${Math.abs(pts).toFixed(1)}</b>${pend ? '<i class="aw">awaiting</i>' : ''}</span>`;
+  const ptsPill = (ts, who, pts, pend) => `<span class="fv-chip${ts.length > 1 ? ' multi' : ''}${pend ? ' pend' : ''}" style="--cc:${esc(ts[0].t.color)}">${ts.map((x) => `<span title="${esc(x.t.name)}">${icon(x.t)}</span>`).join('')}<em class="fvpn">${esc(who)}</em><b class="${pts < 0 ? 'neg' : ''}">${pts < 0 ? '−' : '+'}${Math.abs(pts).toFixed(1)}</b>${pend ? '<i class="aw">awaiting</i>' : ''}</span>`;
   const ptsPills = (rows, max) => { const g = new Map(); for (const r of rows) { const k = r.who + '|' + r.pts.toFixed(1); if (!g.has(k)) g.set(k, { ts: [], who: r.who, pts: r.pts, pend: 0 }); g.get(k).ts.push({ t: r.t, L: r.L }); g.get(k).pend = Math.max(g.get(k).pend, r.pend || 0); }
     const list = [...g.values()]; return list.slice(0, max).map((x) => ptsPill(x.ts, x.who, x.pts, x.pend > 0.15)).join('') + (list.length > max ? `<em>+${list.length - max}</em>` : ''); };
   // Between drives, the play that ended the last one: what happened on the field (the throw and the pick, the
@@ -1005,7 +1005,7 @@
     const byP = new Map(); for (const r of rows) { if (!byP.has(r.who)) byP.set(r.who, { who: r.who, pts: r.pts, ts: new Map() }); const e = byP.get(r.who); e.pts = Math.max(e.pts, r.pts); e.ts.set(r.L.id + '|' + r.t.name, r.t); }
     const suit = [...byP.values()].sort((a, b) => b.ts.size - a.ts.size || b.pts - a.pts);
     setHTML(q('.fv-pts'), suit.length ? `<span class="fv-kind">SUITING UP</span>${suit.slice(0, 4).map((x) => { const ts = [...x.ts.values()];
-      return `<span class="fv-chip${ts.length > 1 ? ' multi' : ''}" style="--cc:${esc(ts[0].color)}">${ts.map((t) => `<span title="${esc(t.name)}">${icon(t)}</span>`).join('')}<em class="pl">${esc(x.who)}</em></span>`; }).join('')}${suit.length > 4 ? `<em>+${suit.length - 4}</em>` : ''}` : '');
+      return `<span class="fv-chip${ts.length > 1 ? ' multi' : ''}" style="--cc:${esc(ts[0].color)}">${ts.map((t) => `<span title="${esc(t.name)}">${icon(t)}</span>`).join('')}<em class="fvpn">${esc(x.who)}</em></span>`; }).join('')}${suit.length > 4 ? `<em>+${suit.length - 4}</em>` : ''}` : '');
     fv.classList.toggle('snow', wxKind(g.weather) === 'snow'); // (a snow game: the field under snow, lines and numbers cleared)
     if (window.DeskFx && DeskFx.weather) DeskFx.weather(wxKind(g.weather), q('.fv-wx'));
   }
