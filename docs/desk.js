@@ -898,7 +898,7 @@
   // Between games: the next game with our players, kicking off within the hour (none live meanwhile)
   function nextUpGame() {
     const ours = ourPlayers(), n = (g) => (ours.get(proKey(g.home.abbr)) || []).length + (ours.get(proKey(g.away.abbr)) || []).length, now = Date.now();
-    return D.nfl.games.filter((g) => g.state === 'pre' && g.date && g.date - now < 3600000 && g.date - now > -1800000 && n(g) > 0).sort((a, b) => a.date - b.date || n(b) - n(a))[0] || null;
+    return D.nfl.games.filter((g) => g.state === 'pre' && g.date && g.date - now < CREW_FIELD_MS && g.date - now > -1800000 && n(g) > 0).sort((a, b) => a.date - b.date || n(b) - n(a))[0] || null;
   }
   // ...and its field before kickoff: the grounds crew at work. The end zones are painted in as kickoff nears (empty
   // an hour out, done at kickoff), a painter rolling at the edge of the paint; a mower crossing the field, a worker
@@ -914,6 +914,39 @@
     <g fill="#9be37a" opacity=".85"><circle cx="1" cy="17" r="1"/><circle cx="-1.5" cy="15" r=".8"/><circle cx="-3" cy="18" r=".7"/></g></svg>`;
   const CONE = '<svg viewBox="0 0 8 10"><path d="M4 0 L7 9 H1 Z" fill="#ff6a00"/><rect x="2.2" y="4" width="3.6" height="1.4" fill="#fff"/><rect x="0" y="9" width="8" height="1" rx=".5" fill="#ff6a00"/></svg>';
   const SIGN = '<svg viewBox="0 0 24 18"><path d="M5 9 L3 18 M19 9 L21 18" stroke="#c9a46a" stroke-width="1.2"/><rect x="0.5" y="0.5" width="23" height="10" rx="1.5" fill="#ffd400" stroke="#111" stroke-width=".8"/><text x="12" y="7.6" text-anchor="middle" font-size="5.6" font-weight="800" font-family="Barlow Condensed, sans-serif" fill="#111">WET PAINT</text></svg>';
+  const CREW_FIELD_MS = 90 * 60000, CREW_WORK_MS = 60 * 60000; // (the crew's field shows 90 minutes out: 30 of prep, an hour of work)
+  const TRUCK = '<svg viewBox="0 0 40 20"><rect x="1" y="3" width="24" height="12" rx="1.5" fill="#f4f6fb"/><rect x="1" y="3" width="24" height="3" fill="#ff7a00"/><path d="M25 7h8l5 5v3H25z" fill="#d63a3a"/><rect x="28" y="8" width="5" height="3.4" rx=".6" fill="#9fd3ff"/><circle cx="8" cy="16" r="2.8" fill="#222"/><circle cx="31" cy="16" r="2.8" fill="#222"/><text x="13" y="12.6" text-anchor="middle" font-size="4.6" font-weight="800" font-family="Barlow Condensed, sans-serif" fill="#1b2433">GROUNDS</text></svg>';
+  const CRATE = '<svg viewBox="0 0 10 9"><rect x=".5" y=".5" width="9" height="8" fill="#b98a4e" stroke="#7a5a2e" stroke-width=".7"/><path d="M.5 .5l9 8M9.5 .5l-9 8" stroke="#7a5a2e" stroke-width=".5"/></svg>';
+  // ---- the crew's flight: between game windows with real downtime, the grounds crew flies from their last
+  // stadium (or home base in Branford, at the start of a week) to the next one with our players. Off 12 hours
+  // before kickoff, landing 90 minutes before (then 30 minutes of prep, an hour of work). No flight when the
+  // windows run back to back -- a 1 PM game and the 4:25s -- there's no downtime to fly in.
+  const STADIUMS = { ARI: [33.528, -112.263, 'Glendale'], ATL: [33.755, -84.401, 'Atlanta'], BAL: [39.278, -76.623, 'Baltimore'], BUF: [42.774, -78.787, 'Orchard Park'],
+    CAR: [35.226, -80.853, 'Charlotte'], CHI: [41.862, -87.617, 'Chicago'], CIN: [39.096, -84.516, 'Cincinnati'], CLE: [41.506, -81.7, 'Cleveland'], DAL: [32.747, -97.095, 'Arlington'],
+    DEN: [39.744, -105.02, 'Denver'], DET: [42.34, -83.046, 'Detroit'], GB: [44.501, -88.062, 'Green Bay'], HOU: [29.685, -95.411, 'Houston'], IND: [39.76, -86.164, 'Indianapolis'],
+    JAX: [30.324, -81.637, 'Jacksonville'], KC: [39.049, -94.484, 'Kansas City'], LV: [36.091, -115.183, 'Las Vegas'], LAC: [33.954, -118.339, 'Inglewood'], LAR: [33.954, -118.339, 'Inglewood'],
+    MIA: [25.958, -80.239, 'Miami Gardens'], MIN: [44.974, -93.258, 'Minneapolis'], NE: [42.091, -71.264, 'Foxborough'], NO: [29.951, -90.081, 'New Orleans'], NYG: [40.814, -74.074, 'East Rutherford'],
+    NYJ: [40.814, -74.074, 'East Rutherford'], PHI: [39.901, -75.168, 'Philadelphia'], PIT: [40.447, -80.016, 'Pittsburgh'], SF: [37.403, -121.97, 'Santa Clara'], SEA: [47.595, -122.332, 'Seattle'],
+    TB: [27.976, -82.503, 'Tampa'], TEN: [36.166, -86.771, 'Nashville'], WSH: [38.908, -76.865, 'Landover'] };
+  const CREW_HQ = [41.279, -72.815, 'Branford, CT'];
+  let US_MAP = null; const usMap = () => { if (US_MAP === null) { US_MAP = false; fetch('us-map.json').then((r) => r.json()).then((j) => { US_MAP = j; }).catch(() => { US_MAP = null; }); } return US_MAP || null; };
+  // the same conic projection the map was drawn with (scripts: Albers, parallels 29.5/45.5, centered on the lower 48)
+  function usXY(lat, lon) { const m = US_MAP && US_MAP.proj; if (!m) return [0, 0]; const R = Math.PI / 180, p1 = m.p1 * R, p2 = m.p2 * R, n = (Math.sin(p1) + Math.sin(p2)) / 2, C = Math.cos(p1) ** 2 + 2 * n * Math.sin(p1);
+    const raw = (lo, la) => { const r = Math.sqrt(C - 2 * n * Math.sin(la * R)) / n, t = n * (lo + m.rot) * R; return [r * Math.sin(t), -r * Math.cos(t)]; };
+    const [x, y] = raw(lon, lat), [xc, yc] = raw(m.center[0], m.center[1]); return [m.tx + m.scale * (x - xc), m.ty - m.scale * (y - yc)]; }
+  function crewFlight() {
+    const now = Date.now(), ours = ourPlayers(), n = (g) => (ours.get(proKey(g.home.abbr)) || []).length + (ours.get(proKey(g.away.abbr)) || []).length;
+    if (D.nfl.games.some((g) => g.state === 'in' && n(g) > 0)) return null; // (they're working a game)
+    const next = D.nfl.games.filter((g) => g.state === 'pre' && g.date > now && n(g) > 0).sort((a, b) => a.date - b.date || n(b) - n(a))[0]; if (!next) return null;
+    const depart = next.date - 12 * 3600000, land = next.date - CREW_FIELD_MS; if (now < depart || now >= land) return null;
+    // where they were: the last game of the week with our players in it (finished), else home base
+    const prev = D.nfl.games.filter((g) => g.state === 'post' && g.date < next.date).filter((g) => { // (a finished game with any of our starters in it)
+      for (const L of leagues) for (const ps of L.lineups.values()) for (const p of ps) if (!p.bench && [proKey(g.home.abbr), proKey(g.away.abbr)].includes(proKey(p.tm))) return true; return false; }).sort((a, b) => b.date - a.date)[0];
+    if (prev && prev.date + 3.4 * 3600000 > depart) return null; // (no downtime between the windows: no flight)
+    const to = STADIUMS[proKey(next.home.abbr)], from = prev ? STADIUMS[proKey(prev.home.abbr)] : CREW_HQ; if (!to || !from) return null;
+    if (prev && proKey(prev.home.abbr) === proKey(next.home.abbr)) return null; // (same stadium: they stay put)
+    return { next, prev, from, to, fromAbbr: prev ? proKey(prev.home.abbr) : 'HQ', toAbbr: proKey(next.home.abbr), depart, land, p: (now - depart) / (land - depart) };
+  }
   function crewCard(g) {
     const body = $('otherBody'); let fv = body.querySelector('.fv');
     if (!fv || fv.dataset.g !== 'n' + g.id) { body.innerHTML = fieldHTML(g); fv = body.querySelector('.fv'); fv.dataset.g = 'n' + g.id; fv.classList.add('nextup', 'nod');
@@ -921,8 +954,10 @@
       const cw = (cls, x, y, svg) => `<div class="cw ${cls}" style="${x != null ? `left:${x}%;` : ''}${y != null ? `top:${y}%` : ''}"><b>${svg}</b></div>`;
       fv.querySelector('.fv-play').insertAdjacentHTML('afterbegin', `<div class="fv-crew"><div class="cw-ghost a"></div><div class="cw-ghost h"></div>
         ${cw('paint pa', 4.17, 0, WORKER(ROLLER))}${cw('paint ph', 95.83, 0, WORKER(ROLLER))}${cw('mow', null, null, MOWER)}${cw('wheel', null, null, WORKER(MWHEEL))}
-        ${[[9.5, 4], [9.5, 96], [90.5, 4], [90.5, 96]].map(([x, y]) => cw('cone', x, y, CONE)).join('')}${cw('sign', 12.5, 50, SIGN)}${cw('sign', 87.5, 50, SIGN)}</div>`); }
-    const left = Math.max(0, g.date - Date.now()), pp = Math.max(0.06, Math.min(1, 1 - left / 3600000)), pct = Math.round(pp * 100);
+        ${cw('truck', 50, 97, TRUCK)}${cw('crate c1', 46, 90, CRATE)}${cw('crate c2', 54, 90, CRATE)}${[[9.5, 4], [9.5, 96], [90.5, 4], [90.5, 96]].map(([x, y]) => cw('cone', x, y, CONE)).join('')}${cw('sign', 12.5, 50, SIGN)}${cw('sign', 87.5, 50, SIGN)}</div>`); }
+    // the first 30 minutes (90 to 60 out) they're unloading the trucks; the painting runs the last hour
+    const left = Math.max(0, g.date - Date.now()), prep = left > CREW_WORK_MS, pp = prep ? 0 : Math.max(0.06, Math.min(1, 1 - left / CREW_WORK_MS)), pct = Math.round(pp * 100);
+    fv.classList.toggle('prep', prep);
     fv.style.setProperty('--pp', pct + '%'); fv.style.setProperty('--pq', String(pp));
     fv.querySelectorAll('.cw.paint').forEach((x) => { x.style.top = Math.min(96, pct) + '%'; x.style.opacity = pp >= 1 ? '0' : '1'; });
     const q = (c) => fv.querySelector(c), when = new Date(g.date).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }), mins = Math.ceil(left / 60000);
@@ -930,7 +965,7 @@
     for (const k of ['a', 'h']) { const el = q('.fv-sbt.' + k); el.querySelector('.fv-sc').textContent = ''; el.querySelector('.fv-to').style.visibility = 'hidden'; }
     q('.fv-q').textContent = `KICKOFF ${when}`; fv.classList.add('nowp'); q('.fv-logo').style.visibility = 'hidden';
     q('.fv-ball').textContent = mins > 0 ? `Kickoff in ${mins} min` : 'Kickoff any minute'; q('.fv-dd').textContent = ''; q('.fv-spot').textContent = g.broadcast || '';
-    const job = pp >= 1 ? 'Field ready' : pct < 70 ? `Painting the end zones · ${pct}%` : `Finishing touches · ${pct}%`;
+    const job = prep ? `Unloading the trucks · work starts in ${Math.ceil((left - CREW_WORK_MS) / 60000)} min` : pp >= 1 ? 'Field ready' : pct < 70 ? `Painting the end zones · ${pct}%` : `Finishing touches · ${pct}%`;
     const setHTML = (el, h) => { if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } };
     setHTML(q('.fv-who'), `<span class="fv-kind">GROUNDS CREW</span><em>${esc(job)}</em>`);
     // who of ours plays in it
@@ -1136,6 +1171,30 @@
     return null;
   }
   const SEGMENTS = {
+    // the grounds crew in the air, on a flight tracker: where they left from, where they're going, when they land
+    crewflight(L) {
+      const f = crewFlight(), M = usMap(); if (!f || !M) return null; const pro = voice(L) === 'pro';
+      const A = usXY(f.from[0], f.from[1]), B = usXY(f.to[0], f.to[1]), dx = B[0] - A[0], dy = B[1] - A[1], dist = Math.hypot(dx, dy) || 1;
+      let nx = dy / dist, ny = -dx / dist; if (ny > 0) { nx = -nx; ny = -ny; } // (the side of the line that's "up" on the map)
+      const C = [(A[0] + B[0]) / 2 + nx * dist * 0.22, (A[1] + B[1]) / 2 + ny * dist * 0.22]; // (a route bowed upward, like a flight path)
+      const path = `M${A[0].toFixed(1)},${A[1].toFixed(1)} Q${C[0].toFixed(1)},${C[1].toFixed(1)} ${B[0].toFixed(1)},${B[1].toFixed(1)}`, pct = Math.max(0, Math.min(1, f.p));
+      const t = (ms) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(ms));
+      const leftMs = f.land - Date.now(), hh = Math.floor(leftMs / 3600000), mm = Math.round((leftMs % 3600000) / 60000);
+      const miles = Math.round(3959 * 2 * Math.asin(Math.sqrt(Math.sin(((f.to[0] - f.from[0]) * Math.PI) / 360) ** 2 + Math.cos((f.from[0] * Math.PI) / 180) * Math.cos((f.to[0] * Math.PI) / 180) * Math.sin(((f.to[1] - f.from[1]) * Math.PI) / 360) ** 2)));
+      const dots = Object.entries(STADIUMS).filter(([k]) => k !== 'LAR' && k !== 'NYJ').map(([, v]) => { const [x, y] = usXY(v[0], v[1]); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.6" class="cf-dot"/>`; }).join('');
+      const bn = bowlOwnerName(L, f.next), gameTxt = `${f.next.away.abbr} at ${f.next.home.abbr}`;
+      const end = (P, lbl, city, logo, cls) => `<g class="cf-end ${cls}" transform="translate(${P[0].toFixed(1)},${P[1].toFixed(1)})"><circle r="9" class="cf-ring"/><circle r="4.5" class="cf-pin"/>${logo ? `<image href="${esc(logo)}" x="-15" y="-44" width="30" height="30" onerror="this.remove()"/>` : ''}<text y="26" class="cf-lbl">${esc(lbl)}</text><text y="40" class="cf-city">${esc(city)}</text></g>`;
+      const html = `<div class="cf"><svg class="cf-map" viewBox="0 0 ${M.w} ${M.h}" preserveAspectRatio="xMidYMid meet"><path d="${M.land}" class="cf-land"/><path d="${M.borders}" class="cf-borders"/>${dots}
+          <path d="${path}" class="cf-route"/><path d="${path}" class="cf-flown" pathLength="1" style="stroke-dasharray:${pct} 1"/>
+          ${end(A, f.fromAbbr === 'HQ' ? 'CREW HQ' : f.fromAbbr, f.from[2], f.prev && f.prev.home.logo, 'from')}${end(B, f.toAbbr, f.to[2], f.next.home.logo, 'to')}
+          <g class="cf-plane"><animateMotion dur="2.4s" fill="freeze" calcMode="spline" keySplines=".2 .6 .3 1" keyPoints="${Math.max(0, pct - 0.03).toFixed(3)};${pct.toFixed(3)}" keyTimes="0;1" rotate="auto" path="${path}"/>
+            <g transform="translate(-18,-18) scale(.9)"><path d="M38 20c0-1.6-1.6-2.4-3.6-2.4H25L15 3h-4l5 14.6H7L4 13H1l2 7-2 7h3l3-4.6h9L11 37h4l10-14.6h9.4c2 0 3.6-.8 3.6-2.4z" fill="#f4f6fb" stroke="#1b2433" stroke-width="1.2"/></g></g></svg>
+        <div class="cf-info"><small>GROUNDS CREW · IN THE AIR</small><b>${esc(f.fromAbbr === 'HQ' ? 'Branford' : f.from[2])} <i>to</i> ${esc(f.to[2])}</b>
+          <div class="cf-row"><span><em>Departed</em>${esc(t(f.depart))}</span><span><em>Lands</em>${esc(t(f.land))}</span><span><em>Time left</em>${hh ? hh + 'h ' : ''}${mm}m</span><span><em>Distance</em>${miles.toLocaleString()} mi</span></div>
+          <div class="cf-next"><em>Then</em>30 minutes unloading, an hour getting the field ready, and kickoff: ${esc(bn || gameTxt)}${bn ? ` <span>${esc(gameTxt)}</span>` : ''} at ${esc(t(f.next.date))}</div></div></div>`;
+      return { key: 'crewflight', title: pro ? 'Grounds crew en route' : 'The crew is flying in!', html, dur: 14000,
+        line: pro ? `The grounds crew is in the air to ${f.to[2]}, ${miles.toLocaleString()} miles, landing at ${t(f.land)} for ${bn || gameTxt}.` : `Our crew is flying to ${f.to[2]}! They land at ${t(f.land)} and get to work on ${bn || gameTxt}.` };
+    },
     // ---- bowl season (desk-bowl.js): the NFL playoffs as bowl games, each named for our team with the most players in it
     bowlslate(L) {
       if (!bowlOn() || !DeskBowl.ready) return null; const pro = voice(L) === 'pro';
@@ -2689,7 +2748,7 @@
   };
   // In a playoff round the matchup segments are about the playoff games: anything that picks matchups only sees this
   // round's, while the league-wide ones (scoreboards, report cards, records, leaders...) still cover everyone.
-  const ALL_GAMES = new Set(['bowlslate', 'bowlboard', 'bowlresults', 'bowlchamp', 'bowlwin', 'bowlalive', 'scoreboard', 'preview', 'reportcards', 'recap', 'records', 'leaders', 'benchwatch', 'lineupiq', 'drama', 'comebacks', 'moves', 'power',
+  const ALL_GAMES = new Set(['crewflight', 'bowlslate', 'bowlboard', 'bowlresults', 'bowlchamp', 'bowlwin', 'bowlalive', 'scoreboard', 'preview', 'reportcards', 'recap', 'records', 'leaders', 'benchwatch', 'lineupiq', 'drama', 'comebacks', 'moves', 'power',
     'standings', 'bracket', 'tale', 'champLive', 'champion', 'mvps', 'positions', 'form', 'swap', 'history', 'hall', 'dyk', 'transactions', 'news', 'nfl', 'countdown',
     'timing', 'rundown', 'projections', 'benchwatch', 'tendencies', 'flashback', 'arcs', 'pickups', 'since', 'race',
     // (the whole-week views show every game -- consolation included; only the spotlights narrow to the playoffs)
@@ -2862,8 +2921,9 @@
     // quiet times (nothing on in the NFL, no fantasy game in play): the live charts that wouldn't move step
     // aside, and the show leans on its longer stories -- history, records, the season's arcs
     plan = plan.filter((k) => k !== 'gamecast'); // (the field view on the side does this now)
+    if (SEGMENTS.crewflight(L)) plan.splice(Math.min(2, plan.length), 0, 'crewflight'); // (the crew in the air: early in each block)
     if (quietNow(L)) plan = plan.filter((k) => !LIVE_ONLY.has(k)).concat(QUIET_EXTRA);
-    if (bowlOn()) { const keep = new Set(['bowlwin', 'bowlalive', 'bowlslate', 'bowlboard', 'bowlresults', 'bowlchamp', 'champion', 'hall', 'records', 'history', 'dyk', 'flashback', 'arcs', 'leaders']); plan = plan.filter((k) => keep.has(k)); }
+    if (bowlOn()) { const keep = new Set(['crewflight', 'bowlwin', 'bowlalive', 'bowlslate', 'bowlboard', 'bowlresults', 'bowlchamp', 'champion', 'hall', 'records', 'history', 'dyk', 'flashback', 'arcs', 'leaders']); plan = plan.filter((k) => keep.has(k)); }
     plan = plan.filter((k) => (k === 'recap' ? !!(window.RecapVideo && L.recapWeek) : SEGMENTS[k] && SEGMENTS[k](L) !== null));
     // A block is ~14 segments (4-5 minutes) before the other studio gets its turn -- it ran 30+ (9 minutes), padded
     // with repeats. Each segment once (a few live staples twice while games are on); the first 8 -- what matters
@@ -4351,6 +4411,7 @@
     fit(); addEventListener('resize', fit);
     let hideUi = 0;
     const showUi = (ms) => { document.body.classList.add('ui'); clearTimeout(hideUi); hideUi = setTimeout(() => document.body.classList.remove('ui'), ms); };
+    usMap(); // (the crew flight's map, loaded ahead)
     addEventListener('mousemove', () => showUi(2500));
     // the controls box: put away for good with Hide (remembered on this device); H or a double-click brings it back.
     // A click on any of its buttons lets go of focus, so the box fades on its own afterwards.
