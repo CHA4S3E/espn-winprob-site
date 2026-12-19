@@ -908,12 +908,17 @@
     <path d="M5.8 5.2 Q9.5 0.2 13.2 5.2 Z" fill="#ffd400"/><rect x="5.2" y="4.6" width="8.6" height="1.2" rx=".6" fill="#ffd400"/>${tool}</svg>`;
   const ROLLER = '<path d="M13 12 L18 22" stroke="#9aa4b2" stroke-width="1.1"/><rect x="15" y="21.4" width="5" height="2.6" rx="1.1" fill="#fff"/>';
   const MWHEEL = '<path d="M13 12 L17.5 22" stroke="#9aa4b2" stroke-width="1"/><circle class="whl" cx="17.5" cy="23" r="2.6" fill="none" stroke="#ffd400" stroke-width="1.2" stroke-dasharray="2 1.2"/>';
-  const MOWER = `<svg viewBox="0 0 32 24"><rect x="3" y="13" width="22" height="6" rx="2.5" fill="#1f8a3b"/><rect x="18" y="9" width="8" height="5" rx="1.5" fill="#1f8a3b"/><rect x="5" y="10" width="5" height="4" rx="1" fill="#333"/>
+  const MOWER = `<svg viewBox="0 0 32 24"><rect x="3" y="13" width="22" height="6" rx="2.5" fill="#d63a3a"/><rect x="18" y="9" width="8" height="5" rx="1.5" fill="#d63a3a"/><rect x="5" y="10" width="5" height="4" rx="1" fill="#333"/>
     <circle cx="7" cy="20" r="3.2" fill="#222"/><circle cx="22" cy="20.5" r="2.6" fill="#222"/><circle cx="7" cy="20" r="1.2" fill="#ffd400"/><circle cx="22" cy="20.5" r="1" fill="#ffd400"/>
     <rect x="10" y="5.5" width="6" height="7" rx="1.8" fill="#ff7a00"/><circle cx="13" cy="3.4" r="2.4" fill="#d9a87e"/><path d="M10.2 3 Q13 -1 15.8 3 Z" fill="#ffd400"/><path d="M15 8 L20 10" stroke="#555" stroke-width="1.2"/>
     <g fill="#9be37a" opacity=".85"><circle cx="1" cy="17" r="1"/><circle cx="-1.5" cy="15" r=".8"/><circle cx="-3" cy="18" r=".7"/></g></svg>`;
   const CONE = '<svg viewBox="0 0 8 10"><path d="M4 0 L7 9 H1 Z" fill="#ff6a00"/><rect x="2.2" y="4" width="3.6" height="1.4" fill="#fff"/><rect x="0" y="9" width="8" height="1" rx=".5" fill="#ff6a00"/></svg>';
   const SIGN = '<svg viewBox="0 0 24 18"><path d="M5 9 L3 18 M19 9 L21 18" stroke="#c9a46a" stroke-width="1.2"/><rect x="0.5" y="0.5" width="23" height="10" rx="1.5" fill="#ffd400" stroke="#111" stroke-width=".8"/><text x="12" y="7.6" text-anchor="middle" font-size="5.6" font-weight="800" font-family="Barlow Condensed, sans-serif" fill="#111">WET PAINT</text></svg>';
+  const CREW_STAGES = [{ k: 'unload', to: 75, label: 'Arriving and unloading' }, { k: 'mow', to: 60, label: 'Mowing the field' }, { k: 'lines', to: 35, label: 'Freshening the lines and numbers' },
+    { k: 'ez', to: 10, label: 'Painting the end zones' }, { k: 'final', to: -1, label: 'Logo, pylons and goalposts' }];
+  const STRIPER = '<svg viewBox="0 0 30 24"><rect x="2" y="10" width="16" height="8" rx="2" fill="#f4f6fb" stroke="#1b2433" stroke-width=".8"/><circle cx="6" cy="19.5" r="2.4" fill="#222"/><circle cx="15" cy="19.5" r="2.4" fill="#222"/><path d="M18 12l8-6" stroke="#555" stroke-width="1.4"/><rect x="5" y="4" width="7" height="7" rx="1.6" fill="#ff7a00"/><circle cx="8.5" cy="2.6" r="2.2" fill="#d9a87e"/><path d="M6.3 2.4Q8.5-.8 10.7 2.4Z" fill="#ffd400"/><path d="M4 21h10" stroke="#fff" stroke-width="1.6"/></svg>';
+  const PYLON = '<svg viewBox="0 0 8 12"><rect x="1" y="0" width="6" height="12" rx="1" fill="#ff6a00"/><rect x="1" y="4" width="6" height="1.4" fill="#fff"/></svg>';
+  const POST = '<svg viewBox="0 0 30 40"><rect x="14" y="22" width="2.4" height="18" fill="#ffd400"/><rect x="3" y="20" width="24" height="2.4" fill="#ffd400"/><rect x="3" y="2" width="2.2" height="20" fill="#ffd400"/><rect x="24.8" y="2" width="2.2" height="20" fill="#ffd400"/></svg>';
   const CREW_FIELD_MS = 90 * 60000, CREW_WORK_MS = 60 * 60000; // (the crew's field shows 90 minutes out: 30 of prep, an hour of work)
   const TRUCK = '<svg viewBox="0 0 40 20"><rect x="1" y="3" width="24" height="12" rx="1.5" fill="#f4f6fb"/><rect x="1" y="3" width="24" height="3" fill="#ff7a00"/><path d="M25 7h8l5 5v3H25z" fill="#d63a3a"/><rect x="28" y="8" width="5" height="3.4" rx=".6" fill="#9fd3ff"/><circle cx="8" cy="16" r="2.8" fill="#222"/><circle cx="31" cy="16" r="2.8" fill="#222"/><text x="13" y="12.6" text-anchor="middle" font-size="4.6" font-weight="800" font-family="Barlow Condensed, sans-serif" fill="#1b2433">GROUNDS</text></svg>';
   const CRATE = '<svg viewBox="0 0 10 9"><rect x=".5" y=".5" width="9" height="8" fill="#b98a4e" stroke="#7a5a2e" stroke-width=".7"/><path d="M.5 .5l9 8M9.5 .5l-9 8" stroke="#7a5a2e" stroke-width=".5"/></svg>';
@@ -961,20 +966,35 @@
     if (!fv || fv.dataset.g !== 'n' + g.id) { body.innerHTML = fieldHTML(g); fv = body.querySelector('.fv'); fv.dataset.g = 'n' + g.id; fv.classList.add('nextup', 'nod');
       fv.addEventListener('error', (e) => { if (e.target && e.target.tagName === 'IMG') e.target.setAttribute('data-bad', ''); }, true); requestAnimationFrame(() => fv.classList.add('in'));
       const cw = (cls, x, y, svg) => `<div class="cw ${cls}" style="${x != null ? `left:${x}%;` : ''}${y != null ? `top:${y}%` : ''}"><b>${svg}</b></div>`;
-      fv.querySelector('.fv-play').insertAdjacentHTML('afterbegin', `<div class="fv-crew"><div class="cw-ghost a"></div><div class="cw-ghost h"></div>
+      fv.querySelector('.fv-turf').insertAdjacentHTML('afterbegin', '<div class="cw-mowed"></div>'); // (the mown stripes, revealed behind the mower)
+      fv.querySelector('.fv-play').insertAdjacentHTML('afterbegin', `<div class="fv-crew"><div class="cw-fresh"></div><div class="cw-ghost a"></div><div class="cw-ghost h"></div>
         ${cw('paint pa', 4.17, 0, WORKER(ROLLER))}${cw('paint ph', 95.83, 0, WORKER(ROLLER))}${cw('mow', null, null, MOWER)}${cw('wheel', null, null, WORKER(MWHEEL))}
-        ${cw('truck', 50, 97, TRUCK)}${cw('crate c1', 46, 90, CRATE)}${cw('crate c2', 54, 90, CRATE)}${[[9.5, 4], [9.5, 96], [90.5, 4], [90.5, 96]].map(([x, y]) => cw('cone', x, y, CONE)).join('')}${cw('sign', 12.5, 50, SIGN)}${cw('sign', 87.5, 50, SIGN)}</div>`); }
-    // the first 30 minutes (90 to 60 out) they're unloading the trucks; the painting runs the last hour
-    const left = Math.max(0, g.date - Date.now()), prep = left > CREW_WORK_MS, pp = prep ? 0 : Math.max(0.06, Math.min(1, 1 - left / CREW_WORK_MS)), pct = Math.round(pp * 100);
-    fv.classList.toggle('prep', prep);
-    fv.style.setProperty('--pp', pct + '%'); fv.style.setProperty('--pq', String(pp));
-    fv.querySelectorAll('.cw.paint').forEach((x) => { x.style.top = Math.min(96, pct) + '%'; x.style.opacity = pp >= 1 ? '0' : '1'; });
+        ${cw('truck', 50, 97, TRUCK)}${cw('crate c1', 46, 90, CRATE)}${cw('crate c2', 54, 90, CRATE)}${[[9.5, 4], [9.5, 96], [90.5, 4], [90.5, 96]].map(([x, y]) => cw('cone', x, y, CONE)).join('')}
+        ${cw('striper', 8.33, 50, STRIPER)}${[[8.33, 1], [8.33, 99], [91.67, 1], [91.67, 99]].map(([x, y], i) => cw('pylon py' + i, x, y, PYLON)).join('')}${cw('post pa', 0.4, 50, POST)}${cw('post ph', 99.6, 50, POST)}${cw('sign', 12.5, 50, SIGN)}${cw('sign', 87.5, 50, SIGN)}</div>`); }
+    // the crew's 90 minutes, in stages (minutes before kickoff): arrive and unload 90-75, mow 75-60, freshen the lines
+    // and numbers 60-35, paint the end zones 35-10, then the midfield logo, pylons and goalposts; the truck leaves at kickoff
+    const left = Math.max(0, g.date - Date.now()), Lm = left / 60000, clamp1 = (v) => Math.max(0, Math.min(1, v)), sp = (a, b) => clamp1((a - Lm) / (a - b));
+    const st = CREW_STAGES.find((x) => Lm > x.to) || CREW_STAGES[CREW_STAGES.length - 1], si = CREW_STAGES.indexOf(st);
+    const pu = sp(90, 75), pm = sp(75, 60), pl = sp(60, 35), pe = sp(35, 10), pq = sp(10, 4), pf = sp(5, 1), off = sp(2, 0);
+    const prep = st.k === 'unload', pp = pe, pct = Math.round(pe * 100);
+    for (const x of CREW_STAGES) fv.classList.toggle('st-' + x.k, x === st); fv.classList.toggle('prep', prep);
+    fv.style.setProperty('--pm', (8.333 + pm * 83.33).toFixed(2) + '%'); fv.style.setProperty('--pl', (8.333 + pl * 83.33).toFixed(2) + '%'); fv.style.setProperty('--pf', pf.toFixed(3));
+    const at = (sel, x, y) => { const e = fv.querySelector(sel); if (e) { if (x != null) e.style.left = x + '%'; if (y != null) e.style.top = y + '%'; } return e; };
+    at('.cw.truck', (off > 0 ? 50 + off * 65 : -12 + 62 * clamp1(pu / 0.25)).toFixed(1)); // (drives in at the start, off at kickoff)
+    at('.cw.mow', st.k === 'mow' ? (8.333 + pm * 83.33).toFixed(2) : 44, st.k === 'mow' ? 50 : 92);
+    at('.cw.striper', (8.333 + pl * 83.33).toFixed(2)); at('.cw.wheel', st.k === 'lines' ? (8.333 + pl * 83.33 + 4).toFixed(2) : 57, st.k === 'lines' ? 30 : 92);
+    fv.querySelectorAll('.fv-fnum').forEach((n) => n.classList.toggle('fresh', parseFloat(n.style.left) <= 8.333 + pl * 83.33 + 0.5));
+    fv.querySelectorAll('.cw.pylon').forEach((e, i) => { e.style.transform = `scale(${clamp1(pf * 2.2 - i * 0.3)})`; });
+    fv.querySelectorAll('.cw.post').forEach((e, i) => { e.style.setProperty('--rise', clamp1(pf * 1.6 - 0.4 - i * 0.2).toFixed(3)); });
+    fv.style.setProperty('--pp', pct + '%'); fv.style.setProperty('--pq', String(pq));
+    fv.querySelectorAll('.cw.paint').forEach((x) => { x.style.top = Math.min(96, pct) + '%'; x.style.opacity = pe >= 1 ? '0' : '1'; });
     const q = (c) => fv.querySelector(c), when = new Date(g.date).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }), mins = Math.ceil(left / 60000);
     const bn = bowlOwnerName(cur, g); $('otherTitle').innerHTML = `${bn ? 'Next up: ' + esc(bn) : 'Next up'} <small>${esc(g.away.abbr)} at ${esc(g.home.abbr)} · ${esc(when)}</small>`;
     for (const k of ['a', 'h']) { const el = q('.fv-sbt.' + k); el.querySelector('.fv-sc').textContent = ''; el.querySelector('.fv-to').style.visibility = 'hidden'; }
     q('.fv-q').textContent = `KICKOFF ${when}`; fv.classList.add('nowp'); q('.fv-logo').style.visibility = 'hidden';
     q('.fv-ball').textContent = mins > 0 ? `Kickoff in ${mins} min` : 'Kickoff any minute'; q('.fv-dd').textContent = ''; q('.fv-spot').textContent = g.broadcast || '';
-    const job = prep ? `Unloading the trucks · work starts in ${Math.ceil((left - CREW_WORK_MS) / 60000)} min` : pp >= 1 ? 'Field ready' : pct < 70 ? `Painting the end zones · ${pct}%` : `Finishing touches · ${pct}%`;
+    const stp = st.k === 'unload' ? pu : st.k === 'mow' ? pm : st.k === 'lines' ? pl : st.k === 'ez' ? pe : Math.max(pq, pf);
+    const job = left <= 0 ? 'Field ready' : `Stage ${si + 1} of ${CREW_STAGES.length} · ${st.label} · ${Math.round(stp * 100)}%`;
     const setHTML = (el, h) => { if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } };
     setHTML(q('.fv-who'), `<span class="fv-kind">GROUNDS CREW</span><em>${esc(job)}</em>`);
     // who of ours plays in it
