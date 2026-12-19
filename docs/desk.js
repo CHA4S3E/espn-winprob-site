@@ -989,12 +989,15 @@
     // everyone moves on the 15-second refresh and glides there at walking pace (legs only move while they're moving);
     // anyone without a job waits by the truck, and at kickoff they all walk back to it and the truck pulls away
     const truckX = off > 0 ? 50 + off * 65 : -12 + 62 * clamp1(pu / 0.25), f2 = (v) => (+v).toFixed(2);
-    const place = (sel, x, y, o = {}) => { const e = fv.querySelector(sel); if (!e) return null;
+    // (positions go in --x/--y and the browser glides them with a GPU translate, so the refresh's main-thread work
+    // never makes them hitch; a worker who started a walk keeps their legs going until they get there)
+    const crew = fv.querySelector('.fv-crew'); crew.style.setProperty('--cwW', crew.offsetWidth + 'px'); crew.style.setProperty('--cwH', crew.offsetHeight + 'px');
+    const place = (sel, x, y, o = {}) => { const e = fv.querySelector(sel); if (!e) return null; const now = Date.now();
       const nx = f2(x), ny = f2(y), moved = e.dataset.x != null && (Math.abs(nx - e.dataset.x) > 0.15 || Math.abs(ny - e.dataset.y) > 0.15);
-      if (moved && !o.still) e.classList.toggle('face', nx < +e.dataset.x); // (turn to face the way they're walking)
-      e.dataset.x = nx; e.dataset.y = ny; e.style.left = nx + '%'; e.style.top = ny + '%';
-      e.classList.toggle('walk', !!(o.walk || (moved && !o.still))); e.classList.toggle('shuttle', !!o.shuttle); e.classList.toggle('work', !!o.work);
-      if (o.shuttle) { e.style.setProperty('--fo', +o.shuttle[1] < +o.shuttle[0] ? -1 : 1); e.style.setProperty('--x0', o.shuttle[0] + '%'); e.style.setProperty('--x1', o.shuttle[1] + '%'); e.style.setProperty('--sd', (o.sd || 9) + 's'); e.style.setProperty('--sdl', (o.dl || 0) + 's'); }
+      if (moved && !o.still) { if (Math.abs(nx - e.dataset.x) > 0.15) e.classList.toggle('face', nx < +e.dataset.x); e.dataset.mt = now; } // (turn to face the way they're walking)
+      e.classList.add('mv'); e.dataset.x = nx; e.dataset.y = ny; e.style.setProperty('--x', nx); e.style.setProperty('--y', ny); e.style.left = ''; e.style.top = '';
+      e.classList.toggle('walk', !o.still && !!(o.walk || now - (+e.dataset.mt || 0) < 14500)); e.classList.toggle('shuttle', !!o.shuttle); e.classList.toggle('work', !!o.work);
+      if (o.shuttle) { e.style.setProperty('--fo', +o.shuttle[1] < +o.shuttle[0] ? -1 : 1); e.style.setProperty('--x0', o.shuttle[0]); e.style.setProperty('--x1', o.shuttle[1]); e.style.setProperty('--sd', (o.sd || 9) + 's'); e.style.setProperty('--sdl', (o.dl || 0) + 's'); }
       for (const t of ['carry', 'rake', 'broom', 'cone', 'roll', 'can']) e.classList.toggle('t-' + t, o.tool === t);
       e.style.opacity = o.hide ? '0' : ''; return e; };
     const home = (i) => [truckX - 7 + i * 3.5, 92 + (i % 2) * 2], going = off > 0.05, gone = off > 0.6;
@@ -2292,7 +2295,7 @@
       return { key: 'curvelapse', matchup: m, rim: [h.color, a.color], title: Lines.segmentTitle('curvelapse', voice(L)), html, dur: 19000, line,
         after() { const svg = document.querySelector('#segBody .cl-svg'); if (!svg) return;
           const curve = (mu, sd, banked, sL0) => { const sR = Math.max(0.6, sd), sL = Math.max(0.6, Math.min(sR, sL0)), pk = 2 / (sL + sR), pts = []; for (let i = 0; i <= 140; i++) { const v = lo + (hi - lo) * i / 140; pts.push([X(v), v < banked ? 0 : Math.exp(-0.5 * ((v - mu) / (v < mu ? sL : sR)) ** 2) * pk]); } return pts; };
-          const frame = (k) => { const p = s[k], q = sp[k], hd = q.rh < 0.3, ad = q.ra < 0.3;
+          const frame = (k) => { const p = s[k], q = sp[k]; if (!p || !q) return; const hd = q.rh < 0.3, ad = q.ra < 0.3; // (a frame past the data: keep the last one up)
             const ch = hd ? null : curve(p.hx, q.sh, p.hs, (p.hx - p.hs) / 1.6), ca = ad ? null : curve(p.ax, q.sa, p.as, (p.ax - p.as) / 1.6), top = Math.max(1e-9, ...(ch ? ch.map((z) => z[1]) : []), ...(ca ? ca.map((z) => z[1]) : []));
             const path = (c) => (c ? 'M' + c.map(([x0, y]) => `${x0.toFixed(1)},${(B - y / top * (B - 16)).toFixed(1)}`).join('L') + `L${X(hi)},${B}L${X(lo)},${B}Z` : '');
             const set = (id, attr) => { const el = document.getElementById(id); if (el) for (const [k2, v] of Object.entries(attr)) el.setAttribute(k2, v); };
