@@ -1028,12 +1028,45 @@
     const body = $('otherBody'), h = seg.html.replace('class="cf"', 'class="cf mini"');
     if (body.dataset.h !== h) { body.dataset.h = h; body.innerHTML = h; }
   }
+  // the crew's work follows the field's pattern: the mower runs up one 5-yard stripe and down the next, the striper
+  // paints each yard line sideline to sideline, the painters roll the end zones in rows -- and the cut grass, the
+  // lines and the paint appear exactly where they've been. Each is a CSS animation over its stage, started at the
+  // right point for the clock, so it's smooth between refreshes and never drifts.
+  const KF = {
+    pt: (x, y) => `translate(calc(${x.toFixed(2)} * var(--cwW, 500px) / 100), calc(${y.toFixed(2)} * var(--cwH, 176px) / 100))`,
+    path: (name, pts) => `@keyframes ${name} { ${pts.map(([p, x, y]) => `${p.toFixed(3)}% { transform: ${KF.pt(x, y)}; }`).join(' ')} }`,
+    clip: (name, polys) => `@keyframes ${name} { ${polys.map(([p, poly]) => `${p.toFixed(3)}% { clip-path: polygon(${poly.map(([x, y]) => `${x.toFixed(2)}% ${y.toFixed(2)}%`).join(', ')}); }`).join(' ')} }`,
+    face: (name, steps) => `@keyframes ${name} { ${steps.map(([p, f]) => `${p.toFixed(3)}% { transform: scaleX(${f}); }`).join(' ')} }`,
+    // passes across bands [x0, x1] (or rows), alternating direction; each band's share revealed as the tool goes
+    bands(n, lo, hi) { const out = []; for (let i = 0; i < n; i++) out.push({ i, a: lo + (hi - lo) * i / n, b: lo + (hi - lo) * (i + 1) / n, p0: i / n * 100, p1: (i + 1) / n * 100 - 0.02, fwd: i % 2 === 0 }); return out; },
+    // a column sweep (down then up): everything left of the band, plus the band from the top (or bottom) to y
+    colPoly: (a, b, fwd, y) => fwd ? [[0, 0], [b, 0], [b, y], [a, y], [a, 100], [0, 100]] : [[0, 0], [a, 0], [a, y], [b, y], [b, 100], [0, 100]],
+    // a row sweep (left to right, then back): everything above the row, plus the row from one side to x
+    rowPoly: (a, b, fwd, x) => fwd ? [[0, 0], [100, 0], [100, a], [x, a], [x, b], [0, b]] : [[0, 0], [100, 0], [100, b], [x, b], [x, a], [0, a]],
+  };
+  function crewKeyframes(K) {
+    const css = [], M = KF.bands(24, 0, 100), Ln = Array.from({ length: 21 }, (_, j) => j * 5), R = KF.bands(8, 0, 100);
+    // mowing: 24 stripes of 5 yards, end line to end line
+    css.push(KF.path(K + 'M', M.flatMap((m) => [[m.p0, (m.a + m.b) / 2, m.fwd ? 2 : 98], [m.p1, (m.a + m.b) / 2, m.fwd ? 98 : 2]]).concat([[100, 97.9, 98]])));
+    css.push(KF.clip(K + 'MC', M.flatMap((m) => [[m.p0, KF.colPoly(m.a, m.b, m.fwd, m.fwd ? 0 : 100)], [m.p1, KF.colPoly(m.a, m.b, m.fwd, m.fwd ? 100 : 0)]]).concat([[100, [[0, 0], [100, 0], [100, 100], [100, 100], [100, 100], [0, 100]]]])));
+    // lines: the goal line and every 5-yard line, sideline to sideline (the fresh-paint layer spans goal line to goal line)
+    const LP = Ln.map((x, j) => ({ x, p0: j / 21 * 100, p1: (j + 1) / 21 * 100 - 0.02, fwd: j % 2 === 0 }));
+    css.push(KF.path(K + 'L', LP.flatMap((l) => [[l.p0, 8.333 + l.x * 0.8333, l.fwd ? 3 : 97], [l.p1, 8.333 + l.x * 0.8333, l.fwd ? 97 : 3]])));
+    css.push(KF.path(K + 'W', LP.flatMap((l) => [[l.p0, 9.9 + l.x * 0.8333, l.fwd ? 10 : 90], [l.p1, 9.9 + l.x * 0.8333, l.fwd ? 99 : 1]])));
+    css.push(KF.clip(K + 'LC', LP.flatMap((l) => { const a = Math.max(0, l.x - 2.5), b = Math.min(100, l.x + 2.5); return [[l.p0, KF.colPoly(a, b, l.fwd, l.fwd ? 0 : 100)], [l.p1, KF.colPoly(a, b, l.fwd, l.fwd ? 100 : 0)]]; })));
+    // end zones: eight rows each, the painters rolling across and back
+    for (const [k, x0, x1] of [['A', 0.9, 7.4], ['H', 92.6, 99.1]]) css.push(KF.path(K + 'E' + k, R.flatMap((r) => [[r.p0, r.fwd ? x0 : x1, (r.a + r.b) / 2], [r.p1, r.fwd ? x1 : x0, (r.a + r.b) / 2]])));
+    css.push(KF.face(K + 'EF', R.flatMap((r) => [[r.p0, r.fwd ? 1 : -1], [r.p1, r.fwd ? 1 : -1]])));
+    css.push(KF.clip(K + 'EC', R.flatMap((r) => [[r.p0, KF.rowPoly(r.a, r.b, r.fwd, r.fwd ? 0 : 100)], [r.p1, KF.rowPoly(r.a, r.b, r.fwd, r.fwd ? 100 : 0)]]).concat([[100, [[0, 0], [100, 0], [100, 100], [0, 100], [0, 100], [0, 100]]]])));
+    return css.join('\n');
+  }
   function crewCard(g) {
     const body = $('otherBody'); let fv = body.querySelector('.fv');
     if (!fv || fv.dataset.g !== 'n' + g.id) { body.innerHTML = fieldHTML(g); fv = body.querySelector('.fv'); fv.dataset.g = 'n' + g.id; fv.classList.add('nextup', 'nod');
       fv.addEventListener('error', (e) => { if (e.target && e.target.tagName === 'IMG') e.target.setAttribute('data-bad', ''); }, true); requestAnimationFrame(() => fv.classList.add('in'));
       const cw = (cls, x, y, svg) => `<div class="cw ${cls}" style="${x != null ? `left:${x}%;` : ''}${y != null ? `top:${y}%` : ''}"><b>${svg}</b></div>`;
       fv.querySelector('.fv-turf').insertAdjacentHTML('afterbegin', '<div class="cw-mowed"></div>'); // (the mown stripes, revealed behind the mower)
+      fv.insertAdjacentHTML('afterbegin', `<style>${crewKeyframes('cw' + String(g.id).replace(/\W/g, ''))}</style>`);
       fv.querySelector('.fv-play').insertAdjacentHTML('afterbegin', `<div class="fv-crew"><div class="cw-fresh"></div><div class="cw-ghost a"></div><div class="cw-ghost h"></div>
         ${cw('paint pa', 42, 93, WORKER(ROLLER))}${cw('paint ph', 58, 93, WORKER(ROLLER))}${cw('mow', 40, 92, MOWER)}${cw('wheel', 60, 93, WORKER(MWHEEL))}
         ${cw('truck', 50, 97, TRUCK)}${cw('crate c1', 30, 90, CRATE)}${cw('crate c2', 70, 90, CRATE)}${cw('crate c3', 14, 90, CRATE)}${[[9.5, 4], [9.5, 96], [90.5, 4], [90.5, 96]].map(([x, y]) => cw('cone ' + (x < 50 ? 'gL' : 'gR'), x, y, CONE)).join('')}
@@ -1066,18 +1099,27 @@
     const home = (i) => [truckX - 7 + i * 3.5, 92 + (i % 2) * 2], going = off > 0.02, gone = off > 0.7;
     const idle = (sel, i, tool) => place(sel, ...home(i), { tool, hide: gone || (pu < 0.2 && !off && !standby) });
     place('.cw.truck', truckX, 97);
+    // the patterned work: (re)started only when it changes, with the delay that puts it where the clock says
+    const K = 'cw' + String(g.id).replace(/\W/g, ''), Tm = (m) => g.date - m * W / 90 * 60000, live = new Set();
+    const runA = (el, kf, a, b, lag = 0, sub) => { if (!el) return; const tgt = sub ? el.querySelector(sub) : el; if (!tgt) return; live.add(tgt);
+      const key = kf + '|' + Math.round(a / 1000) + '|' + Math.round(b / 1000) + '|' + lag; if (tgt.dataset.ak === key) return; tgt.dataset.ak = key;
+      tgt.style.animation = `${kf} ${((b - a) / 1000).toFixed(1)}s linear ${((a - Date.now()) / 1000 + lag).toFixed(2)}s 1 both`; };
+    const working = !going && !standby, Q = (c) => fv.querySelector(c);
+    if (working && st.k === 'mow') { runA(Q('.cw.mow'), K + 'M', Tm(75), Tm(60)); runA(Q('.cw-mowed'), K + 'MC', Tm(75), Tm(60)); runA(Q('.cw.hand.k1'), K + 'M', Tm(75), Tm(60), 3.5); }
+    if (working && st.k === 'lines') { runA(Q('.cw.striper'), K + 'L', Tm(60), Tm(35)); runA(Q('.cw.wheel'), K + 'W', Tm(60), Tm(35), -2.5); runA(Q('.cw-fresh'), K + 'LC', Tm(60), Tm(35)); }
+    if (working && st.k === 'ez') for (const [k, e] of [['A', 'a'], ['H', 'h']]) { const p = Q('.cw.paint.p' + e); runA(p, K + 'E' + k, Tm(35), Tm(10)); runA(p, K + 'EF', Tm(35), Tm(10), 0, 'svg'); runA(Q('.fv-ez.' + e), K + 'EC', Tm(35), Tm(10)); }
     // the mower: rows across the field while mowing, parked by the truck before and after
-    if (st.k === 'mow' && !going) place('.cw.mow', Math.max(3, Math.min(97, pm * 100)), 50); else place('.cw.mow', truckX - 10, 92, { hide: gone || (pu < 0.15 && !standby) });
+    if (st.k === 'mow' && !going) place('.cw.mow', 97.9, 98); else place('.cw.mow', truckX - 10, 92, { hide: gone || (pu < 0.15 && !standby) });
     // the striper and the measuring wheel walk the lines together
-    place('.cw.striper', 8.333 + pl * 83.33, 50);
-    if (st.k === 'lines' && !going) place('.cw.wheel', 8.333 + pl * 83.33 + 4, 30, { walk: pl < 1 }); else if (st.k === 'final' && !going && pf > 0) place('.cw.wheel', 97.5, 58, { still: true }); else idle('.cw.wheel', 4);
+    place('.cw.striper', 91.67, 97);
+    if (st.k === 'lines' && !going) place('.cw.wheel', 91.6, 99, { walk: pl < 1 }); else if (st.k === 'final' && !going && pf > 0) place('.cw.wheel', 97.5, 58, { still: true }); else idle('.cw.wheel', 4);
     fv.querySelectorAll('.fv-fnum').forEach((n) => n.classList.toggle('fresh', parseFloat(n.style.left) <= 8.333 + pl * 83.33 + 0.5));
     fv.querySelectorAll('.cw.pylon').forEach((e, i) => { e.style.transform = `scale(${clamp1(pf * 2.2 - i * 0.3)})`; });
     fv.style.setProperty('--rise-a', clamp1(pf * 1.6 - 0.4).toFixed(3)); fv.style.setProperty('--rise-h', clamp1(pf * 1.6 - 0.6).toFixed(3)); // (the goalposts go up)
     fv.style.setProperty('--pp', pct + '%'); fv.style.setProperty('--pq', String(pq));
     // the end-zone painters walk down their end zones rolling paint
     for (const [k, x, i] of [['pa', 4.17, 0], ['ph', 95.83, 5]]) {
-      if (st.k === 'ez' && !going && pe < 1) place('.cw.paint.' + k, x, Math.min(96, Math.max(3, pct)), { walk: true, work: true }); else idle('.cw.paint.' + k, i, null); }
+      if (st.k === 'ez' && !going && pe < 1) place('.cw.paint.' + k, k === 'pa' ? 0.9 : 92.6, 94, { walk: true, work: true }); else idle('.cw.paint.' + k, i, null); }
     // the hands: crates off the truck, raking behind the mower, cones and the numbers, sweeping and fetching paint,
     // the midfield logo, holding the goalposts up and setting the pylons
     const mx = Math.max(3, Math.min(97, pm * 100)), sx = 8.333 + pl * 83.33, P = [[8.33, 4], [8.33, 96], [91.67, 4], [91.67, 96]];
@@ -1090,7 +1132,7 @@
       place('.cw.hand.k2', truckX, 94, { shuttle: [f2(truckX + 2), 70], sd: 9, dl: -4.5, tool: 'carry', hide: pu < 0.2 });
       place('.cw.hand.k3', truckX, 92, { shuttle: [f2(truckX - 1), 14], sd: 14, dl: -3, tool: 'carry', hide: pu < 0.2 }); }
     else if (st.k === 'mow') {
-      place('.cw.hand.k1', Math.max(4, mx - 4.5), 50, { walk: pm < 1, tool: 'rake', work: true });
+      place('.cw.hand.k1', 97.9, 98, { walk: pm < 1, tool: 'rake', work: true }); // (on the mower's path, a few seconds behind it)
       place('.cw.hand.k2', 50, 22, { shuttle: [14, 86], sd: 40, tool: 'rake' });
       place('.cw.hand.k3', 50, 95, { shuttle: [86, 14], sd: 46, dl: -11, tool: 'rake' }); }
     else if (st.k === 'lines') {
@@ -1107,6 +1149,7 @@
       place('.cw.hand.k2', pf > 0 ? 3 : 47, pf > 0 ? 58 : 44, { tool: pf > 0 ? null : 'roll', work: true });
       place('.cw.hand.k3', P[pi][0] + (pi < 2 ? 2.5 : -2.5), P[pi][1] < 50 ? 22 : 90, { tool: pf > 0 ? null : 'cone' }); }
     fv.classList.toggle('going', going);
+    for (const e of fv.querySelectorAll('[data-ak]')) if (!live.has(e)) { e.dataset.ak = ''; e.style.animation = ''; } // (a stage over: back to the glide)
     // the gear goes once it's been picked up: signs and cones, then the crates, and the end-zone outlines once they're painted
     const packed = (at) => off >= at ? '0' : '';
     fv.querySelectorAll('.cw.sign, .cw.cone').forEach((e) => { e.style.opacity = packed(0.26); });
