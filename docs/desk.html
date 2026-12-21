@@ -894,7 +894,8 @@ html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart
    worker with a measuring wheel, cones and a wet-paint sign */
 .fv-crew { position: absolute; inset: 0; transform-style: preserve-3d; pointer-events: none; z-index: 3; }
 .fv.nextup .fv-ez { clip-path: inset(0 0 calc(100% - var(--pp, 0%)) 0); transition: clip-path 15s linear; }
-.fv.nextup .fv-mid { opacity: calc(.55 * var(--pq, 0)); }
+.fv.nextup .fv-mid { opacity: 0; transition: opacity 1.2s; } .fv.nextup.st-final .fv-mid { opacity: .26; filter: grayscale(1) brightness(3); } /* (the stencil: a faint white outline where the logo goes) */
+.fv.nextup .fv-mid.cw-logo { opacity: .7; filter: none; clip-path: inset(0 0 calc(100% - var(--pq, 0) * 100%) 0); } /* (the paint: rolled in row by row over it -- an animation while it's painted) */
 .cw-ghost { position: absolute; top: 0; bottom: 0; width: 8.333%; border: 1.5px dashed rgba(255,255,255,.45); box-sizing: border-box; } .cw-ghost.a { left: 0; border-radius: 8px 0 0 8px; } .cw-ghost.h { right: 0; border-radius: 0 8px 8px 0; }
 .cw { position: absolute; width: 0; height: 0; transform-style: preserve-3d; } .cw > b { position: absolute; bottom: 0; transform-origin: 50% 100%; transform: rotateX(-38deg); display: block; }
 .cw svg { display: block; width: 100%; height: 100%; overflow: visible; }
@@ -962,7 +963,7 @@ html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart
 .cf-row { display: flex; gap: 26px; flex-wrap: wrap; } .cf-row span { display: grid; font: 700 18px var(--font-body); } .cf-row em, .cf-next em { font: 800 11px var(--font-body); font-style: normal; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
 .cf-next { font: 600 16px var(--font-body); color: var(--muted); } .cf-next em { margin-right: 8px; } .cf-next span { opacity: .8; }
 /* the crew's 30 minutes of prep: the truck parked on the sideline, crates out, nobody painting or mowing yet */
-.cw.truck > b { left: -22px; width: 44px; height: 22px; } .cw.crate > b { left: -5px; width: 10px; height: 9px; }
+.cw.truck > b { left: -22px; width: 44px; height: 22px; } .cw.crate > b { left: -9px; width: 18px; height: 16px; }
 /* the crew in stages (classes st-unload, st-mow, st-lines, st-ez, st-final on the field) */
 .fv-crew .cw.truck, .fv-crew .cw.crate { display: block; }  .fv.nextup:not(.st-unload) .cw.crate { opacity: .85; }
 .cw-mowed { position: absolute; inset: 0; border-radius: 8px; pointer-events: none; display: none; background: repeating-linear-gradient(90deg, #3a8f47 0 4.1667%, #276e35 4.1667% 8.333%); clip-path: inset(0 calc(100% - var(--pm, 0%)) 0 0); transition: clip-path 15s linear; }
@@ -979,11 +980,10 @@ html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart
 .fv.nextup .cw.mv { left: 0; top: 0; transform: translate(calc(var(--x, 50) * var(--cwW, 500px) / 100), calc(var(--y, 50) * var(--cwH, 176px) / 100)); transition: transform 15s linear, opacity 1.6s; will-change: transform; }
 .fv.nextup .cw.crate { transition: transform 1.2s cubic-bezier(.2,1.3,.4,1), opacity 1.6s; }
 .cw.hand > b { left: -14px; width: 28px; height: 36px; } .cw.hand g[class^="t-"] { display: none; }
-.cw.t-carry .t-carry, .cw.t-rake .t-rake, .cw.t-broom .t-broom, .cw.t-cone .t-cone, .cw.t-roll .t-roll, .cw.t-can .t-can { display: inline; }
-.fv.nextup .cw.face svg { transform: scaleX(-1); } /* (facing left) */
-.fv.nextup .cw.mv.shuttle { animation: cwShuttle var(--sd, 9s) ease-in-out var(--sdl, 0s) infinite; } .cw.shuttle svg { animation: cwFaceS var(--sd, 9s) linear var(--sdl, 0s) infinite !important; }
-@keyframes cwShuttle { 0%, 95%, 100% { transform: translate(calc(var(--x0) * var(--cwW, 500px) / 100), calc(var(--y) * var(--cwH, 176px) / 100)); } 45%, 50% { transform: translate(calc(var(--x1) * var(--cwW, 500px) / 100), calc(var(--y) * var(--cwH, 176px) / 100)); } }
-@keyframes cwFaceS { 0%, 47% { transform: scaleX(var(--fo, 1)); } 47.5%, 97% { transform: scaleX(calc(var(--fo, 1) * -1)); } 97.5%, 100% { transform: scaleX(var(--fo, 1)); } }
+.cw.hand.t-carry .t-carry, .cw.hand.t-rake .t-rake, .cw.hand.t-broom .t-broom, .cw.hand.t-cone .t-cone, .cw.hand.t-roll .t-roll, .cw.hand.t-can .t-can { display: inline; } /* (as specific as the rule hiding the rest: before, it lost, and no tool ever showed) */
+.fv.nextup .cw.face > b { transform: rotateX(-38deg) scaleX(-1); } /* (facing left: mirrored on the box -- mirroring the svg inside cut it in half) */
+/* (the back-and-forth trips are keyframes generated per trip in desk.js, with fixed numbers: keyframes built from CSS variables drew the carriers cut in half) */
+.fv-crew .cw.shuttle { transform-style: flat; } .fv-crew .cw.shuttle > b { transform: scaleY(1.27); } /* (trip workers: drawn flat on the turf and stretched to stand tall -- Chrome drew a moving sprite stood up in 3D cut in half) */
 .cw.shuttle.t-carry .t-carry, .cw.shuttle.t-can .t-can { animation: cwHold var(--sd, 9s) step-end var(--sdl, 0s) infinite; } /* (loaded on the way out, empty-handed on the way back) */
 @keyframes cwHold { 0% { opacity: 1; } 47.5% { opacity: 0; } 97.5% { opacity: 1; } }
 .cw.work .t-roll, .cw.work .t-rake, .cw.shuttle .t-broom { transform-box: view-box; animation: cwTool .8s ease-in-out infinite alternate; } @keyframes cwTool { from { transform: translateX(-2px); } to { transform: translateX(2px); } }
@@ -1051,7 +1051,7 @@ html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart
 .fv-ez.f-mont span { font-family: 'Montserrat', 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 900; }
 .fv-ez.f-saira span { font-family: 'Saira', 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 800; }
 .fv-ez.f-barlowi span { font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 800; }
-.fv-mid { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; object-fit: contain; opacity: .55; pointer-events: none; }
+.fv-mid { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; object-fit: contain; opacity: .7; pointer-events: none; }
 /* yard lines every 5 (brighter every 10), hash marks */
 .fv-play { position: absolute; left: 0; right: 0; top: 0; bottom: 0; transform-style: preserve-3d; }
 .fv-play::before { content: ''; position: absolute; left: 8.333%; right: 8.333%; top: 0; bottom: 0; background: repeating-linear-gradient(90deg, rgba(255,255,255,.75) 0 2px, transparent 2px 5%, rgba(255,255,255,.3) 5% calc(5% + 1px), transparent calc(5% + 1px) 10%); }
@@ -1531,6 +1531,6 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=192"></script>
+<script src="desk.js?v=195"></script>
 </body>
 </html>
