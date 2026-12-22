@@ -1126,7 +1126,7 @@
       e.classList.add('shuttle'); e.style.setProperty('--sd', sd + 's'); e.style.setProperty('--sdl', dl + 's'); live.add(e); const sv = e.querySelector('b'); live.add(sv);
       const key = 'S' + id; if (e.dataset.ak !== key) { e.dataset.ak = key; e.style.animation = `${K}S${id} ${sd}s ease-in-out ${dl}s infinite`; sv.dataset.ak = key; sv.style.animation = `${K}SF${id} ${sd}s linear ${dl}s infinite`; } };
     if (working && st.k === 'mow') { runA(Q('.cw.mow'), K + 'M', Tm(75), Tm(60)); runA(Q('.cw-mowed'), K + 'MC', Tm(75), Tm(60)); runA(Q('.cw.hand.k1'), K + 'M', Tm(75), Tm(60), 3.5); }
-    if (working && st.k === 'lines') { runA(Q('.cw.striper'), K + 'L', Tm(60), Tm(35)); runA(Q('.cw.wheel'), K + 'W', Tm(60), Tm(35), -2.5); runA(Q('.cw-fresh'), K + 'LC', Tm(60), Tm(35)); }
+    if (working && st.k === 'lines') { runA(Q('.cw.striper'), K + 'L', Tm(60), Tm(35)); runA(Q('.cw.wheel'), K + 'W', Tm(60), Tm(35), -2.5); runA(Q('.cw-fresh'), K + 'LC', Tm(60), Tm(35)); runA(Q('.fv-hash'), K + 'LC', Tm(60), Tm(35)); } // (the hash marks go down with each line)
     if (working && st.k === 'final' && Lm > 4) { const k1 = Q('.cw.hand.k1'); runA(k1, K + 'LP', Tm(10), Tm(4)); runA(k1, K + 'LF', Tm(10), Tm(4), 0, 'b'); runA(Q('.cw-logo'), K + 'LG', Tm(10), Tm(4)); }
     if (working && st.k === 'ez') for (const [k, e] of [['A', 'a'], ['H', 'h']]) { const p = Q('.cw.paint.p' + e); runA(p, K + 'E' + k, Tm(35), Tm(10)); runA(p, K + 'EF', Tm(35), Tm(10), 0, 'b'); runA(Q('.fv-ez.' + e), K + 'EC', Tm(35), Tm(10)); }
     // the mower: rows across the field while mowing, parked by the truck before and after
