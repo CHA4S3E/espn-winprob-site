@@ -1041,6 +1041,13 @@
     face: (name, steps) => `@keyframes ${name} { ${steps.map(([p, f]) => `${p.toFixed(3)}% { transform: rotateX(-38deg) scaleX(${f}); }`).join(' ')} }`, // (on the sprite's box: mirroring the drawing itself cut it in half in Chrome)
     // passes across bands [x0, x1] (or rows), alternating direction; each band's share revealed as the tool goes
     bands(n, lo, hi) { const out = []; for (let i = 0; i < n; i++) out.push({ i, a: lo + (hi - lo) * i / n, b: lo + (hi - lo) * (i + 1) / n, p0: i / n * 100, p1: (i + 1) / n * 100 - 0.02, fwd: i % 2 === 0 }); return out; },
+    // a column sweep that keeps pace with the tool: it travels y0 -> y1 down the band (back up on the next), and a layer
+    // spanning field y Y0..Y1 (the hash marks sit in the middle; the lines and the grass run sideline to sideline)
+    // shows exactly as far as the tool has got
+    sweep(name, bands, y0, y1, Y0 = 0, Y1 = 100) { const loc = (Y) => Math.max(0, Math.min(100, (Y - Y0) / (Y1 - Y0) * 100)), keys = [];
+      for (const b of bands) { const [s, e] = b.fwd ? [y0, y1] : [y1, y0], ys = [s, Y0, Y1, e].filter((Y) => (Y - s) * (Y - e) <= 0).sort((u, v) => (u - s) / (e - s || 1) - (v - s) / (e - s || 1));
+        for (const Y of ys) keys.push([b.p0 + (Y - s) / (e - s) * (b.p1 - b.p0), KF.colPoly(b.a, b.b, b.fwd, loc(Y))]); }
+      keys.push([100, [[0, 0], [100, 0], [100, 100], [100, 100], [100, 100], [0, 100]]]); return KF.clip(name, keys); },
     // a column sweep (down then up): everything left of the band, plus the band from the top (or bottom) to y
     colPoly: (a, b, fwd, y) => fwd ? [[0, 0], [b, 0], [b, y], [a, y], [a, 100], [0, 100]] : [[0, 0], [a, 0], [a, y], [b, y], [b, 100], [0, 100]],
     // a row sweep (left to right, then back): everything above the row, plus the row from one side to x
@@ -1050,12 +1057,13 @@
     const css = [], M = KF.bands(24, 0, 100), Ln = Array.from({ length: 21 }, (_, j) => j * 5), R = KF.bands(8, 0, 100);
     // mowing: 24 stripes of 5 yards, end line to end line
     css.push(KF.path(K + 'M', M.flatMap((m) => [[m.p0, (m.a + m.b) / 2, m.fwd ? 7 : 97], [m.p1, (m.a + m.b) / 2, m.fwd ? 97 : 7]]).concat([[100, 97.9, 97]]))); // (7%, not 0: a sprite at the far edge stands up over it)
-    css.push(KF.clip(K + 'MC', M.flatMap((m) => [[m.p0, KF.colPoly(m.a, m.b, m.fwd, m.fwd ? 0 : 100)], [m.p1, KF.colPoly(m.a, m.b, m.fwd, m.fwd ? 100 : 0)]]).concat([[100, [[0, 0], [100, 0], [100, 100], [100, 100], [100, 100], [0, 100]]]])));
+    css.push(KF.sweep(K + 'MC', M, 7, 97)); // (the cut grass ends right at the mower)
     // lines: the goal line and every 5-yard line, sideline to sideline (the fresh-paint layer spans goal line to goal line)
     const LP = Ln.map((x, j) => ({ x, p0: j / 21 * 100, p1: (j + 1) / 21 * 100 - 0.02, fwd: j % 2 === 0 }));
     css.push(KF.path(K + 'L', LP.flatMap((l) => [[l.p0, 8.333 + l.x * 0.8333, l.fwd ? 8 : 96], [l.p1, 8.333 + l.x * 0.8333, l.fwd ? 96 : 8]])));
     css.push(KF.path(K + 'W', LP.flatMap((l) => [[l.p0, 9.9 + l.x * 0.8333, l.fwd ? 14 : 92], [l.p1, 9.9 + l.x * 0.8333, l.fwd ? 97 : 9]])));
-    css.push(KF.clip(K + 'LC', LP.flatMap((l) => { const a = Math.max(0, l.x - 2.5), b = Math.min(100, l.x + 2.5); return [[l.p0, KF.colPoly(a, b, l.fwd, l.fwd ? 0 : 100)], [l.p1, KF.colPoly(a, b, l.fwd, l.fwd ? 100 : 0)]]; })));
+    const LB = LP.map((l) => ({ a: Math.max(0, l.x - 2.5), b: Math.min(100, l.x + 2.5), p0: l.p0, p1: l.p1, fwd: l.fwd }));
+    css.push(KF.sweep(K + 'LC', LB, 8, 96)); css.push(KF.sweep(K + 'HC', LB, 8, 96, 38, 62)); // (each line, and its hash marks in the middle of the field, exactly as far as the cart has got)
     // end zones: eight rows each, the painters rolling across and back
     for (const [k, x0, x1] of [['A', 0.9, 7.4], ['H', 92.6, 99.1]]) css.push(KF.path(K + 'E' + k, R.flatMap((r) => [[r.p0, r.fwd ? x0 : x1, Math.max(8, (r.a + r.b) / 2)], [r.p1, r.fwd ? x1 : x0, Math.max(8, (r.a + r.b) / 2)]])));
     css.push(KF.face(K + 'EF', R.flatMap((r) => [[r.p0, r.fwd ? 1 : -1], [r.p1, r.fwd ? 1 : -1]])));
@@ -1144,7 +1152,7 @@
       e.classList.add('shuttle'); e.style.setProperty('--sd', sd + 's'); e.style.setProperty('--sdl', dl + 's'); live.add(e); const sv = e.querySelector('b'); live.add(sv);
       const key = 'S' + id; if (e.dataset.ak !== key) { e.dataset.ak = key; e.style.animation = `${K}S${id} ${sd}s ease-in-out ${dl}s infinite`; sv.dataset.ak = key; sv.style.animation = `${K}SF${id} ${sd}s linear ${dl}s infinite`; } };
     if (working && st.k === 'mow') { runA(Q('.cw.mow'), K + 'M', Tm(75), Tm(60)); runA(Q('.cw-mowed'), K + 'MC', Tm(75), Tm(60)); runA(Q('.cw.hand.k1'), K + 'M', Tm(75), Tm(60), 3.5); }
-    if (working && st.k === 'lines') { runA(Q('.cw.striper'), K + 'L', Tm(60), Tm(35)); runA(Q('.cw.wheel'), K + 'W', Tm(60), Tm(35), -2.5); runA(Q('.cw-fresh'), K + 'LC', Tm(60), Tm(35)); runA(Q('.fv-hash'), K + 'LC', Tm(60), Tm(35)); } // (the hash marks go down with each line)
+    if (working && st.k === 'lines') { runA(Q('.cw.striper'), K + 'L', Tm(60), Tm(35)); runA(Q('.cw.wheel'), K + 'W', Tm(60), Tm(35), -2.5); runA(Q('.cw-fresh'), K + 'LC', Tm(60), Tm(35)); runA(Q('.fv-hash'), K + 'HC', Tm(60), Tm(35)); } // (the hash marks go down with each line)
     if (working && st.k === 'final' && Lm > 4) { const k1 = Q('.cw.hand.k1'); runA(k1, K + 'LP', Tm(10), Tm(4)); runA(k1, K + 'LF', Tm(10), Tm(4), 0, 'b'); runA(Q('.cw-logo'), K + 'LG', Tm(10), Tm(4)); }
     if (working && st.k === 'ez') for (const [k, e] of [['A', 'a'], ['H', 'h']]) { const p = Q('.cw.paint.p' + e); runA(p, K + 'E' + k, Tm(35), Tm(10)); runA(p, K + 'EF', Tm(35), Tm(10), 0, 'b'); runA(Q('.fv-ez.' + e), K + 'EC', Tm(35), Tm(10)); }
     // the mower: rows across the field while mowing, parked by the truck before and after
@@ -1153,7 +1161,7 @@
     place('.cw.striper', 91.67, 97);
     if (st.k === 'lines' && !going) place('.cw.wheel', 91.6, 99, { walk: pl < 1 }); else gearJob('.cw.wheel', 'wheel', 4); // (between the lines: the wet-paint signs out and back)
     const PY = 0.12; fv.querySelectorAll('.cw.pylon').forEach((e, i) => { e.style.transform = `scale(${pf >= i * PY + PY / 2 ? 1 : 0})`; }); // (each in once the setter's there)
-    fv.style.setProperty('--rise-a', clamp1(pf * 1.6 - 0.4).toFixed(3)); fv.style.setProperty('--rise-h', clamp1(pf * 1.6 - 0.6).toFixed(3)); // (the goalposts go up)
+    const rise = clamp1(pf * 1.6 - 0.4).toFixed(3); fv.style.setProperty('--rise-a', rise); fv.style.setProperty('--rise-h', rise); // (both ends' goalposts go up together)
     fv.style.setProperty('--pp', pct + '%'); fv.style.setProperty('--pq', String(pq));
     // the end-zone painters walk down their end zones rolling paint
     for (const [k, x, i] of [['pa', 4.17, 0], ['ph', 95.83, 5]]) {
