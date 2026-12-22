@@ -1984,16 +1984,17 @@
         after() { const tick = () => { const el = $('cdBig'); if (!el) return clearInterval(cdTimer); const ms = Math.max(0, next.date - Date.now()), h = Math.floor(ms / 3600000), mm = Math.floor(ms / 60000) % 60, ss = Math.floor(ms / 1000) % 60; el.textContent = (h ? h + ':' : '') + String(mm).padStart(2, '0') + ':' + String(ss).padStart(2, '0'); }; clearInterval(cdTimer); cdTimer = setInterval(tick, 1000); tick(); } };
     },
     preview(L) {
-      if (!L.matchups.length) return null;
-      const html = `<div class="grid-sb">${poFirst(L, L.matchups).map((m) => {
+      // (a look ahead: only the games still to be decided -- a finished one here read as if it were still on)
+      const ms = L.matchups.filter((m) => !m.done); if (!ms.length) return null;
+      const html = `<div class="grid-sb">${poFirst(L, ms).map((m) => {
         const h = T(L, m.home), a = T(L, m.away), o = liveOdds(m), favH = o >= 50, live = started(m);
         return `<div class="sb${isConsolation(L, m) ? ' cons' : ''}">${isConsolation(L, m) ? '<i class="sb-cons">CONSOLATION</i>' : ''}
           <div class="row ${favH ? 'lead' : ''}" style="--c:${esc(h.color)}">${icon(h)}<span class="n">${esc(h.name)}</span><span class="s">${fmt(m.hx)}</span></div>
           <div class="row ${!favH ? 'lead' : ''}" style="--c:${esc(a.color)}">${icon(a)}<span class="n">${esc(a.name)}</span><span class="s">${fmt(m.ax)}</span></div>
           <div class="wpbar" style="height:10px;margin-top:10px"><i style="width:${o}%;background:${esc(h.color)}"></i><i style="width:${100 - o}%;background:${esc(a.color)}"></i></div>
-          <div class="meta"><span>${m.done ? 'Final' : live ? 'Live' : 'Projected'}</span><span>${Math.round(Math.max(o, 100 - o))}% ${esc(favH ? h.name : a.name)}</span></div></div>`;
+          <div class="meta"><span>${live ? 'Live' : 'Projected'}</span><span>${Math.round(Math.max(o, 100 - o))}% ${esc(favH ? h.name : a.name)}</span></div></div>`;
       }).join('')}</div>`;
-      const tight = L.matchups.slice().sort((x, y) => Math.abs(liveOdds(x) - 50) - Math.abs(liveOdds(y) - 50))[0];
+      const tight = ms.slice().sort((x, y) => Math.abs(liveOdds(x) - 50) - Math.abs(liveOdds(y) - 50))[0];
       const line = voice(L) === 'pro' ? `The closest matchup on paper: ${T(L, tight.home).name} and ${T(L, tight.away).name}, nearly a coin flip.` : `Keep an eye on ${T(L, tight.home).name} vs ${T(L, tight.away).name}. That one’s a toss-up!`;
       return { key: 'preview', title: Lines.segmentTitle('preview', voice(L)), html, dur: 16000, line };
     },
