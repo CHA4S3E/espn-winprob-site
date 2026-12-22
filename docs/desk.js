@@ -1073,6 +1073,14 @@
   // [id, from, to, y]: crates off the truck (unload), raking the sidelines (mow), sweeping and fetching paint (end zones)
   // (the carriers keep a lane of their own nearest the camera: a sprite passing another at the same depth got cut in half)
   const CREW_TRIPS = [['u1', 47, 30, 99], ['u2', 53, 70, 99.4], ['u3', 46, 14, 98.6], ['m2', 14, 86, 22], ['m3', 86, 14, 99.2], ['e1', 32, 68, 50], ['e2', 47, 13, 99], ['e3', 53, 87, 99.4]];
+  // the gear and who handles it: [x, y where they stand, from, to (minutes before kickoff), who]. Each piece goes down
+  // (or comes up) only once its worker has been at it a moment -- nothing just appears
+  const GEAR = {
+    cone: [ // (cones, in their order on the field: far left, near left, far right, near right)
+      { set: [9.5, 11, 84, 82.5, 'pa'], pick: [9.5, 11, 3.0, 2.4, 'pa'] }, { set: [9.5, 91, 85.5, 84, 'pa'], pick: [9.5, 91, 3.6, 3.0, 'pa'] },
+      { set: [90.5, 11, 84, 82.5, 'ph'], pick: [90.5, 11, 3.0, 2.4, 'ph'] }, { set: [90.5, 91, 85.5, 84, 'ph'], pick: [90.5, 91, 3.6, 3.0, 'ph'] }],
+    sign: [{ set: [12.5, 55, 81.5, 80, 'wheel'], pick: [12.5, 55, 3.6, 2.9, 'wheel'] }, { set: [87.5, 55, 80, 78.5, 'wheel'], pick: [87.5, 55, 2.9, 2.2, 'wheel'] }],
+    crate: [{ pick: [30, 97, 3.0, 2.4, 'k3'] }, { pick: [70, 97, 2.4, 1.8, 'k3'] }, { pick: [14, 97, 1.8, 1.2, 'k3'] }] };
   function crewCard(g) {
     const body = $('otherBody'); let fv = body.querySelector('.fv');
     if (!fv || fv.dataset.g !== 'n' + g.id) { body.innerHTML = fieldHTML(g); fv = body.querySelector('.fv'); fv.dataset.g = 'n' + g.id; fv.classList.add('nextup', 'nod');
@@ -1120,34 +1128,40 @@
     const runA = (el, kf, a, b, lag = 0, sub) => { if (!el) return; const tgt = sub ? el.querySelector(sub) : el; if (!tgt) return; live.add(tgt);
       const key = kf + '|' + Math.round(a / 1000) + '|' + Math.round(b / 1000) + '|' + lag; if (tgt.dataset.ak === key) return; tgt.dataset.ak = key;
       tgt.style.animation = `${kf} ${((b - a) / 1000).toFixed(1)}s linear ${((a - Date.now()) / 1000 + lag).toFixed(2)}s 1 both`; };
-    const working = !going && !standby, Q = (c) => fv.querySelector(c);
+    const working = !going && !standby, Q = (c) => fv.querySelector(c), now = Date.now(), D = 0.25 * 90 / W; // (D: 15 seconds on this clock)
+    // the gear jobs: where a worker is due now, and whether a piece is down (set out and not yet picked up)
+    const jobFor = (who) => { for (const k of Object.keys(GEAR)) for (const it of GEAR[k]) for (const j of [it.set, it.pick]) if (j && j[4] === who && Lm <= j[2] && Lm > j[3]) return j; return null; };
+    const isDown = (it) => !standby && (!it.set || Lm <= it.set[2] - D) && !(it.pick && Lm <= it.pick[2] - D);
+    const gearJob = (sel, who, i, tool) => { const j = jobFor(who); if (j) place(sel, j[0], j[1], { walk: true, tool }); else idle(sel, i, tool); };
+    // the yard numbers: a hand per row walks behind the line cart, stops at each number and rolls it in
+    const paintRow = (sel, row, wy, cartX) => { const e = Q(sel), nums = [...fv.querySelectorAll('.fv-fnum.' + row)], nx = (n) => parseFloat(n.style.left);
+      const todo = nums.find((n) => !n.classList.contains('fresh') && nx(n) < cartX - 1.5); if (!todo) return false;
+      if (e.dataset.num !== todo.style.left) { e.dataset.num = todo.style.left; e.dataset.nt = now; }
+      place(sel, nx(todo) + 1.4, wy, { tool: 'roll', work: true }); if (now - +e.dataset.nt >= 14000) { todo.classList.add('fresh'); e.dataset.num = ''; } return true; };
+    if (!fv.dataset.init) { fv.dataset.init = '1'; const cx = si > 2 ? 200 : st.k === 'lines' ? 8.333 + pl * 83.33 - 8 : -1; fv.querySelectorAll('.fv-fnum').forEach((n) => n.classList.toggle('fresh', parseFloat(n.style.left) < cx)); } // (a card opened mid-job starts with what's done)
     // a trip: the worker's base spot is its start, the walk is a looping animation (with its face-turns and the load)
     const trip = (sel, id, sd, dl = 0, tool = null) => { const t = CREW_TRIPS.find((x) => x[0] === id), e = place(sel, t[1], t[3], { tool, walk: true }); if (!e) return;
       e.classList.add('shuttle'); e.style.setProperty('--sd', sd + 's'); e.style.setProperty('--sdl', dl + 's'); live.add(e); const sv = e.querySelector('b'); live.add(sv);
       const key = 'S' + id; if (e.dataset.ak !== key) { e.dataset.ak = key; e.style.animation = `${K}S${id} ${sd}s ease-in-out ${dl}s infinite`; sv.dataset.ak = key; sv.style.animation = `${K}SF${id} ${sd}s linear ${dl}s infinite`; } };
     if (working && st.k === 'mow') { runA(Q('.cw.mow'), K + 'M', Tm(75), Tm(60)); runA(Q('.cw-mowed'), K + 'MC', Tm(75), Tm(60)); runA(Q('.cw.hand.k1'), K + 'M', Tm(75), Tm(60), 3.5); }
-    if (working && st.k === 'lines') { runA(Q('.cw.striper'), K + 'L', Tm(60), Tm(35)); runA(Q('.cw.wheel'), K + 'W', Tm(60), Tm(35), -2.5); runA(Q('.cw-fresh'), K + 'LC', Tm(60), Tm(35)); }
+    if (working && st.k === 'lines') { runA(Q('.cw.striper'), K + 'L', Tm(60), Tm(35)); runA(Q('.cw.wheel'), K + 'W', Tm(60), Tm(35), -2.5); runA(Q('.cw-fresh'), K + 'LC', Tm(60), Tm(35)); runA(Q('.fv-hash'), K + 'LC', Tm(60), Tm(35)); } // (the hash marks go down with each line)
     if (working && st.k === 'final' && Lm > 4) { const k1 = Q('.cw.hand.k1'); runA(k1, K + 'LP', Tm(10), Tm(4)); runA(k1, K + 'LF', Tm(10), Tm(4), 0, 'b'); runA(Q('.cw-logo'), K + 'LG', Tm(10), Tm(4)); }
     if (working && st.k === 'ez') for (const [k, e] of [['A', 'a'], ['H', 'h']]) { const p = Q('.cw.paint.p' + e); runA(p, K + 'E' + k, Tm(35), Tm(10)); runA(p, K + 'EF', Tm(35), Tm(10), 0, 'b'); runA(Q('.fv-ez.' + e), K + 'EC', Tm(35), Tm(10)); }
     // the mower: rows across the field while mowing, parked by the truck before and after
     if (st.k === 'mow' && !going) place('.cw.mow', 97.9, 98); else place('.cw.mow', truckX - 19, 91, { hide: gone || (pu < 0.15 && !standby) });
     // the striper and the measuring wheel walk the lines together
     place('.cw.striper', 91.67, 97);
-    if (st.k === 'lines' && !going) place('.cw.wheel', 91.6, 99, { walk: pl < 1 }); else if (st.k === 'final' && !going && pf > 0.15) place('.cw.wheel', 97.5, 58, { still: true }); else idle('.cw.wheel', 4);
-    fv.querySelectorAll('.fv-fnum').forEach((n) => n.classList.toggle('fresh', parseFloat(n.style.left) <= 8.333 + pl * 83.33 + 0.5));
-    fv.querySelectorAll('.cw.pylon').forEach((e, i) => { e.style.transform = `scale(${clamp1(pf * 2.2 - i * 0.3)})`; });
+    if (st.k === 'lines' && !going) place('.cw.wheel', 91.6, 99, { walk: pl < 1 }); else gearJob('.cw.wheel', 'wheel', 4); // (between the lines: the wet-paint signs out and back)
+    const PY = 0.12; fv.querySelectorAll('.cw.pylon').forEach((e, i) => { e.style.transform = `scale(${pf >= i * PY + PY / 2 ? 1 : 0})`; }); // (each in once the setter's there)
     fv.style.setProperty('--rise-a', clamp1(pf * 1.6 - 0.4).toFixed(3)); fv.style.setProperty('--rise-h', clamp1(pf * 1.6 - 0.6).toFixed(3)); // (the goalposts go up)
     fv.style.setProperty('--pp', pct + '%'); fv.style.setProperty('--pq', String(pq));
     // the end-zone painters walk down their end zones rolling paint
     for (const [k, x, i] of [['pa', 4.17, 0], ['ph', 95.83, 5]]) {
-      if (st.k === 'ez' && !going && pe < 1) place('.cw.paint.' + k, k === 'pa' ? 0.9 : 92.6, 94, { walk: true, work: true }); else idle('.cw.paint.' + k, i, null); }
+      if (st.k === 'ez' && !going && pe < 1) place('.cw.paint.' + k, k === 'pa' ? 0.9 : 92.6, 94, { walk: true, work: true }); else gearJob('.cw.paint.' + k, k, i, null); } // (and their end's cones, out and back)
     // the hands: crates off the truck, raking behind the mower, cones and the numbers, sweeping and fetching paint,
     // the midfield logo, holding the goalposts up and setting the pylons
     const mx = Math.max(3, Math.min(97, pm * 100)), sx = 8.333 + pl * 83.33, P = [[8.33, 4], [8.33, 96], [91.67, 4], [91.67, 96]];
     if (standby) { idle('.cw.hand.k1', 1); idle('.cw.hand.k2', 2); idle('.cw.hand.k3', 3); }
-    else if (going) { // packing up: the signs and cones from each end, the crates, then everyone back to the truck
-      const pick = (sel, i, x, y, at, tool) => off < at ? place(sel, x, y, { walk: true }) : idle(sel, i, tool);
-      pick('.cw.hand.k1', 1, 12, 50, 0.3, 'carry'); pick('.cw.hand.k2', 2, 88, 50, 0.3, 'carry'); pick('.cw.hand.k3', 3, 30, 90, 0.22, 'carry'); }
     else if (st.k === 'unload') {
       if (pu < 0.25) { idle('.cw.hand.k1', 1); idle('.cw.hand.k2', 2); idle('.cw.hand.k3', 3); } else { // (once the truck's parked)
         trip('.cw.hand.k1', 'u1', 9, 0, 'carry');
@@ -1159,29 +1173,31 @@
       trip('.cw.hand.k3', 'm3', 46, -11, 'rake'); }
     else if (st.k === 'lines') {
       place('.cw.hand.k1', Math.min(92, sx + 9), 22, { walk: pl < 1, tool: 'cone' });
-      place('.cw.hand.k2', Math.max(9, sx - 3), 82, { walk: pl < 1, tool: 'roll', work: true });
-      place('.cw.hand.k3', Math.max(9, sx - 3), 30, { walk: pl < 1, tool: 'roll', work: true }); }
+      if (!paintRow('.cw.hand.k2', 'near', 82, sx)) place('.cw.hand.k2', Math.max(9, sx - 3), 82, { walk: pl < 1, tool: 'roll' });
+      if (!paintRow('.cw.hand.k3', 'far', 18, sx)) place('.cw.hand.k3', Math.max(9, sx - 3), 18, { walk: pl < 1, tool: 'roll' }); }
     else if (st.k === 'ez') {
       trip('.cw.hand.k1', 'e1', 16, 0, 'broom');
-      trip('.cw.hand.k2', 'e2', 12, 0, 'can');
-      trip('.cw.hand.k3', 'e3', 12, -6, 'can'); }
+      if (!paintRow('.cw.hand.k2', 'near', 82, 200)) trip('.cw.hand.k2', 'e2', 12, 0, 'can'); // (any numbers left first)
+      if (!paintRow('.cw.hand.k3', 'far', 18, 200)) trip('.cw.hand.k3', 'e3', 12, -6, 'can'); }
     else { // logo first, then the posts go up (two hands steadying them) and the pylons go in one by one
-      const pi = Math.min(3, Math.floor(pf * 4));
       const up = pf > 0.15; // (the posts start up at about a quarter of the way: the holders get there just as they do)
       const lw = +fv.dataset.lw || 4.4, lh = +fv.dataset.lh || 13; // (the logo's half-size: the roller works inside it, the stencil's held at its corner)
-      if (!up) place('.cw.hand.k1', 50 - lw, 50 + lh, { tool: 'roll', work: true, walk: true }); else place('.cw.hand.k1', 2.5, 42, { still: true, work: true });
-      place('.cw.hand.k2', up ? 3 : 50 + lw + 1.5, up ? 58 : 50 + lh + 2, { tool: null, still: !up });
-      place('.cw.hand.k3', P[pi][0] + (pi < 2 ? 2.5 : -2.5), P[pi][1] < 50 ? 22 : 90, { tool: pf > 0 ? null : 'cone' }); }
+      if (Lm <= 1) { idle('.cw.hand.k1', 1); idle('.cw.hand.k2', 2); } else { // (the logo, then one holder at each end's posts)
+        if (!up) place('.cw.hand.k1', 50 - lw, 50 + lh, { tool: 'roll', work: true, walk: true }); else place('.cw.hand.k1', 2.5, 42, { still: true, work: true });
+        place('.cw.hand.k2', up ? 97.5 : 50 + lw + 1.5, up ? 42 : 50 + lh + 2, { tool: null, still: true }); }
+      // the pylons one by one, then the crate stacks back to the truck
+      if (pf > 0 && pf < 4 * PY) { const pi = Math.min(3, Math.floor(pf / PY)); place('.cw.hand.k3', P[pi][0] + (pi < 2 ? 2.5 : -2.5), P[pi][1] < 50 ? 22 : 90, { tool: 'cone', walk: true }); }
+      else gearJob('.cw.hand.k3', 'k3', 3, pf > 0 ? 'carry' : 'cone'); }
     fv.classList.toggle('going', going);
     for (const e of fv.querySelectorAll('[data-ak]')) if (!live.has(e)) { e.dataset.ak = ''; e.style.animation = ''; } // (a stage over: back to the glide)
     for (const e of fv.querySelectorAll('.cw.shuttle')) if (!live.has(e)) e.classList.remove('shuttle');
     // the gear goes once it's been picked up: signs and cones, then the crates, and the end-zone outlines once they're painted
     const packed = (at) => off >= at ? '0' : '';
-    const out = (thr) => !standby && (st.k !== 'unload' || pu >= thr); // (set out as the truck's unloaded: cones first, then the signs)
-    fv.querySelectorAll('.cw.cone').forEach((e, i) => { e.style.opacity = !out(0.45 + i * 0.07) || off >= 0.26 ? '0' : ''; });
-    fv.querySelectorAll('.cw.sign').forEach((e, i) => { e.style.opacity = !out(0.8 + i * 0.08) || off >= 0.26 ? '0' : ''; });
+    fv.querySelectorAll('.cw.cone').forEach((e, i) => { e.style.opacity = isDown(GEAR.cone[i]) ? '' : '0'; });
+    fv.querySelectorAll('.cw.sign').forEach((e, i) => { e.style.opacity = isDown(GEAR.sign[i]) ? '' : '0'; });
+    fv.classList.toggle('stencil', st.k === 'final' && Lm <= 10 - D); // (the logo stencil, once its holder's there)
     fv.querySelectorAll('.cw-ghost').forEach((e) => { e.style.opacity = pe >= 1 ? '0' : ''; });
-    fv.querySelectorAll('.cw.crate').forEach((e, i) => { e.style.transform = `scale(${st.k === 'unload' ? clamp1((pu - 0.3) * 1.8 - i * 0.1).toFixed(2) : 1})`; e.style.opacity = off >= 0.2 ? '0' : ''; });
+    fv.querySelectorAll('.cw.crate').forEach((e, i) => { e.style.transform = `scale(${st.k === 'unload' ? clamp1((pu - 0.3) * 1.8 - i * 0.1).toFixed(2) : 1})`; e.style.opacity = isDown(GEAR.crate[i]) ? '' : '0'; }); // (each stack goes back once it's been picked up)
     const q = (c) => fv.querySelector(c), when = new Date(g.date).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }), mins = Math.ceil(left / 60000);
     const bn = bowlOwnerName(cur, g); $('otherTitle').innerHTML = `${bn ? 'Next up: ' + esc(bn) : 'Next up'} <small>${esc(g.away.abbr)} at ${esc(g.home.abbr)} · ${esc(when)}</small>`;
     for (const k of ['a', 'h']) { const el = q('.fv-sbt.' + k); el.querySelector('.fv-sc').textContent = ''; el.querySelector('.fv-to').style.visibility = 'hidden'; }
@@ -2288,8 +2304,8 @@
       rows.sort((a, b) => b.lost - a.lost);
       const pro = voice(L) === 'pro', max = Math.max(...rows.map((r) => r.best), 1);
       const row = (r) => { const t = T(L, r.id);
-        return `<div class="bw-row"><span class="bw-t">${icon(t)}<b style="color:${esc(t.color)}">${esc(t.name)}</b></span><span class="bw-bar"><i class="bw-s" style="width:${(r.startPts / max * 100).toFixed(1)}%;background:${esc(t.color)}"></i><i class="bw-x" style="width:${(r.lost / max * 100).toFixed(1)}%"></i></span><b class="bw-l">${r.lost >= 0.1 ? '−' + fmt(r.lost) : '✓'}</b><em>${r.top && Number(r.top.pts) > 0 ? `${esc(r.top.n)} ${fmt(r.top.pts)} on bench` : ''}</em></div>`; };
-      const html = `<div class="bw-sub">This week: points scored by the starters <span class="bw-k s"></span> and points left on the bench vs the best possible lineup <span class="bw-k x"></span></div>${rows.slice(0, 12).map(row).join('')}`;
+        return `<div class="bn-row"><span class="bn-t">${icon(t)}<b style="color:${esc(t.color)}">${esc(t.name)}</b></span><span class="bn-bar"><i class="bn-s" style="width:${(r.startPts / max * 100).toFixed(1)}%;background:${esc(t.color)}"></i><i class="bn-x" style="width:${(r.lost / max * 100).toFixed(1)}%"></i></span><b class="bn-l">${r.lost >= 0.1 ? '−' + fmt(r.lost) : '✓'}</b><em>${r.top && Number(r.top.pts) > 0 ? `${esc(r.top.n)} ${fmt(r.top.pts)} on bench` : ''}</em></div>`; };
+      const html = `<div class="bn-sub">This week: points scored by the starters <span class="bn-k s"></span> and points left on the bench vs the best possible lineup <span class="bn-k x"></span></div>${rows.slice(0, 12).map(row).join('')}`;
       const k = rows[0];
       const line = pro ? `${T(L, k.id).name} have left ${fmt(k.lost)} points on their bench this week${k.top ? `, ${k.top.n} (${fmt(k.top.pts)}) the costliest` : ''}.` : `Ouch! ${T(L, k.id).name} have ${fmt(k.lost)} points sitting on the bench${k.top ? `, thanks to ${k.top.n}` : ''}.`;
       return { key: 'benchwatch', title: Lines.segmentTitle('benchwatch', voice(L)), html, dur: 16000, line };
