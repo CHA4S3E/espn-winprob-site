@@ -564,12 +564,13 @@ table.sw td.me { outline: 3px solid var(--accent); outline-offset: -3px; font-we
 .bd-row { display: grid; grid-template-columns: 80px 1fr 100px 1fr 80px; gap: 14px; align-items: center; margin-bottom: 16px; font: 800 26px var(--font-head); }
 .bd-row .bd-v:first-child { text-align: right; } .bd-k { text-align: center; font: 800 30px var(--font-head); color: var(--muted); }
 .bd-l, .bd-r { height: 52px; display: flex; } .bd-l { justify-content: flex-end; } .bd-l i, .bd-r i { display: block; height: 100%; border-radius: 6px; }
-.bw-row { display: grid; grid-template-columns: 300px 1fr 80px 300px; gap: 14px; align-items: center; margin-bottom: 7px; font: 600 15px var(--font-body); }
-.bw-t { display: flex; align-items: center; gap: 8px; min-width: 0; } .bw-t b { font: 700 18px var(--font-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bw-bar { display: flex; height: 26px; border-radius: 6px; background: var(--line); overflow: hidden; } .bw-bar i { display: block; height: 100%; }
-.bw-x { background: repeating-linear-gradient(135deg, var(--hot) 0 6px, color-mix(in srgb, var(--hot) 45%, transparent) 6px 12px); }
-.bw-l { font: 800 20px var(--font-head); text-align: right; color: var(--hot); } .bw-row em { font-style: normal; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bw-k { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; } .bw-k.s { background: var(--muted); } .bw-k.x { background: var(--hot); }
+/* (the bench-watch chart: its own class names -- it shared .bw-row with the bowl standings, whose later rule squashed it) */
+.bn-row { display: grid; grid-template-columns: 300px 1fr 80px 300px; gap: 14px; align-items: center; margin-bottom: 7px; font: 600 15px var(--font-body); }
+.bn-t { display: flex; align-items: center; gap: 8px; min-width: 0; } .bn-t b { font: 700 18px var(--font-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bn-bar { display: flex; height: 26px; border-radius: 6px; background: var(--line); overflow: hidden; } .bn-bar i { display: block; height: 100%; }
+.bn-x { background: repeating-linear-gradient(135deg, var(--hot) 0 6px, color-mix(in srgb, var(--hot) 45%, transparent) 6px 12px); }
+.bn-l { font: 800 20px var(--font-head); text-align: right; color: var(--hot); } .bn-row em { font-style: normal; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bn-k { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; } .bn-k.s { background: var(--muted); } .bn-k.x { background: var(--hot); }
 @media (prefers-reduced-motion: reduce) { .gc-pin { transition: none; } .gc-play.anim line, .gc-play.anim .gc-head, .gc-fd.anim, .gc-last.anim span { animation: none; opacity: 1; stroke-dashoffset: 0; } }
 .nfl-ic { width: 30px; height: 30px; vertical-align: middle; margin: 0 8px; } .nflw { font-weight: 800; } .lg.nfl { background: #013369; color: #fff; }
 /* ---- the doors (desk.js doors): two team panels close over the screen, then open on the next segment ---- */
@@ -894,7 +895,7 @@ html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart
    worker with a measuring wheel, cones and a wet-paint sign */
 .fv-crew { position: absolute; inset: 0; transform-style: preserve-3d; pointer-events: none; z-index: 3; }
 .fv.nextup .fv-ez { clip-path: inset(0 0 calc(100% - var(--pp, 0%)) 0); transition: clip-path 15s linear; }
-.fv.nextup .fv-mid { opacity: 0; transition: opacity 1.2s; } .fv.nextup.st-final .fv-mid { opacity: .26; filter: grayscale(1) brightness(3); } /* (the stencil: a faint white outline where the logo goes) */
+.fv.nextup .fv-mid { opacity: 0; transition: opacity 1.2s; } .fv.nextup.st-final.stencil .fv-mid:not(.cw-logo) { opacity: .26; filter: grayscale(1) brightness(3); } /* (the stencil: a faint white outline where the logo goes) */
 .fv.nextup .fv-mid.cw-logo { opacity: .7; filter: none; clip-path: inset(0 0 calc(100% - var(--pq, 0) * 100%) 0); } /* (the paint: rolled in row by row over it -- an animation while it's painted) */
 .cw-ghost { position: absolute; top: 0; bottom: 0; width: 8.333%; border: 1.5px dashed rgba(255,255,255,.45); box-sizing: border-box; } .cw-ghost.a { left: 0; border-radius: 8px 0 0 8px; } .cw-ghost.h { right: 0; border-radius: 0 8px 8px 0; }
 .cw { position: absolute; width: 0; height: 0; transform-style: preserve-3d; } .cw > b { position: absolute; bottom: 0; transform-origin: 50% 100%; transform: rotateX(-38deg); display: block; }
@@ -1534,6 +1535,6 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=196"></script>
+<script src="desk.js?v=198"></script>
 </body>
 </html>
