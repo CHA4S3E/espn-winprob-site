@@ -1495,9 +1495,10 @@
     const mv = Math.abs(d) >= 1 ? `<span style="--c:${esc(up.color)}"><b>${esc(up.name)}</b> +${Math.round(Math.abs(d))}% in 5 minutes</span>` : '';
     return pts + mv || '<span class="q">Points land here as they come in</span>';
   }
-  // A drive that could decide a matchup doesn't wait its turn: the field takes the screen (at most every four minutes)
+  // The field lives in the corner all game. It takes the main screen only when a drive could decide a matchup, right
+  // when that happens (never over a headline, and at most every four minutes), then goes back to the corner
   function fieldCheck() {
-    if (!cur || busy || !currentSeg || currentSeg.key === 'bigfield' || /^lead|^champ/.test(currentSeg.key) || REPLAYS.has(currentSeg.key) || Date.now() - segStarted < 8000 || Date.now() - bigFieldAt < 4 * 60000) return;
+    if (!cur || busy || !currentSeg || currentSeg.key === 'bigfield' || /^(lead|champ.*)$/.test(currentSeg.key) || REPLAYS.has(currentSeg.key) || Date.now() - segStarted < 8000 || Date.now() - bigFieldAt < 4 * 60000) return;
     const f = fieldPick(cur); if (!f || !(f.d.poLine || f.d.onLine || (f.d.red && f.m.wp >= 25 && f.m.wp <= 75))) return;
     clearTimeout(segTimer); segPlan.splice(segIdx, 0, 'bigfield'); nextSegment();
   }
@@ -3352,16 +3353,14 @@
     }
     if (!chain.length) return varied(plan);
     if (isChamp(L)) { const v = varied(plan); return [v[0]].concat(chain, v.slice(1)); } // (championship week opens with the title game itself)
-    // (the field again halfway through, if there's one to show)
-    const rest = varied(plan); if (liveNow && fieldPick(L)) rest.splice(Math.min(4, rest.length), 0, 'bigfield');
-    return chain.concat(rest);
+    return chain.concat(varied(plan));
   }
   const SLOW = new Set(['hall', 'mvps', 'positions', 'swap', 'history', 'dyk', 'flashback', 'arcs', 'tendencies', 'pickups', 'garbage', 'lineupiq', 'timing', 'power', 'form', 'records', 'leaders', 'moves', 'race', 'projections', 'reportcards', 'drama', 'comebacks', 'transactions', 'recap']);
   function storyChain(L) {
     if (bowlOn() || phaseOf(L) === 'champion') return []; const top = storyFor(L, 0, true); if (!top) return [];
     storyLock.set(L.id, { id: top.m.id, at: Date.now() }); // (the whole chain is planned around one game)
-    const has = (k) => SEGMENTS[k](L) !== null, live = top.state === 'live';
-    return ['lead'].concat(live && fieldPick(L) ? ['bigfield'] : [], ['leadwp', 'leadwho', 'leadnext'].filter(has), ['second', 'third'].filter(has));
+    const has = (k) => SEGMENTS[k](L) !== null;
+    return ['lead'].concat(['leadwp', 'leadwho', 'leadnext'].filter(has), ['second', 'third'].filter(has));
   }
   const BLOCK_CORE = 8, BLOCK_TAIL = 6, tailOff = new Map();
   const TWICE_LIVE = new Set(['spotlight', 'laststand', 'scoreboard', 'need', 'outcomes', 'leverage', 'champLive', 'cbmath']);
@@ -3371,7 +3370,7 @@
   // Plan the rest of the current block again (what's already been on stays as it was).
   function replanRest() {
     if (!cur || !segPlan) return;
-    const shown = segPlan.slice(0, segIdx), again = new Set(['lead', 'bigfield', 'spotlight', 'whip', 'focus', 'breakdown', 'scenarios', 'need', 'leverage', 'outcomes', 'gamecast', 'scoreboard']); // (live ones can come back)
+    const shown = segPlan.slice(0, segIdx), again = new Set(['lead', 'spotlight', 'whip', 'focus', 'breakdown', 'scenarios', 'need', 'leverage', 'outcomes', 'gamecast', 'scoreboard']); // (live ones can come back)
     const rest = planFor(cur).filter((k) => !shown.includes(k) || again.has(k));
     if (rest.length > 1 && rest[0] === shown[shown.length - 1]) rest.push(rest.shift()); // (not the one just on, twice in a row)
     if (rest.length) segPlan = shown.concat(rest);
