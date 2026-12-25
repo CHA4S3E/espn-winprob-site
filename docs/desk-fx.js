@@ -68,7 +68,7 @@
       for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2 + 0.4; g += `<circle cx="${(cx + Math.cos(a) * r * 0.86).toFixed(1)}" cy="${(cy + Math.sin(a) * r * 0.86).toFixed(1)}" r="${r * 0.09}" fill="#d62835"/>`; }
       return g + `<path d="M${cx} ${cy + r * 0.78} l${-r * 0.42} ${-r * 0.2} v${r * 0.4}z M${cx} ${cy + r * 0.78} l${r * 0.42} ${-r * 0.2} v${r * 0.4}z" fill="#c4202c"/><circle cx="${cx}" cy="${cy + r * 0.78}" r="${r * 0.11}" fill="#9e1822"/>`;
     };
-    const cap = (x, y, w) => { let d = `M${x} ${y + 2}`; for (let i = 0; i <= 24; i++) { const xi = x + (w * i) / 24, bump = (i % 2 ? 7 : 3) + ((i * 7) % 5); d += ` Q${(xi - w / 48).toFixed(1)} ${y - bump} ${xi.toFixed(1)} ${y + 1}`; } return `<path d="${d} L${x + w} ${y + 9} Q${x + w * 0.7} ${y + 14} ${x + w * 0.45} ${y + 9} Q${x + w * 0.2} ${y + 15} ${x} ${y + 9}Z" fill="#f4f8ff" opacity=".93"/>`; };
+    const cap = (x, y, w) => { let d = `M${x} ${y + 2}`; for (let i = 0; i <= 24; i++) { const xi = x + (w * i) / 24, bump = (i % 2 ? 7 : 3) + ((i * 7) % 5); d += ` Q${(xi - w / 48).toFixed(1)} ${y - bump} ${xi.toFixed(1)} ${y + 1}`; } return `<path${y < 400 ? ' class="dk-cap"' : ''} d="${d} L${x + w} ${y + 9} Q${x + w * 0.7} ${y + 14} ${x + w * 0.45} ${y + 9} Q${x + w * 0.2} ${y + 15} ${x} ${y + 9}Z" fill="#f4f8ff" opacity=".93"/>`; };
     return `<svg class="dk-layer dk-under" viewBox="0 0 1920 1080" width="1920" height="1080">${rope}${lights}</svg>` +
       `<svg class="dk-layer" viewBox="0 0 1920 1080" width="1920" height="1080">${wreath(800, 54, 30)}${wreath(1120, 54, 30)}${cap(56, 131, 1190)}${cap(1298, 131, 566)}${cap(56, 853, 1808)}</svg>`;
   }
