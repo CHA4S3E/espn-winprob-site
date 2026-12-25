@@ -1515,6 +1515,7 @@
   function fieldCheck() {
     if (!cur || busy || !currentSeg || currentSeg.key === 'bigfield' || /^(lead|champ.*)$/.test(currentSeg.key) || REPLAYS.has(currentSeg.key) || Date.now() - segStarted < 8000 || Date.now() - bigFieldAt < 4 * 60000) return;
     const f = fieldPick(cur); if (!f || !(f.d.poLine || f.d.onLine || (f.d.red && f.m.wp >= 25 && f.m.wp <= 75))) return;
+    const st = storyRank(cur).find((x) => x.m.id === f.m.id); if (!st || !(st.played >= 0.5)) return; // (with half the points still to come, no one drive decides it)
     clearTimeout(segTimer); segPlan.splice(segIdx, 0, 'bigfield'); nextSegment();
   }
   const SEGMENTS = {
