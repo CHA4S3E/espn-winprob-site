@@ -456,7 +456,7 @@
   let title = null;
   async function dressTitle(o) {
     if (title) { scene.remove(title.g); title.free(); title = null; } if (!o.title || !window.DeskProps) return;
-    try { if (!window.DeskTitle) await script('desk-title.js?v=2'); if (!running || match !== o && (!match || match.title !== o.title || !same(match.home, o.home)) || title) return; title = DeskTitle.build(THREE, { night, sky, label: o.title, home: lit(o.home.color), away: lit((o.away || o.home).color), R, OV, FY, LOW, UP, AISLES }); scene.add(title.g); wasHidden = true; } catch (e) { console.warn('title', e); }
+    try { if (!window.DeskTitle) await script('desk-title.js?v=3'); if (!running || match !== o && (!match || match.title !== o.title || !same(match.home, o.home)) || title) return; title = DeskTitle.build(THREE, { night, sky, label: o.title, home: lit(o.home.color), away: lit((o.away || o.home).color), R, OV, FY, LOW, UP, AISLES }); scene.add(title.g); wasHidden = true; } catch (e) { console.warn('title', e); }
   }
 
   async function start(h, o = {}) {
