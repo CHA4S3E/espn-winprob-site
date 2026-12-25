@@ -180,8 +180,9 @@ html[data-studio="casual"] #breaking.board .hd { font-size: 84px; }
 
 /* ---- handoff wipe ---- */
 #wipe { position: absolute; inset: 0; z-index: 15; pointer-events: none; display: grid; place-items: center; transform: translateX(-110%); background: var(--wipe-bg, #0a4bd6); }
-#wipe.go { animation: wipe 2.6s cubic-bezier(.7,0,.3,1) both; }
-@keyframes wipe { 0% { transform: translateX(-110%); } 30%, 70% { transform: none; } 100% { transform: translateX(110%); } }
+#wipe.go { animation: wipeOn .78s cubic-bezier(.7,0,.3,1) both; } #wipe.off { animation: wipeOff .78s cubic-bezier(.7,0,.3,1) both; } /* (it stays shut in between for as long as the other studio takes to set up) */
+body.held #stage { visibility: hidden; } body.held #replay { visibility: visible; } #segBody.wait { visibility: hidden; }
+@keyframes wipeOn { from { transform: translateX(-110%); } to { transform: none; } } @keyframes wipeOff { from { transform: none; } to { transform: translateX(110%); } }
 #wipe .w1 { font: italic 800 110px/1 'Barlow Condensed', sans-serif; color: #fff; text-transform: uppercase; letter-spacing: .02em; text-align: center; }
 #wipe .w2 { font: 600 36px 'Inter', sans-serif; color: rgba(255,255,255,.9); margin-top: 20px; text-align: center; }
 
@@ -1583,7 +1584,7 @@ html[data-set="on"][data-studio="casual"] #stage { background: linear-gradient(1
 html[data-set="on"] .card { background: linear-gradient(180deg, rgba(5,10,24,.84), rgba(5,10,24,.76)) !important; } html[data-set="on"][data-studio="casual"] .card { background: linear-gradient(180deg, rgba(26,16,10,.86), rgba(26,16,10,.78)) !important; }
 html[data-set="on"] #side { top: 126px; height: 706px; justify-content: flex-end; pointer-events: none; } html[data-set="on"] #side > * { pointer-events: auto; }
 html[data-set="on"] #rundown { flex: 1 1 auto; /* (as tall as the main panel beside it, top and bottom) */ transition: opacity .5s, transform .6s cubic-bezier(.2,.8,.2,1); } html[data-set="on"] body.rdoff #rundown { opacity: 0; transform: translateX(60px); visibility: hidden; transition: opacity .4s, transform .5s, visibility 0s .5s; }
-html[data-set="on"] #rundown { display: flex; flex-direction: column; } html[data-set="on"] #rundownList { flex: 1; min-height: 0; display: flex; flex-direction: column; } html[data-set="on"] #rundownList .rd { flex: 1 0 auto; max-height: 150px; align-content: center; }
+html[data-set="on"] #rundown { display: flex; flex-direction: column; } html[data-set="on"] #rundownList { flex: 1; min-height: 0; display: flex; flex-direction: column; } html[data-set="on"] #rundownList .rd { flex: 0 0 auto; padding: calc(12px + var(--rx, 0px)) 0; } #rundownList .rd.hl span { display: none; }
 html[data-set="on"] #alert { background: linear-gradient(90deg, rgb(5,10,24), rgb(10,20,46)); color: var(--fg); box-shadow: inset 0 0 0 1px rgba(200,220,255,.16), 0 16px 50px rgba(0,0,0,.45); } html[data-set="on"][data-studio="casual"] #alert { background: linear-gradient(90deg, rgb(26,16,10), rgb(52,33,20)); }
 html[data-set="on"] #anchorText { background: linear-gradient(90deg, rgba(5,10,24,.88), rgba(5,10,24,.62) 60%, rgba(5,10,24,.12)) !important; border-color: transparent; border-right: 0; } html[data-set="on"][data-studio="casual"] #anchorText { background: linear-gradient(90deg, rgba(26,16,10,.9), rgba(26,16,10,.64) 60%, rgba(26,16,10,.12)) !important; }
 html[data-set="on"] #brandShow, html[data-set="on"] #brandSub, html[data-set="on"] #clock { text-shadow: 0 2px 10px rgba(0,0,0,.7); } html[data-set="on"] #brandSub { color: #dfe7f7; }
@@ -1688,12 +1689,12 @@ html[data-set="on"] #frame:has(> #coldOpen.show) > :is(#top, #stage, #side, #anc
 <script src="desk-bowl.js?v=2"></script>
 <script src="desk-story.js?v=4"></script>
 <script src="desk-day.js?v=1"></script>
-<script src="desk-set.js?v=8"></script>
+<script src="desk-set.js?v=11"></script>
 <script src="desk-analytics.js?v=6"></script>
 <script src="desk-stats.js?v=4"></script>
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=213"></script>
+<script src="desk.js?v=214"></script>
 </body>
 </html>
