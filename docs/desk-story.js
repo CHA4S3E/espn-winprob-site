@@ -47,7 +47,7 @@
   function readGame(L, m, ctx) {
     const s = m.series || [], po = ctx.playoff(m), weight = po === true ? 2 : po === false ? 0.35 : 1, // (a playoff game outranks a consolation game in the same shape every time)
       now = ctx.now || Date.now();
-    const base = { m, po, state: m.done ? 'done' : ctx.inPlay(m) ? 'live' : 'ahead' };
+    const base = { m, po, state: m.done || (ctx.resting && ctx.resting(m)) ? 'done' : ctx.inPlay(m) ? 'live' : 'ahead' };
     const other = (id) => (id === m.home ? m.away : m.home), scoreOf = (id) => (id === m.home ? m.hs : m.as), wpOf = (id, p) => (id === m.home ? p.wp : 100 - p.wp);
     const seed = (id) => (po && ctx.seedOf ? ctx.seedOf(id) : null), N = ctx.name;
 
@@ -61,7 +61,7 @@
       if (Math.abs(m.hs - m.as) < 0.005) return Object.assign(base, { kind: 'tie', side: m.home, headline: 'It finished level', sub: `${N(m.home)} and ${N(m.away)}, ${f1(m.hs)} each`, score: 60 * weight });
       const w = m.hs > m.as ? m.home : m.away, l = other(w), margin = gapOf(m.hs, m.as);
       // (the first week of a two-week round: nobody has won anything yet)
-      if (po && ctx.toPlay) return Object.assign(base, { kind: 'half', side: w, loser: l, margin, half: true, headline: margin < 15 ? `Halfway, and ${gapTxt(margin)} apart` : `Halfway, and up ${f1(margin)}`, sub: `${N(w)} lead ${N(l)}, ${f1(scoreOf(w))}–${f1(scoreOf(l))}, with ${ctx.toPlay} to play`, score: 40 * weight });
+      if (m.leg && m.leg.left) return Object.assign(base, { kind: 'half', side: w, loser: l, margin, half: true, headline: margin < 15 ? `Halfway, and ${gapTxt(margin)} apart` : `Halfway, and up ${f1(margin)}`, sub: `${N(w)} lead ${N(l)}, ${f1(scoreOf(w))}–${f1(scoreOf(l))}, with Week ${m.leg.last} to play · ${N(m.wp >= 50 ? m.home : m.away)} ${pc(Math.max(m.wp, 100 - m.wp))} to win`, score: 40 * weight });
       let low = { v: 100, t: 0, i: 0 }; s.forEach((p, i) => { const v = wpOf(w, p); if (v < low.v) low = { v, t: p.t, i }; });
       const nf = flips(s), sw = seed(w), sl = seed(l), upset = sw && sl && sw > sl ? sw - sl : 0, win = lastWindow(L, m, ctx);
       const mine = win ? (w === m.home ? win.home : win.away) : [], behind = win ? (w === m.home ? win.as - win.hs : win.hs - win.as) : 0;
@@ -95,7 +95,7 @@
       return Object.assign(base, { kind: e.kind, side: e.side, headline: e.h, low, n, delta: d, played, sub: `${N(fav)} ${pc(wpFav)} to win · ${N(m.home)} ${lh.length} left, ${N(m.away)} ${la.length} left`, score: (e.v + sw) * weight });
     }
     const who = lh.concat(la), parts = [
-      open && n <= 3 && n > 0 && close >= 0.2 && gap <= 30 && { kind: 'finish', v: 45 + close * 35, side: fav, h: `${gapTxt(gap)} apart, ${n === 1 ? `only ${last(who[0].n)} left` : `${n} players left`}` },
+      open && !(m.leg && m.leg.left) && n <= 3 && n > 0 && close >= 0.2 && gap <= 30 && { kind: 'finish', v: 45 + close * 35, side: fav, h: `${gapTxt(gap)} apart, ${n === 1 ? `only ${last(who[0].n)} left` : `${n} players left`}` },
       open && Math.abs(d) >= 12 && was.hs + was.as !== m.hs + m.as && { kind: 'swing', v: (14 + Math.abs(d) * 1.3) * ripe, side: up, h: `+${Math.round(Math.abs(d))}% for ${N(up)} in ${mins} minute${mins === 1 ? '' : 's'}` },
       open && fav !== pf && preFav <= 42 && wpFav >= 58 && { kind: 'upset', v: (16 + (wpFav - preFav) * 0.4) * ripe, side: fav, h: `Started at ${pc(preFav)}. Now ${pc(wpFav)}.` },
       open && low.v <= 20 && wpFav >= 50 && { kind: 'rally', v: (20 + (wpFav - low.v) * 0.35) * ripe, side: fav, h: `From ${pc(low.v)} to ${pc(wpFav)}` },

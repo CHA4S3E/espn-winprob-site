@@ -112,4 +112,24 @@ assert(behind < 1, `finished and 20 behind should be near zero, got ${behind}`);
   assert(t.left.length === 1 && t.left[0].pos === 'WR' && Math.abs(t.left[0].mean - 27.2 * 0.14) < 1e-9, 'left: the live WR with his remaining projection');
 }
 
+// The first week of a two-week final
+{
+  const W = require('./winProb');
+  const wp = (x, ahead) => W.matchupWinProbability(W.weeksAhead(x, ahead));
+  const over = { homeExpected: 120, awayExpected: 100, homeActual: 120, awayActual: 100, allDone: true, homeAllDone: true, awayAllDone: true, stddev: W.MIN_STDDEV, homeLeft: [], awayLeft: [] };
+  assert(wp(over, { weeks: 0, homeWeek: 110, awayWeek: 110 }) === 100, 'one-week matchup: final is final');
+  const half = wp(over, { weeks: 1, homeWeek: 110, awayWeek: 110 });
+  assert(half > 65 && half < 90, `up 20 at the half is not a win: ${half.toFixed(1)}%`);
+  assert(Math.abs(wp({ ...over, homeActual: 100, homeExpected: 100 }, { weeks: 1, homeWeek: 110, awayWeek: 110 }) - 50) < 1e-6, 'level at the half with equal teams is a coin flip');
+  // no jump when week 17 opens with week 16's points carried in and the same lineups
+  const next = W.matchupWinProbability({ homeExpected: 230, awayExpected: 210, homeActual: 120, awayActual: 100, allDone: false, homeAllDone: false, awayAllDone: false, stddev: W.DEFAULT_STDDEV });
+  assert(Math.abs(next - half) < 0.5, `week 16's end meets week 17's start: ${half.toFixed(2)} vs ${next.toFixed(2)}`);
+  // one side finished for the week: still two teams with a week to play, no "leader collapse" rule
+  const oneDone = wp({ ...over, allDone: false, awayAllDone: false, homeExpected: 100, homeActual: 100, awayActual: 101, awayExpected: 115, stddev: 6 }, { weeks: 1, homeWeek: 110, awayWeek: 110 });
+  assert(oneDone > 30 && oneDone < 50, `behind by 1 (15 projected) with a week left: ${oneDone.toFixed(1)}%`);
+  // pregame: what a week of the lineup is worth doesn't change as it plays
+  const e = (state, pts) => [{ lineupSlotId: 2, playerPoolEntry: { player: { defaultPositionId: 3, proTeamAbbrev: 'SEA', stats: [{ statSourceId: 0, appliedTotal: pts }, { statSourceId: 1, appliedTotal: 15 }] } } }];
+  assert(W.teamExpected(e('pre', 0), { SEA: { state: 'pre', remainingFraction: 1 } }).pregame === 15 && W.teamExpected(e('post', 31), { SEA: { state: 'post', remainingFraction: 0 } }).pregame === 15, 'pregame total holds');
+}
+
 console.log('All winProb tests passed.');

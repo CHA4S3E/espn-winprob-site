@@ -151,6 +151,7 @@ function teamExpected(roster, nflStatusMap) {
   let totalCount = 0;
   let doneCount = 0;
   let remainingFractionSum = 0; // time-weighted "remaining player-equivalents" -- see computeDynamicStddev
+  let pregame = 0; // the lineup's projections before any games: what a week of it is worth (weeksAhead)
   let varianceTotal = 0, varianceLeft = 0; // the same, weighted by how much each player can swing (position)
   let hasPendingPregamePlayer = false; // see isPlayerPending -- used by the dedupe/hold-steady logic
   const left = []; // players still to play: { pos, f (share of his game left), mean (points still expected), sd } -- see leaderCollapseChance
@@ -184,6 +185,7 @@ function teamExpected(roster, nflStatusMap) {
     expected += playerPts;
     const sub = replacement.get(entry);
     modelExpected += sub ? getStatPoints(sub, STAT_SOURCE_PROJECTED) : playerPts;
+    pregame += Math.max(0, getStatPoints(sub || player, STAT_SOURCE_PROJECTED));
     const v = playerVariance(sub || player);
     varianceTotal += v; varianceLeft += v * (sub ? 1 : remainingFraction);
     const f = sub ? 1 : remainingFraction;
@@ -205,6 +207,7 @@ function teamExpected(roster, nflStatusMap) {
     remainingFractionSum,
     varianceTotal,
     varianceLeft,
+    pregame,
     lineupFingerprint: buildLineupFingerprint(roster),
     hasPendingPregamePlayer,
     left,
@@ -458,6 +461,21 @@ function matchupWinProbability({
   return calibratedWinProbability({ homeExpected, awayExpected, homeActual, awayActual, stddev });
 }
 
+// A matchup played over several NFL weeks, seen from a week before its last: this week's inputs with the
+// week(s) still to come added. Nobody's lineup for them is set, so each side is worth another week of the one
+// it has now, and each week brings a whole week's spread. Nothing is final until the last of them is, so no
+// side counts as finished. With no weeks ahead the inputs come back as they were.
+function weeksAhead(inputs, { weeks, homeWeek, awayWeek }) {
+  if (!(weeks > 0)) return inputs;
+  return {
+    ...inputs,
+    homeExpected: inputs.homeExpected + weeks * (homeWeek || 0),
+    awayExpected: inputs.awayExpected + weeks * (awayWeek || 0),
+    allDone: false, homeAllDone: false, awayAllDone: false,
+    stddev: Math.sqrt((inputs.allDone ? 0 : inputs.stddev) ** 2 + weeks * DEFAULT_STDDEV ** 2),
+  };
+}
+
 // The original (pre-calibration) model, kept so the site can still show the
 // legacy numbers (a preference) and future refits have the raw output:
 // stored alongside each new snapshot as win_prob_raw.
@@ -486,6 +504,7 @@ module.exports = {
   calibratedWinProbability,
   studentTCdf,
   matchupWinProbability,
+  weeksAhead,
   leaderCollapseChance,
   DEFAULT_STDDEV,
   MIN_STDDEV,

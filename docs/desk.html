@@ -783,7 +783,7 @@ html[data-late] #aurora { opacity: .55; }
 #tintFx { position: absolute; inset: -40px; pointer-events: none; z-index: 0; opacity: 0; background: radial-gradient(ellipse at 50% 120%, var(--tc, #e11d2e), transparent 62%), radial-gradient(ellipse at 50% -20%, var(--tc, #e11d2e), transparent 55%); mix-blend-mode: screen; }
 #tintFx.go { animation: tintGo 2.8s ease-out both; }
 @keyframes tintGo { 0% { opacity: 0; } 14% { opacity: .42; } 100% { opacity: 0; } }
-html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart="day"] #tintFx.go { animation-name: tintGoDay; }
+html[data-daypart="day"]:not([data-set]) #tintFx { mix-blend-mode: multiply; } html[data-daypart="day"]:not([data-set]) #tintFx.go { animation-name: tintGoDay; }
 @keyframes tintGoDay { 0% { opacity: 0; } 14% { opacity: .22; } 100% { opacity: 0; } }
 .card.flash, #stage.flash { animation: cardFlash 1.6s ease-out; }
 @keyframes cardFlash { 0% { box-shadow: 0 0 0 3px var(--fc), 0 0 50px color-mix(in srgb, var(--fc) 55%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
@@ -1059,13 +1059,6 @@ body.bigf #otherStudio { position: absolute; left: -1240px; top: 178px; width: 7
 @keyframes stgrA { 0% { transform: translateX(-125%) skewX(-16deg); } 38%, 52% { transform: translateX(0) skewX(-16deg); } 100% { transform: translateX(125%) skewX(-16deg); } }
 @keyframes stgrB { 0% { opacity: 0; transform: scale(1.7); } 32%, 55% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateX(900px); } }
 #coldOpen.bye { gap: 10px; } #coldOpen.bye .co-title { font-size: 92px; } .co-lines .sgn { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 28px; width: 1640px; text-align: left; opacity: 1; animation: none; } .sgn section { opacity: 0; animation: coUp .7s ease-out both; padding: 34px 36px; border-radius: 16px; background: rgba(255,255,255,.07); } .sgn h3 { margin: 0 0 24px; font: 800 26px 'Inter', sans-serif; letter-spacing: .08em; color: #7fb2ff; } .sgn p { display: flex; align-items: center; gap: 16px; margin: 0 0 28px; font: 600 28px/1.3 'Inter', sans-serif; color: rgba(255,255,255,.82); } .sgn p b { display: block; font: 700 50px/1.05 'Barlow Condensed', sans-serif; color: #fff; } .sgn .ic { width: 92px; height: 92px; font-size: 76px; flex: none; } .sgn-hs { width: 170px; height: 170px; border-radius: 50%; object-fit: cover; object-position: top; background: var(--c); flex: none; }
-/* ---- the title game's field (built by the crew in a time-lapse, then it keeps score) */
-.ttl { height: 100%; display: flex; flex-direction: column; } #segBody:has(.ttl) { padding: 14px 26px 18px; } .ttl .bf-t { transition: opacity .6s; } .ttl .bf-t.out { opacity: .4; }
-.ttl-f { flex: 1; min-height: 0; position: relative; } .ttl-in .fv-ez::after { display: none; } .ttl-in { position: absolute; left: 0; top: 58px; width: 526px; transform: scale(2.2); transform-origin: 0 0; } .ttl-in .fv-sb, .ttl-in .fv-top, .ttl-in .fv-who, .ttl-in .fv-pts, .ttl-in .fv-nums, .ttl-in .fv-pin, .ttl-in .fv-red, .ttl-in .fv-los, .ttl-in .fv-fd, .ttl-in .fv-drive { display: none; }
-.ttl-cap { display: flex; align-items: baseline; justify-content: center; gap: 16px; } .ttl-cap b { font: var(--head-style) var(--head-weight) 44px/1 var(--font-head); } .ttl-cap span { font: 700 21px var(--font-body); color: var(--muted); }
-.fv.lapse .cw.mv { transition: transform .16s linear, opacity .3s !important; } .fv.lapse .fv-ez, .fv.lapse .cw-mowed, .fv.lapse .cw-fresh, .fv.lapse .fv-hash { transition: none !important; } .fv.lapse .cw.sign, .fv.lapse .cw.cone, .fv.lapse .cw.crate, .fv.lapse .cw-ghost, .fv.lapse .fv-mid { transition-duration: .3s !important; } .fv.nextup.lapse .fv-gp > b { transition-duration: .3s !important; }
-.ttl-own { position: absolute; inset: 0; pointer-events: none; } .ttl-own i { position: absolute; top: 0; bottom: 0; opacity: .42; mix-blend-mode: hard-light; } .ttl-own i:first-child { left: 8.333%; width: calc(var(--at) - 8.333%); background: var(--a); transform-origin: 0 50%; } .ttl-own i:nth-child(2) { left: var(--at); right: 8.333%; background: var(--h); transform-origin: 100% 50%; } .ttl-own u { position: absolute; left: calc(var(--at) - 2px); width: 4px; top: -2%; bottom: -2%; background: #fff; box-shadow: 0 0 10px #fff; } .ttl-own i { animation: tfOwn 1.2s cubic-bezier(.2,.8,.2,1) both; } .ttl-own u { animation: tfU .5s ease-out 1s both; } @keyframes tfOwn { from { transform: scaleX(0); } } @keyframes tfU { from { opacity: 0; } }
-.fv.lapse.ready .fv-crew .cw:not(.pylon), .fv.lapse.ready .cw-ghost { opacity: 0 !important; } /* (built: the crew and their gear are off it) */
 /* the side card backing up the main screen */
 .ss { display: grid; gap: 10px; align-content: center; height: 100%; } .ss.two { grid-template-columns: 1fr 1fr; gap: 18px; align-content: start; } .ss-c { display: grid; gap: 6px; min-width: 0; } .ss-c > b { font: 700 18px/1.05 var(--font-head); color: var(--c); border-bottom: 3px solid var(--c); padding-bottom: 5px; min-height: 26px; } .ss-c span { display: grid; grid-template-columns: 38px 1fr auto; align-items: center; gap: 8px; } .ss-hs { width: 38px; height: 34px; object-fit: cover; object-position: 50% 0; } .ss-hs.hs-logo { object-fit: contain; } .ss-c em { font: 600 15px/1.1 var(--font-body); font-style: normal; } .ss-c strong { font: 800 20px var(--font-head); font-variant-numeric: tabular-nums; }
 .ss-n { display: grid; gap: 1px; } .ss-n small { font: 700 15px var(--font-body); color: var(--muted); } .ss-n span { display: flex; gap: 9px; align-items: baseline; font: 700 21px/1.1 var(--font-head); } .ss-n i { font: 600 15px var(--font-body); color: var(--muted); }
@@ -1101,7 +1094,7 @@ body.bigf #otherStudio { position: absolute; left: -1240px; top: 178px; width: 7
 .fv-ez.a .fv-ezw { flex-direction: row-reverse; }
 .fv-ezm { position: absolute; left: 50%; width: 20px; height: 20px; margin-left: -10px; display: grid; place-items: center; } .fv-ezm.top { top: 4px; } .fv-ezm.bot { bottom: 4px; }
 .fv-ezm img, .fv-ezm svg { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 0 1px rgba(255,255,255,.5)); }
-.fv-ez.a .fv-ezm > * { transform: rotate(-90deg); } .fv-ez.h .fv-ezm > * { transform: rotate(90deg); } /* (turned the same way as the name beside them) */ .ttl-in .fv-ez .fv-ezm > * { transform: none; } /* (the title field: upright, to be read from the couch) */
+.fv-ez.a .fv-ezm > * { transform: rotate(-90deg); } .fv-ez.h .fv-ezm > * { transform: rotate(90deg); } /* (turned the same way as the name beside them) */ /* (the title field: upright, to be read from the couch) */
 .fv-ez::after { content: ''; position: absolute; top: 50%; width: 3px; height: 34px; margin-top: -17px; background: #ffd400; box-shadow: 0 0 8px #ffd400; } .fv-ez.a::after { left: 3px; } .fv-ez.h::after { right: 3px; }
 .fv-ez.real { background: var(--ezbg); } .fv-ez.real span { color: var(--ezfg); -webkit-text-stroke: var(--ezsw) var(--ezst); }
 .fv-ez.turf { box-shadow: none; } .fv-ez.turf span { text-shadow: none; }
@@ -1543,7 +1536,7 @@ html[data-lite] #tickerRun { will-change: auto; }
    The set (desk-set.js): a live stadium behind everything, and the show laid out in it
    ====================================================================== */
 html[data-set="on"] .dk-cap { display: none; } /* (the panes come and go here: no snow left hanging on nothing) */
-#setHost { position: absolute; inset: 0; z-index: 0; background: #04070f; overflow: hidden; } #setCv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; transition: opacity .34s; } #setCv.dip { opacity: 0; }
+#setHost { position: absolute; inset: 0; z-index: 0; background: #04070f; overflow: hidden; } #setCv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; transition: opacity .34s; } #setCv.dip { opacity: 0; } #setDs { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #setHost::after { content: ''; position: absolute; inset: 0; pointer-events: none; transition: opacity .8s; background: linear-gradient(90deg, rgba(3,6,14,.62), rgba(3,6,14,.2) 52%, transparent 74%), linear-gradient(0deg, rgba(3,6,14,.86), transparent 30%), linear-gradient(180deg, rgba(3,6,14,.72), transparent 17%); }
 body.house #setHost::after { opacity: .55; }
 /* calm behind anything you have to read: the picture is turned down, and the little things that twinkle hold still */
@@ -1552,8 +1545,9 @@ body.house #setHost::after { opacity: .55; }
 html[data-set="on"] #holidayFx { display: none; } html[data-set="on"][data-calm][data-champ="on"] #tv::after { display: none; } /* (the old studio's sweeping beams: over a real stadium they're just stripes) */ html[data-set="on"] .dk-bulb { animation: none; }
 html[data-set="on"] #tv { background: #04070f !important; } html[data-set="on"] #tv::before, html[data-set="on"] #aurora { display: none; }
 /* on the set the show is always dark: white type over the picture, whatever the hour outside */
-html[data-set="on"] { --fg: #f4f7ff; --muted: #b9c5de; --panel: rgba(6,11,24,.78); --panel-2: rgba(150,180,240,.13); --line: rgba(190,212,255,.16); --glow: 0 0 0 transparent; }
-html[data-set="on"][data-studio="casual"] { --fg: #fff6e8; --muted: #dcc7a8; --panel: rgba(24,15,10,.78); --panel-2: rgba(255,214,160,.13); --line: rgba(255,220,170,.17); --accent: #f2a54a; --accent-2: #8fd18a; --bar: linear-gradient(90deg, #6b3d1c, #c0702a 55%, #f2b544); --bar-fg: #fff8ec; }
+/* (a real picture behind it, day or night: always light on dark. Named for the time of day too, or the day studio's dark ink and white panes win) */
+html[data-set="on"][data-daypart] { --bg: #040a1c; --bg2: #081433; --hot: #ff3348; --good: #27d07c; --stage-bg: radial-gradient(ellipse at 50% -20%, #1b3d8f 0%, #0a1a46 40%, #030817 85%); --fg: #f4f7ff; --muted: #b9c5de; --panel: rgba(6,11,24,.78); --panel-2: rgba(150,180,240,.13); --line: rgba(190,212,255,.16); --glow: 0 0 0 transparent; }
+html[data-set="on"][data-studio="casual"][data-daypart] { --bg: #1b130e; --bg2: #261a12; --hot: #ff7a59; --good: #8fd18a; --stage-bg: radial-gradient(ellipse at 75% 10%, #5a3518 0%, #2a1b11 45%, #140d09 90%); --fg: #fff6e8; --muted: #dcc7a8; --panel: rgba(24,15,10,.78); --panel-2: rgba(255,214,160,.13); --line: rgba(255,220,170,.17); --accent: #f2a54a; --accent-2: #8fd18a; --bar: linear-gradient(90deg, #6b3d1c, #c0702a 55%, #f2b544); --bar-fg: #fff8ec; }
 html[data-set="on"][data-studio="pro"] { --accent: #4f97ff; --accent-2: #36e0ff; --bar: linear-gradient(90deg, #08163f, #1440a8 55%, #36e0ff); --bar-fg: #fff; }
 html[data-set="on"] #stage, html[data-set="on"] .card, html[data-set="on"] #anchorText { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 html[data-set="on"] #stage { left: 48px; top: 126px; width: 1210px; height: 706px; background: linear-gradient(115deg, rgba(5,10,24,.93), rgba(5,10,24,.86) 70%, rgba(5,10,24,.76)) !important; border-color: rgba(200,220,255,.16); transition: opacity .32s, transform .5s cubic-bezier(.2,.8,.2,1); transform-origin: 0 60%; }
@@ -1578,6 +1572,8 @@ html[data-set="on"] body.house #side { top: 110px; height: 300px; justify-conten
 .hse { height: 100%; display: flex; flex-direction: column; } .hse-top { margin-top: 26px; } .hse-top small { display: block; font: 700 24px var(--font-body); color: #fff; text-shadow: 0 2px 10px rgba(0,0,0,.8); } .hse-top b { font: var(--head-style) var(--head-weight) 64px/1 var(--font-head); color: #fff; text-shadow: 0 4px 22px rgba(0,0,0,.8); }
 .hse-row { margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; } .hse-t { display: flex; align-items: center; gap: 24px; min-width: 0; padding: 18px 30px; background: linear-gradient(90deg, color-mix(in srgb, var(--c) 62%, #04070f), rgba(4,7,15,.72)); } .hse-t.r { flex-direction: row-reverse; text-align: right; background: linear-gradient(270deg, color-mix(in srgb, var(--c) 62%, #04070f), rgba(4,7,15,.72)); } .hse-t .ic { width: 104px; height: 104px; font-size: 84px; flex: none; } .hse-t > div { flex: 1; min-width: 0; } .hse-t b { display: block; font: 700 46px/1 var(--font-head); color: #fff; } .hse-t em { font: 600 23px var(--font-body); font-style: normal; color: rgba(255,255,255,.86); } .hse-t strong { font: 800 112px/.9 var(--font-head); color: #fff; font-variant-numeric: tabular-nums; }
 .hse-bar { height: 14px !important; border-radius: 0 !important; margin-bottom: 8px; } .seg-in .hse-t.l { animation: hsL .7s .25s cubic-bezier(.2,.9,.2,1) both; } .seg-in .hse-t.r { animation: hsR .7s .25s cubic-bezier(.2,.9,.2,1) both; } .seg-in .hse-top { animation: stUp .7s .1s cubic-bezier(.2,.9,.2,1) both; } .seg-in .hse-bar { animation: stLine .9s .6s cubic-bezier(.2,.8,.2,1) both; transform-origin: 50% 50%; } @keyframes hsL { from { opacity: 0; transform: translateX(-160px); } } @keyframes hsR { from { opacity: 0; transform: translateX(160px); } }
+/* the full-picture screens stay clean: no field, map or side card over the shot. It comes and goes with the data screens, in place, as part of them */
+html[data-set="on"] #otherStudio { transition: opacity .5s, height .6s cubic-bezier(.2,.8,.2,1); } html[data-set="on"] body:is(.hero, .house):not(.bigf) #otherStudio { opacity: 0; visibility: hidden; transition: opacity .3s, visibility 0s .3s; }
 html[data-set="on"] body.bigf #rundown { opacity: 0; visibility: hidden; }
 .lede-nx.two { gap: 20px; border-bottom: 0; position: relative; overflow: hidden; } .lede-nx.two::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 8px; background: linear-gradient(90deg, var(--a) 50%, var(--b) 50%); } .nx-t { display: grid; justify-items: center; gap: 8px; } .lede-nx .nx-t .ic { width: 124px; height: 124px; font-size: 100px; } .lede-nx .nx-t b { color: color-mix(in srgb, var(--t) 82%, #fff); }
 html[data-set="on"] body.hero .gm { gap: 14px; } html[data-set="on"] body.hero .gm-t { --panel: rgba(4,8,18,.9); padding: 20px 28px; gap: 22px; min-height: 168px; } html[data-set="on"] body.hero .gm-t .ic { font-size: 124px; } html[data-set="on"] body.hero .gm-n b { font-size: 42px; } html[data-set="on"] body.hero .gm-n span { font-size: 20px; color: #dfe7f7; } html[data-set="on"] body.hero .gm-s { font-size: 112px; }
@@ -1641,19 +1637,19 @@ html[data-set="on"] #frame:has(> #coldOpen.show) > :is(#top, #stage, #side, #anc
 <script src="desk-music.js?v=12"></script>
 <script src="desk-fx.js?v=10"></script>
 <script src="upset-watch.js?v=1"></script>
-<script src="desk-data.js?v=29"></script>
-<script src="desk-records.js?v=2"></script>
+<script src="desk-data.js?v=30"></script>
+<script src="desk-records.js?v=3"></script>
 <script src="wp-chart.js?v=2"></script>
-<script src="desk-playoffs.js?v=2"></script>
+<script src="desk-playoffs.js?v=3"></script>
 <script src="desk-bowl.js?v=2"></script>
-<script src="desk-story.js?v=3"></script>
+<script src="desk-story.js?v=4"></script>
 <script src="desk-day.js?v=1"></script>
-<script src="desk-set.js?v=3"></script>
+<script src="desk-set.js?v=4"></script>
 <script src="desk-analytics.js?v=6"></script>
 <script src="desk-stats.js?v=4"></script>
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=209"></script>
+<script src="desk.js?v=210"></script>
 </body>
 </html>

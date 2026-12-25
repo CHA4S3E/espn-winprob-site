@@ -381,9 +381,16 @@ function themeVar(lightVal, darkVal) {
 const LIVE_STALE_MS = 20 * 60 * 1000; // 20 minutes, generous over ~1-min polling
 // The status badge's words: Final, "● Live" only while scores are moving, "Upcoming" before anyone has scored,
 // "In progress" between game windows (not final, but nobody in it is playing right now)
+// The Family League's final is played over weeks 16 and 17, scores added together (docs/desk-playoffs.js has the same
+// format). In its first week nothing is final and the win % already counts the week to come.
+function firstOfTwoWeeks(week) {
+  const lg = leagueSelect.selectedOptions[0];
+  return !!lg && /family/i.test(lg.textContent) && Number(week != null ? week : weekSelect.value) === 16;
+}
 function statusLabel(rows, done) {
   if (done) return 'Final';
   if (isRecentlyActive(rows)) return '\u25CF Live';
+  if (firstOfTwoWeeks() && rows.some((r) => Number(r.actual_score) > 0)) return 'Week 1 of 2';
   return rows.some((r) => Number(r.actual_score) > 0) ? 'In progress' : 'Upcoming';
 }
 function isRecentlyActive(rows) {
@@ -3893,7 +3900,9 @@ async function updateKickoffCountdown(byMatchup, year, week) {
     return;
   }
 
-  const weekDone = isWeekFullyDone(byMatchup);
+  let weekDone = isWeekFullyDone(byMatchup);
+  // (the first week of a two-week matchup never goes final: from the Tuesday on, count down to the second)
+  if (!weekDone && firstOfTwoWeeks(week)) { const next = await fetchWeekStart(year, week + 1); weekDone = !!next && next.getTime() - Date.now() < 2.6 * 86400000; }
   const targetWeek = weekDone ? week + 1 : week;
   const weekStart = await fetchWeekStart(year, targetWeek);
 
@@ -3978,6 +3987,7 @@ function explainMatchup(rows, home, away, allDone) {
         sentence = `${underdog.name} leads by ${actualMargin.toFixed(1)} right now, but ${favored.name} is favored with more projected points still to come.`;
       }
     }
+    if (firstOfTwoWeeks()) sentence += ' This matchup runs two weeks with the scores added together, so the win chance counts week 17 too.';
   }
 
   return sentence;
@@ -4463,7 +4473,7 @@ function buildForecastSection(rows, home, away, allDone) {
 
   const gridTiles = [
     `<div class="fc-tile">
-      <div class="fc-tile-label">Projected Final Score</div>
+      <div class="fc-tile-label">${firstOfTwoWeeks() ? 'Projected Week 16 Score' : 'Projected Final Score'}</div>
       <div class="fc-tile-row"><span style="color:${home.color}">${home.name}</span><b>${rangeFor(homeRow)}</b></div>
       <div class="fc-tile-row"><span style="color:${away.color}">${away.name}</span><b>${rangeFor(awayRow)}</b></div>
     </div>`,
