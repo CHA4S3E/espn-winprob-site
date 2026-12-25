@@ -350,6 +350,27 @@ body.noctl #controls { display: none; } /* (hidden: H or a double-click brings i
 #bigFx { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; z-index: 21; display: none; overflow: visible; pointer-events: none; color: #fff; perspective: 1600px; }
 #frame.shake { animation: shake .6s cubic-bezier(.36,.07,.19,.97) both; }
 @keyframes shake { 10%, 90% { transform: translate(-3px, 2px); } 20%, 80% { transform: translate(7px, -4px); } 30%, 50%, 70% { transform: translate(-12px, 5px); } 40%, 60% { transform: translate(12px, -5px); } }
+/* at the stadium, a lead change and a final keep to the bottom, so the stands are the picture */
+#bigFx.lf.st .lf-k { top: 70px; }
+#bigFx.lf.st .lf-stage { top: 556px; width: 250px; height: 250px; margin-left: -125px; } #bigFx.lf.st .lf-glow { inset: -70px; } #bigFx.lf.st .lf-shadow { display: none; } #bigFx.lf.st .lf-emb.flat { font-size: 140px; }
+#bigFx.lf.st .lf-plate { top: 806px; padding: 12px 40px 14px; }
+#bigFx.fs.st .fs-stage { top: 520px; width: 270px; height: 270px; margin-left: -135px; } #bigFx.fs.st .fs-glow { inset: -70px; } #bigFx.fs.st .fs-emb.flat { font-size: 150px; } #bigFx.fs.st .fs-stamp { font-size: 66px; border-width: 6px; padding: 4px 24px; }
+#bigFx.fs.st .fs-plate { top: 806px; }
+/* who's on: each player's photo in front of the stadium, and one bar underneath with the name in the middle */
+#bigFx.inb .in-bar { position: absolute; left: 160px; right: 160px; top: 772px; height: 206px; display: grid; grid-template-columns: 260px minmax(0, 1fr) 260px; align-items: center; border-radius: 18px; color: #fff; background: linear-gradient(100deg, var(--c2), var(--c) 50%, var(--c2)); box-shadow: 0 24px 70px rgba(0,0,0,.5), 0 0 0 3px var(--c3) inset; transform: translateY(330px); opacity: 0; transition: transform .5s cubic-bezier(.2,.9,.3,1), opacity .3s; }
+#bigFx.inb .in-bar.go { transform: none; opacity: 1; }
+#bigFx.inb :is(.in-l, .in-r) { height: 206px; display: grid; place-items: center; } #bigFx.inb .in-emb { width: 170px; height: 170px; object-fit: contain; filter: drop-shadow(0 10px 16px rgba(0,0,0,.5)); } #bigFx.inb .in-emb.flat { display: grid; place-items: center; font-size: 110px; } #bigFx.inb .in-pro { width: 150px; height: 150px; object-fit: contain; filter: drop-shadow(0 6px 12px rgba(0,0,0,.45)); }
+#bigFx.inb .in-tx { min-width: 0; text-align: center; text-shadow: 0 3px 12px rgba(0,0,0,.45); } #bigFx.inb .in-tx small { display: block; font: 800 26px/1 'Inter', sans-serif; letter-spacing: .05em; text-transform: uppercase; } #bigFx.inb .in-tx b { display: block; margin: 8px 0; padding: 0 8px; font: italic 900 100px/1 'Barlow Condensed', 'Arial Narrow', sans-serif; text-transform: uppercase; white-space: nowrap; overflow: hidden; } #bigFx.inb .in-tx span { display: block; font: 700 28px/1 'Inter', sans-serif; }
+#bigFx.inb .in-bar.sw .in-tx > * { animation: inSwap .42s cubic-bezier(.2,.9,.3,1) both; } #bigFx.inb .in-bar.sw .in-tx > b { animation-delay: .05s; } #bigFx.inb .in-bar.sw .in-tx > span { animation-delay: .1s; }
+@keyframes inSwap { from { opacity: 0; transform: translateY(26px); } }
+#bigFx.inb .in-stage { position: absolute; left: 0; right: 0; top: 0; height: 772px; overflow: hidden; }
+#bigFx.inb .in-stage > div { position: absolute; inset: 0; transition: opacity .28s; } #bigFx.inb .in-stage > .bye { opacity: 0; }
+#bigFx.inb .in-one i { position: absolute; left: 50%; bottom: -260px; width: 1300px; height: 900px; margin-left: -650px; background: radial-gradient(closest-side, var(--c), transparent); opacity: .75; }
+#bigFx.inb .in-one .in-hs { position: absolute; left: 50%; bottom: 0; height: 610px; width: 960px; margin-left: -480px; object-fit: contain; object-position: 50% 100%; filter: drop-shadow(0 0 26px rgba(0,0,0,.55)); --d: 150px; animation: inOne 2.6s cubic-bezier(.1,.75,.25,1) both; } #bigFx.inb .in-one.odd .in-hs { --d: -150px; } #bigFx.inb .in-one .hs-logo { height: 440px; bottom: 70px; object-position: 50% 50%; }
+@keyframes inOne { from { opacity: 0; transform: translateX(var(--d)) scale(.96); } 18% { opacity: 1; } to { opacity: 1; transform: scale(1.04); } }
+#bigFx.inb .in-all { display: flex; justify-content: center; align-items: flex-end; } #bigFx.inb .in-all figure { position: relative; flex: 0 1 calc(1720px / var(--n)); max-width: 420px; min-width: 0; margin: 0; height: 520px; animation: inSwap .5s cubic-bezier(.2,.9,.3,1) both; }
+#bigFx.inb .in-all .in-hs { position: absolute; left: 50%; bottom: 54px; width: calc(min(420px, 1720px / var(--n)) * 1.5); height: calc(min(420px, 1720px / var(--n)) * 1.1); transform: translateX(-50%); object-fit: contain; object-position: 50% 100%; filter: drop-shadow(0 0 18px rgba(0,0,0,.55)); } #bigFx.inb .in-all .hs-logo { width: 74%; }
+#bigFx.inb .in-all figcaption { position: absolute; left: 5px; right: 5px; bottom: 14px; padding: 8px 4px; border-radius: 8px; background: var(--c2); color: #fff; text-align: center; font: italic 800 clamp(24px, calc(250px / var(--n)), 40px)/1 'Barlow Condensed', sans-serif; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* touchdown: a banner across the bottom of the set (over the anchor bar), not the whole screen */
 #bigFx.tdb .tdb-bar { position: absolute; left: 48px; right: 48px; top: 752px; height: 230px; display: flex; border-radius: 18px; overflow: hidden;
   background: linear-gradient(100deg, var(--c2) 0%, var(--c) 38%, var(--c2) 100%); box-shadow: 0 24px 70px rgba(0,0,0,.55), 0 0 0 3px var(--c3) inset;
@@ -1667,12 +1688,12 @@ html[data-set="on"] #frame:has(> #coldOpen.show) > :is(#top, #stage, #side, #anc
 <script src="desk-bowl.js?v=2"></script>
 <script src="desk-story.js?v=4"></script>
 <script src="desk-day.js?v=1"></script>
-<script src="desk-set.js?v=6"></script>
+<script src="desk-set.js?v=7"></script>
 <script src="desk-analytics.js?v=6"></script>
 <script src="desk-stats.js?v=4"></script>
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=212"></script>
+<script src="desk.js?v=213"></script>
 </body>
 </html>

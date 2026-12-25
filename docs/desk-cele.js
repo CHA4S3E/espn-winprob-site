@@ -7,7 +7,7 @@
 // so the zone is x -5..5 by z -26..26 and the goalposts stand on x = -5. Everything happens once, over `dur` seconds.
 // Nothing strobes and the camera is left alone.
 (function () {
-  const TAU = Math.PI * 2, H = Math.PI / 2, DUR = 10;
+  const TAU = Math.PI * 2, H = Math.PI / 2, CELE = 10;
   const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), sm = (x) => { x = clamp(x); return x * x * (3 - 2 * x); }, lerp = (a, b, k) => a + (b - a) * k;
   // up, a touch past, and settle
   const pop = (x) => { x = clamp(x); const c = 1.4; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); }, out3 = (x) => 1 - Math.pow(1 - clamp(x), 3);
@@ -16,7 +16,11 @@
   // dropped from h: the same
   const drop = (t, h, e = 0.45, g = 20) => { if (t <= 0) return h; const T = Math.sqrt(2 * h / g); return t < T ? h - g * t * t / 2 : hop(t - T, g * T * e, e, g); };
 
+  // Introductions (o.intro: how many players): the tunnel at the team's end, lit up. The players themselves are their real
+  // photos, which the page puts in front of it. Seconds: the first one's up at IN.t0, then one every IN.every.
+  const IN = { t0: 1.9, every: 2.3, end: 4.6 };
   function build(THREE, kit, o) {
+    const DUR = o.intro ? IN.t0 + IN.every * o.intro + IN.end : 10;
     const X = window.DeskProps.tools(THREE, 'cele' + kit, o), { K, box, cyl, sph, ring, drum, lathe, turned, limb, slab, sheet } = X, M = K.M, col = new THREE.Color(o.col), hx = col.getHex(), r = X.rng(kit.length * 977 + 13), root = new THREE.Group(), acts = [], own = [];
     const pale = col.clone().lerp(new THREE.Color(1, 1, 1), 0.55), uT = { value: 0 }, uPx = o.uPx || { value: 900 }, rnd = (a, b) => a + r() * (b - a);
     const dot = own[own.push((() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.4, 'rgba(255,255,255,.62)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })()) - 1];
@@ -201,14 +205,28 @@
         const D = toss(26, { t: 0.4, over: 2.6, w: 12, vz: 9 }); swarm((p) => X.football(p, X.leather(K), K.white, 0.95), D.length, (i, t, e) => { const d = D[i], y = fly(d, t, e, 0.95), u = Math.min(t - d.t, 3.4); e.rotation.set(0, d.a, y > 0.05 ? u * d.w * 1.4 : 0); }, 1.4); wave(0.3); wave(1.4); paper(0.4, [hx, 0xffffff], 240);
       },
     };
-    (ACTS[kit] || ACTS.classic)();
+
+    const at = o.intro ? [...Array(o.intro)].map((_, i) => IN.t0 + i * IN.every) : null;
+    function intro(n) {
+      const wh = col.r + col.g + col.b > 2.1 ? 0x20242c : 0xf4f3ee, T = -17.2;
+      // the arch over the tunnel, in the team's colors, and what this team has either side of it
+      const seg = 15, R1 = 4.9; for (let i = 0; i < 2; i++) { const p = X.part(); for (let k = i; k < seg; k += 2) { const a0 = k / seg * Math.PI, a1 = (k + 1) / seg * Math.PI, am = (a0 + a1) / 2; p.add(limb([[0, Math.sin(a0 + 0.05) * R1, Math.cos(a0 + 0.05) * R1, 0.86], [0, Math.sin(am) * R1, Math.cos(am) * R1, 0.98], [0, Math.sin(a1 - 0.05) * R1, Math.cos(a1 - 0.05) * R1, 0.86]], { s: 22, n: 12 }), M(i ? wh : hx, { r: 0.45 })); } const g = p.done(); g.position.set(-14.6, 0.2, 0); root.add(g); }
+      const gate = { broadcast: [(p) => X.sign(p, K), 0.42], radio: [(p) => X.mic(p, K), 0.3], crab: [(p) => X.crab(p, K, 0, 0, 0, 1, 0), 0.62], dome: [(p) => X.champagne(p, K), 0.42], dog: [(p) => X.dog(p, K, 0, 0, 1), 0.5], crusade: [(p) => X.knight(p, K, 0, 0, hx, 0), 0.36], mech: [(p) => X.robot(p, K, 0, 0, 1, 1), 0.44], heist: [(p) => X.car(p, K, 0, 0, 0, 1, 0xf2f4f7, 1), 0.62], spooky: [(p) => X.pumpkin(p, K, 0, 0, 1), 1.35], goalposts: [(p) => X.football(p, X.leather(K), K.white, 2.4), 1, 2.2], rain: [(p) => X.brolly(p, K, 3.5, hx, 0xffffff, 5.2, 1), 1], barn: [(p) => X.hen(p, K, 0, 0, 0, 1, 0xf2efe6, 0), 0.9] }[kit] || [(p) => { p.add(turned([[0, 0], [1.1, 0], [1.1, 0.4], [0.5, 0.8], [0.4, 5], [1.15, 5.7], [1.2, 6], [0, 6.1]], 32), K.dark); X.flame(p, K, 0, 6, 0, 0.8); }, 1];
+      for (const s of [-1, 1]) hero(gate[0], (t, g, tk) => { g.position.set(-12.6, gate[2] || 0, s * 9.6); g.scale.setScalar(gate[1]); g.rotation.y = H - s * 0.3; tk.forEach((f) => f(t)); }, 2.6);
+      // smoke out of the tunnel the whole time, and cold sparks either side as each name comes up
+      puffs(Math.round(26 * DUR), (i) => ({ p: [T + 2 + rnd(0, 1.4), rnd(0.2, 2.2), rnd(-2.8, 2.8)], v: [rnd(2, 6.5), rnd(0.1, 1), rnd(-1, 1)], t0: rnd(-1.5, DUR - 3), life: rnd(2, 3.6), s: 1.6, s1: rnd(3.4, 5.4), c: i % 3 ? 0xffffff : pale }), { g: -0.12, drag: 0.8, op: 0.2 });
+      const gerb = (t0, d, x, z, k) => puffs(k, () => ({ p: [x, 0.3, z], v: [rnd(-0.8, 0.8), rnd(9, 14), rnd(-0.8, 0.8)], t0: t0 + r() * d, life: rnd(0.7, 1.15), s: 0.42, s1: 0.16, c: r() < 0.5 ? 0xffe3a0 : pale }), { g: 11, add: 1, br: 1.6, op: 0.95 });
+      at.forEach((a) => { for (const s of [-1, 1]) gerb(a - 0.1, 0.9, -7.5, s * 6.4, 240); }); const fin = DUR - IN.end; for (const z of [-13, -6.4, 6.4, 13]) gerb(fin, 2.2, -7.5, z, 420); paper(fin, [hx, wh], 170);
+      wave(fin, 26);
+    }
+    if (o.intro) intro(o.intro); else (ACTS[kit] || ACTS.classic)();
     // (a little light of their own: under the floodlights the metals and the darker ones went nearly black)
     new Set([...X.mats.values(), ...own]).forEach((m) => { if (!m.isMeshStandardMaterial) return; m.envMapIntensity = m.metalness > 0.5 && o.night ? 1.9 : 1; if (m.emissive.getHex()) return; m.emissive.copy(m.color); m.emissiveMap = m.map; m.emissiveIntensity = (m.metalness > 0.5 ? 0.2 : 0.13) * (o.night ? 1 : 0.5); m.needsUpdate = true; });
-    return { g: root, dur: DUR, tick(t) { uT.value = t; acts.forEach((f) => f(t)); },
+    return { g: root, dur: DUR, at, tick(t) { uT.value = t; acts.forEach((f) => f(t)); },
       free() { root.traverse((m) => { if (m.geometry) m.geometry.dispose(); if (m.isInstancedMesh) m.dispose(); if (m.material && !m.material.map) m.material.dispose(); }); X.mats.forEach((m) => m.dispose()); own.forEach((x) => x.dispose()); } };
   }
   // which celebration a team has, by the same names its stadium goes by
   const KITS = [[/gunner/i, 'fortress'], [/conquer/i, 'castle'], [/crusader/i, 'crusade'], [/raider/i, 'viking'], [/crab/i, 'crab'], [/aqua/i, 'fountains'], [/hurricane/i, 'storm'], [/champ/i, 'trophy'], [/oscar/i, 'dog'], [/aces/i, 'tennis'], [/joe buck/i, 'broadcast'], [/bababooey/i, 'radio'], [/end the season/i, 'rain'], [/finest/i, 'dome'], [/blast/i, 'fireworks'], [/touchdown/i, 'goalposts'], [/sax/i, 'sax'], [/megatron/i, 'mech'], [/stormtrooper/i, 'scifi'], [/scary|jason/i, 'spooky'], [/steal/i, 'heist'], [/jackass|jommy/i, 'barn']];
   const kitOf = (name) => (KITS.find(([re]) => re.test(name || '')) || [0, 'classic'])[1];
-  window.DeskCele = { build, kitOf, DUR };
+  window.DeskCele = { build, kitOf, DUR: CELE };
 })();
