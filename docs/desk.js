@@ -1322,10 +1322,8 @@
       const po = other.matchups.filter((m) => isPlayoffM(other, m)), ms = (po.length ? po : other.matchups).slice().sort((a, b) => Math.abs(a.wp - 50) - Math.abs(b.wp - 50)).slice(0, 3); // (its playoff games, in a playoff week)
       $('otherBody').innerHTML = ms.map((m) => {
         const h = T(other, m.home), a = T(other, m.away);
-        return `<div style="display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;font:700 24px var(--font-head)">
-          <span style="color:${esc(h.color)};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(h.name)} ${fmt(m.hs)}</span>
-          <span class="oh-mid">${m.series.length >= 3 ? wpSpark(thin(m.series.slice(-60).map((p) => p.wp), 30), m.wp >= 50 ? h.color : a.color, 54, 20) : ''}<em>${m.done ? 'FINAL' : pctText(m.wp)}</em></span>
-          <span style="text-align:right;color:${esc(a.color)};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${fmt(m.as)} ${esc(a.name)}</span></div>
+        return `<div class="oh"><b style="color:${esc(h.color)}">${esc(h.name)}</b><b style="color:${esc(a.color)}">${esc(a.name)}</b></div>
+          <div class="oh-s"><span>${fmt(m.hs)}</span><span class="oh-mid">${m.series.length >= 3 ? wpSpark(thin(m.series.slice(-60).map((p) => p.wp), 30), m.wp >= 50 ? h.color : a.color, 54, 20) : ''}<em>${m.done ? 'FINAL' : pctText(m.wp)}</em></span><span>${fmt(m.as)}</span></div>
           <div class="wpbar" style="height:8px"><i style="width:${m.wp}%;background:${esc(h.color)}"></i><i style="width:${100 - m.wp}%;background:${esc(a.color)}"></i></div>`;
       }).join('');
     }
