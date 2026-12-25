@@ -247,8 +247,14 @@
     const S = 20, w = 126 * S, H = 59 * S, ox = 3 * S, oy = (59 - 53.3) / 2 * S, yd = (n) => ox + (10 + n) * S, ca = hexOf(lit(h.color)), cb = a ? hexOf(lit(a.color)) : ca, c = base.fieldC || (base.fieldC = document.createElement('canvas')); const K = 1.6; if (c.width !== Math.round(w * K)) { c.width = Math.round(w * K); c.height = Math.round(H * K); } const x = c.getContext('2d'), r = rng(5); x.setTransform(K, 0, 0, K, 0, 0);
     x.fillStyle = '#2d6a2c'; x.fillRect(0, 0, w, H); for (let i = 0; i < 24; i++) { x.fillStyle = i % 2 ? '#34782f' : '#418a39'; x.fillRect(ox + i * 5 * S, oy, 5 * S, 53.3 * S); }
     for (let i = 0; i < 26000; i++) { x.fillStyle = r() < 0.5 ? 'rgba(20,60,16,.16)' : 'rgba(150,200,110,.1)'; x.fillRect(r() * w, r() * H, 2, 5); }
+    if (window.EndZones) {
+    // each end zone in that team's own design (desk-ez.js)
+    for (const [x0, t, rot] of [[ox, h, -1], [yd(100), a || h, 1]]) { x.save(); x.translate(x0 + 5 * S, H / 2); x.rotate(rot * Math.PI / 2); EndZones.draw(x, t, t.im, 53.3 * S, 10 * S); x.restore(); }
+    for (let i = 0; i < 9000; i++) { const z = i % 2 ? ox : yd(100); x.fillStyle = r() < 0.5 ? 'rgba(10,30,8,.13)' : 'rgba(210,235,180,.07)'; x.fillRect(z + r() * 10 * S, oy + r() * 53.3 * S, 2, 5); } // (painted on grass, not on glass)
+    } else {
     for (const [x0, col, t, rot] of [[ox, ca, h, -1], [yd(100), cb, a || h, 1]]) { x.fillStyle = col; x.fillRect(x0, oy, 10 * S, 53.3 * S); x.save(); x.beginPath(); x.rect(x0, oy, 10 * S, 53.3 * S); x.clip(); x.strokeStyle = 'rgba(255,255,255,.1)'; x.lineWidth = 9; for (let k = -12; k < 70; k += 1.6) { x.beginPath(); x.moveTo(x0, oy + k * S); x.lineTo(x0 + 10 * S, oy + (k + 10) * S); x.stroke(); }
       x.translate(x0 + 5 * S, H / 2); x.rotate(rot * Math.PI / 2); const s = t.name.replace(/^the /i, '').toUpperCase(); x.fillStyle = '#fff'; x.strokeStyle = 'rgba(0,0,0,.45)'; x.lineWidth = 8; x.lineJoin = 'round'; x.textAlign = 'center'; x.textBaseline = 'middle'; fitText(x, s, 49 * S, 150, HEAD); x.strokeText(s, 0, 6); x.fillText(s, 0, 6); x.restore(); }
+    }
     x.fillStyle = '#fff'; for (let n = 0; n <= 100; n += 5) x.fillRect(yd(n) - 2, oy, n % 100 ? 4 : 8, 53.3 * S); for (let n = 1; n < 100; n++) if (n % 5) for (const z of [0.6, 23, 29.6, 52]) x.fillRect(yd(n) - 1.5, oy + z * S, 3, 0.75 * S); x.lineWidth = 2 * S; x.strokeStyle = '#f4f4f4'; x.strokeRect(ox - S, oy - S, 122 * S, 55.3 * S);
     x.font = HEAD(92).replace('italic ', ''); x.textAlign = 'center'; x.textBaseline = 'middle'; for (let n = 10; n < 100; n += 10) { const v = String(n > 50 ? 100 - n : n).split(''); for (const [z, ro] of [[44.5, 0], [8.8, Math.PI]]) { x.save(); x.translate(yd(n), oy + z * S); x.rotate(ro); x.fillText(v[0], -32, 0); x.fillText(v[1], 32, 0); x.restore(); } }
     // midfield: the home team's logo
@@ -299,7 +305,7 @@
     upper: { p: [-58, 39, 44], q: [-44, 38, 52], l: [14, 8, -8], fov: 50 }, upperR: { p: [56, 39, 46], q: [66, 37, 34], l: [-14, 8, -6], fov: 50 },
     sky: { p: [-50, 40, 22], q: [-22, 37, 28], l: [22, 4, -6], fov: 54 }, goal: { p: [-53, 20, 4], q: [-47, 24, -3], l: [40, 15, 0], fov: 57 }, goalR: { p: [53, 20, -4], q: [47, 24, 3], l: [-40, 15, 0], fov: 57 },
     field: { p: [-46, 13, 34], q: [-34, 14.5, 35], l: [30, 22, -44], fov: 57 }, crowd: { p: [-18, 27, 42], q: [12, 29, 41], l: [2, 20, -70], fov: 56 }, crowdN: { p: [18, 29, -42], q: [-12, 27, -41], l: [-4, 20, 70], fov: 56 },
-    ez: { p: [15, 24, 9], q: [20, 21, -7], l: [57, 1, 0], fov: 50 }, ezL: { p: [-15, 24, -9], q: [-20, 21, 7], l: [-57, 1, 0], fov: 50 },
+    ez: { p: [22, 25, 8], q: [26, 23, -6], l: [55, 2, 0], fov: 50 }, ezL: { p: [-22, 25, -8], q: [-26, 23, 6], l: [-55, 2, 0], fov: 50 },
     board: { p: [-40, 17, 22], q: [-28, 21, 15], l: [100, 45, 0], fov: 54 }, boardL: { p: [40, 17, 22], q: [28, 21, 15], l: [-100, 45, 0], fov: 54 },
     bowl: { p: [-8, 80, 58], q: [12, 72, 60], l: [0, 6, -8], fov: 58 }, high: { p: [34, 196, 196], q: [-34, 184, 204], l: [0, 8, 6], fov: 42, out: 1 },
     blimp: { p: [96, 138, 262], q: [-30, 118, 268], l: [0, 24, 0], fov: 40, out: 1 }, gate: { p: [-60, 17, 208], q: [34, 24, 186], l: [0, 42, 40], fov: 46, out: 1 }, orbit: { p: [-150, 122, 246], q: [-108, 110, 266], l: [0, 26, 0], fov: 40, out: 1 } };
@@ -365,7 +371,7 @@
   async function start(h, o = {}) {
     if (running) return true; host = h; forced = !!o.force; still = !!o.still; if (o.aa != null) aa = o.aa;
     try { const c = document.createElement('canvas'), g = c.getContext('webgl2'); if (!g) return false; const d = g.getExtension('WEBGL_debug_renderer_info'), n = d ? String(g.getParameter(d.UNMASKED_RENDERER_WEBGL)) : ''; const lose = g.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); if (!forced && /swiftshader|llvmpipe|software|basic render/i.test(n)) return false; if (/intel.*(hd|uhd) graphics|mali|adreno [1-6]/i.test(n)) tier = 2; } catch (e) { return false; }
-    try { THREE = await import('three'); if (!window.DeskWorld || !DeskWorld.parts) await script('desk-world.js?v=3'); W = DeskWorld.parts; if (document.fonts && document.fonts.load) await Promise.race([document.fonts.load(HEAD(40)), new Promise((r) => setTimeout(r, 1500))]); } catch (e) { return false; }
+    try { THREE = await import('three'); if (!window.DeskWorld || !DeskWorld.parts) await script('desk-world.js?v=3'); W = DeskWorld.parts; /* the painted end zones: a preview for now, with ?ez=on */ if (/[?&]ez=on/.test(location.search)) { if (!window.EndZones) await script('desk-ez.js?v=1'); await EndZones.fonts(); } if (document.fonts && document.fonts.load) await Promise.race([document.fonts.load(HEAD(40)), new Promise((r) => setTimeout(r, 1500))]); } catch (e) { return false; }
     if (o.tier != null) tier = o.tier;
     U = { uT: { value: 0 }, uWp: { value: 0.5 }, uHype: { value: 0 }, uSide: { value: -1 }, uWave: { value: -1 }, uTense: { value: 0 }, uEnergy: { value: 0.3 }, uPx: { value: 900 }, uAway: { value: 1 }, uA: { value: new THREE.Color('#2f6bff') }, uB: { value: new THREE.Color('#ff6a2a') }, uSky: { value: new THREE.Color() }, uSun: { value: new THREE.Color() } };
     canvas = document.createElement('canvas'); canvas.id = 'setCv'; canvas.setAttribute('aria-hidden', 'true'); host.prepend(canvas);
