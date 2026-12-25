@@ -356,6 +356,7 @@
         const who = named.length ? named : defensive ? dst : [];
         if (!who.length) continue; // (not one of ours: it doesn't matter to anyone here)
         pendingTd.set(g.id + '|' + team.abbr, { g, team, at: Date.now(), named: true, who: who.map((x) => ({ L: x.L, teamId: x.teamId, p: x.p, pts0: Number(x.p.pts) || 0 })) });
+        rxQ.push(pendingTd.get(g.id + '|' + team.abbr)); // (the show stops for it: reactNow)
       }
       // a field goal on the scoreboard (a jump of exactly 3) in a game with any of ours: it takes the field for a few
       // seconds -- the kick at the uprights and a banner. The drive it ends drops out of the live drives at once, and
@@ -1452,7 +1453,7 @@
   // A crest for the league (they have no logo of their own): its name round a gold cup, for the middle of the title field
   function leagueCrest(L) {
     const n = shortName(L).toUpperCase(), c = L.studio === 'pro' ? ['#0b2a6b', '#2f7bff'] : ['#6b2d0b', '#f0a63a'];
-    return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><circle cx="100" cy="100" r="96" fill="#fff"/><circle cx="100" cy="100" r="90" fill="${c[0]}"/><circle cx="100" cy="100" r="78" fill="none" stroke="${c[1]}" stroke-width="5"/><g fill="#ffd400"><path d="M72 42h56v26c0 20-11 32-28 34-17-2-28-14-28-34z"/><path d="M72 48H56c0 20 6 32 20 34M128 48h16c0 20-6 32-20 34" fill="none" stroke="#ffd400" stroke-width="7"/><path d="M95 100h10v14h13v9H82v-9h13z"/></g><text x="100" y="156" text-anchor="middle" font-family="Barlow Condensed, Arial Narrow, Arial, sans-serif" font-weight="800" font-size="${Math.min(34, 200 / Math.max(4, n.length))}" fill="#fff">${esc(n)}</text></svg>`);
+    return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><circle cx="100" cy="100" r="96" fill="#fff"/><circle cx="100" cy="100" r="90" fill="${c[0]}"/><circle cx="100" cy="100" r="78" fill="none" stroke="${c[1]}" stroke-width="5"/><g fill="#ffd400"><path d="M72 42h56v26c0 20-11 32-28 34-17-2-28-14-28-34z"/><path d="M72 48H56c0 20 6 32 20 34M128 48h16c0 20-6 32-20 34" fill="none" stroke="#ffd400" stroke-width="7"/><path d="M95 100h10v14h13v9H82v-9h13z"/></g><text x="100" y="156" text-anchor="middle" font-family="Barlow Condensed, Arial Narrow, Arial, sans-serif" font-weight="800" font-size="${Math.min(25, Math.round(134 / Math.max(5, n.length)))}" fill="#fff">${esc(n)}</text></svg>`);
   }
   // ---- the story desk: what leads, and when that changes
   const storyLock = new Map(), storyTurn = new Map(), storyAired = new Map(); let fvPin = null, bigFieldAt = 0;
@@ -1469,20 +1470,24 @@
     return list[n] || null;
   }
   const roundName = (L, st) => { const br = bracketOf(L); return st.po && br && br.curRound ? br.curRound.name : st.po === false ? 'Consolation' : `Week ${L.week}`; };
-  function storyCard(L, st, key) {
+  function storyCard(L, st, key, back) { // (back: the matchup the desk said it would return to, and who's just kicked off)
     if (!st) return null; const m = st.m, h = T(L, m.home), a = T(L, m.away), live = st.state === 'live', done = st.state === 'done' && !st.half, wp = m.wp, hw = done ? m.hs > m.as : null;
     const team = (t, sc, won, cls) => `<div class="lede-t ${cls}${done && !won ? ' lost' : ''}" style="--c:${esc(t.color)}">${icon(t)}<b>${esc(t.name)}</b><strong data-roll="st${m.id}${cls}">${st.state === 'ahead' ? fmt(cls === 'l' ? m.hx : m.ax) : fmt(sc)}</strong></div>`;
+    const arc = live ? arcOf(L, m) : null, up = live ? nextUp(L, m) : null, quiet = ['tight', 'lead', 'chase', 'early', 'lock'].includes(st.kind); // (a comeback is the headline unless something sharper is going on)
+    const headline = back ? (back.on.length === 1 ? `${shortName1(back.on[0].n)} is on now` : back.on.length === 2 ? `${back.on.map((p) => shortName1(p.n)).join(' and ')} are on now` : `${back.on.length} players just kicked off`) : arc && quiet ? arc.headline : st.headline, side = arc && quiet && !back ? arc.side : st.side;
+    const dayRow = !live ? '' : [arc && (back || !quiet) ? `<span style="--c:${esc(T(L, arc.side).color)}"><em>At ${esc(shortClock(arc.t))}</em>${esc(T(L, arc.side).name)} were down ${fmt(Math.abs(arc.was))}</span>` : '', up && !back ? `<span><em>Next</em>${esc(nextTxt(up))}</span>` : ''].filter(Boolean).join('');
     const tag = st.half ? 'Halfway' : live ? '<i class="lede-live">LIVE</i>' : done ? 'Final' : 'Coming up · projected';
-    const html = `<div class="lede lede-hook k-${esc(st.kind)}"><div class="lede-eye">${esc(roundName(L, st))} · ${tag}</div><h2 style="--c:${esc(T(L, st.side).color)}">${st.headline.split(' ').map((w, i) => `<span style="--k:${i}">${esc(w)}</span>`).join(' ')}</h2>
-      <div class="lede-teams">${team(h, m.hs, hw, 'l')}${team(a, m.as, hw === false, 'r')}</div>${done || st.half ? '' : `<div class="lede-bar"><i style="width:${wp}%;background:${esc(h.color)}"><b>${pctText(wp)}</b></i><i style="width:${100 - wp}%;background:${esc(a.color)}"><b>${pctText(100 - wp)}</b></i></div>`}</div>`;
-    return { key, matchup: m, rim: [h.color, a.color], title: key === 'lead' ? (live ? 'The big story now' : 'The big story') : live ? 'Also happening' : 'Also this week', html, dur: key === 'lead' ? 12000 : 10500, line: `${st.sub}.`, story: st,
+    const html = `<div class="lede lede-hook k-${esc(st.kind)}"><div class="lede-eye">${esc(roundName(L, st))} · ${tag}</div><h2 style="--c:${esc(T(L, side).color)}">${headline.split(' ').map((w, i) => `<span style="--k:${i}">${esc(w)}</span>`).join(' ')}</h2>
+      <div class="lede-teams">${team(h, m.hs, hw, 'l')}${team(a, m.as, hw === false, 'r')}</div>${done || st.half ? '' : `<div class="lede-bar"><i style="width:${wp}%;background:${esc(h.color)}"><b>${pctText(wp)}</b></i><i style="width:${100 - wp}%;background:${esc(a.color)}"><b>${pctText(100 - wp)}</b></i></div>`}${dayRow ? `<div class="lede-day">${dayRow}</div>` : ''}</div>`;
+    return { key, matchup: m, back, rim: [h.color, a.color], title: back ? 'Back to this one' : key === 'lead' ? (live ? 'The big story now' : 'The big story') : live ? 'Also happening' : 'Also this week', html, dur: key === 'lead' ? 12000 : 10500, line: arc && quiet && !back ? `${arc.line} ${st.sub}.` : `${st.sub}.`, story: st,
       after(first) { const h2 = document.querySelector('#segBody .lede h2'); if (h2) for (let f = 96; f > 56 && h2.scrollHeight > f * 0.98 * 2 + 40; f -= 6) h2.style.fontSize = f - 6 + 'px'; // (a long one gets smaller, never a third line)
+        if (first && live) dayTell(L, m);
         if (key === 'lead' && first) { storyLock.set(L.id, { id: m.id, at: Date.now() }); storyAired.set(L.id, { key: st.key, id: m.id, score: st.score, at: Date.now() }); } } };
   }
   // The story moved (another game took over, or the same one turned): bring the new lead in next. Only while games are
   // on, and never twice in two minutes.
   function storyCheck() {
-    if (!cur || busy || !currentSeg || !L_live(cur) || isChamp(cur)) return; const was = storyAired.get(cur.id), all = storyRank(cur), top = all[0]; if (!top || top.state !== 'live' || ['lock', 'early'].includes(top.kind)) return;
+    if (!cur || busy || !currentSeg || currentSeg.cutin || currentSeg.hold || !L_live(cur) || isChamp(cur)) return; const was = storyAired.get(cur.id), all = storyRank(cur), top = all[0]; if (!top || top.state !== 'live' || ['lock', 'early'].includes(top.kind)) return;
     // (against how the story on air stands NOW, not when it aired: another game has to be clearly bigger, and the same
     // game has to have got bigger, not just be described another way)
     const on = was && all.find((x) => x.m.id === was.id);
@@ -1491,6 +1496,145 @@
     segPlan.splice(segIdx, 0, ...['lead', 'leadwp'].filter((k) => k === 'lead' || top.kind !== 'finish'), ...(top.kind === 'finish' ? ['leadwho'] : []));
   }
   const L_live = (L) => L.matchups.some((m) => inPlay(L, m));
+
+  // ================================================================== the live show
+  // One show across the day, not a loop: what the desk has told you (and what it said it'd come back to) is remembered,
+  // a touchdown interrupts whatever's on, and the cutting speeds up or stays put with the games. (The facts behind it
+  // are in desk-day.js.)
+  const dayStart = () => { const n = Date.now(), p = etParts(n), h = Number(p.hour) % 24; return n - (((h + 24 - 5) % 24) * 60 + Number(p.minute)) * 60000; }; // (the desk's day turns over at 5 AM Eastern)
+  const dayKey = () => new Date(dayStart() + 3600000).toISOString().slice(0, 10);
+  const shortClock = (ms) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date(ms)).replace(/\s?[AP]M$/, '');
+  const shortName1 = (n) => String(n || '').replace(/\s+(jr\.?|sr\.?|ii|iii|iv|v)$/i, '').split(' ').slice(1).join(' ') || String(n || '');
+  // (kept on this device, so a reload doesn't forget the day: { day, told: { 'league|week|matchup': [times] }, next: { same: { at, who, kept } } })
+  const dayLog = (() => { try { const v = JSON.parse(localStorage.getItem('deskDay') || 'null'); if (v && v.told && v.next) return v; } catch (e) { /* none yet */ } return { day: '', told: {}, next: {} }; })();
+  const dayUse = () => { const k = dayKey(); if (dayLog.day !== k) { dayLog.day = k; dayLog.told = {}; dayLog.next = {}; } return dayLog; };
+  const daySave = () => { try { localStorage.setItem('deskDay', JSON.stringify(dayLog)); } catch (e) { /* private mode */ } };
+  const dKey = (L, m) => `${L.id}|${L.week}|${m.id}`;
+  const starters = (L, m) => [m.home, m.away].flatMap((id) => (L.lineups.get(id) || []).filter((p) => !p.bench));
+  const gameFor = (p) => D.nfl.games.find((g) => proKey(g.home.abbr) === proKey(p.tm) || proKey(g.away.abbr) === proKey(p.tm));
+  // this matchup's comeback today, and who it's waiting on
+  const arcOf = (L, m) => (window.DeskDay && !m.done && inPlay(L, m) ? DeskDay.arc(m, { now: Date.now(), since: dayStart(), told: dayUse().told[dKey(L, m)] || [], name: (id) => T(L, id).name, clock: shortClock }) : null);
+  const nextUp = (L, m) => (window.DeskDay && !m.done ? DeskDay.upcoming(starters(L, m).filter((p) => p.g === 'pre').map((p) => ({ n: p.n, at: (gameFor(p) || {}).date })).filter((x) => x.at), Date.now()) : null);
+  const nextTxt = (u) => { const far = u.at - Date.now() > 16 * 3600000, when = far ? etClock(u.at) : shortClock(u.at), n = u.who.length; return n === 1 ? `${u.who[0]} at ${when}` : n === 2 ? `${u.who.map(shortName1).join(' and ')} at ${when}` : `${n} players at ${when}`; };
+  // featured on air: remembered, along with what it's waiting for if that's still to come today
+  function dayTell(L, m) {
+    const d = dayUse(), k = dKey(L, m), u = nextUp(L, m); (d.told[k] = (d.told[k] || []).slice(-11)).push(Date.now());
+    if (u && u.at - Date.now() < 9 * 3600000 && inPlay(L, m)) d.next[k] = { at: u.at, who: u.who.slice(0, 6), kept: false };
+    daySave();
+  }
+  // What the desk said it was waiting for has kicked off: back to that matchup, once
+  function dayReturn(L) {
+    if (!L || isChamp(L) || bowlOn()) return null; const d = dayUse(), now = Date.now();
+    for (const m of L.matchups) { const n = d.next[dKey(L, m)]; if (!n || n.kept || now < n.at || now - n.at > 15 * 60000 || !inPlay(L, m) || m.wp < 5 || m.wp > 95) continue;
+      const on = starters(L, m).filter((p) => n.who.includes(p.n) && p.g === 'in'); if (on.length) return { m, on, n }; }
+    return null;
+  }
+  // The matchup that's down to its final minutes, if there is one: a playoff game's before a consolation one's, closest first
+  function endgameOf(L) {
+    if (!window.DeskDay || !L || bowlOn()) return null;
+    return L.matchups.filter((m) => inPlay(L, m) && DeskDay.endgame(m, starters(L, m).filter((p) => p.g !== 'post' && D.pointsLeft(p) > 0.01).map((p) => ({ frac: p.g === 'in' && p.proj ? D.pointsLeft(p) / p.proj : 1 }))))
+      .sort((a, b) => isConsolation(L, a) - isConsolation(L, b) || Math.abs(a.wp - 50) - Math.abs(b.wp - 50))[0] || null;
+  }
+  const paceNow = () => (window.DeskDay && cur ? DeskDay.pace({ close: cur.matchups.filter((m) => inPlay(cur, m) && m.wp >= 20 && m.wp <= 80).length, nfl: D.nfl.games.filter((g) => g.state === 'in').length, live: L_live(cur) }) : 1);
+  // Final minutes: stay on that matchup, going between the field, who's left and the win chance, until it's settled
+  let holdTurn = 0;
+  function holdSegment() {
+    const m = endgameOf(cur); if (!m) { holdTurn = 0; return null; }
+    const st = storyRank(cur).find((x) => x.m.id === m.id); if (!st) return null;
+    const tries = [() => SEGMENTS.bigfield(cur, m), () => SEGMENTS.leadwho(cur, st), () => SEGMENTS.bigfield(cur, m), () => SEGMENTS.leadwp(cur, st)];
+    for (let i = 0; i < tries.length; i++) { const seg = tries[holdTurn++ % tries.length](); if (!seg || (seg.key === 'bigfield' && !fieldFor(cur, [m]))) continue;
+      seg.title = 'Final minutes'; seg.hold = true; seg.dur = seg.key === 'bigfield' ? 38000 : 11000; return seg; }
+    return null;
+  }
+  // ---- a touchdown by one of ours: the show stops for it. First the field, the moment it's on the scoreboard; when the
+  // fantasy points land (a minute or two later), the banner, what it did to the matchup, and back to what was on.
+  const rxQ = []; let rxAt = 0, cutBack = null;
+  // the wipe into the action and back out of it: two bands in the team's colours and the league's crest across the whole
+  // set, the picture changing while it's covered
+  async function stinger(color, swap) {
+    const el = $('stgr'); if (!el || reduceMotion()) return swap();
+    busy = true; el.style.setProperty('--c', color); el.querySelector('img').src = leagueCrest(cur); el.classList.remove('go'); void el.offsetWidth; el.classList.add('go'); M.sting('bump');
+    await sleep(430); busy = false; swap(); setTimeout(() => el.classList.remove('go'), 700);
+  }
+  function cutTo(seg, ms, next) { // show this now; what it interrupted is kept for backToShow
+    if (!(currentSeg && currentSeg.cutin)) cutBack = currentSeg && !currentSeg.hold ? { L: cur, seg: currentSeg, left: segDur - (Date.now() - segStarted) } : null;
+    seg.cutin = true; clearTimeout(segTimer); showSegment(seg, true); segStarted = Date.now(); segDur = ms; segTimer = setTimeout(next || backToShow, ms);
+  }
+  function backToShow() {
+    clearTimeout(segTimer); if (busy) { segTimer = setTimeout(backToShow, 1000); return; }
+    const b = cutBack; cutBack = null;
+    if (!b || b.L !== cur || !b.seg.key || b.left < 4000 || !SEGMENTS[b.seg.key] || b.seg.key === 'bigfield') return nextSegment();
+    if (REPLAYS.has(b.seg.key)) { segPlan.splice(segIdx, 0, b.seg.key); lastPick = null; return nextSegment(); } // (a time-lapse starts over)
+    let seg = NO_REFRESH.has(b.seg.key) ? Object.assign({}, b.seg) : null; if (!seg) { try { seg = rebuildSegment(b.seg); } catch (e) { seg = null; } } if (!seg) return nextSegment();
+    seg.title = b.seg.title; seg.line = b.seg.line;
+    stinger('var(--accent)', () => { showSegment(seg, true); segStarted = Date.now(); segDur = Math.max(7000, b.left); segTimer = setTimeout(nextSegment, segDur); });
+  }
+  // which of this league's matchups a play matters to most: still in doubt, a playoff game first
+  const rxGame = (L, ids) => L.matchups.filter((m) => inPlay(L, m) && m.wp >= 4 && m.wp <= 96 && (ids.includes(m.home) || ids.includes(m.away))).sort((a, b) => isConsolation(L, a) - isConsolation(L, b) || Math.abs(a.wp - 50) - Math.abs(b.wp - 50))[0] || null;
+  function reactNow() {
+    const now = Date.now(); while (rxQ.length && now - rxQ[0].at > 25000) rxQ.shift();
+    if (!rxQ.length || busy || bowlOn() || reduceMotion() || now - rxAt < 45000) return false;
+    const i = rxQ.findIndex((t) => rxGame(cur, t.who.filter((w) => w.L === cur).map((w) => w.teamId))); if (i < 0) return false;
+    const t = rxQ.splice(i, 1)[0], mine = t.who.filter((w) => w.L === cur), m = rxGame(cur, mine.map((w) => w.teamId)), seg = SEGMENTS.bigfield(cur, m); if (!seg) return false;
+    const names = [...new Set(mine.map((w) => w.p.n))], fans = [...new Set(mine.map((w) => T(cur, w.teamId).name))];
+    rxAt = now; seg.title = 'Touchdown'; seg.line = `Touchdown ${t.team.name}: ${listTxt(names, 3)}, for ${listTxt(fans, 3)}. The points are on their way.`;
+    M.sting('dev'); if (M.pulse) M.pulse(0.2); tintSet(T(cur, mine[0].teamId).color, false); clearTimeout(segTimer); stinger(T(cur, mine[0].teamId).color, () => cutTo(seg, 15000)); return true;
+  }
+  // What it did: the points that just landed, and the win chance moving from where it was
+  function payoffSegment(L, m, who) {
+    // (measured from the last point before these points were in the scorer's total; if the total hasn't got them yet, not at all)
+    const s = m.series || [], tid = who[0].teamId, tot = (p) => (tid === m.home ? p.hs : p.as), got = who.filter((w) => w.teamId === tid).reduce((t, w) => t + (w.pts || 0), 0); let i = s.length - 1; while (i >= 0 && tot(s[i]) > tot(m) - Math.max(1, got * 0.8)) i--;
+    const was = i >= 0 && Date.now() - (s[i + 1] || s[i]).t < 12 * 60000 ? s[i] : null, h = T(L, m.home), a = T(L, m.away); if (!was) return null;
+    const d = tid === m.home ? m.wp - was.wp : was.wp - m.wp, up = tid, U = T(L, up), pct = (p) => (up === m.home ? p : 100 - p), gap = gapOf(m.hs, m.as), ld = m.hs > m.as ? m.home : m.away, me = who[0].teamId;
+    const state = gap < 0.05 ? 'Dead level' : `${ld === me ? 'Up' : 'Still down'} ${fmt(gap)}`, before = gapOf(was.hs, was.as), wasLd = was.hs > was.as ? m.home : m.away, took = gap >= 0.05 && ld === me && (before < 0.05 || wasLd !== me), head = took ? `In front by ${fmt(gap)}` : state;
+    const side = (t, sc, w0, cls) => `<div class="bf-t ${cls}" style="--c:${esc(t.color)}">${icon(t)}<span><b>${esc(t.name)}</b><em>was ${fmt(w0)}</em></span><strong>${fmt(sc)}</strong></div>`;
+    const html = `<div class="pay"><div class="bf-top">${side(h, m.hs, was.hs, 'l')}${side(a, m.as, was.as, 'r')}</div>
+      <div class="pay-mid"><div class="pay-who">${who.slice(0, 3).map((w) => `<div style="--c:${esc(T(L, w.teamId).color)}">${w.pid != null ? headshot(w.pid, w.pro, 'pay-hs') : ''}<span><b>${esc(w.name)}</b><em>${esc(T(L, w.teamId).name)}</em></span>${w.pts > 0 ? `<strong>+${fmt(w.pts)}</strong>` : ''}</div>`).join('')}</div>
+      <div class="pay-hd"><small style="--c:${esc(T(L, me).color)}">${esc(T(L, me).name)}</small><h2>${esc(head)}</h2><p>${d >= 0.5 ? `${pctText(pct(was.wp))} <i>→</i> <b>${pctText(pct(m.wp))}</b> to win` : `<b>${pctText(pct(m.wp))}</b> to win`}</p></div></div>
+      <div class="lede-bar pay-bar"><i style="width:${was.wp}%;background:${esc(h.color)}"><b>${pctText(m.wp)}</b></i><i style="width:${100 - was.wp}%;background:${esc(a.color)}"><b>${pctText(100 - m.wp)}</b></i></div></div>`;
+    return { key: 'payoff', matchup: m, rim: [h.color, a.color], title: 'What it did', html, dur: 9000, line: `${who.map((w) => w.name).slice(0, 2).join(' and ')}: ${T(L, me).name} ${gap < 0.05 ? 'draw level' : ld === me ? `lead by ${fmt(gap)}` : `are down ${fmt(gap)}`}, ${pctText(me === m.home ? m.wp : 100 - m.wp)} to win.`,
+      after() { setTimeout(() => { const x = document.querySelectorAll('.pay-bar i'); if (x.length === 2) { x[0].style.width = m.wp + '%'; x[1].style.width = 100 - m.wp + '%'; } }, 900); } };
+  }
+  function payoff(L, who) {
+    if (L !== cur || !who.length) return false; const m = rxGame(L, who.map((w) => w.teamId)); if (!m) return false; const mine = who.filter((w) => w.teamId === m.home || w.teamId === m.away), seg = payoffSegment(L, m, mine); if (!seg) return false;
+    cutTo(seg, 9500); return true;
+  }
+  // ---- sign-off: once the day's last game has been over a few minutes, how it came out, the play of the day, what's next
+  let lastLiveNfl = 0;
+  function signOffCards() {
+    const since = dayStart(), res = [], po = [], cards = [];
+    for (const L of leagues) { if (!L.matchups.length || (lock !== 'auto' && lock !== L.id)) continue;
+      const pairs = playoffPairs(L), ms = L.matchups.filter((m) => begun(L, m) && (!pairs || isPlayoffM(L, m) || !L.matchups.some((x) => begun(L, x) && isPlayoffM(L, x)))), br = bracketOf(L), nr = br && br.curRound ? br.rounds[br.curRound.index + 1] : null, two = br && br.curRound && br.curRound.weeks.some((w) => w > L.week);
+      for (const m of ms) po.push({ L, m, w: pairs ? 1.5 : 1, events: L.events || [] });
+      const done = ms.filter((m) => m.done).sort((a, b) => gapOf(a.hs, a.as) - gapOf(b.hs, b.as)), open = ms.filter((m) => !m.done).sort((a, b) => Math.abs(a.wp - 50) - Math.abs(b.wp - 50));
+      for (const m of done.slice(0, 3)) { const w = m.hs >= m.as ? m.home : m.away, l = w === m.home ? m.away : m.home; res.push({ L, id: w, t: `${T(L, w).name}`, s: `${two && isPlayoffM(L, m) ? 'lead' : 'beat'} ${T(L, l).name}, ${fmt(Math.max(m.hs, m.as))}–${fmt(Math.min(m.hs, m.as))}${pairs && !isPlayoffM(L, m) ? '' : two ? ', one week to go' : pairs && nr ? `. On to the ${nr.name.toLowerCase()}` : pairs && br && br.curRound && !nr ? '. Champions' : ''}` }); }
+      for (const m of open.slice(0, Math.max(0, 3 - done.length))) { const w = m.hs >= m.as ? m.home : m.away, l = w === m.home ? m.away : m.home, u = nextUp(L, m), g = gapOf(m.hs, m.as); res.push({ L, id: w, t: T(L, w).name, s: `${g < 0.05 ? 'level with' : `up ${fmt(g)} on`} ${T(L, l).name}${u ? `. Next: ${nextTxt(u)}` : ''}` }); } }
+    if (!res.length) return null;
+    const b = window.DeskDay ? DeskDay.playOfDay(po, { since, moments: DeskStory.moments, kinds: TD_KIND }) : null, nx = nextSlate();
+    cards.push({ k: 'How it stands', rows: res.slice(0, 4).map((x) => ({ L: x.L, id: x.id, b: x.t, s: x.s })) });
+    if (b) cards.push({ k: 'Play of the day', rows: [{ L: b.L, id: b.id, pid: b.e.player_id, pro: b.e.pro_team, b: b.e.player_name, s: `${TD_KIND[b.e.kind]}${b.e.delta > 0 ? `, +${fmt(b.e.delta)}` : ''}. ${T(b.L, b.id).name} went from ${pctText(b.was)} to ${pctText(b.was + b.d)}.` }] });
+    if (nx) { const wait = leagues.flatMap((L) => L.matchups.filter((m) => !m.done && (!playoffPairs(L) || isPlayoffM(L, m))).flatMap((m) => starters(L, m))).filter((p) => { const g = gameFor(p); return g && Math.abs(g.date - nx.at) < 20 * 60000; }).length; cards.push({ k: 'What’s next', rows: [{ b: etClock(nx.at), s: wait ? `${wait} of our starters in ${nx.at - Date.now() < 7 * 86400000 ? 'that window' : 'it'}` : 'The next kickoff' }] }); }
+    return cards;
+  }
+  async function signOff(test) {
+    const cards = signOffCards(), el = $('coldOpen'); if (!el || !cards || busy || reduceMotion()) return false;
+    if (!test) { try { localStorage.setItem('deskSignOff', dayKey()); } catch (e) { /* private mode */ } }
+    const pro = voice(cur) === 'pro'; busy = true; stopRecap();
+    el.querySelector('.co-day').textContent = `${etParts(dayStart() + 3600000).weekday.toUpperCase()} · WEEK ${cur.week}`; el.querySelector('.co-title').textContent = pro ? 'THAT’S THE DAY' : 'THAT’S A WRAP';
+    el.querySelector('.co-lines').innerHTML = `<div class="sgn">${cards.map((c, i) => `<section style="animation-delay:${2.2 + i * 2.6}s"><h3>${esc(c.k)}</h3>${c.rows.map((x) => `<p${x.L ? ` style="--c:${esc(T(x.L, x.id).color)}"` : ''}>${x.pid != null ? headshot(x.pid, x.pro, 'sgn-hs') : x.L ? icon(T(x.L, x.id)) : ''}<span><b>${esc(x.b)}</b>${esc(x.s)}</span></p>`).join('')}</section>`).join('')}</div>`;
+    el.classList.remove('out'); el.classList.add('show', 'bye'); M.sting('open'); say(pro ? 'That’s the day. Here’s how it came out.' : 'That’s a wrap on today. Here’s how it went.');
+    await sleep(19000 + 2500 * Math.max(0, cards.length - 2)); el.classList.add('out'); await sleep(700); el.classList.remove('show', 'out', 'bye'); el.querySelector('.co-lines').innerHTML = ''; busy = false; return true;
+  }
+  // Every second: a touchdown waiting to be shown, the open before the day's first kickoff, the sign-off after its last game
+  function liveShow() {
+    const now = Date.now(), g = D.nfl.games; if (g.some((x) => x.state === 'in')) lastLiveNfl = now; if (!cur || busy || kickRunning || bowlOn()) return;
+    if (reactNow()) return;
+    const r2 = currentSeg && !currentSeg.cutin && now - segStarted > 6000 && !REPLAYS.has(currentSeg.key) && !/^lead/.test(currentSeg.key) ? dayReturn(cur) : null;
+    if (r2) { dayUse().next[dKey(cur, r2.m)].kept = true; daySave(); const st = storyRank(cur).find((x) => x.m.id === r2.m.id), seg = st && storyCard(cur, st, 'lead', r2); if (seg) { clearTimeout(segTimer); stinger(T(cur, r2.m.home).color, () => cutTo(seg, 12000)); return; } }
+    const at = Math.min(...g.map((x) => x.date).filter((x) => x > dayStart() && x < dayStart() + 86400000)), seen = (k) => { try { return localStorage.getItem(k) === dayKey(); } catch (e) { return true; } };
+    if (isFinite(at) && now > at - 20 * 60000 && now < at - 2 * 60000 && now - deskStart > 60000 && !seen('deskOpenShow')) { try { localStorage.setItem('deskOpenShow', dayKey()); } catch (e) { return; } coldOpen(true); return; }
+    if (lastLiveNfl && now - lastLiveNfl > 4 * 60000 && now - lastLiveNfl < 40 * 60000 && !g.some((x) => x.state === 'in' || (x.state === 'pre' && x.date - now < 4 * 3600000)) && !storyQ.length && !breakingQ.length && !seen('deskSignOff')) { if (!signOffCards()) lastLiveNfl = 0; else signOff(); }
+  }
   // The drive (of any on now) with a starter from one of these matchups in it: the one on offense first
   function fieldFor(L, ms) {
     const ids = new Set(ms.map((m) => m.id)), mine = (x) => x.L.id === L.id && ids.has(x.m.id), ds = liveDrives();
@@ -1513,7 +1657,7 @@
   // The field lives in the corner all game. It takes the main screen only when a drive could decide a matchup, right
   // when that happens (never over a headline, and at most every four minutes), then goes back to the corner
   function fieldCheck() {
-    if (!cur || busy || !currentSeg || currentSeg.key === 'bigfield' || /^(lead|champ.*)$/.test(currentSeg.key) || REPLAYS.has(currentSeg.key) || Date.now() - segStarted < 8000 || Date.now() - bigFieldAt < 4 * 60000) return;
+    if (!cur || busy || !currentSeg || currentSeg.key === 'bigfield' || /^(lead|champ.*)$/.test(currentSeg.key) || REPLAYS.has(currentSeg.key) || Date.now() - segStarted < 8000 || Date.now() - bigFieldAt < 4 * 60000 || currentSeg.cutin || currentSeg.hold) return;
     const f = fieldPick(cur); if (!f || !(f.d.poLine || f.d.onLine || (f.d.red && f.m.wp >= 25 && f.m.wp <= 75))) return;
     const st = storyRank(cur).find((x) => x.m.id === f.m.id); if (!st || !(st.played >= 0.5)) return; // (with half the points still to come, no one drive decides it)
     clearTimeout(segTimer); segPlan.splice(segIdx, 0, 'bigfield'); nextSegment();
@@ -3533,14 +3677,18 @@
   }
 
   // ---- the cold open: the day's first load starts with ten seconds of "here's what's at stake"
-  async function coldOpen() {
+  // (and again 20 minutes before a game day's first kickoff, if the desk's been on: opening)
+  async function coldOpen(opening) {
     const el = $('coldOpen'); if (!el || !cur || reduceMotion() || params.get('kickoff')) return;
     const day = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'long', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-    try { if (localStorage.getItem('deskColdOpen') === day) return; localStorage.setItem('deskColdOpen', day); } catch (e) { return; }
+    try { if (!opening && localStorage.getItem('deskColdOpen') === day) return; localStorage.setItem('deskColdOpen', day); } catch (e) { return; }
     const Ls = leagues.filter((L) => L.matchups.length); if (!Ls.length) return;
     const lines = [], liveNow = D.nfl.games.filter((g) => g.state === 'in').length;
+    // in the playoffs, what each round is for comes first
+    for (const L of Ls) { const br = bracketOf(L), rd = br && br.curRound; if (!playoffPairs(L) || !rd) continue; const ms = L.matchups.filter((m) => isPlayoffM(L, m) && !m.done); if (!ms.length) continue; const nr = br.rounds[rd.index + 1], leg = rd.weeks.length > 1 ? ` (week ${rd.weeks.indexOf(L.week) + 1} of ${rd.weeks.length})` : '';
+      lines.push(ms.length === 1 ? `<b>${esc(shortName(L))} ${esc(rd.name.toLowerCase())}</b>${leg}: ${esc(T(L, ms[0].home).name)} vs ${esc(T(L, ms[0].away).name)}` : `<b>${esc(shortName(L))} ${esc(rd.name.toLowerCase())}</b>: ${ms.length} games${nr ? `, winners to the ${esc(nr.name.toLowerCase())}` : ''}`); }
     // the closest game on the board (live: by win %, before kickoff: by the pregame line)
-    const all = Ls.flatMap((L) => L.matchups.filter((m) => !m.done).map((m) => ({ L, m, p: m.wp })));
+    const all = Ls.flatMap((L) => L.matchups.filter((m) => !m.done && (!playoffPairs(L) || isPlayoffM(L, m))).map((m) => ({ L, m, p: m.wp })));
     const close = all.sort((a, b) => Math.abs(a.p - 50) - Math.abs(b.p - 50))[0];
     if (close) lines.push(`<b>${esc(T(close.L, close.m.home).name)}</b> vs <b>${esc(T(close.L, close.m.away).name)}</b>: ${Math.abs(close.p - 50) < 4 ? 'a coin flip' : `${Math.round(Math.max(close.p, 100 - close.p))}–${Math.round(Math.min(close.p, 100 - close.p))}`}`);
     // the biggest playoff stakes this week
@@ -3554,7 +3702,7 @@
     const pro = voice(cur) === 'pro';
     el.querySelector('.co-day').textContent = `${day.split(',')[0].toUpperCase()} · WEEK ${cur.week}`;
     el.querySelector('.co-title').textContent = liveNow ? (pro ? 'WE\u2019RE LIVE' : 'GAME ON') : (pro ? 'HERE\u2019S WHAT\u2019S AT STAKE' : 'HERE\u2019S THE DEAL');
-    el.querySelector('.co-lines').innerHTML = lines.slice(0, 3).map((x, i) => `<div style="animation-delay:${2.3 + i * 0.8}s">${x}</div>`).join('');
+    el.querySelector('.co-lines').innerHTML = lines.slice(0, 4).map((x, i) => `<div style="animation-delay:${2.3 + i * 0.8}s">${x}</div>`).join('');
     busy = true; el.classList.remove('out'); el.classList.add('show'); M.sting('open');
     say(pro ? `Good ${(() => { const h = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(new Date())); return h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'; })()}, and welcome in. Here's what's at stake.` : 'Hey hey! Pull up a chair, here\u2019s what\u2019s going on.');
     await sleep(10000);
@@ -3572,6 +3720,10 @@
   async function nextSegment() {
     clearTimeout(segTimer);
     if (busy) { segTimer = setTimeout(nextSegment, 1500); return; }
+    cutBack = null;
+    { const other = lock === 'auto' && !endgameOf(cur) ? leagues.find((L) => L !== cur && L.year && !sidelined(L) && endgameOf(L)) : null; // (the other league's down to its final minutes and this one isn't: over there)
+      if (other && Date.now() - lastHandoffAt > 120000 && await handoff(other)) return;
+      const h = holdSegment(); if (h) { lastPick = { league: cur.id, seg: h }; showSegment(h, !(currentSeg && currentSeg.hold && currentSeg.key === h.key)); /* (the same screen again just updates) */ segStarted = Date.now(); segDur = h.dur; segTimer = setTimeout(nextSegment, h.dur); return; } }
     if (segIdx >= segPlan.length) {
       // Block finished: a commercial break now and then, then throw it over to the other studio.
       const hadAd = Math.random() < 0.6 && await commercialBreak();
@@ -3602,9 +3754,10 @@
     if (quietNow(cur) && QUIET_EXTRA.includes(key) && !seg._quiet) { seg._quiet = true; seg.dur = Math.round(seg.dur * 1.15); } // (quiet times: a little longer with the stories)
     let bumped = false;
     if ((key === 'spotlight' || key === 'champLive') && seg.matchup && Date.now() - lastBumper > 4 * 60 * 1000) { lastBumper = Date.now(); bumped = true; await logoBumper(cur, seg.matchup, key === 'champLive'); }
+    const pc = REPLAYS.has(key) || /^champ/.test(key) ? 1 : paceNow(), quickCut = pc < 0.8; if (pc !== 1) seg.dur = Math.max(8000, Math.round(seg.dur * pc)); // (quicker with a lot going on, straight cuts too; longer looks when it's quiet)
     // the doors: always into a featured game (unless the cinematic just played), now and then elsewhere
     const pair = seg.matchup ? [seg.matchup.home, seg.matchup.away] : seg.teamId ? [seg.teamId] : null;
-    if (key === 'bigfield' || (seg.story && !['lead', 'second', 'third'].includes(key))) showSegment(seg, true); // (one story, one flow: its next screen cuts straight in)
+    if (quickCut || key === 'bigfield' || (seg.story && !['lead', 'second', 'third'].includes(key))) showSegment(seg, true); // (one story, one flow: its next screen cuts straight in)
     else if (!bumped && !busy && !REPLAYS.has(key) && !['second', 'third'].includes(key) && (seg.matchup || Math.random() < 0.3)) await doors(cur, pair, () => showSegment(seg, true)); // (a time-lapse cuts straight in: behind the doors its first seconds were hidden)
     else if (!bumped && currentSeg && !REPLAYS.has(key)) await bumper(seg, () => showSegment(seg, true)); // (between segments: a quick bumper with its title)
     else showSegment(seg, true);
@@ -4414,13 +4567,13 @@
     const plays = []; for (const im of st.impacts) for (const p of im.players) if (!plays.some((q) => q.pid === p.pid)) plays.push(p);
     plays.sort((a, b) => (a.kind === 'player_pass_td' ? -1 : 0) - (b.kind === 'player_pass_td' ? -1 : 0));
     const here = st.impacts.filter((x) => x.L === L), there = st.impacts.filter((x) => x.L !== L);
-    if (st.type === 'score' && im0 && await tdTakeover({ L, scorers: here.map((x) => ({ teamId: x.teamId, pts: x.delta })), players: plays, line: w.line,
+    if (st.type === 'score' && im0 && await tdTakeover({ L, scorers: here.map((x) => ({ teamId: x.teamId, pts: x.delta })), players: plays, line: w.line, quick: L === cur && !!rxGame(L, here.map((x) => x.teamId)),
       also: there.slice(0, 3).map((x) => `${x.team.name}${x.delta > 0 ? ' +' + fmt(x.delta) : ''} (${x.L.name})`) })) {
       lastBreakingAt = Date.now();
       for (const x of here) if (x.m) tdJust.set(L.id + '|' + x.m.id, Date.now());
       const flip = st.impacts.find((x) => x.flipped && x.L === cur && x.m);
       if (flip) { const fm = cur.matchups.find((x) => x.id === flip.m.id) || flip.m; if (!(await leadFlip(cur, fm, flip.teamId, flip.flipFrom))) await playReplay(cur, fm); } // (the touchdown, then the lead flip it caused)
-      else await followFlip(L, here.map((x) => x.m).filter(Boolean));
+      else if (!(await followFlip(L, here.map((x) => x.m).filter(Boolean)))) { busy = false; payoff(L, here.flatMap((x) => x.players.slice(0, 2).map((p, i) => ({ teamId: x.teamId, name: p.name, pid: p.pid, pro: p.pro, pts: i ? 0 : Number(x.delta) || 0 })))); return; }
       busy = false; return;
     }
     const fx = false;
@@ -4455,10 +4608,11 @@
     stopRecap();
     const L = ev.league;
     if (L && L !== cur && lock === 'auto') { busy = false; await handoff(L); busy = true; }
-    if (TD_FX_KINDS.has(ev.kind) && ev.team && await tdTakeover({ L, scorers: [{ teamId: ev.team.id, pts: ev.delta }], players: [{ name: ev.player, pid: ev.pid, pro: ev.pro, pos: ev.pos }], line: w.line, label: ev.kind === 'player_dst_score' ? (voice(L) === 'pro' ? 'DEFENSIVE SCORE' : 'PICK SIX!') : null })) {
+    if (TD_FX_KINDS.has(ev.kind) && ev.team && await tdTakeover({ L, scorers: [{ teamId: ev.team.id, pts: ev.delta }], players: [{ name: ev.player, pid: ev.pid, pro: ev.pro, pos: ev.pos }], line: w.line, quick: L === cur && !!rxGame(L, [ev.team.id]), label: ev.kind === 'player_dst_score' ? (voice(L) === 'pro' ? 'DEFENSIVE SCORE' : 'PICK SIX!') : null })) {
       lastBreakingAt = Date.now(); if (L && ev.matchup) tdJust.set(L.id + '|' + ev.matchup.id, Date.now());
-      await followFlip(L, ev.matchup ? [ev.matchup] : []); // (and the lead change it caused, right after)
-      busy = false; return; // (the touchdown banner is the whole story: no breaking card after it)
+      const fl = await followFlip(L, ev.matchup ? [ev.matchup] : []); // (and the lead change it caused, right after)
+      busy = false; if (!fl) payoff(L, [{ teamId: ev.team.id, name: ev.player, pid: ev.pid, pro: ev.pro, pts: Number(ev.delta) || 0 }]); // (or what it did to the matchup)
+      return; // (the touchdown banner is the whole story: no breaking card after it)
     }
     if (/^final/.test(ev.kind) && ev.matchup && ev.team && L) await finalStamp(L, L.matchups.find((x) => x.id === ev.matchup.id) || ev.matchup, ev.team.id);
     const fl = ev.kind === 'lead_change' && ev.team ? { teamId: ev.team.id, from: ev.from } : ev.flip; // (a comeback/upset card that also flipped the game shows the flip first)
@@ -4571,7 +4725,7 @@
   // front, the passer behind). The anchor reads the line meanwhile.
   //   scorers: [{ teamId, pts }] in this league, players: [{ name, pid, pro, pos }] passer first,
   //   also: ['Team +6.0 (Family League)'] -- the same play in the other league, as text
-  async function tdTakeover({ L, scorers, players, also, label, line }) {
+  async function tdTakeover({ L, scorers, players, also, label, line, quick }) { // (quick: what it did to the matchup comes right after, so it's shorter)
     scorers = (scorers || []).filter((x) => x && x.teamId != null && L && L.teams[x.teamId]).slice(0, 3);
     if (!L || !scorers.length || reduceMotion() || Date.now() - lastTdFx < 20000) return false;
     lastTdFx = Date.now();
@@ -4603,7 +4757,7 @@
     if (line) say(line);
     await sleep(250 + 900 + 120 * (n - 1) + 60 * word.length);
     sparks(host.querySelector('.tdb-spark'), 760, 90, [c, shade(c, 0.5), '#ffffff', '#ffd166'], 70, 1824, 230);
-    await sleep(9000); // (up about 11 s in all)
+    await sleep(quick ? 5000 : 9000); // (up about 11 s in all, or 7)
     host.classList.add('out'); await sleep(550);
     host.style.display = 'none'; host.className = ''; host.innerHTML = '';
     return true;
@@ -4688,7 +4842,7 @@
     return c;
   }
   async function pump() {
-    if (busy) return;
+    if (busy) return; liveShow(); if (busy || (currentSeg && currentSeg.cutin && Date.now() - segStarted < 7000)) return; // (a cut-in gets a few seconds before anything else)
     prune();
     // a time-lapse plays to the end: full-screen interruptions (and a switch to the other studio) wait until it's
     // over -- at most ~25 s -- then play right after (a breaking card used to cut it off or restart it)
@@ -4871,8 +5025,9 @@
   // The segment on screen, rebuilt with fresh numbers but the SAME subject (team, player, game).
   function rebuildSegment(c) {
     let s = null;
+    if (c.key === 'payoff') return null; // (it plays once, as it happened)
     if (c.key === 'bigfield') { const m = cur.matchups.find((x) => x.id === c.matchup.id); return m ? SEGMENTS.bigfield(cur, m) : null; }
-    if (c.story) { const st = storyRank(cur).find((x) => x.m.id === c.story.m.id); return st ? SEGMENTS[c.key](cur, st) : null; }
+    if (c.story) { const st = storyRank(cur).find((x) => x.m.id === c.story.m.id); return !st ? null : c.back ? storyCard(cur, st, c.key, c.back) : SEGMENTS[c.key](cur, st); }
     if (c.matchup) {
       const m = cur.matchups.find((x) => x.id === c.matchup.id && x.home === c.matchup.home);
       if (!m) return null;
@@ -4892,7 +5047,7 @@
     if (!c || busy || c.leagueId !== cur.id || NO_REFRESH.has(c.key) || !SEGMENTS[c.key]) return;
     const s = rebuildSegment(c);
     if (!s) return;
-    if (!c.story) s.title = c.title; s.line = c.line; s.dur = c.dur;
+    if (!c.story || c.hold) s.title = c.title; s.line = c.line; s.dur = c.dur; s.cutin = c.cutin; s.hold = c.hold;
     showSegment(s, false);
   }
 
@@ -4925,7 +5080,7 @@
     // (for testing: each league's plan for the current show, and which segments it can't show right now)
     window.__deskNow = () => ({ league: cur && cur.name, idx: segIdx, plan: segPlan });
     window.__deskPlans = () => leagues.map((L) => ({ league: L.name, mode, plan: planFor(L), empty: Object.keys(SEGMENTS).filter((k) => { try { return k !== 'recap' && !SEGMENTS[k](L); } catch (e) { return true; } }) }));
-    window.__deskDebug = { plan: () => segPlan.map((k) => { let sg = null; try { sg = SEGMENTS[k](cur); } catch (e) {} return [k, sg ? sg.dur : 0]; }), mode: () => mode, hold: () => { clearTimeout(segTimer); segTimer = setTimeout(nextSegment, 1e9); }, doors: () => { const m = cur.matchups[0]; return doors(cur, m ? [m.home, m.away] : null, () => { const sg = SEGMENTS.scoreboard(cur); if (sg) showSegment(sg, true); }); }, show: (k) => { const sg = SEGMENTS[k](cur); if (sg) showSegment(sg, true); return !!sg; }, refreshSegment, nextSegment, replan: () => { segPlan = planFor(cur); segIdx = 0; }, storyAge: () => { const x = storyAired.get(cur.id); if (x) x.at -= 200000; }, stories: () => storyRank(cur).map((x) => [x.score.toFixed(0), x.kind, x.headline, x.sub]), storyCheck, fieldCheck, keys: () => Object.keys(SEGMENTS), line: () => (currentSeg && currentSeg.line) || '', cur: () => { const x = currentSeg; return x && x.matchup ? x.matchup.id : x && TITLE_SEGS.has(x.key) ? (cur.matchups.find((m) => isPlayoffM(cur, m)) || {}).id : null; }, state: () => ({ busy, segIdx, key: currentSeg && currentSeg.key, plan: segPlan.length, ran: Math.round((Date.now() - segStarted) / 1000), q: [breakingQ.length, storyQ.length, alertQ.length] }), kickoff: kickoffPreview };
+    window.__deskDebug = { plan: () => segPlan.map((k) => { let sg = null; try { sg = SEGMENTS[k](cur); } catch (e) {} return [k, sg ? sg.dur : 0]; }), mode: () => mode, hold: () => { clearTimeout(segTimer); segTimer = setTimeout(nextSegment, 1e9); }, doors: () => { const m = cur.matchups[0]; return doors(cur, m ? [m.home, m.away] : null, () => { const sg = SEGMENTS.scoreboard(cur); if (sg) showSegment(sg, true); }); }, show: (k) => { const sg = SEGMENTS[k](cur); if (sg) showSegment(sg, true); return !!sg; }, refreshSegment, nextSegment, replan: () => { segPlan = planFor(cur); segIdx = 0; }, storyAge: () => { const x = storyAired.get(cur.id); if (x) x.at -= 200000; }, stories: () => storyRank(cur).map((x) => [x.score.toFixed(0), x.kind, x.headline, x.sub]), storyCheck, fieldCheck, signOff: () => signOff(true), signOffCards, coldOpen: () => coldOpen(true), liveShow, liveTick, pace: () => paceNow(), endgame: () => { const m = endgameOf(cur); return m && m.id; }, dayLog, seg: () => currentSeg, left: () => segDur - (Date.now() - segStarted), rxReset: () => { rxAt = 0; lastTdFx = 0; }, keys: () => Object.keys(SEGMENTS), line: () => (currentSeg && currentSeg.line) || '', cur: () => { const x = currentSeg; return x && x.matchup ? x.matchup.id : x && TITLE_SEGS.has(x.key) ? (cur.matchups.find((m) => isPlayoffM(cur, m)) || {}).id : null; }, state: () => ({ busy, segIdx, key: currentSeg && currentSeg.key, plan: segPlan.length, ran: Math.round((Date.now() - segStarted) / 1000), q: [breakingQ.length, storyQ.length, alertQ.length] }), kickoff: kickoffPreview };
     if (params.get('kickoff')) setTimeout(() => kickoffPreview(params.get('kickoff') === 'prime'), 6000); // for testing from the console
     window.DeskShow = { segment: (k) => { const seg = SEGMENTS[k] && SEGMENTS[k](cur); if (seg) showSegment(seg, true); return !!seg; }, demo: () => demoEvent(), story: (t) => storyDemo(t), flush: () => flushStories(), commercial: () => commercialBreak(), handoff: (fromAd) => handoff(leagues.find((L) => L !== cur && L.year), { fromAd }), bumper: (i) => logoBumper(cur, cur.matchups[i || 0]), logo3d: (mode, i) => { const m = cur.matchups[i || 0]; const el = $('logo3d'); el.classList.add('show'); return Logo3D.play(el, { mode, teams: [D.team(cur, m.home), D.team(cur, m.away)], ms: 6000 }).then((ok) => { el.classList.remove('show'); return ok; }); }, champIntro: () => { champIntroAt.clear(); return champIntro(cur); }, champFinale: (id) => champFinale(cur, id || (bracketOf(cur) || {}).champion), bracket: () => bracketOf(cur), restudio: () => applyStudio(cur), checkPlayoffs: (q) => checkPlayoffs(q), replay: (i) => playReplay(cur, cur.matchups[i || 0]), td: (i, two) => { lastTdFx = 0; const m = cur.matchups[i || 0], ps = (id) => (cur.lineups.get(id) || []).filter((x) => !x.bench && x.id > 0); const a = ps(m.home)[0] || {}, b = ps(m.away)[0] || {}; return tdTakeover({ L: cur, scorers: two ? [{ teamId: m.home, pts: 4.6 }, { teamId: m.away, pts: 7.2 }] : [{ teamId: m.home, pts: 6.8 }], players: two ? [{ name: a.n, pid: a.id, pro: a.tm, pos: a.pos }, { name: b.n, pid: b.id, pro: b.tm, pos: b.pos }] : [{ name: a.n || 'Test Player', pid: a.id, pro: a.tm, pos: a.pos }] }); }, flip: (i) => { lastFlipFx = 0; const m = cur.matchups[i || 0]; return leadFlip(cur, m, m.wp >= 50 ? m.home : m.away, 62); }, get cur() { return cur; } }; // for testing
     try {

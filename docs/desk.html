@@ -1038,6 +1038,15 @@ html[data-daypart="day"] #tintFx { mix-blend-mode: multiply; } html[data-daypart
 .bf-wp { display: flex; height: 34px; border-radius: 9px; overflow: hidden; margin-top: 10px; } .bf-wp i { display: flex; align-items: center; font-style: normal; transition: width 1.4s cubic-bezier(.2,.8,.2,1); min-width: 58px; } .bf-wp i:last-child { justify-content: flex-end; } .bf-wp b { font: 800 22px var(--font-head); color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,.7); padding: 0 12px; }
 .bf-cr { margin-top: auto; min-height: 40px; display: flex; justify-content: flex-end; align-items: center; gap: 12px; position: relative; z-index: 4; } /* (right-hand side: the field's own play line is on the left) */ .bf-cr span { font: 700 20px var(--font-body); padding: 6px 16px; border-radius: 9px; background: var(--panel-2); border-left: 5px solid var(--c); } .bf-cr .q { background: none; border: 0; color: var(--muted); font-weight: 600; font-size: 17px; }
 body.bigf #otherStudio { position: absolute; left: -1240px; top: 178px; width: 716px; height: 286px; transform: scale(1.65); transform-origin: 0 0; background: none; border: 0; box-shadow: none; transition: none; overflow: visible; z-index: 3; animation: bfIn .7s cubic-bezier(.2,.8,.2,1) both; } body.bigf #otherStudio h3 { display: none; } @keyframes bfIn { from { opacity: 0; transform: scale(1.5); } }
+/* ---- the live show: what a touchdown did, the day so far, the sign-off */
+.pay { height: 100%; display: flex; flex-direction: column; gap: 20px; } .pay-mid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 34px; align-items: center; } .pay-who { display: grid; gap: 14px; } .pay-who > div { display: flex; align-items: center; gap: 16px; padding: 14px 18px; border-radius: 12px; background: var(--panel-2); border-left: 7px solid var(--c); } .pay-who span { flex: 1; display: grid; min-width: 0; } .pay-who b { font: 700 32px/1.05 var(--font-head); } .pay-who em { font: 600 18px var(--font-body); color: var(--muted); } .pay-who strong { font: 800 52px/1 var(--font-head); color: var(--accent); } .pay-hs { width: 78px; height: 78px; border-radius: 50%; object-fit: cover; object-position: top; background: var(--c); flex: none; }
+.pay-hd small { font: 800 22px var(--font-body); color: var(--c); } .pay-hd h2 { margin: 4px 0 14px; font: var(--head-style) var(--head-weight) 108px/.95 var(--font-head); } .pay-hd p { margin: 0; font: 700 28px/1.25 var(--font-body); color: var(--muted); } .pay-hd p b { color: var(--fg); font-size: 38px; } .pay-hd p i { font-style: normal; } .pay-bar { height: 54px; }
+.lede-day { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 12px 18px; font: 700 22px var(--font-body); } .lede-day span { display: flex; align-items: baseline; gap: 12px; padding: 8px 16px; border-radius: 9px; background: var(--panel-2); border-left: 5px solid var(--c, var(--accent)); } .lede-day em { font-style: normal; color: var(--muted); }
+#stgr { position: absolute; inset: 0; z-index: 14; overflow: hidden; pointer-events: none; visibility: hidden; } #stgr.go { visibility: visible; } #stgr i { position: absolute; top: -10%; height: 120%; left: -35%; width: 170%; transform: translateX(-125%) skewX(-16deg); } #stgr i:first-child { background: var(--c); } #stgr i:nth-child(2) { background: var(--bar, var(--accent)); } #stgr img { position: absolute; left: 50%; top: 50%; width: 330px; height: 330px; margin: -165px; opacity: 0; }
+#stgr.go i { animation: stgrA 1.02s cubic-bezier(.6,.05,.35,1) both; } #stgr.go i:nth-child(2) { animation-delay: .07s; animation-duration: .9s; } #stgr.go img { animation: stgrB .8s .14s ease-out both; }
+@keyframes stgrA { 0% { transform: translateX(-125%) skewX(-16deg); } 38%, 52% { transform: translateX(0) skewX(-16deg); } 100% { transform: translateX(125%) skewX(-16deg); } }
+@keyframes stgrB { 0% { opacity: 0; transform: scale(1.7); } 32%, 55% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateX(900px); } }
+#coldOpen.bye { gap: 10px; } #coldOpen.bye .co-title { font-size: 92px; } .co-lines .sgn { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 28px; width: 1640px; text-align: left; opacity: 1; animation: none; } .sgn section { opacity: 0; animation: coUp .7s ease-out both; padding: 34px 36px; border-radius: 16px; background: rgba(255,255,255,.07); } .sgn h3 { margin: 0 0 24px; font: 800 26px 'Inter', sans-serif; letter-spacing: .08em; color: #7fb2ff; } .sgn p { display: flex; align-items: center; gap: 16px; margin: 0 0 28px; font: 600 28px/1.3 'Inter', sans-serif; color: rgba(255,255,255,.82); } .sgn p b { display: block; font: 700 50px/1.05 'Barlow Condensed', sans-serif; color: #fff; } .sgn .ic { width: 92px; height: 92px; font-size: 76px; flex: none; } .sgn-hs { width: 170px; height: 170px; border-radius: 50%; object-fit: cover; object-position: top; background: var(--c); flex: none; }
 /* ---- the title game's field (built by the crew in a time-lapse, then it keeps score) */
 .ttl { height: 100%; display: flex; flex-direction: column; } #segBody:has(.ttl) { padding: 14px 26px 18px; } .ttl .bf-t { transition: opacity .6s; } .ttl .bf-t.out { opacity: .4; }
 .ttl-f { flex: 1; min-height: 0; position: relative; } .ttl-in .fv-ez::after { display: none; } .ttl-in { position: absolute; left: 0; top: 58px; width: 526px; transform: scale(2.2); transform-origin: 0 0; } .ttl-in .fv-sb, .ttl-in .fv-top, .ttl-in .fv-who, .ttl-in .fv-pts, .ttl-in .fv-nums, .ttl-in .fv-pin, .ttl-in .fv-red, .ttl-in .fv-los, .ttl-in .fv-fd, .ttl-in .fv-drive { display: none; }
@@ -1541,6 +1550,7 @@ html[data-lite] #tickerRun { will-change: auto; }
   </div>
   <div id="breaking"><div class="bg"></div><div class="stripes"></div><div class="box"><div class="kick"></div><div class="hd"></div><div class="bd"></div><div class="teams"></div><div class="meter"></div></div></div>
   <div id="bigFx"></div>
+  <div id="stgr" aria-hidden="true"><i></i><i></i><img alt=""></div>
   <div id="wipe"><div><div class="w1"></div><div class="w2"></div></div></div>
   <div id="champFx"></div>
   <div id="kickFx"></div>
@@ -1575,11 +1585,12 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-playoffs.js?v=2"></script>
 <script src="desk-bowl.js?v=2"></script>
 <script src="desk-story.js?v=3"></script>
+<script src="desk-day.js?v=1"></script>
 <script src="desk-analytics.js?v=6"></script>
 <script src="desk-stats.js?v=4"></script>
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=206"></script>
+<script src="desk.js?v=207"></script>
 </body>
 </html>
