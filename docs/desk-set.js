@@ -19,7 +19,7 @@
   const rng = (s) => () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
   let THREE, W, host, canvas, gl, scene, cam, raf = 0, running = false, held = false, still = false, forced = false, warm = false, night = true, sky = 'night', am = false; // (night: the lights are on, from dusk to dawn)
   let U = null, base = null, env = null, home = null, away = null, match = null, vibes = new Map(), curVibe = null, tier = 0, fansMesh, glints;
-  const CELE = 'desk-cele.js?v=2';
+  const CELE = 'desk-cele.js?v=3';
   const TIERS = [{ px: 2560, fans: 1 }, { px: 1920, fans: 1 }, { px: 1600, fans: 0.8 }, { px: 1280, fans: 0.6 }, { px: 1024, fans: 0.45 }, { px: 800, fans: 0.3 }];
 
   const script = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
@@ -456,7 +456,7 @@
   let title = null;
   async function dressTitle(o) {
     if (title) { scene.remove(title.g); title.free(); title = null; } if (!o.title || !window.DeskProps) return;
-    try { if (!window.DeskTitle) await script('desk-title.js?v=1'); if (!running || match !== o && (!match || match.title !== o.title || !same(match.home, o.home)) || title) return; title = DeskTitle.build(THREE, { night, sky, label: o.title, home: lit(o.home.color), away: lit((o.away || o.home).color), R, OV, FY, LOW, UP, AISLES }); scene.add(title.g); wasHidden = true; } catch (e) { console.warn('title', e); }
+    try { if (!window.DeskTitle) await script('desk-title.js?v=2'); if (!running || match !== o && (!match || match.title !== o.title || !same(match.home, o.home)) || title) return; title = DeskTitle.build(THREE, { night, sky, label: o.title, home: lit(o.home.color), away: lit((o.away || o.home).color), R, OV, FY, LOW, UP, AISLES }); scene.add(title.g); wasHidden = true; } catch (e) { console.warn('title', e); }
   }
 
   async function start(h, o = {}) {
