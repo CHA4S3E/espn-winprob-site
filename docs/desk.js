@@ -1288,7 +1288,7 @@
     const now = Date.now(), seenHead = new Set();
     const list = (bowlOn() && DeskBowl.ready ? DeskBowl.news(cur, bowlNamer(cur)).map((n) => Object.assign({}, n, { color: T(cur, n.tid).color })) : rundown.get(cur.id) || []).filter((r) => { const k = r.head; if (seenHead.has(k)) return false; seenHead.add(k); return true; })
       .map((r) => ({ r, score: (r.priority || 0) - (now - r.ts) / 3600000 }))
-      .sort((x, y) => y.score - x.score).slice(0, setOn() ? 4 : 5).map((x) => x.r).sort((x, y) => y.ts - x.ts);
+      .sort((x, y) => y.score - x.score).slice(0, setOn() ? ($('otherStudio').hidden ? 6 : 4) : 5).map((x) => x.r).sort((x, y) => y.ts - x.ts);
     $('rundownSub').textContent = shortName(cur);
     const rdHtml = list.length ? list.map((r, i) => `<div class="rd p${r.priority}${r.fresh && i === 0 ? ' new' : ''}"><i class="dot"${r.color ? ` style="background:${esc(r.color)}"` : ''}></i><div><b>${esc(r.head)}</b><span>${esc(r.body)}</span></div><time>${ago(r.ts)}</time></div>`).join('')
       : `<div class="rd"><i class="dot"></i><div><b>${voice(cur) === 'pro' ? 'QUIET ON THE WIRE' : 'NOTHING YET'}</b><span>${voice(cur) === 'pro' ? 'Headlines appear here as games move.' : 'We’ll holler when something happens.'}</span></div><time></time></div>`, rdKey = rdHtml + $('otherStudio').offsetHeight + document.body.classList.contains('rdoff'), rdSame = $('rundownList').shown === rdKey; if (!rdSame) { $('rundownList').innerHTML = rdHtml; $('rundownList').shown = rdKey; }
@@ -1912,11 +1912,12 @@
       const live = L.matchups.filter((m) => inPlay(L, m)), hw = L.matchups.some((m) => halfway(L, m));
       const top = L.matchups.reduce((b, m) => Math.max(b, m.hs, m.as), 0);
       const topTeam = L.matchups.map((m) => (m.hs >= m.as ? [m.home, m.hs] : [m.away, m.as])).sort((x, y) => y[1] - x[1])[0];
+      const fin = L.matchups.filter((m) => m.done).length, wait = L.matchups.filter((m) => !m.done && !begun(L, m)).length, tally = [live.length ? `${live.length} in progress` : '', fin ? `${fin} final` : '', wait ? `${wait} yet to start` : ''].filter(Boolean).join(', ') || `${L.matchups.length} matchups`; // (one that hasn't kicked off isn't over)
       const lines = top === 0 ? (voice(L) === 'pro' ? [`No points on the board yet in ${L.name} — here’s the slate before kickoff.`, `${L.matchups.length} matchups this week in ${L.name}. Nothing has started yet.`] : [`Everybody’s at zero! Here’s the lineup of games once things kick off.`, `Nobody has scored yet — here’s who’s playing who.`])
         : hw && !live.length ? [`Halfway in ${L.name}: Week ${L.matchups[0].leg.last} still to play, scores added together. ${T(L, topTeam[0]).name} have the most so far, ${fmt(top)}.`]
         : voice(L) === 'pro'
-        ? [`${live.length} matchups still live in ${L.name}. Top score so far: ${T(L, topTeam[0]).name}, ${fmt(top)}.`, `Around ${L.name}: ${L.matchups.length - live.length} final, ${live.length} in progress.`, `The high-water mark this week belongs to ${T(L, topTeam[0]).name} at ${fmt(top)}.`]
-        : [`Here’s everybody! ${T(L, topTeam[0]).name} have the high score with ${fmt(top)}.`, `${live.length} games still going, ${L.matchups.length - live.length} all wrapped up.`, `Check the board — who’s gonna be texting the group chat about this one?`];
+        ? [`${live.length === 1 ? 'One matchup' : live.length + ' matchups'} live in ${L.name}. Top score so far: ${T(L, topTeam[0]).name}, ${fmt(top)}.`, `Around ${L.name}: ${tally}.`, `The high-water mark this week belongs to ${T(L, topTeam[0]).name} at ${fmt(top)}.`]
+        : [`Here’s everybody! ${T(L, topTeam[0]).name} have the high score with ${fmt(top)}.`, `The count: ${tally}.`, `Check the board — who’s gonna be texting the group chat about this one?`];
       return { key: 'scoreboard', title: Lines.segmentTitle('scoreboard', voice(L), { L: L.name }), html, dur: 16000, line: lines[Math.floor(Math.random() * lines.length)] };
     },
     standings(L) {
@@ -3672,14 +3673,34 @@
   const SHOT_FOR = { bigfield: 'sky', leadwp: 'crowdN', leadwho: 'field', payoff: 'crowd', scoreboard: 'bowl', standings: 'high', bracket: 'high', nfl: 'high', champion: 'field' };
   let shotTurn = 0, houseTurn = 0, stillFor = 0, setAir = null, houseAt = 0, sinceHouse = 0; const houseSeen = new Map();
   const setTeam = (L, id) => { const t = T(L, id), t3 = T3(L, id), cut = window.Cine && Cine.ready && Cine.clipOf ? Cine.clipOf(t3, 'cutout') : null; return { id: `${L.id}:${id}`, name: t.name, color: t.color, alt: t.alt, logo: t.logoUrl || '', cut: cut || '' }; };
+  // The spotlight film: the visitors' stadium, the home team's stadium, then down inside it with the stands split between
+  // them. It's the live stadium, so it's their own building, their colors and tonight's sky, and it ends where the matchup
+  // screen begins. (Without the stadium, the clips made earlier.)
+  let filming = false, filmEnd = 0;
+  const filmOk = () => setOn() && DeskSet.on() && !DeskSet.calm() && !reduceMotion();
+  async function film(L, g, words) {
+    if (!filmOk() || filming) return false; const el = $('logo3d'), root = document.body, q = (c) => el.querySelector(c), H = T(L, g.home), A = T(L, g.away), m = g.m, sky = skyNow(), beg = m && (m.done || begun(L, m));
+    const sub = (id) => { const st = (L.standings || []).find((r) => r.id === id), n = m ? leftToPlay(L, id) : null, pts = m ? (id === m.home ? m.hs : m.as) : 0; return [st && st.rank ? `#${st.rank} seed` : '', beg ? `${fmt(pts)} points` : '', beg && !m.done && n ? `${n} still to play` : ''].filter(Boolean).join(' · '); };
+    const say3 = (html, small) => { const t = q('.l3-t'), box = q('.l3-text'); t.innerHTML = html; q('.l3-s').textContent = small || ''; t.style.fontSize = ''; for (let f = 112; f > 56 && t.offsetWidth > 1760; f -= 6) t.style.fontSize = f - 6 + 'px'; box.classList.remove('swap'); void box.offsetWidth; box.classList.add('swap'); };
+    const name = (t) => `<b style="--c:${esc(t.color)}">${esc(t.name)}</b>`, venue = (h, a) => DeskSet.game({ home: setTeam(L, h), away: a ? setTeam(L, a) : null, wp: a && m ? m.wp : a ? 50 : 100, hs: a && beg ? m.hs : null, as: a && beg ? m.as : null, sky: sky.sky, am: sky.am, warm: L.studio !== 'pro', arrive: a ? 'filmHigh' : 'filmGate' });
+    const go = async (h, a, want) => { await venue(h, a); if (DeskSet.at() !== want) DeskSet.shot(want, { cut: true }); };
+    filming = true; root.classList.add('film'); el.classList.add('show', 'live'); q('.l3-k').textContent = words.k; q('.l3-t').textContent = ''; q('.l3-s').textContent = ''; DeskSet.quiet(0); DeskSet.emblems(false); DeskSet.tense(false);
+    try {
+      await go(g.away, null, 'filmGate'); await sleep(350); say3(name(A), sub(g.away)); await sleep(4300);
+      q('.l3-text').classList.add('gone'); await sleep(200); await go(g.home, g.away, 'filmHigh'); q('.l3-t').textContent = q('.l3-s').textContent = ''; await sleep(350); q('.l3-text').classList.remove('gone'); say3(name(H), sub(g.home)); await sleep(4500);
+      DeskSet.shot('filmBowl', { mix: true }); DeskSet.hype(H.color, null); say3(`${name(H)} <i>vs</i> ${name(A)}`, words.end || ''); await sleep(4800);
+      setAir = { L: L.id, m: m ? m.id : null, t: m ? null : g.home };
+    } finally { filming = false; filmEnd = Date.now(); DeskSet.emblems(false); el.classList.remove('show', 'live'); q('.l3-text').classList.remove('swap', 'gone'); q('.l3-t').textContent = ''; q('.l3-t').style.fontSize = ''; q('.l3-s').textContent = ''; root.classList.remove('film'); if (currentSeg) setLayout(currentSeg); }
+    return true;
+  }
   function setScene(seg, animate) {
-    if (!setOn() || !cur) return; const L = cur, live = L.matchups.filter((m) => inPlay(L, m)), root = document.documentElement;
+    if (!setOn() || !cur || filming) return; const L = cur, live = L.matchups.filter((m) => inPlay(L, m)), root = document.documentElement;
     // the venue: the matchup on air's; a screen about one team, at theirs; anything else stays where it is
     let m = seg.matchup && seg.matchup.home != null && L.teams[seg.matchup.home] ? L.matchups.find((x) => x.id === seg.matchup.id) || (seg.matchup.away != null ? seg.matchup : null) : null, tid = !m && seg.teamId != null && L.teams[seg.teamId] ? seg.teamId : null;
     if (!m && !tid) { if (setAir && setAir.L === L.id) { if (setAir.m) m = L.matchups.find((x) => x.id === setAir.m) || null; else tid = setAir.t; } if (!m && !tid) m = live[0] || L.matchups.find((x) => isPlayoffM(L, x)) || L.matchups[0] || null; }
     if (!m && !tid) return; const moved = !setAir || setAir.L !== L.id || (m ? setAir.m !== m.id : setAir.t !== tid); setAir = { L: L.id, m: m ? m.id : null, t: tid };
     const beg = m && (m.done || begun(L, m)); DeskSet.game({ home: setTeam(L, m ? m.home : tid), away: m ? setTeam(L, m.away) : null, wp: m ? m.wp : 100, hs: beg ? m.hs : null, as: beg ? m.as : null, sky: skyNow().sky, am: skyNow().am, warm: L.studio !== 'pro' });
-    DeskSet.tense(!!seg.hold); DeskSet.emblems(seg.key === 'house'); if (!animate) return;
+    DeskSet.tense(!!seg.hold); DeskSet.emblems(seg.key === 'house'); if (!animate || Date.now() - filmEnd < 3000) return; // (straight out of the film, the camera's already where it should be)
     // The camera is mostly still. It goes somewhere for a story or a look at the house, and otherwise only every third
     // screen, so what you're reading isn't competing with it.
     // (the painted end zones and the scoreboard only when nothing's in front of them: half a name behind a card is clutter)
@@ -3971,7 +3992,7 @@
     const ids = br && br.final && br.final.a ? [br.final.a, br.final.b]
       : L.matchups.slice().sort((a, b) => drama(b) - drama(a)).slice(0, 2).flatMap((m) => [m.home, m.away]);
     const ts = ids.filter(Boolean).map((id) => T3(L, id));
-    if (window.Cine && Cine.ready && !PHONE) Cine.preload(ts); // set cinematics: start fetching the clips (phones: fetched when played)
+    if (window.Cine && Cine.ready && !PHONE && !filmOk()) Cine.preload(ts); // set cinematics: start fetching the clips (phones: fetched when played)
     const missing = ts.filter((t) => !(window.Cine && Cine.has('versus', [t])));
     if (missing.length && window.Logo3D && Logo3D.supported() && !Logo3D.preloadAll()) Logo3D.prepare(missing).catch(() => {});
   }
@@ -4003,6 +4024,7 @@
   }
   let lastBumper = 0;
   async function logoBumper(L, m, title) {
+    if (!busy && filmOk()) { busy = true; M.sting('handoff'); const pro = L.studio === 'pro', up = m.wp >= 50 ? m.home : m.away; try { return void await film(L, { home: m.home, away: m.away, m }, { k: title ? (pro ? 'The Championship' : 'The Big Game') : (pro ? 'Spotlight game' : 'The big one'), end: m.done ? 'Final' : `${T(L, up).name} ${pctText(Math.max(m.wp, 100 - m.wp))} to win` }); } finally { busy = false; } }
     const pairT = [T3(L, m.home), T3(L, m.away)];
     const cine = window.Cine && Cine.has('versus', pairT); // the pre-rendered set cinematics
     if (busy || (!cine && !(window.Logo3D && Logo3D.supported()))) return;
@@ -4029,6 +4051,11 @@
     champIntroAt.set(L.id, Date.now());
     busy = true; stopRecap();
     const a = T(L, br.final.a), b = T(L, br.final.b), pro = L.studio === 'pro';
+    if (filmOk()) { // (the title game gets the film too, with its own words)
+      const m = L.matchups.find((x) => (x.home === br.final.a && x.away === br.final.b) || (x.home === br.final.b && x.away === br.final.a)) || null, wks = br.final.weeks;
+      M.sting('champIntro'); say(pro ? `This is it. ${a.name} and ${b.name}, for the ${L.year} ${L.name} championship.` : `It all comes down to this: ${a.name} vs ${b.name} for the title!`);
+      try { lastBumper = Date.now(); if (await film(L, { home: m ? m.home : br.final.a, away: m ? m.away : br.final.b, m }, { k: `${L.name} ${L.year} · ${pro ? 'The Championship' : 'The Big Game'}`, end: wks.length > 1 ? `Weeks ${wks.join(' + ')}, scores added together` : 'One game for the title' })) return; } finally { busy = false; } busy = true;
+    }
     const fx = $('champFx');
     fx.innerHTML = `<div class="cf-beams"></div><div class="cf-k">${esc(L.name.toUpperCase())} · ${L.year}</div><div class="cf-title">${pro ? 'CHAMPIONSHIP' : 'THE BIG GAME'}</div>
       <div class="cf-teams"><div class="cf-t l" style="--c:${esc(a.color)}">${icon(a)}<b>${esc(a.name)}</b><small>#${br.seedOf.get(br.final.a)} seed</small></div><div class="cf-vs">VS</div><div class="cf-t r" style="--c:${esc(b.color)}">${icon(b)}<b>${esc(b.name)}</b><small>#${br.seedOf.get(br.final.b)} seed</small></div></div>
