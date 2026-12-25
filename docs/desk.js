@@ -1295,7 +1295,15 @@
     list.forEach((r) => { r.fresh = false; });
     // only whole items: drop the last ones that would be cut off at the bottom of the card
     const box = $('rundown').getBoundingClientRect(), items = [...$('rundownList').children];
-    if (!rdSame && box.height > 0) for (let i = items.length - 1; i > 0 && items[i].getBoundingClientRect().bottom > box.bottom - 2; i--) items[i].remove();
+    if (!rdSame && box.height > 0) {
+      const el = $('rundownList'), over = (x) => x.getBoundingClientRect().bottom > box.bottom - 8, cut = []; let n = items.length; el.style.removeProperty('--rx');
+      while (n > 1 && over(items[n - 1])) { n--; items[n].remove(); cut.unshift(items[n]); }
+      const long = list[0] && list[0].brief; if (n === 1 && cut.length && long) items[0].querySelector('span').textContent = long; // (a long story keeps to what it means for the teams, so others fit too)
+      if (n === 1 && cut.length) while (cut.length) { el.appendChild(cut[0]); if (over(cut[0])) { cut[0].remove(); break; } cut.shift(); n++; }
+      // room left under them: the next ones go in as headlines alone, then what's still spare is shared out between the lines
+      for (const x of cut) { x.classList.add('hl'); el.appendChild(x); if (over(x)) { x.remove(); break; } n++; }
+      const spare = box.bottom - 14 - items[n - 1].getBoundingClientRect().bottom; if (n > 1 && spare > 0) el.style.setProperty('--rx', Math.min(12, Math.floor(spare / n / 2)) + 'px');
+    }
     const other = leagues.find((L) => L !== cur && L.matchups.length && !(lock === 'auto' && sidelined(L)));
     // while our players are on the field, their drives take this card over (the other studio comes back once
     // they're off it); it holds the last drive for 90 s, so a timeout or a change of possession -- when the feed
@@ -3702,7 +3710,7 @@
     let m = seg.matchup && seg.matchup.home != null && L.teams[seg.matchup.home] ? L.matchups.find((x) => x.id === seg.matchup.id) || (seg.matchup.away != null ? seg.matchup : null) : null, tid = !m && seg.teamId != null && L.teams[seg.teamId] ? seg.teamId : null;
     if (!m && !tid) { if (setAir && setAir.L === L.id) { if (setAir.m) m = L.matchups.find((x) => x.id === setAir.m) || null; else tid = setAir.t; } if (!m && !tid) m = live[0] || L.matchups.find((x) => isPlayoffM(L, x)) || L.matchups[0] || null; }
     if (!m && !tid) return; const moved = !setAir || setAir.L !== L.id || (m ? setAir.m !== m.id : setAir.t !== tid); setAir = { L: L.id, m: m ? m.id : null, t: tid };
-    const beg = m && (m.done || begun(L, m)); DeskSet.game({ title: m ? titleOf(L, m.home, m.away) : '', final: !!(m && m.done), home: setTeam(L, m ? m.home : tid), away: m ? setTeam(L, m.away) : null, wp: m ? m.wp : 100, hs: beg ? m.hs : null, as: beg ? m.as : null, sky: skyNow().sky, am: skyNow().am, warm: L.studio !== 'pro' });
+    const beg = m && (m.done || begun(L, m)); sceneReady = DeskSet.game({ title: m ? titleOf(L, m.home, m.away) : '', final: !!(m && m.done), home: setTeam(L, m ? m.home : tid), away: m ? setTeam(L, m.away) : null, wp: m ? m.wp : 100, hs: beg ? m.hs : null, as: beg ? m.as : null, sky: skyNow().sky, am: skyNow().am, warm: L.studio !== 'pro' });
     DeskSet.tense(!!seg.hold); DeskSet.emblems(seg.key === 'house'); if (!animate || Date.now() - filmEnd < 3000) return; // (straight out of the film, the camera's already where it should be)
     // The camera is mostly still. It goes somewhere for a story or a look at the house, and otherwise only every third
     // screen, so what you're reading isn't competing with it.
@@ -3775,7 +3783,7 @@
       body.querySelectorAll('[data-roll]').forEach((el) => { const v = prev[el.dataset.roll], to = parseFloat(el.textContent); if (v != null && isFinite(to) && Math.abs(to - v) >= 0.05) { el.dataset.to = el.textContent; el.textContent = v.toFixed((el.textContent.split('.')[1] || '').length); } });
       setTimeout(() => { body.querySelectorAll('[data-to]').forEach((el) => { el.textContent = el.dataset.to; delete el.dataset.to; }); rollScores(body, prev); }, 1100);
     }
-    if (animate) { body.classList.remove('seg-in'); void body.offsetWidth; body.classList.add('seg-in'); sweep(); say(seg.line); }
+    if (animate) { document.body.classList.remove('held'); body.classList.remove('seg-in', 'wait'); void body.offsetWidth; body.classList.add('seg-in'); sweep(); say(seg.line); }
     // On a refresh, draw charts right away so the old one never blinks out for a frame.
     fitSegment(body);
     if (seg.after) { if (animate) requestAnimationFrame(() => seg.after(true)); else seg.after(false); }
@@ -3885,7 +3893,7 @@
       // Block finished: a commercial break now and then, then throw it over to the other studio.
       const hadAd = Math.random() < 0.6 && await commercialBreak();
       const other = lock === 'auto' ? leagues.find((L) => L !== cur && L.year && !sidelined(L)) : null;
-      if (other && await handoff(other, { fromAd: hadAd })) {
+      if (other && await handoff(other, { fromAd: hadAd, intro: true })) {
         // The new studio's first segment is already on screen and timed.
         if (phaseOf(cur) === 'championship') { clearTimeout(segTimer); await champIntro(cur); segStarted = Date.now(); segTimer = setTimeout(nextSegment, segDur); }
         return;
@@ -4281,7 +4289,7 @@
   async function champFinale(L, championId, quiet) {
     const br = bracketOf(L); if (!br) return;
     busy = true; stopRecap();
-    if (L !== cur && lock === 'auto') { busy = false; await handoff(L); busy = true; }
+    if (L !== cur && lock === 'auto') { busy = false; await handoff(L, { held: true }); busy = true; }
     const t = T(L, championId), f = br.final, pro = L.studio === 'pro';
     const opp = f ? T(L, f.winner === f.a ? f.b : f.a) : null;
     const ws = f ? (f.winner === f.a ? f.sa : f.sb) : null, ls = f ? (f.winner === f.a ? f.sb : f.sa) : null;
@@ -4356,12 +4364,14 @@
   }
 
   // ------------------------------------------------------------------ handoff
-  // Throw it over to the other studio. The wipe fully covers the screen from
-  // ~0.8s to ~1.8s of its 2.6s run; in that window the new studio is applied
-  // AND its first segment is put on screen, so the wipe uncovers the new
-  // studio already running -- never the previous studio's last screen (an ad,
-  // a chart) restyled for a moment. Returns true when it put a segment up
-  // (the caller then just times it; see nextSegment).
+  // Throw it over to the other studio. The wipe slides shut, everything changes behind it (the studio, the stadium, the
+  // first screen), and it only opens again once all of that is up, however long it takes -- so nothing half-changed, and
+  // no screen that's about to be replaced, is ever seen. opts.intro: the title game's intro goes first when it's due.
+  // opts.held: a story is about to play here, so the first screen waits for it to finish.
+  // Returns true when it put a segment up (the caller then just times it; see nextSegment).
+  let sceneReady = null; // (the stadium change under way, if there is one)
+  function reveal() { const body = $('segBody'); document.body.classList.remove('held'); body.classList.remove('wait', 'seg-in'); void body.offsetWidth; body.classList.add('seg-in'); sweep(); }
+  const introDue = (L) => { const br = phaseOf(L) === 'championship' ? bracketOf(L) : null; return !!(br && br.final && br.final.a && br.final.b) && Date.now() - (champIntroAt.get(L.id) || 0) >= 25 * 60 * 1000; };
   async function handoff(toL, opts) {
     if (!toL || toL === cur) return false;
     if (lock === 'auto' && sidelined(toL)) return false; // (its season's over and the other league is still playing)
@@ -4375,25 +4385,36 @@
     wipe.style.setProperty('--wipe-bg', toL.studio === 'pro' ? 'linear-gradient(90deg,#0a2a6b,#0a4bd6)' : 'linear-gradient(90deg,#3f8f4e,#f2b544)');
     wipe.querySelector('.w1').textContent = shortName(toL) + ' ' + showName(toL);
     wipe.querySelector('.w2').textContent = toL.studio === 'pro' ? 'Live from the studio' : 'Pull up a chair';
-    wipe.classList.remove('go'); void wipe.offsetWidth; wipe.classList.add('go');
+    wipe.classList.remove('go', 'off'); void wipe.offsetWidth; wipe.classList.add('go');
     M.sting('handoff');
     if (fromAd) say(line);
-    await sleep(1100); // fully covered from here (until ~1.8s)
-    stopRecap();
-    applyStudio(toL);
-    if (storyAired.has(toL.id)) storyTurn.set(toL.id, (storyTurn.get(toL.id) || 0) + 1); // (a return visit opens on the next story)
-    segPlan = planFor(toL); segIdx = 0;
-    let first = null;
-    while (!first && segIdx < segPlan.length) first = SEGMENTS[segPlan[segIdx++]](toL);
-    if (!first) first = { key: 'empty', title: 'Studio', html: `<div class="empty-seg">No games this week yet.</div>`, line: 'Stand by.', dur: 20000 };
-    showSegment(first, false); // drawn under the wipe; charts render in the same frame
-    clearTimeout(segTimer);
-    await sleep(550);
-    // Start its entrance while still covered (~1.65s), so it slides in as the
-    // wipe uncovers it instead of blinking out and back.
-    const body = $('segBody'); body.classList.remove('seg-in'); void body.offsetWidth; body.classList.add('seg-in'); sweep();
-    await sleep(950); // the wipe finishes sliding off
-    say(first.line);
+    await sleep(830); const shut = Date.now(), body = $('segBody'); // (covered from here on)
+    let first = null; const lift = async () => { await sleep(Math.max(0, 1000 - (Date.now() - shut))); wipe.classList.add('off'); wipe.classList.remove('go'); setTimeout(() => { if (!wipe.classList.contains('go')) wipe.classList.remove('off'); }, 900); };
+    const soon = (p, ms) => Promise.race([Promise.resolve(p).catch(() => {}), sleep(ms)]);
+    try {
+      stopRecap(); body.classList.add('wait'); body.classList.remove('seg-in');
+      applyStudio(toL);
+      if (storyAired.has(toL.id)) storyTurn.set(toL.id, (storyTurn.get(toL.id) || 0) + 1); // (a return visit opens on the next story)
+      segPlan = planFor(toL); segIdx = 0; clearTimeout(segTimer);
+      if (opts && opts.intro && introDue(toL)) {
+        document.body.classList.add('held'); const intro = champIntro(toL).catch((e) => console.warn('intro', e)), t0 = Date.now(); busy = true;
+        while (filming && !$('logo3d').querySelector('.l3-t').textContent && Date.now() - t0 < 4000) await sleep(60); // (its first stadium is up)
+        await lift(); await intro; busy = true;
+      }
+      while (!first && segIdx < segPlan.length) first = SEGMENTS[segPlan[segIdx++]](toL);
+      if (!first) first = { key: 'empty', title: 'Studio', html: `<div class="empty-seg">No games this week yet.</div>`, line: 'Stand by.', dur: 20000 };
+      sceneReady = null; setScene(first, true); scenePlaced = first; const ready = sceneReady;
+      showSegment(first, false); scenePlaced = null; renderSide(); // (charts draw in the same frame)
+      if (wipe.classList.contains('go')) {
+        await soon(ready, 5000); await sleep(ready ? 450 : 60); // (the stadium is built and its picture is back up)
+        await soon(new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), 400);
+        await lift();
+      }
+      if (opts && opts.held) { document.body.classList.add('held'); body.classList.remove('wait'); const t0 = Date.now(), iv = setInterval(() => { if (!document.body.classList.contains('held')) return clearInterval(iv); if (busy && Date.now() - t0 < 60000 || Date.now() - t0 < 1500) return; clearInterval(iv); reveal(); }, 120); }
+      else { await sleep(120); reveal(); }
+    } finally { if (wipe.classList.contains('go')) { wipe.classList.remove('go'); wipe.classList.add('off'); } if (!(opts && opts.held)) { document.body.classList.remove('held'); body.classList.remove('wait'); } }
+    await sleep(700); // the wipe finishes sliding off
+    if (!(opts && opts.held)) say(first.line);
     segStarted = Date.now(); segDur = first.dur || 15000;
     segTimer = setTimeout(nextSegment, segDur);
     busy = false;
@@ -4453,15 +4474,14 @@
   function newsWords(it, L, onlyLeague) {
     const pro = voice(L) === 'pro', tier = it.tier || 'league';
     const hits = (it.hits || []).filter((h) => !onlyLeague || h.L === onlyLeague);
-    const ctx = hits.slice(0, 3).map((h) => {
-      const m = h.L.matchups.find((x) => x.home === h.teamId || x.away === h.teamId);
-      const wp = m && m.wp != null ? Math.round(m.home === h.teamId ? m.wp : 100 - m.wp) : null;
-      return `${h.starter ? (pro ? 'starting for ' : 'starts for ') : 'on the bench for '}${T(h.L, h.teamId).name}${wp != null && h.starter && tier !== 'light' ? ` (${pctText(m.home === h.teamId ? m.wp : 100 - m.wp)} to win)` : ''}`;
-    });
-    const who = ctx.length ? ` ${hits[0].p.n} is ${ctx.join('; ')}${hits.length > 3 ? `, and ${hits.length - 3} more` : ''}.` : '';
-    const head = `${TIER_LABEL[tier][pro ? 0 : 1]}: ${it.head}`.toUpperCase().slice(0, 78);
+    const wpOf = (h) => { const m = h.L.matchups.find((x) => x.home === h.teamId || x.away === h.teamId); return m && m.wp != null && h.starter && tier !== 'light' ? ` (${pctText(m.home === h.teamId ? m.wp : 100 - m.wp)} to win)` : ''; };
+    // each player by name, with their own teams: "Mike Evans is on the bench for Raiderz, and Deebo Samuel is starting for ..."
+    const shown = hits.slice(0, 3), names = [...new Set(shown.map((h) => h.p.n))];
+    const ctx = names.map((n) => `${n} ${[true, false].map((st) => { const of = shown.filter((h) => h.p.n === n && !!h.starter === st); return of.length ? `${st ? (pro ? 'is starting for ' : 'starts for ') : 'is on the bench for '}${teamList(of.map((h) => T(h.L, h.teamId).name + wpOf(h)))}` : ''; }).filter(Boolean).join(' and ')}`);
+    const who = ctx.length ? ` ${ctx.length > 1 ? ctx.slice(0, -1).join(', ') + ', and ' + ctx[ctx.length - 1] : ctx[0]}.${hits.length > 3 ? ` ${hits.length - 3} more roster spot${hits.length === 4 ? ' is' : 's are'} affected.` : ''}` : '';
+    const full = `${TIER_LABEL[tier][pro ? 0 : 1]}: ${it.head}`.toUpperCase(), head = full.length > 78 ? full.slice(0, 77).replace(/[\s,;:.\-]+\S*$/, '') + '…' : full;
     const desc = (it.desc || it.head).replace(/\s+$/, '');
-    return { head, body: desc + who, line: (tier === 'light' ? (pro ? 'On a lighter note: ' : 'Fun one: ') : '') + desc + who, tier };
+    return { head, brief: who.trim(), body: desc + who, line: (tier === 'light' ? (pro ? 'On a lighter note: ' : 'Fun one: ') : '') + desc + who, tier };
   }
   function publishEvent(ev) {
     const L = ev.league;
@@ -4666,7 +4686,7 @@
     const v = voice(L);
     if (st.type === 'news' && st.newsItem) {
       const w = newsWords(st.newsItem, L, home);
-      if (others.length) { const o = ` Also on ${others.length} ${others.length === 1 ? 'team' : 'teams'} in the ${others[0].L.name}.`; w.body += o; w.line += o; }
+      if (others.length) { const many = new Set((st.newsItem.hits || []).map((h) => h.p.n)).size > 1, o = ` ${many ? 'It also affects' : 'Also on'} ${others.length} ${others.length === 1 ? 'team' : 'teams'} in the ${others[0].L.name}.`; w.body += o; w.line += o; if (w.brief) w.brief += o; }
       return w;
     }
     const WHERE = ims.length && new Set(ims.map((x) => x.L)).size > 1 ? 'both leagues' : `the ${(ims[0] || st.impacts[0]).L.name}`;
@@ -4687,7 +4707,7 @@
       const arr = rundown.get(L.id) || [], key = (st.pids || []).slice().sort().join(',');
       // the same player again within 15 minutes (a big play, then the touchdown): update that entry, don't stack three
       const dup = key ? arr.findIndex((x) => x.key === key && st.ts - x.ts < 15 * 60000) : -1; if (dup >= 0) arr.splice(dup, 1);
-      arr.unshift({ key, head: w.head, body: w.body, line: w.line, ts: st.ts, priority: st.priority, fresh: true, color: st.impacts.find((x) => x.L === L).team.color });
+      arr.unshift({ key, head: w.head, brief: w.brief, body: w.body, line: w.line, ts: st.ts, priority: st.priority, fresh: true, color: st.impacts.find((x) => x.L === L).team.color });
       rundown.set(L.id, arr.slice(0, 30));
     }
     const w0 = storyWords(st, st.leagues.includes(cur) ? cur : st.leagues[0]);
@@ -4723,7 +4743,7 @@
     busy = true;
     stopRecap();
     // One league: go to that studio. Both leagues: stay put; the board covers both.
-    if (st.leagues.length === 1 && st.leagues[0] !== cur && lock === 'auto') { busy = false; await handoff(st.leagues[0]); busy = true; }
+    if (st.leagues.length === 1 && st.leagues[0] !== cur && lock === 'auto') { busy = false; await handoff(st.leagues[0], { held: true }); busy = true; }
     const L = st.leagues.includes(cur) ? cur : st.leagues[0];
     const w = storyWords(st, L);
     if (!w) { busy = false; return; }
@@ -4772,7 +4792,7 @@
     busy = true;
     stopRecap();
     const L = ev.league;
-    if (L && L !== cur && lock === 'auto') { busy = false; await handoff(L); busy = true; }
+    if (L && L !== cur && lock === 'auto') { busy = false; await handoff(L, { held: true }); busy = true; }
     if (TD_FX_KINDS.has(ev.kind) && ev.team && await tdTakeover({ L, scorers: [{ teamId: ev.team.id, pts: ev.delta }], players: [{ name: ev.player, pid: ev.pid, pro: ev.pro, pos: ev.pos }], line: w.line, quick: L === cur && !!rxGame(L, [ev.team.id]), label: ev.kind === 'player_dst_score' ? (voice(L) === 'pro' ? 'DEFENSIVE SCORE' : 'PICK SIX!') : null })) {
       lastBreakingAt = Date.now(); if (L && ev.matchup) tdJust.set(L.id + '|' + ev.matchup.id, Date.now());
       const fl = await followFlip(L, ev.matchup ? [ev.matchup] : []); // (and the lead change it caused, right after)
