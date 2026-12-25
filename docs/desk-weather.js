@@ -1,0 +1,74 @@
+// desk-weather.js -- the real weather where each team's stadium stands, for the News Desk's set.
+//
+//   DeskWeather.of('Team Name')  ->  null, or
+//     { town, temp (F), kind: 'snow' | 'rain' | null, hard 0-1, cloud 0-1, fog 0-1, ground 0-1 (snow lying), wind (mph), from (deg), words }
+//   DeskWeather.start()             reads it now and every 15 minutes
+//
+// National Weather Service airport stations (no key): what they measured, not a forecast. A station can go quiet for
+// hours, or leave the sky out of a report, so each town has a few, nearest first. Snow on the ground, which stations
+// don't report, comes from Open-Meteo, which also stands in for a town with no fresh report at all.
+// Towns only: nothing here says where in a town anyone is.
+// To try a look: desk.html?wx=snow (or rain, storm, fog, cloudy, clear, flurries).
+(function () {
+  'use strict';
+  const TOWNS = {
+    branford: { town: 'Branford, CT', at: [41.28, -72.82], st: ['KHVN', 'KMMK'] },
+    boston: { town: 'Boston, MA', at: [42.36, -71.06], st: ['KBOS', 'KBED'] },
+    springfield: { town: 'Springfield, MA', at: [42.10, -72.59], st: ['KBAF', 'KCEF'] },
+    smithfield: { town: 'Smithfield, RI', at: [41.92, -71.55], st: ['KSFZ', 'KPVD'] },
+    dover: { town: 'Dover, NH', at: [43.20, -70.87], st: ['KPSM', 'KLWM', 'KCON', 'KMHT'] },
+    statecollege: { town: 'State College, PA', at: [40.79, -77.86], st: ['KUNV', 'KAOO', 'KIPT'] },
+  };
+  const HOME = { branford: ['Bababooey', 'Just End The Season', 'Lady and the Champs', 'The All-Star Aces', 'Branford Crabs', 'Gary and the Conquerors', "Jamie's Finest Team", 'The Oscar Dynasty', 'Joe Buck Yourself', 'Raiderz', 'Stony Creek Gunners', 'The Howling Hurricanes', 'Branford Blast', "Eff's Ball Saxs", "Megatron's Army", "Sasa's Stormtroopers"],
+    smithfield: ["Jason's Scary Team"], boston: ["Brittany's Ball Stealers"], dover: ['Little Jommy and the Jackasses', "Tina's Touchdown"], springfield: ["Abby's Aqua Army"], statecollege: ["Chase's Crusaders"] };
+  const norm = (n) => String(n || '').replace(/[\u2018\u2019]/g, "'").trim().toLowerCase(), where = new Map(); for (const k in HOME) for (const n of HOME[k]) where.set(norm(n), k);
+  const FRESH = 2.6 * 3600000, KEY = 'deskWx1', clamp = (x) => Math.max(0, Math.min(1, x)), num = (q) => (q && typeof q.value === 'number' ? q.value : null);
+  const SKYC = { CLR: 0, SKC: 0, NCD: 0, NSC: 0, FEW: 0.2, SCT: 0.42, BKN: 0.75, OVC: 1, VV: 1 };
+  let now = {}, timer = null;
+
+  // one station's report -> what the set needs. sky: false when the report left the sky out (then only the temperature is used)
+  function read(p) {
+    const t = Date.parse(p.timestamp); if (!(Date.now() - t < FRESH)) return null; const c = num(p.temperature), out = { t, temp: c == null ? null : Math.round(c * 9 / 5 + 32), wind: Math.round((num(p.windSpeed) || 0) / 1.609), from: num(p.windDirection) };
+    const layers = p.cloudLayers || [], pw = (p.presentWeather || []).filter((x) => x && x.weather && !/vicinity/.test(x.modifier || '')); out.sky = !!(layers.length || pw.length || p.textDescription); const vis = num(p.visibility);
+    out.cloud = layers.reduce((a, l) => Math.max(a, SKYC[l.amount] || 0), 0); out.fog = 0; out.kind = null; out.hard = 0;
+    const has = (re) => pw.find((x) => re.test(x.weather)), hard = (x) => (x.intensity === 'heavy' ? 1 : x.intensity === 'light' ? 0.35 : 0.65), sn = has(/snow|ice|hail|sleet/), rn = has(/rain|drizzle|thunder/);
+    if (sn) { out.kind = 'snow'; out.hard = hard(sn); } else if (rn) { out.kind = 'rain'; out.hard = /drizzle/.test(rn.weather) ? 0.2 : hard(rn); } if (out.kind) out.cloud = Math.max(out.cloud, 0.85);
+    if (has(/fog|mist|haze|smoke/) && vis != null) out.fog = clamp(1 - vis / 9000); return out;
+  }
+  // Open-Meteo's weather code, when no station has anything
+  function fromCode(c) {
+    const n = c.weather_code, o = { t: Date.now(), sky: true, temp: Math.round(c.temperature_2m), wind: Math.round(c.wind_speed_10m || 0), from: c.wind_direction_10m, cloud: clamp((c.cloud_cover || 0) / 100), fog: n === 45 || n === 48 ? 0.8 : 0, kind: null, hard: 0 };
+    if ((n >= 71 && n <= 77) || n === 85 || n === 86) { o.kind = 'snow'; o.hard = /^(71|77|85)$/.test(n) ? 0.35 : n === 73 ? 0.65 : 1; } else if (n >= 51) { o.kind = 'rain'; o.hard = n < 58 ? 0.2 : /^(61|66|80)$/.test(n) ? 0.35 : /^(63|81)$/.test(n) ? 0.65 : 1; } if (o.kind) o.cloud = Math.max(o.cloud, 0.85); return o;
+  }
+  const get = async (u) => { const c = new AbortController(), k = setTimeout(() => c.abort(), 12000); try { const r = await fetch(u, { signal: c.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); } finally { clearTimeout(k); } };
+  async function town(k) {
+    let got = null; for (const s of TOWNS[k].st) { let o = null; try { o = read((await get(`https://api.weather.gov/stations/${s}/observations/latest`)).properties); } catch (e) { /* (the next one) */ } if (!o) continue; if (!got) got = o; else Object.assign(got, { sky: o.sky, cloud: o.cloud, fog: o.fog, kind: o.kind, hard: o.hard }); if (got.sky) break; }
+    return got;
+  }
+  const words = (w) => [w.temp != null ? `${w.temp}\u00b0` : '', w.kind === 'snow' ? (w.hard < 0.5 ? 'light snow' : w.hard > 0.8 ? 'heavy snow' : 'snow') : w.kind === 'rain' ? (w.hard < 0.3 ? 'drizzle' : w.hard < 0.5 ? 'light rain' : w.hard > 0.8 ? 'heavy rain' : 'rain') : w.fog > 0.4 ? 'fog' : !w.sky ? '' : w.cloud > 0.9 ? 'cloudy' : w.cloud > 0.6 ? 'mostly cloudy' : w.cloud > 0.3 ? 'partly cloudy' : 'clear'].filter(Boolean).join(' ');
+  const done = (k, w) => Object.assign({ ground: 0 }, w, { town: TOWNS[k].town, words: words(w) });
+  let busy = false, deepAt = 0, deep = {};
+  async function load() {
+    if (busy) return; busy = true;
+    try {
+      const ks = Object.keys(TOWNS), got = await Promise.all(ks.map(town));
+      if (Date.now() - deepAt > 50 * 60000 || got.some((g) => !g || !g.sky)) try { // (once an hour will do for snow on the ground)
+        const r = await get(`https://api.open-meteo.com/v1/forecast?latitude=${ks.map((k) => TOWNS[k].at[0])}&longitude=${ks.map((k) => TOWNS[k].at[1])}&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,snow_depth&temperature_unit=fahrenheit&wind_speed_unit=mph`);
+        (Array.isArray(r) ? r : [r]).forEach((x, i) => { if (x && x.current && ks[i]) deep[ks[i]] = x.current; }); deepAt = Date.now();
+      } catch (e) { /* (no snow on the ground, then, unless it's falling) */ }
+      const next = {}; ks.forEach((k, i) => {
+        const d = Date.now() - deepAt < 2 * 3600000 ? deep[k] : null, live = d && Date.now() - deepAt < 20 * 60000; let w = got[i]; if (live && (!w || !w.sky)) { const o = fromCode(d); w = w ? Object.assign(o, { temp: w.temp == null ? o.temp : w.temp, wind: w.wind }) : o; }
+        if (!w) { if (now[k] && Date.now() - now[k].t < FRESH) next[k] = now[k]; return; }
+        const cm = d && typeof d.snow_depth === 'number' ? d.snow_depth * 100 : 0; w.ground = Math.max(cm < 0.5 ? 0 : clamp(0.35 + cm / 12), w.kind === 'snow' && (w.temp == null || w.temp <= 33) ? 0.3 + w.hard * 0.35 : 0); next[k] = done(k, w);
+      });
+      now = next; try { localStorage.setItem(KEY, JSON.stringify(now)); } catch (e) { /* (private window) */ }
+    } finally { busy = false; }
+  }
+  const TRY = { snow: { kind: 'snow', hard: 0.8, cloud: 1, ground: 0.95, temp: 27, wind: 12 }, flurries: { kind: 'snow', hard: 0.3, cloud: 0.85, ground: 0.4, temp: 31, wind: 6 }, rain: { kind: 'rain', hard: 0.6, cloud: 1, temp: 48, wind: 9 }, storm: { kind: 'rain', hard: 1, cloud: 1, temp: 61, wind: 28 }, fog: { fog: 0.85, cloud: 0.9, temp: 44, wind: 2 }, cloudy: { cloud: 1, temp: 41, wind: 8 }, clear: { cloud: 0, temp: 52, wind: 4 } };
+  function of(name) {
+    const k = where.get(norm(name)); if (!k) return null; const q = TRY[new URLSearchParams(location.search).get('wx')]; if (q) return done(k, Object.assign({ t: Date.now(), sky: true, cloud: 0, fog: 0, kind: null, hard: 0, from: 270 }, q));
+    const w = now[k]; return w && Date.now() - w.t < FRESH + 3600000 ? w : null;
+  }
+  function start() { if (timer) return; try { now = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { now = {}; } load(); timer = setInterval(() => { if (!document.hidden) load(); }, 15 * 60000); }
+  window.DeskWeather = { of, start, load, _read: read, _code: fromCode, _all: () => now, TRY };
+})();
