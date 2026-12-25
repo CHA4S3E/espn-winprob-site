@@ -438,7 +438,7 @@
     // (introductions: low on the grass, looking back at the tunnel)
     inL: { p: [-38.4, 7.9, 3], q: [-39.6, 8.5, -2], l: [-62, 8.4, 0], fov: 46, sec: 26 }, inR: { p: [38.4, 7.9, -3], q: [39.6, 8.5, 2], l: [62, 8.4, 0], fov: 46, sec: 26 },
     // (a commercial: down to the stage, round the product, close on its label, and back for the last word)
-    adIn: { p: [-46, 40, 66], q: [-15, 22, 44], l: [0, 9, 0], fov: 46, sec: 5 }, adTurn: { p: [-38, 12, 33], q: [5, 16, 44], l: [0, 7, 0], fov: 46, sec: 6 }, adNear: { p: [12, 15, 33], q: [-7, 16, 31], l: [0, 6.5, 0], fov: 46, sec: 6.5 }, adEnd: { p: [2, 13, 37], q: [0, 15, 43], l: [0, 8.5, 0], fov: 44, sec: 7 },
+    adIn: { p: [-46, 40, 66], q: [-17, 25, 52], l: [0, 9, 0], fov: 46, sec: 5 }, adTurn: { p: [-42, 14, 38], q: [8, 18, 53], l: [0, 9, 0], fov: 46, sec: 6 }, adNear: { p: [14, 16, 41], q: [-8, 17, 39], l: [0, 7.5, 0], fov: 48, sec: 6.5 }, adEnd: { p: [3, 16, 48], q: [0, 17, 53], l: [0, 8.5, 0], fov: 46, sec: 7 },
     trophy: { p: [-20, 13, 19], q: [4, 11, 25], l: [0, 15, 0], fov: 50, sec: 9 } };
   let shotName = 'blimp', shotAt = 0, fly = null, now = 0, last = 0, hypeV = 0, energyV = 0.35, tenseV = 0, tenseT = 0, waveT = -1, wpV = 0.5, emb = [], embOn = 0, embT = 0, quietV = 0, quietT = 0, inV = 0, fw = null, fwAt = -99;
   const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
