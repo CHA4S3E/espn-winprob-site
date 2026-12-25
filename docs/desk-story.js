@@ -9,8 +9,10 @@
 //          with points still to come), scored(id) (starters with points so far, most first: [{ n, pts }]), name(id), games (NFL games), pro(abbr), now }
 (function () {
   'use strict';
-  const f1 = (v) => Math.abs(Number(v) || 0).toFixed(1), pc = (v) => (v < 1 ? '<1%' : v > 99 ? '>99%' : Math.round(v) + '%');
+  const f1 = (v) => Math.abs(Number(v) || 0).toFixed(1), pc = (v) => (v <= 0 ? '0%' : v >= 100 ? '100%' : v < 1 ? '<1%' : v > 99 ? '>99%' : Math.round(v) + '%');
   const last = (n) => String(n || '').replace(/\s+(jr\.?|sr\.?|ii|iii|iv|v)$/i, '').split(' ').slice(1).join(' ') || String(n || '');
+  // the margin between two scores as they're shown, to one decimal (a hair's breadth keeps its real size)
+  const gapOf = (a, b) => { const d = Math.abs(a - b); return d < 0.95 ? d : Math.abs(Number(Number(a).toFixed(1)) - Number(Number(b).toFixed(1))); };
   // (a margin too small for one decimal keeps two: "0.0 apart" says nothing)
   const gapTxt = (v) => { const a = Math.abs(v); return a > 0 && a < 0.95 ? a.toFixed(2) : f1(a); };
 
@@ -50,14 +52,14 @@
     const seed = (id) => (po && ctx.seedOf ? ctx.seedOf(id) : null), N = ctx.name;
 
     if (base.state === 'ahead') {
-      const fav = m.pre >= 50 ? m.home : m.away, p = Math.max(m.pre, 100 - m.pre), tight = 1 - (p - 50) / 50, gap = Math.abs((m.hx || 0) - (m.ax || 0));
+      const fav = m.wp >= 50 ? m.home : m.away, p = Math.max(m.wp, 100 - m.wp), tight = 1 - (p - 50) / 50, gap = gapOf(m.hx || 0, m.ax || 0);
       return Object.assign(base, { kind: 'ahead', side: fav, headline: preview(m, ctx, po, fav, p, seed),
         sub: `${N(fav)} favored, ${pc(p)} to win${gap > 0 ? ` · projected ${gapTxt(gap)} apart` : ''}`, score: (8 + 14 * tight) * weight });
     }
 
     if (base.state === 'done') {
       if (Math.abs(m.hs - m.as) < 0.005) return Object.assign(base, { kind: 'tie', side: m.home, headline: 'It finished level', sub: `${N(m.home)} and ${N(m.away)}, ${f1(m.hs)} each`, score: 60 * weight });
-      const w = m.hs > m.as ? m.home : m.away, l = other(w), margin = Math.abs(m.hs - m.as);
+      const w = m.hs > m.as ? m.home : m.away, l = other(w), margin = gapOf(m.hs, m.as);
       // (the first week of a two-week round: nobody has won anything yet)
       if (po && ctx.toPlay) return Object.assign(base, { kind: 'half', side: w, loser: l, margin, half: true, headline: margin < 15 ? `Halfway, and ${gapTxt(margin)} apart` : `Halfway, and up ${f1(margin)}`, sub: `${N(w)} lead ${N(l)}, ${f1(scoreOf(w))}–${f1(scoreOf(l))}, with ${ctx.toPlay} to play`, score: 40 * weight });
       let low = { v: 100, t: 0, i: 0 }; s.forEach((p, i) => { const v = wpOf(w, p); if (v < low.v) low = { v, t: p.t, i }; });
@@ -78,7 +80,7 @@
     }
 
     // still being played
-    const lead = m.hs >= m.as ? m.home : m.away, fav = m.wp >= 50 ? m.home : m.away, gap = Math.abs(m.hs - m.as), close = 1 - Math.abs(m.wp - 50) / 50;
+    const lead = m.hs >= m.as ? m.home : m.away, fav = m.wp >= 50 ? m.home : m.away, gap = gapOf(m.hs, m.as), close = 1 - Math.abs(m.wp - 50) / 50;
     const lh = ctx.left(m.home), la = ctx.left(m.away), n = lh.length + la.length;
     const t0 = now - 20 * 60000, was = s.length ? (s.filter((p) => p.t <= t0).pop() || s[0]) : null, d = was ? m.wp - was.wp : 0, up = d >= 0 ? m.home : m.away, mins = was ? Math.max(1, Math.round((now - Math.max(was.t, t0)) / 60000)) : 0;
     const pf = m.pre >= 50 ? m.home : m.away, preFav = fav === m.home ? m.pre : 100 - m.pre, wpFav = Math.max(m.wp, 100 - m.wp), open = m.wp > 3 && m.wp < 97;
