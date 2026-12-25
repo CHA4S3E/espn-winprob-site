@@ -29,7 +29,8 @@ html[data-theme="light"][data-seasonal-theme="christmas"] { --fest-bg: radial-gr
     background: radial-gradient(ellipse at center, transparent 55%, var(--fest-vignette) 100%), var(--fest-bg), var(--bg); background-attachment: fixed; }
   html[data-seasonal-theme] body { background: transparent; }
   html[data-seasonal-theme="halloween"] body, html[data-seasonal-theme="thanksgiving"] body, html[data-seasonal-theme="christmas"] body { min-height: 100vh; }
-  html[data-seasonal-theme] .page-title, html[data-seasonal-theme] h1, html[data-seasonal-theme] h2 { font-family: var(--fest-font, var(--font-display)); }
+  /* (not on the News Desk, which keeps its own fonts: it's the page with data-studio) */
+  html[data-seasonal-theme]:not([data-studio]) .page-title, html[data-seasonal-theme]:not([data-studio]) h1, html[data-seasonal-theme]:not([data-studio]) h2 { font-family: var(--fest-font, var(--font-display)); }
   html[data-seasonal-theme="christmas"] .page-title { letter-spacing: 0; }
   #sl_canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: -1; pointer-events: none; }
   #sl_fx { --fog-color: rgba(108, 96, 132, 0.4); position: fixed; left: 0; right: 0; bottom: 0; pointer-events: none; z-index: -1; opacity: 0; transition: opacity 1.4s ease; height: 22vh; min-height: 140px; max-height: 260px; overflow: hidden; }

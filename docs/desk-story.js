@@ -6,11 +6,13 @@
 //
 //   DeskStory.rank(L, ctx) -> [{ m, state, kind, key, side, headline, sub, score, low, ... }] (best first)
 //   ctx: { inPlay(m), playoff(m) (true/false in a playoff round, null outside one), seedOf(id), next (the next round's name), toPlay ('Week 17' while a two-week round has a week to go), left(id) (starters
-//          with points still to come), name(id), games (NFL games), pro(abbr), now }
+//          with points still to come), scored(id) (starters with points so far, most first: [{ n, pts }]), name(id), games (NFL games), pro(abbr), now }
 (function () {
   'use strict';
-  const f1 = (v) => Math.abs(Number(v) || 0).toFixed(1), pc = (v) => (v < 1 ? '<1%' : v > 99 ? '>99%' : Math.round(v) + '%');
+  const f1 = (v) => Math.abs(Number(v) || 0).toFixed(1), pc = (v) => (v <= 0 ? '0%' : v >= 100 ? '100%' : v < 1 ? '<1%' : v > 99 ? '>99%' : Math.round(v) + '%');
   const last = (n) => String(n || '').replace(/\s+(jr\.?|sr\.?|ii|iii|iv|v)$/i, '').split(' ').slice(1).join(' ') || String(n || '');
+  // the margin between two scores as they're shown, to one decimal (a hair's breadth keeps its real size)
+  const gapOf = (a, b) => { const d = Math.abs(a - b); return d < 0.95 ? d : Math.abs(Number(Number(a).toFixed(1)) - Number(Number(b).toFixed(1))); };
   // (a margin too small for one decimal keeps two: "0.0 apart" says nothing)
   const gapTxt = (v) => { const a = Math.abs(v); return a > 0 && a < 0.95 ? a.toFixed(2) : f1(a); };
 
@@ -33,21 +35,31 @@
     return { t, hs: p.hs, as: p.as, wp: p.wp, home: late(hs), away: late(as) };
   }
 
+  // What a game is about before there's much of it: the seeds if they say something, what a playoff game is for, or
+  // just how close it looks
+  function preview(m, ctx, po, fav, p, seed) {
+    const sf = seed(fav), so = seed(fav === m.home ? m.away : m.home);
+    if (po && sf && so && sf > so && p >= 52) return `The ${sf} seed is favored over the ${so} seed`;
+    if (po && p < 65) return ctx.next ? `For a spot in the ${ctx.next}` : 'For the title';
+    return p < 55 ? 'Too close to call' : p < 65 ? 'This could go either way' : `${pc(100 - p)} chance of an upset`;
+  }
+
   function readGame(L, m, ctx) {
-    const s = m.series || [], po = ctx.playoff(m), weight = po === true ? 1.5 : po === false ? 0.7 : 1, now = ctx.now || Date.now();
+    const s = m.series || [], po = ctx.playoff(m), weight = po === true ? 2 : po === false ? 0.35 : 1, // (a playoff game outranks a consolation game in the same shape every time)
+      now = ctx.now || Date.now();
     const base = { m, po, state: m.done ? 'done' : ctx.inPlay(m) ? 'live' : 'ahead' };
     const other = (id) => (id === m.home ? m.away : m.home), scoreOf = (id) => (id === m.home ? m.hs : m.as), wpOf = (id, p) => (id === m.home ? p.wp : 100 - p.wp);
     const seed = (id) => (po && ctx.seedOf ? ctx.seedOf(id) : null), N = ctx.name;
 
     if (base.state === 'ahead') {
-      const fav = m.pre >= 50 ? m.home : m.away, p = Math.max(m.pre, 100 - m.pre), tight = 1 - (p - 50) / 50, gap = Math.abs((m.hx || 0) - (m.ax || 0));
-      return Object.assign(base, { kind: 'ahead', side: fav, headline: p < 55 ? 'Too close to call' : p < 65 ? 'This could go either way' : `${pc(100 - p)} chance of an upset`,
+      const fav = m.wp >= 50 ? m.home : m.away, p = Math.max(m.wp, 100 - m.wp), tight = 1 - (p - 50) / 50, gap = gapOf(m.hx || 0, m.ax || 0);
+      return Object.assign(base, { kind: 'ahead', side: fav, headline: preview(m, ctx, po, fav, p, seed),
         sub: `${N(fav)} favored, ${pc(p)} to win${gap > 0 ? ` · projected ${gapTxt(gap)} apart` : ''}`, score: (8 + 14 * tight) * weight });
     }
 
     if (base.state === 'done') {
       if (Math.abs(m.hs - m.as) < 0.005) return Object.assign(base, { kind: 'tie', side: m.home, headline: 'It finished level', sub: `${N(m.home)} and ${N(m.away)}, ${f1(m.hs)} each`, score: 60 * weight });
-      const w = m.hs > m.as ? m.home : m.away, l = other(w), margin = Math.abs(m.hs - m.as);
+      const w = m.hs > m.as ? m.home : m.away, l = other(w), margin = gapOf(m.hs, m.as);
       // (the first week of a two-week round: nobody has won anything yet)
       if (po && ctx.toPlay) return Object.assign(base, { kind: 'half', side: w, loser: l, margin, half: true, headline: margin < 15 ? `Halfway, and ${gapTxt(margin)} apart` : `Halfway, and up ${f1(margin)}`, sub: `${N(w)} lead ${N(l)}, ${f1(scoreOf(w))}–${f1(scoreOf(l))}, with ${ctx.toPlay} to play`, score: 40 * weight });
       let low = { v: 100, t: 0, i: 0 }; s.forEach((p, i) => { const v = wpOf(w, p); if (v < low.v) low = { v, t: p.t, i }; });
@@ -68,27 +80,38 @@
     }
 
     // still being played
-    const lead = m.hs >= m.as ? m.home : m.away, fav = m.wp >= 50 ? m.home : m.away, gap = Math.abs(m.hs - m.as), close = 1 - Math.abs(m.wp - 50) / 50;
+    const lead = m.hs >= m.as ? m.home : m.away, fav = m.wp >= 50 ? m.home : m.away, gap = gapOf(m.hs, m.as), close = 1 - Math.abs(m.wp - 50) / 50;
     const lh = ctx.left(m.home), la = ctx.left(m.away), n = lh.length + la.length;
     const t0 = now - 20 * 60000, was = s.length ? (s.filter((p) => p.t <= t0).pop() || s[0]) : null, d = was ? m.wp - was.wp : 0, up = d >= 0 ? m.home : m.away, mins = was ? Math.max(1, Math.round((now - Math.max(was.t, t0)) / 60000)) : 0;
     const pf = m.pre >= 50 ? m.home : m.away, preFav = fav === m.home ? m.pre : 100 - m.pre, wpFav = Math.max(m.wp, 100 - m.wp), open = m.wp > 3 && m.wp < 97;
     let low = { v: 100, t: 0, i: 0 }; s.forEach((p, i) => { const v = wpOf(fav, p); if (v < low.v) low = { v, t: p.t, i }; });
+    // How much of it has been played, by points: a close score or a jump in the odds means little with nearly everyone
+    // still to come, and everything at the end. Until a quarter is in, the story is the matchup, or whoever's gone off.
+    const total = (m.hx || 0) + (m.ax || 0), played = total > 0 ? Math.max(0, Math.min(1, (m.hs + m.as) / total)) : n ? 0 : 1, ripe = 0.25 + 0.75 * Math.min(1, played / 0.6), early = played < 0.25 && n > 3;
+    if (early) {
+      const hot = [m.home, m.away].flatMap((id) => (ctx.scored ? ctx.scored(id) : []).slice(0, 1).map((x) => ({ id, n: x.n, pts: x.pts }))).sort((a, b) => b.pts - a.pts)[0];
+      const big = hot && hot.pts >= 15 ? { kind: 'hot', v: 8 + hot.pts * 0.5, side: hot.id, h: `${last(hot.n)} has ${f1(hot.pts)} already` } : null, sw = open && Math.abs(d) >= 15 && was.hs + was.as !== m.hs + m.as ? 6 : 0;
+      const e = big || { kind: 'early', v: 6 + close * 8, side: fav, h: preview(m, ctx, po, fav, wpFav, seed) };
+      return Object.assign(base, { kind: e.kind, side: e.side, headline: e.h, low, n, delta: d, played, sub: `${N(fav)} ${pc(wpFav)} to win · ${N(m.home)} ${lh.length} left, ${N(m.away)} ${la.length} left`, score: (e.v + sw) * weight });
+    }
     const who = lh.concat(la), parts = [
       open && n <= 3 && n > 0 && close >= 0.2 && gap <= 30 && { kind: 'finish', v: 45 + close * 35, side: fav, h: `${gapTxt(gap)} apart, ${n === 1 ? `only ${last(who[0].n)} left` : `${n} players left`}` },
-      open && Math.abs(d) >= 12 && was.hs + was.as !== m.hs + m.as && { kind: 'swing', v: 14 + Math.abs(d) * 1.3, side: up, h: `+${Math.round(Math.abs(d))}% for ${N(up)} in ${mins} minute${mins === 1 ? '' : 's'}` },
-      open && fav !== pf && preFav <= 42 && wpFav >= 58 && { kind: 'upset', v: 16 + (wpFav - preFav) * 0.4, side: fav, h: `Started at ${pc(preFav)}. Now ${pc(wpFav)}.` },
-      open && low.v <= 20 && wpFav >= 50 && { kind: 'rally', v: 20 + (wpFav - low.v) * 0.35, side: fav, h: `From ${pc(low.v)} to ${pc(wpFav)}` },
-      open && close >= 0.6 && { kind: 'tight', v: 12 + close * 24 * (n <= 6 ? 1.3 : 1), side: fav, h: gap < 0.005 ? 'Dead level' : gap <= 8 ? `Only ${gapTxt(gap)} points in it` : 'Still anyone’s game' },
+      open && Math.abs(d) >= 12 && was.hs + was.as !== m.hs + m.as && { kind: 'swing', v: (14 + Math.abs(d) * 1.3) * ripe, side: up, h: `+${Math.round(Math.abs(d))}% for ${N(up)} in ${mins} minute${mins === 1 ? '' : 's'}` },
+      open && fav !== pf && preFav <= 42 && wpFav >= 58 && { kind: 'upset', v: (16 + (wpFav - preFav) * 0.4) * ripe, side: fav, h: `Started at ${pc(preFav)}. Now ${pc(wpFav)}.` },
+      open && low.v <= 20 && wpFav >= 50 && { kind: 'rally', v: (20 + (wpFav - low.v) * 0.35) * ripe, side: fav, h: `From ${pc(low.v)} to ${pc(wpFav)}` },
+      open && close >= 0.6 && { kind: 'tight', v: (12 + close * 24 * (n <= 6 ? 1.3 : 1)) * ripe, side: fav, h: gap < 0.005 ? 'Dead level' : gap <= 8 ? `Only ${gapTxt(gap)} points in it` : 'Still anyone’s game' },
     ].filter(Boolean).sort((a, b) => b.v - a.v);
     const top = parts[0] || (open && fav !== lead && gap > 0 ? { kind: 'chase', v: 10 + close * 16, side: fav, h: `Down ${gapTxt(gap)}, but favored` } : open ? { kind: 'lead', v: 6 + close * 14, side: lead, h: `${N(lead)} lead by ${gapTxt(gap)}` } : { kind: 'lock', v: 3, side: fav, h: `${N(fav)} in control` });
-    return Object.assign(base, { kind: top.kind, side: top.side, headline: top.h, low, n, delta: d, sub: `${N(fav)} ${pc(wpFav)} to win · ${N(m.home)} ${lh.length} left, ${N(m.away)} ${la.length} left`,
+    return Object.assign(base, { kind: top.kind, side: top.side, headline: top.h, low, n, delta: d, played, sub: `${N(fav)} ${pc(wpFav)} to win · ${N(m.home)} ${lh.length} left, ${N(m.away)} ${la.length} left`,
       score: (top.v + parts.slice(1).reduce((t, p) => t + p.v * 0.3, 0)) * weight });
   }
 
   function rank(L, ctx) {
     const all = (L.matchups || []).map((m) => { const r = readGame(L, m, ctx); r.key = `${m.id}|${r.state}|${r.kind}|${r.side}`; return r; });
-    // while a game is still in doubt, what's finished steps back, and so does what hasn't started
-    if (all.some((r) => r.state === 'live' && r.kind !== 'lock')) for (const r of all) if (r.state !== 'live') r.score *= 0.45;
+    // while a game is still in doubt, what's finished steps back, and so does what hasn't started -- but not a playoff
+    // game for a consolation one, or for one that's barely begun
+    const hot = all.filter((r) => r.state === 'live' && r.kind !== 'lock' && r.kind !== 'early'), lvl = (r) => (r.po === false ? 0 : 1);
+    if (hot.length) { const top = Math.max(...hot.map(lvl)); for (const r of all) if (r.state !== 'live') r.score *= lvl(r) > top ? 0.7 : 0.45; }
     return all.filter((r) => r.state !== 'ahead' || r.m.pre != null).sort((a, b) => b.score - a.score);
   }
 
