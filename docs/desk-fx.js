@@ -202,6 +202,8 @@
   window.DeskFx = {
     weather,
     holidayTag: (studio) => { const h = HOLIDAY[theme()]; return h ? h.tag[studio === 'casual' ? 'casual' : 'pro'] : ''; },
+    // what the stadiums are dressed for: the holiday in its own week, and the season the rest of the month
+    party: () => { const th = theme(), d = decor(); if (HOLIDAY[th]) return { kind: th.replace(/-.*/, ''), big: true }; return d === 'winter' ? { kind: 'christmas', big: false } : d === 'autumn' ? { kind: 'autumn', big: false } : null; },
     holiday: theme, applyHoliday, wake, resize, refreshResult, onOnline: null, onHoliday: null,
   };
   applyHoliday(); wake();

@@ -649,10 +649,35 @@
       casual: [['Tissues for {B}', 'Extra soft for extra losses.', '{A} are winning by {M}. {B}, these are for you.', 'One box may not be enough.']],
     },
   };
+  // For the holiday's own week, on top of the rest
+  const HOLIDAY_ADS = {
+    christmas: {
+      pro: [['Regift™ Wrapping Co.', 'Somebody else’s problem, beautifully wrapped.', 'Got {P} in a trade and regret it? We wrap him so well {A} won’t notice until kickoff.', 'No returns after Tuesday night waivers.'],
+            ['Nice List Auditors', 'We check it twice. Then we check the bench.', '{B} made the list. {A} started a player on bye. We are still reviewing.', 'Decisions of the North Pole are final.'],
+            ['Cold Streak Cocoa', 'For when your lineup’s gone cold.', '{A} drinks it by the bucket. Marshmallows not projected to score.', 'Contents hotter than your running backs.']],
+      casual: [['Stocking Stuffer Sleepers', 'Tiny gifts. Huge upside. Probably.', '{A} asked for a running back. {A} is getting socks.', 'Socks may outscore your flex.'],
+               ['Snow Day Cocoa', 'Best served with a fourth-quarter lead.', '{B} is sipping it in first place. {A} spilled theirs.', 'Do not pour on the group chat.'],
+               ['The Nice List Gift Shop', 'Something for everyone. Even {A}.', 'This year’s best seller: a card that says "there’s always next season".', 'Gift receipt strongly recommended.']],
+    },
+    halloween: {
+      pro: [['Haunted Lineup Candy Co.', 'Scarier than your flex spot.', '{A} left the good candy on the bench again.', 'May contain traces of regret.']],
+      casual: [['Trick or Treat Candy Co.', 'Full-size bars only. We’re not monsters.', '{A} came to the door dressed as a playoff team. Great costume!', 'Candy cannot be used as a waiver bid.']],
+    },
+    thanksgiving: {
+      pro: [['Leftover Gravy Works', 'Good for three more days. Like that lead.', '{B} went back for seconds. {A} is still waiting on a first.', 'Do not serve near the remote.']],
+      casual: [['Grateful Pie Co.', 'A slice for everybody. Two for the winner.', '{A} is thankful for the bye week. That’s it. That’s the list.', 'Whipped cream is not a personality. Ask {B}.']],
+    },
+    coldsnap: {
+      pro: [['Cold Streak Cocoa', 'For when your lineup’s gone cold.', '{A} drinks it by the bucket. Marshmallows not projected to score.', 'Contents hotter than your running backs.']],
+      casual: [['Snow Shovel & Cocoa Combo', 'Dig yourself out of last place.', '{A} bought two.', 'Shovel does not remove losses.']],
+    },
+  };
   const adOrder = { pro: [], casual: [] };
   const storyOrder = new Map();
   function commercial(voice, vars, story) {
     const v0 = voice === 'casual' ? 'casual' : 'pro';
+    const hd = !story && vars && vars.holiday && HOLIDAY_ADS[vars.holiday] && HOLIDAY_ADS[vars.holiday][v0];
+    if (hd) { const key = vars.holiday + v0; let ord = storyOrder.get(key); if (!ord || !ord.length) { ord = hd.map((_, i) => i).sort(() => Math.random() - 0.5); storyOrder.set(key, ord); } const [brand, tag, body, fine] = hd[ord.pop()].map((q) => fill(q, vars)); return { brand, tag, body, fine }; }
     const st = story && STORY_ADS[story] && (STORY_ADS[story][v0] || STORY_ADS[story].pro);
     if (st && st.length) {
       const key = story + v0; let ord = storyOrder.get(key); if (!ord || !ord.length) { ord = st.map((_, i) => i).sort(() => Math.random() - 0.5); storyOrder.set(key, ord); }
