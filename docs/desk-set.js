@@ -336,7 +336,9 @@
     bowl: { p: [-8, 80, 58], q: [12, 72, 60], l: [0, 6, -8], fov: 58 }, high: { p: [34, 196, 196], q: [-34, 184, 204], l: [0, 8, 6], fov: 42, out: 1 },
     blimp: { p: [96, 138, 262], q: [-30, 118, 268], l: [0, 24, 0], fov: 40, out: 1 }, gate: { p: [-60, 17, 208], q: [34, 24, 186], l: [0, 42, 40], fov: 46, out: 1 }, orbit: { p: [-150, 122, 246], q: [-108, 110, 266], l: [0, 26, 0], fov: 40, out: 1 },
     // (the spotlight film's three: one real camera move each, all the way through in `sec`, easing to a stop)
-    filmGate: { p: [-60, 13, 207], q: [22, 25, 182], l: [0, 42, 40], fov: 46, out: 1, sec: 5 }, filmHigh: { p: [-150, 136, 262], q: [34, 104, 226], l: [0, 20, 0], fov: 42, out: 1, sec: 5.2 }, filmBowl: { p: [-26, 84, 60], q: [8, 62, 54], l: [0, 6, -8], fov: 58, sec: 6 } };
+    filmGate: { p: [-60, 13, 207], q: [22, 25, 182], l: [0, 42, 40], fov: 46, out: 1, sec: 5 }, filmHigh: { p: [-150, 136, 262], q: [34, 104, 226], l: [0, 20, 0], fov: 42, out: 1, sec: 5.2 }, filmBowl: { p: [-26, 84, 60], q: [8, 62, 54], l: [0, 6, -8], fov: 58, sec: 6 },
+    // (a touchdown: the end zone it was scored in, high enough in the picture that the banner sits under it)
+    tdL: { p: [-13, 25, 15], q: [-17, 20, -7], l: [-55, 10, 0], fov: 50, sec: 9 }, tdR: { p: [13, 25, -15], q: [17, 20, 7], l: [55, 10, 0], fov: 50, sec: 9 } };
   let shotName = 'blimp', shotAt = 0, fly = null, now = 0, last = 0, hypeV = 0, energyV = 0.35, tenseV = 0, tenseT = 0, waveT = -1, wpV = 0.5, emb = [], embOn = 0, embT = 0, quietV = 0, quietT = 0, inV = 0, fw = null, fwAt = -99;
   const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
   function pose(name, t) { const s = SHOTS[name], k = s.sec ? 1 - Math.pow(1 - clamp(t / s.sec), 1.7) : 1 - Math.exp(-t * t / (t + 4) / 45), u = still ? 0 : k, p = v3(s.p).lerp(v3(s.q), u), l = v3(s.l); if (!still && quietV < 1) { const a = 1 - quietV; p.x += Math.sin(t * 0.08) * 0.7 * a; p.y += Math.sin(t * 0.1) * 0.3 * a; } return { p, l, fov: s.fov }; }
@@ -385,6 +387,7 @@
     // the two logos over midfield: about a seventh of the picture's height from wherever the camera is, and only once it has
     // settled (flying in, it passed right by them and they filled the screen)
     embOn += ((embT && !fly ? 1 : 0) - embOn) * (1 - Math.exp(-d * (embT && !fly ? 1.6 : 6))); { const far = cam.position.length(), S0 = clamp(far * Math.tan(cam.fov * Math.PI / 360) * 0.3, 8, 34); for (const [i, s] of emb.entries()) { const S = S0 * smooth(clamp(embOn)), ar = s.userData.ar || 1, k = ar > 1 ? 1 / ar : 1; s.visible = embOn > 0.02 && !!s.material.map; s.scale.set(S * ar * k, S * k, 1); s.position.set(0, 7 + S0 * 0.62 + Math.sin(now * 0.9 + i * 2) * 0.03 * S0, 0).addScaledVector(U_R.set(1, 0, 0).applyQuaternion(cam.quaternion), (i ? 1 : -1) * S0 * 0.72); } }
+    if (cele) { const t = now - cele.t0; if (t > cele.dur) endCele(); else cele.tick(Math.max(0, t)); }
     if (fw) { const t = now - fwAt; for (const [i, f] of fw.entries()) f(t < 0 || t > 6.5 + i * 0.4 ? -1 : t - i * 0.4); }
   }
 
@@ -410,10 +413,20 @@
   // it with fireworks. The camera never shakes and nothing strobes.)
   function hype(color, side, big) { if (!running) return; hypeV = 1; U.uSide.value = side == null ? -1 : side; if (big) { env.cf.geometry.setDrawRange(0, big === 'win' ? 2600 : 700); env.cfU.c.value.copy(lit(color)); env.cfU.t0.value = still ? -99 : now; } if (big === 'win' && !still) { if (!fw) fw = [0, 1, 2, 3].map((k) => W.makeFirework(THREE, scene, { x: (k - 1.5) * 62, y: R * (1.05 + (k % 2) * 0.22), z: -46 + (k % 2) * 60, y0: R * 0.4, rad: 36, N: 130, size: 4.2, color: ['#ffffff', '#ffd76a', '#ffffff', '#ffd76a'][k], period: 3.1, phase: 0, seed: 11 + k * 5, light: 0 })); fwAt = now; } }
 
+  // A touchdown, in the end zone of the team that scored it (side 1: the home team's, 0: the visitors'). desk-cele.js has
+  // what each team does; it runs once and clears itself away. False: there's nothing to show it with.
+  let cele = null;
+  function endCele() { if (!cele) return; scene.remove(cele.g); cele.free(); cele = null; }
+  async function celebrate(team, side) {
+    if (!running || still || !team || !window.DeskProps) return false; try { if (!window.DeskCele) await script('desk-cele.js?v=1'); } catch (e) { return false; } if (!running) return false; endCele();
+    try { const c = DeskCele.build(THREE, DeskCele.kitOf(team.name), { col: lit(team.color), night, uPx: U.uPx }); c.g.position.set(side ? -55 : 55, FY, 0); c.g.rotation.y = side ? 0 : Math.PI; c.tick(0.5); scene.add(c.g); gl.compile(scene, cam); c.tick(0); c.t0 = now + 0.05; cele = c; } catch (e) { console.warn('celebration', e); endCele(); return false; }
+    wasHidden = true; hype(team.color, side, false); return true; // (wasHidden: the moment it takes to build isn't a slow frame)
+  }
+
   async function start(h, o = {}) {
     if (running) return true; host = h; forced = !!o.force; still = !!o.still; if (o.aa != null) aa = o.aa;
     try { const c = document.createElement('canvas'), g = c.getContext('webgl2'); if (!g) return false; const d = g.getExtension('WEBGL_debug_renderer_info'), n = d ? String(g.getParameter(d.UNMASKED_RENDERER_WEBGL)) : ''; const lose = g.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); if (!forced && /swiftshader|llvmpipe|software|basic render/i.test(n)) return false; if (/intel.*(hd|uhd) graphics|mali|adreno [1-6]/i.test(n)) tier = 2; } catch (e) { return false; }
-    try { THREE = await import('three'); if (!window.DeskWorld || !DeskWorld.parts) await script('desk-world.js?v=4'); W = DeskWorld.parts; /* the props outside, modeled for close up; without them, the simple ones */ try { if (!window.DeskProps) await script('desk-props.js?v=1'); } catch (e) { } /* the painted end zones; without them, plain ones */ try { if (!window.EndZones) await script('desk-ez.js?v=1'); await EndZones.fonts(); } catch (e) { } if (document.fonts && document.fonts.load) await Promise.race([document.fonts.load(HEAD(40)), new Promise((r) => setTimeout(r, 1500))]); } catch (e) { return false; }
+    try { THREE = await import('three'); if (!window.DeskWorld || !DeskWorld.parts) await script('desk-world.js?v=4'); W = DeskWorld.parts; /* the props outside, modeled for close up; without them, the simple ones */ try { if (!window.DeskProps) await script('desk-props.js?v=2'); } catch (e) { } /* the painted end zones; without them, plain ones */ try { if (!window.EndZones) await script('desk-ez.js?v=1'); await EndZones.fonts(); } catch (e) { } if (document.fonts && document.fonts.load) await Promise.race([document.fonts.load(HEAD(40)), new Promise((r) => setTimeout(r, 1500))]); } catch (e) { return false; }
     if (o.tier != null) tier = o.tier;
     U = { uT: { value: 0 }, uWp: { value: 0.5 }, uHype: { value: 0 }, uSide: { value: -1 }, uWave: { value: -1 }, uTense: { value: 0 }, uEnergy: { value: 0.3 }, uPx: { value: 900 }, uAway: { value: 1 }, uA: { value: new THREE.Color('#2f6bff') }, uB: { value: new THREE.Color('#ff6a2a') }, uSky: { value: new THREE.Color() }, uSun: { value: new THREE.Color() } };
     canvas = document.createElement('canvas'); canvas.id = 'setCv'; canvas.setAttribute('aria-hidden', 'true'); host.prepend(canvas);
@@ -425,9 +438,9 @@
   }
   function stop(gone) { if (!running) return; running = false; cancelAnimationFrame(raf); removeEventListener('resize', size); if (canvas) canvas.remove(); if (ghost) ghost.remove(); eye = null; try { gl.dispose(); if (gone !== 'lost') gl.forceContextLoss(); } catch (e) { /* already gone */ }
     // (nothing carried over: it can be started again from scratch, and is when the browser took its canvas away)
-    match = home = away = curVibe = fly = fw = post = null; vibes.clear(); embOn = embT = 0; game.tk = (game.tk || 0) + 1; slow = seen = 0; for (const k of Object.keys(surf)) delete surf[k]; fwAt = -99; if (gone && API.onstop) API.onstop(gone); }
+    if (cele) cele.free(); cele = null; match = home = away = curVibe = fly = fw = post = null; vibes.clear(); embOn = embT = 0; game.tk = (game.tk || 0) + 1; slow = seen = 0; for (const k of Object.keys(surf)) delete surf[k]; fwAt = -99; if (gone && API.onstop) API.onstop(gone); }
 
-  const API = { start, stop, game, shot, hype, size, energy: (e) => { energyV = clamp(e); }, tense: (b) => { tenseT = b ? 1 : 0; }, emblems: (b) => { embT = b ? 1 : 0; }, quiet: (k) => { quietT = clamp(k); }, wave: () => { if (running) waveT = 0; }, hold: (b) => { held = !!b; }, on: () => running, venue: () => (home ? home.name + ' ' + Math.round(match.wp) : ''), at: () => shotName, isOut: (n) => !!(SHOTS[n] && SHOTS[n].out),
+  const API = { start, stop, game, shot, hype, celebrate, size, energy: (e) => { energyV = clamp(e); }, tense: (b) => { tenseT = b ? 1 : 0; }, emblems: (b) => { embT = b ? 1 : 0; }, quiet: (k) => { quietT = clamp(k); }, wave: () => { if (running) waveT = 0; }, hold: (b) => { held = !!b; }, on: () => running, venue: () => (home ? home.name + ' ' + Math.round(match.wp) : ''), at: () => shotName, isOut: (n) => !!(SHOTS[n] && SHOTS[n].out),
     weather: (k) => { if (!running) return; env.wx.visible = k === 'snow' || k === 'rain'; env.wxU.k.value = k === 'rain' ? 2 : 1; }, stats: () => ({ tier, fans: fansMesh && fansMesh.fans.geometry.instanceCount, tris: gl && gl.info.render.triangles, calls: gl && gl.info.render.calls }),
     // (tests: jump the clock and draw one frame)
     peek: () => ({ THREE, scene, cam, SHOTS, R, OV, vibe: curVibe, now: () => now, fly: () => fly }),

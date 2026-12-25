@@ -52,10 +52,15 @@
     part(x = 0, y = 0, z = 0, ry = 0) { const p = new Part(); p.g.position.set(x, y, z); p.g.rotation.y = ry; this.g.add(p.g); this.kids.push(p); return p; }
     done() { for (const [m, gs] of this.by) { const me = new THREE.Mesh(merge(gs), m); me.castShadow = !m.userData.glow; me.receiveShadow = true; this.g.add(me); } this.by.clear(); this.kids.forEach((k) => k.done()); return this.g; } }
 
-  function build(three, kit, c) {
-    THREE = three; if (!KITS[kit]) return null; const night = c.night, ticks = [], mats = new Map();
+  // the materials and helpers the pieces are made with
+  function tools(three, seed, c) {
+    THREE = three; const night = c.night, ticks = [], mats = new Map();
     const M = (color, o = {}) => { const k = color + JSON.stringify([o.r, o.m, o.t, o.e, o.two, o.o]); if (mats.has(k)) return mats.get(k); const m = new THREE.MeshStandardMaterial({ color, roughness: o.r == null ? 0.55 : o.r, metalness: o.m || 0 }); if (o.t) { m.map = T[o.t](); m.bumpMap = m.map; m.bumpScale = o.b || 1.2; } if (o.e) { m.emissive = new THREE.Color(color); m.emissiveIntensity = night ? o.e : o.e * 0.35; m.userData.glow = 1; } if (o.two) m.side = THREE.DoubleSide; if (o.o) { m.transparent = true; m.opacity = o.o; m.depthWrite = false; } m.userData.dressed = 1; mats.set(k, m); return m; };
-    const K = { M, night, col: c.col.getHex(), tick: (f) => ticks.push(f), r: rng(kit.length * 131 + 7), steel: M(0xc3c9d2, { m: 0.85, r: 0.3, t: 'metal', b: 0.2 }), dark: M(0x24272d, { m: 0.5, r: 0.45, t: 'metal', b: 0.2 }), gold: M(0xffcf5c, { m: 0.78, r: 0.27 }), wood: M(0x8a5c34, { r: 0.8, t: 'plank' }), white: M(0xf4f3ee, { r: 0.4 }), black: M(0x121317, { r: 0.35 }), stone: M(0xb9b3a7, { r: 0.92, t: 'rough' }) };
+    const K = { M, night, col: c.col.getHex(), tick: (f) => ticks.push(f), r: rng(seed.length * 131 + 7), steel: M(0xc3c9d2, { m: 0.85, r: 0.3, t: 'metal', b: 0.2 }), dark: M(0x24272d, { m: 0.5, r: 0.45, t: 'metal', b: 0.2 }), gold: M(0xffcf5c, { m: 0.78, r: 0.27 }), wood: M(0x8a5c34, { r: 0.8, t: 'plank' }), white: M(0xf4f3ee, { r: 0.4 }), black: M(0x121317, { r: 0.35 }), stone: M(0xb9b3a7, { r: 0.92, t: 'rough' }) };
+    return { K, ticks, mats };
+  }
+  function build(three, kit, c) {
+    if (!KITS[kit]) return null; const { K, ticks } = tools(three, kit, c);
     const out = { ticks }; for (const s of ['fl', 'frr', 'br', 'bl', 'all']) if (KITS[kit][s]) { const p = new Part(); KITS[kit][s](p, K); out[s] = p.done(); }
     return out;
   }
@@ -253,5 +258,7 @@
   function mic(p, K) { const q = p.part(); q.g.rotation.z = 0.12; p.add(turned([[0, 0], [8, 0], [8, 1.4], [6, 2.4], [0, 2.6]], 56), K.dark); q.add(lathe([[0, 1.6], [1.7, 1.8], [2, 8], [2.8, 20], [3.3, 27]], 48), K.M(0x24262c, { r: 0.4, m: 0.4 })); q.add(turned([[3.2, 26], [4, 26.6], [4.4, 29], [4, 29.4]], 48), K.steel); q.add(box(8.6, 6, 8.6, 0.8), K.M(K.col, { r: 0.45 }), 0, 21, 0); q.add(sph(5.6, 48), K.M(0xcfd5dd, { m: 0.7, r: 0.35, t: 'grille', b: 2 }), 0, 33.6, 0, 0, 0, 0, [1, 1.08, 1]); q.add(ring(5.65, 0.42, TAU, 64), K.steel, 0, 33.6, 0, Math.PI / 2); }
   for (const k of Object.keys(MORE)) Object.assign(KITS[k] || (KITS[k] = {}), MORE[k]);
 
-  window.DeskProps = { build };
+  // (and the pieces themselves, for a touchdown's celebration: desk-cele.js)
+  const P3 = { box, cyl, sph, ring, drum, lathe, turned, limb, slab, sheet, rng, paint, champagne, sign, crab, robot, knight, car, sack, dog, bone, hen, hay, beast, dolphin, pumpkin, brolly, dish, mic, dragon, ship, flame, football, leather };
+  window.DeskProps = { build, tools: (three, seed, c) => Object.assign({ Part, part: () => new Part() }, P3, tools(three, seed, c)) };
 })();
