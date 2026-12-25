@@ -225,7 +225,7 @@
     const etH = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }).format(new Date())) % 24;
     $('live').querySelector('span').textContent = D.anyLive() ? 'LIVE' : (night() && (etH >= 16 || etH < 4) ? 'TONIGHT' : 'STUDIO');
     const np = M.running && M.nowPlaying();
-    $('np').textContent = np ? `♪ ${np.style} · ${np.key} · ${np.tempo} bpm` : '';
+    $('np').textContent = np ? `♪ ${np.title} · ${np.key}` : '';
   }
   function tickClock() {
     tickKickoff();
