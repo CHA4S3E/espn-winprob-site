@@ -3752,7 +3752,7 @@
     body.querySelectorAll('[data-roll]').forEach((el) => { const v = parseFloat(el.textContent); if (isFinite(v)) shownScores.set((el.dataset.lg || currentSeg && currentSeg.leagueId || '') + ':' + el.dataset.roll, v); });
     currentSeg = seg;
     const big = seg.key === 'bigfield'; fvPin = big ? { L: seg.leagueId, m: seg.matchup.id } : null; if (big) bigFieldAt = Date.now();
-    document.body.classList.toggle('bigf', big); if (animate) setTimeout(renderSide, 60); // (the side card goes with what's on)
+    document.body.classList.toggle('bigf', big); if (animate) { setTimeout(renderSide, 60); setTimeout(renderSide, 750); } /* (and once the card has finished changing size, so the rundown holds only what fits) */ // (the side card goes with what's on)
     if (scenePlaced !== seg) setScene(seg, animate); setLayout(seg); // (before the content goes in: it's measured to fit)
     $('segLabel').textContent = seg.title;
     // A refresh with nothing new leaves the picture alone; one with news changes it in place: pictures already loaded are
@@ -4897,12 +4897,12 @@
     const word = label || 'TOUCHDOWN', n = scorers.length, one = n === 1 && players.length <= 1;
     const ptsTxt = (v) => (Number(v) > 0 ? '+' + fmt(v) : '');
     host.style.setProperty('--c', c); host.style.setProperty('--c2', shade(c, -0.6)); host.style.setProperty('--c3', shade(c, 0.5));
-    host.style.setProperty('--mw', (360 + (n - 1) * 200) + 'px'); host.style.setProperty('--hw', (players.length > 1 ? 500 : 300) + 'px');
+    host.style.setProperty('--gw', (n > 1 || players.length > 1 ? 540 : 440) + 'px'); // (the same room at both ends, so the words sit in the middle)
     const p0 = players[0] || {};
     const sub = one
       ? `${esc([p0.pos, p0.pro].filter(Boolean).join(' · '))}${p0.pos || p0.pro ? ' · ' : ''}${pro2 ? 'for' : 'scores for'} <i>${esc(T(L, scorers[0].teamId).name)}</i>${ptsTxt(scorers[0].pts) ? ` <em>${ptsTxt(scorers[0].pts)}</em>` : ''}`
-      : scorers.map((x) => `<i>${esc(T(L, x.teamId).name)}</i>${ptsTxt(x.pts) ? ` <em>${ptsTxt(x.pts)}</em>` : ''}`).join(' &nbsp;·&nbsp; ');
-    host.className = 'tdb' + (one ? '' : ' multi');
+      : scorers.map((x) => `<i>${esc(T(L, x.teamId).name)}</i>${n === 1 && ptsTxt(x.pts) ? ` <em>${ptsTxt(x.pts)}</em>` : ''}`).join(' &nbsp;·&nbsp; ');
+    host.className = 'tdb' + (one ? '' : ' multi') + ((also || []).length ? ' also' : '');
     // a play for more than one team: the bar is the first team's color, with an accent stripe along
     // its top edge in the other team's color (split between them if there are two others)
     const others = scorers.slice(1).map((x) => T3(L, x.teamId).color || c);
@@ -4913,8 +4913,9 @@
           <div class="tdb-info"><b>${players.map((p) => esc(p.name)).join(' <s>→</s> ')}</b><span>${sub}</span>${(also || []).length ? `<small>Also: ${(also || []).map(esc).join(' · ')}</small>` : ''}</div></div>
         <canvas class="tdb-spark"></canvas>
       </div>${scorers.map((x, i) => `<div class="tdb-e" style="--k:${i};--n:${n}">${emblemArt(L, x.teamId, 'tdb-emb', true)}${n > 1 && ptsTxt(x.pts) ? `<b class="tdb-pts" style="--tc:${esc(T3(L, x.teamId).color || c)}">${ptsTxt(x.pts)}</b>` : ''}</div>`).join('')}
-      ${players.slice().reverse().map((p, i, arr) => (p.pid != null ? headshot(p.pid, p.pro, 'tdb-hs' + (arr.length > 1 && i === 0 ? ' back' : '')) : '')).join('')}`;
+      ${players.slice().reverse().map((p, i, arr) => (p.pid != null || p.pro ? headshot(p.pid, p.pro, 'tdb-hs' + (arr.length > 1 && i === 0 ? ' back' : '')) : '')).join('')}`;
     host.style.display = 'block';
+    for (const e of host.querySelectorAll('.tdb-info > *')) for (let f = parseFloat(getComputedStyle(e).fontSize), lo = f * 0.68; f > lo && e.scrollWidth > e.clientWidth; f -= 1) e.style.fontSize = f - 1 + 'px'; // (long names get smaller before they're cut off)
     requestAnimationFrame(() => { void host.offsetWidth; host.classList.add('go'); }); // (layout first, so the transitions have a start)
     M.sting('td'); if (M.pulse) M.pulse(0.2); tintSet(c, false); // (a touchdown lifts the music for a while, and tints the set)
     if (line) say(line);
