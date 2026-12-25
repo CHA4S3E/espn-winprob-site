@@ -1279,14 +1279,14 @@
     const now = Date.now(), seenHead = new Set();
     const list = (bowlOn() && DeskBowl.ready ? DeskBowl.news(cur, bowlNamer(cur)).map((n) => Object.assign({}, n, { color: T(cur, n.tid).color })) : rundown.get(cur.id) || []).filter((r) => { const k = r.head; if (seenHead.has(k)) return false; seenHead.add(k); return true; })
       .map((r) => ({ r, score: (r.priority || 0) - (now - r.ts) / 3600000 }))
-      .sort((x, y) => y.score - x.score).slice(0, 5).map((x) => x.r).sort((x, y) => y.ts - x.ts);
+      .sort((x, y) => y.score - x.score).slice(0, setOn() ? 4 : 5).map((x) => x.r).sort((x, y) => y.ts - x.ts);
     $('rundownSub').textContent = shortName(cur);
-    $('rundownList').innerHTML = list.length ? list.map((r, i) => `<div class="rd p${r.priority}${r.fresh && i === 0 ? ' new' : ''}"><i class="dot"${r.color ? ` style="background:${esc(r.color)}"` : ''}></i><div><b>${esc(r.head)}</b><span>${esc(r.body)}</span></div><time>${ago(r.ts)}</time></div>`).join('')
-      : `<div class="rd"><i class="dot"></i><div><b>${voice(cur) === 'pro' ? 'QUIET ON THE WIRE' : 'NOTHING YET'}</b><span>${voice(cur) === 'pro' ? 'Headlines appear here as games move.' : 'We’ll holler when something happens.'}</span></div><time></time></div>`;
+    const rdHtml = list.length ? list.map((r, i) => `<div class="rd p${r.priority}${r.fresh && i === 0 ? ' new' : ''}"><i class="dot"${r.color ? ` style="background:${esc(r.color)}"` : ''}></i><div><b>${esc(r.head)}</b><span>${esc(r.body)}</span></div><time>${ago(r.ts)}</time></div>`).join('')
+      : `<div class="rd"><i class="dot"></i><div><b>${voice(cur) === 'pro' ? 'QUIET ON THE WIRE' : 'NOTHING YET'}</b><span>${voice(cur) === 'pro' ? 'Headlines appear here as games move.' : 'We’ll holler when something happens.'}</span></div><time></time></div>`, rdKey = rdHtml + $('otherStudio').offsetHeight + document.body.classList.contains('rdoff'), rdSame = $('rundownList').shown === rdKey; if (!rdSame) { $('rundownList').innerHTML = rdHtml; $('rundownList').shown = rdKey; }
     list.forEach((r) => { r.fresh = false; });
     // only whole items: drop the last ones that would be cut off at the bottom of the card
     const box = $('rundown').getBoundingClientRect(), items = [...$('rundownList').children];
-    if (box.height > 0) for (let i = items.length - 1; i > 0 && items[i].getBoundingClientRect().bottom > box.bottom - 2; i--) items[i].remove();
+    if (!rdSame && box.height > 0) for (let i = items.length - 1; i > 0 && items[i].getBoundingClientRect().bottom > box.bottom - 2; i--) items[i].remove();
     const other = leagues.find((L) => L !== cur && L.matchups.length && !(lock === 'auto' && sidelined(L)));
     // while our players are on the field, their drives take this card over (the other studio comes back once
     // they're off it); it holds the last drive for 90 s, so a timeout or a change of possession -- when the feed
@@ -1322,7 +1322,7 @@
       const po = other.matchups.filter((m) => isPlayoffM(other, m)), ms = (po.length ? po : other.matchups).slice().sort((a, b) => Math.abs(a.wp - 50) - Math.abs(b.wp - 50)).slice(0, 3); // (its playoff games, in a playoff week)
       $('otherBody').innerHTML = ms.map((m) => {
         const h = T(other, m.home), a = T(other, m.away);
-        return `<div style="display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;font:700 19px var(--font-head)">
+        return `<div style="display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;font:700 24px var(--font-head)">
           <span style="color:${esc(h.color)};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(h.name)} ${fmt(m.hs)}</span>
           <span class="oh-mid">${m.series.length >= 3 ? wpSpark(thin(m.series.slice(-60).map((p) => p.wp), 30), m.wp >= 50 ? h.color : a.color, 54, 20) : ''}<em>${m.done ? 'FINAL' : pctText(m.wp)}</em></span>
           <span style="text-align:right;color:${esc(a.color)};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${fmt(m.as)} ${esc(a.name)}</span></div>
@@ -3300,8 +3300,10 @@
       const ng = nr.games[gi >> 1], me = done ? st.side : null, opp = ng ? (gi % 2 ? ng.a : ng.b) : null, feed = br.curRound.games[gi ^ 1];
       const wk = nr.weeks.length > 1 ? `Weeks ${nr.weeks.join(' and ')}` : `Week ${nr.weeks[0]}`, row = (id) => (L.standings || []).find((x) => String(x.id) === String(id)), avg = (id) => { const x = row(id); return x && x.games && x.games.length ? x.games.reduce((t, v) => t + v, 0) / x.games.length : null; };
       const card = (id, note) => { const t = T(L, id), x = row(id), sd = br.seedOf.get(id); return `<div class="lede-nx" style="--c:${esc(t.color)}">${icon(t)}<b>${esc(t.name)}</b><em>${sd ? `${sd} seed` : ''}${x ? ` · ${x.w}-${x.l}${x.t ? '-' + x.t : ''}` : ''}${avg(id) ? ` · ${fmt(avg(id))} a week` : ''}</em>${note ? `<small>${esc(note)}</small>` : ''}</div>`; };
-      const tbd = feed && feed.a && feed.b && !feed.winner ? `<div class="lede-nx tbd"><b>${esc(T(L, feed.a).name)}</b><em>or</em><b>${esc(T(L, feed.b).name)}</b></div>` : '<div class="lede-nx tbd"><b>To be decided</b></div>';
-      const left = done ? card(me) : `<div class="lede-nx tbd"><b style="color:${esc(T(L, m.home).color)}">${esc(T(L, m.home).name)}</b><em>or</em><b style="color:${esc(T(L, m.away).color)}">${esc(T(L, m.away).name)}</b></div>`;
+      // a game still to be played: both teams it could be, each in its colour with its logo
+      const either = (a, b) => { const A = T(L, a), B = T(L, b), one = (t) => `<div class="nx-t" style="--t:${esc(t.color)}">${icon(t)}<b>${esc(t.name)}</b></div>`; return `<div class="lede-nx tbd two" style="--a:${esc(A.color)};--b:${esc(B.color)}">${one(A)}<em>or</em>${one(B)}</div>`; };
+      const tbd = feed && feed.a && feed.b && !feed.winner ? either(feed.a, feed.b) : '<div class="lede-nx tbd"><b>To be decided</b></div>';
+      const left = done ? card(me) : either(m.home, m.away);
       const html = `<div class="lede lede-next"><div class="lede-eye">${esc(nr.name)} · ${wk}</div><div class="lede-vs">${left}<i>vs</i>${opp ? card(opp) : tbd}</div></div>`;
       const line = done ? `${T(L, me).name} ${opp ? `get ${T(L, opp).name} next` : 'wait to see who’s next'}: ${nr.name}, ${wk}.` : `The winner ${opp ? `gets ${T(L, opp).name}` : 'moves on'}: ${nr.name}, ${wk}.`;
       return { key: 'leadnext', matchup: m, rim: opp ? [T(L, ids[0]).color, T(L, opp).color] : null, title: done ? 'What’s next' : 'What it’s for', html, dur: 11000, line, story: st };
@@ -3610,8 +3612,9 @@
   // ================================================================== the set: each matchup's home stadium, live behind
   // everything (desk-set.js). The show is laid out in it: stories sit right in the picture, data on glass, and the camera
   // moves on every cut. Without WebGL (or on a phone) none of this happens and the desk looks as it did.
-  const setOn = () => !!(window.DeskSet && DeskSet.on());
-  const HERO = new Set(['lead', 'second', 'third', 'leadnext', 'payoff']), INSIDE = ['upper', 'crowd', 'goal', 'sky', 'boardL', 'field', 'upperR', 'crowdN', 'goalR', 'board', 'bowl'], OUTSIDE = ['blimp', 'gate', 'orbit', 'high'];
+  let setBack = false; // (the stadium on its way back up: the show stays laid out for it)
+  const setOn = () => !!(window.DeskSet && (DeskSet.on() || setBack));
+  const HERO = new Set(['lead', 'second', 'third', 'leadnext', 'payoff']), INSIDE = ['upper', 'crowd', 'ez', 'goal', 'sky', 'boardL', 'field', 'ezL', 'upperR', 'crowdN', 'goalR', 'board', 'bowl'], OUTSIDE = ['blimp', 'gate', 'orbit', 'high'];
   const SHOT_FOR = { bigfield: 'sky', leadwp: 'crowdN', leadwho: 'field', payoff: 'crowd', scoreboard: 'bowl', standings: 'high', bracket: 'high', nfl: 'high', champion: 'field' };
   let shotTurn = 0, houseTurn = 0, stillFor = 0, setAir = null, houseAt = 0, sinceHouse = 0; const houseSeen = new Map();
   const setTeam = (L, id) => { const t = T(L, id), t3 = T3(L, id), cut = window.Cine && Cine.ready && Cine.clipOf ? Cine.clipOf(t3, 'cutout') : null; return { id: `${L.id}:${id}`, name: t.name, color: t.color, alt: t.alt, logo: t.logoUrl || '', cut: cut || '' }; };
@@ -3626,27 +3629,37 @@
     // The camera is mostly still. It goes somewhere for a story or a look at the house, and otherwise only every third
     // screen, so what you're reading isn't competing with it.
     const inn = () => SHOT_FOR[seg.key] || INSIDE[shotTurn++ % INSIDE.length];
-    if (moved || DeskSet.isOut(DeskSet.at())) setTimeout(() => { if (setOn() && currentSeg === seg && DeskSet.isOut(DeskSet.at()) && !/^(standings|bracket|nfl)$/.test(seg.key)) DeskSet.shot(inn()); }, moved ? 6000 : 0); // (a new venue: a few seconds of it from outside, then in)
+    if (moved || DeskSet.isOut(DeskSet.at())) setTimeout(() => { if (setOn() && (currentSeg === seg || scenePlaced === seg) && DeskSet.isOut(DeskSet.at()) && !/^(standings|bracket|nfl)$/.test(seg.key)) DeskSet.shot(inn()); }, moved ? 6000 : 0); // (a new venue: a few seconds of it from outside, then in)
     else if (seg.key === 'house') DeskSet.shot(['bowl', 'crowd', 'upper'][houseTurn++ % 3]);
     else if (SHOT_FOR[seg.key] || HERO.has(seg.key) || ++stillFor >= 3) { stillFor = 0; DeskSet.shot(inn()); }
   }
-  // The room it takes: a story has the whole picture, everything else a pane of glass on the left. The rundown comes in
-  // with something new, or for one screen in three, and leaves the picture clear the rest of the time.
-  let rdTurn = 0;
-  function setLayout(seg, animate) {
-    const b = document.body; b.classList.toggle('hero', setOn() && HERO.has(seg.key)); b.classList.toggle('house', setOn() && seg.key === 'house'); if (!animate || !setOn()) return;
-    const fresh = (rundown.get(cur.id) || []).some((x) => Date.now() - x.ts < 90000), show = !HERO.has(seg.key) && seg.key !== 'house' && (fresh || rdTurn++ % 3 === 1); b.classList.toggle('rdoff', !show);
+  // The room it takes: a story or the house has the whole picture; everything else is a pane of glass on the left with the
+  // rundown beside it, every time, so a panel only ever comes or goes with the kind of screen it belongs to.
+  function setLayout(seg) {
+    const b = document.body, on = setOn(); b.classList.toggle('hero', on && HERO.has(seg.key)); b.classList.toggle('house', on && seg.key === 'house'); b.classList.toggle('rdoff', on && (HERO.has(seg.key) || seg.key === 'house'));
   }
   // From one screen to the next: what's on lifts away, the camera's already moving, and the next one lands
+  // (the new screen goes in as it comes into view, so its entrance and its charts play once, where they can be seen)
   async function flyCut(seg, swap) {
-    if (busy) return swap(); busy = true; document.body.classList.add('away'); M.sting('bump'); await sleep(330); swap(); await sleep(seg.key === 'house' ? 500 : 750); document.body.classList.remove('away'); const el = $('segBody'); el.classList.remove('seg-in'); void el.offsetWidth; el.classList.add('seg-in'); sweep(); busy = false;
+    if (busy) return swap(); busy = true; document.body.classList.add('away'); M.sting('bump');
+    try { await sleep(330); setScene(seg, true); await sleep(seg.key === 'house' ? 450 : 600); scenePlaced = seg; swap(); } finally { scenePlaced = null; document.body.classList.remove('away'); busy = false; }
   }
+  let scenePlaced = null;
   const houseGame = (L) => { const last = lastPick && lastPick.league === L.id && lastPick.seg.matchup ? lastPick.seg.matchup.id : currentSeg && currentSeg.matchup ? currentSeg.matchup.id : null, ok = L.matchups.filter((m) => m.id !== last && !(m.wp <= 2 || m.wp >= 98 && !m.done)); return ok.sort((a, b) => (isPlayoffM(L, b) - isPlayoffM(L, a)) || (houseSeen.get(L.id + a.id) || 0) - (houseSeen.get(L.id + b.id) || 0) || Math.abs(a.wp - 50) - Math.abs(b.wp - 50))[0] || (isChamp(L) && L.matchups.find((m) => isPlayoffM(L, m))) || null; };
   async function startSet() {
     if (!window.DeskSet || params.get('set') === 'off' || PHONE) return; const forced = params.get('set') === 'on'; if (document.documentElement.dataset.lite && !forced) { const n = navigator.hardwareConcurrency || 8; if (n < 4 || /Mobile|iPhone|iPod/i.test(navigator.userAgent || '')) return; }
-    const h = document.createElement('div'); h.id = 'setHost'; h.setAttribute('aria-hidden', 'true'); $('tv').prepend(h); DeskSet.onstop = () => { delete document.documentElement.dataset.set; document.body.classList.remove('hero', 'house', 'rdoff', 'away'); h.remove(); if (currentSeg) refreshSegment(); };
-    const ok = await DeskSet.start(h, { force: forced, still: reduceMotion(), tier: document.documentElement.dataset.lite ? 3 : undefined }); if (!ok) { h.remove(); return; }
-    document.documentElement.dataset.set = 'on'; setMood(0.4); if (currentSeg) { setLayout(currentSeg, true); setScene(currentSeg, true); } else setScene({ key: 'open' }, false); // (still in the open: the first matchup's stadium is behind it)
+    const h = document.createElement('div'); h.id = 'setHost'; h.setAttribute('aria-hidden', 'true'); $('tv').prepend(h); const off = () => { delete document.documentElement.dataset.set; document.body.classList.remove('hero', 'house', 'rdoff', 'away'); h.remove(); if (currentSeg) refreshSegment(); };
+    const go = (tier) => DeskSet.start(h, { force: forced, still: reduceMotion(), tier }), lost = [];
+    // The browser can take a page's 3D canvas away (too many open, the graphics card resetting, a laptop waking up). The
+    // stadium goes straight back up, dark for a moment, with the show laid out as it was; only a browser that keeps losing
+    // it gets the flat look.
+    DeskSet.onstop = async (why) => {
+      const now = Date.now(); while (lost.length && now - lost[0] > 10 * 60000) lost.shift(); if (why !== 'lost' || lost.push(now) > 5) return off(); setBack = true;
+      for (const wait of [700, 3000, 10000]) { await sleep(wait); let ok = false; try { ok = await go(lost.length > 1 ? 3 : undefined); } catch (e) { /* (not yet) */ } if (ok) { setBack = false; setScene(currentSeg || { key: 'open' }, !!currentSeg); return; } }
+      setBack = false; off();
+    };
+    const ok = await go(document.documentElement.dataset.lite ? 3 : undefined); if (!ok) { h.remove(); return; }
+    document.documentElement.dataset.set = 'on'; setMood(0.4); if (currentSeg) { setLayout(currentSeg); setScene(currentSeg, true); } else setScene({ key: 'open' }, false); // (still in the open: the first matchup's stadium is behind it)
     const wx = () => { const k = (liveWx.find((x) => x.kind === 'snow' || x.kind === 'rain') || {}).kind || null; DeskSet.weather(k); }; wx(); setInterval(() => { if (setOn()) { wx(); DeskSet.hold(!!document.querySelector('#champFx.on, #kickFx.on, #kickFx.show, #champFx.show')); } }, 5000);
   }
   function showSegment(seg, animate) {
@@ -3660,9 +3673,17 @@
     currentSeg = seg;
     const big = seg.key === 'bigfield'; fvPin = big ? { L: seg.leagueId, m: seg.matchup.id } : null; if (big) bigFieldAt = Date.now();
     document.body.classList.toggle('bigf', big); if (animate) setTimeout(renderSide, 60); // (the side card goes with what's on)
-    setScene(seg, animate); setLayout(seg, animate); // (before the content goes in: it's measured to fit)
+    if (scenePlaced !== seg) setScene(seg, animate); setLayout(seg); // (before the content goes in: it's measured to fit)
     $('segLabel').textContent = seg.title;
-    body.innerHTML = seg.html;
+    // A refresh with nothing new leaves the picture alone; one with news changes it in place: pictures already loaded are
+    // carried over (they blinked), and nothing plays its entrance again.
+    if (!animate && body.shown === seg.html && !/<canvas/.test(seg.html)) { setRim(seg); return; }
+    const had = new Map(); if (!animate) body.querySelectorAll('img').forEach((im) => { if (im.complete && im.naturalWidth) had.set(im.getAttribute('src'), (had.get(im.getAttribute('src')) || []).concat(im)); });
+    body.innerHTML = seg.html; body.shown = seg.html;
+    if (!animate) {
+      body.querySelectorAll('img').forEach((im) => { const o = (had.get(im.getAttribute('src')) || []).shift(); if (o) { for (const a of [...o.attributes]) if (a.name !== 'src') o.removeAttribute(a.name); for (const a of im.attributes) if (a.name !== 'src') o.setAttribute(a.name, a.value); im.replaceWith(o); } });
+      settle(body);
+    }
     setRim(seg);
     const prev = {};
     body.querySelectorAll('[data-roll]').forEach((el) => { el.dataset.lg = seg.leagueId; const v = shownScores.get(pre + el.dataset.roll); if (v != null) prev[el.dataset.roll] = v; });
@@ -3678,6 +3699,9 @@
     // remember where each game stood when the desk featured it (for "an hour ago we had them at...")
     if (animate && cur) { const ids = seg.matchup ? [seg.matchup.id] : seg.pinIds || []; for (const id of ids) { const m = cur.matchups.find((x) => x.id === id); if (m && !m.done) mentions.set(cur.id + ':' + m.id, { t: Date.now(), wp: m.wp }); } }
   }
+
+  // one-time entrances under an element go straight to their end (the ones that loop carry on)
+  function settle(el) { if (!el.getAnimations) return; for (const a of el.getAnimations({ subtree: true })) { if (a.effect && a.effect.target !== el && a.effect.getTiming().iterations !== Infinity) try { a.finish(); } catch (e) { /* (endless) */ } } }
 
   // Nothing on the stage gets cut off at the bottom: when a segment's content is taller than
   // the stage (a long team name wrapping, an extra situation tag, a big league), first shrink
@@ -3868,7 +3892,7 @@
     const prevSeg = currentSeg;
     stopRecap();
     $('segLabel').textContent = L.studio === 'pro' ? 'A word from our sponsors' : 'Commercial break!';
-    const body = $('segBody');
+    const body = $('segBody'); body.shown = null;
     setRim(null); sweep();
     body.innerHTML = `<div class="ad"><div class="ad-k">${L.studio === 'pro' ? 'Paid programming' : 'And now a word from\u2026'}</div><div class="ad-brand">${esc(ad.brand)}</div><div class="ad-tag">${esc(ad.tag)}</div><div class="ad-body">${esc(ad.body)}</div><div class="ad-fine">${esc(ad.fine)}</div></div>`;
     body.classList.remove('seg-in'); void body.offsetWidth; body.classList.add('seg-in');
