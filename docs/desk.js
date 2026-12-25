@@ -4892,7 +4892,8 @@
     if (!L || !scorers.length || reduceMotion() || Date.now() - lastTdFx < 20000) return false;
     lastTdFx = Date.now();
     players = (players || []).filter((p) => p && p.name).slice(0, 2);
-    if (setOn()) { const am = setAir && setAir.m != null && L.matchups.find((x) => x.id === setAir.m); DeskSet.hype(T(L, scorers[0].teamId).color, am ? (am.home === scorers[0].teamId ? 1 : am.away === scorers[0].teamId ? 0 : null) : null, true); }
+    const back = await tdScene(L, scorers);
+    if (!back && setOn()) { const am = setAir && setAir.m != null && L.matchups.find((x) => x.id === setAir.m); DeskSet.hype(T(L, scorers[0].teamId).color, am ? (am.home === scorers[0].teamId ? 1 : am.away === scorers[0].teamId ? 0 : null) : null, true); }
     const t = T3(L, scorers[0].teamId), c = t.color || '#e11d2e', host = $('bigFx'), pro2 = voice(L) === 'pro';
     const word = label || 'TOUCHDOWN', n = scorers.length, one = n === 1 && players.length <= 1;
     const ptsTxt = (v) => (Number(v) > 0 ? '+' + fmt(v) : '');
@@ -4921,10 +4922,25 @@
     if (line) say(line);
     await sleep(250 + 900 + 120 * (n - 1) + 60 * word.length);
     sparks(host.querySelector('.tdb-spark'), 760, 90, [c, shade(c, 0.5), '#ffffff', '#ffd166'], 70, 1824, 230);
-    await sleep(quick ? 5000 : 9000); // (up about 11 s in all, or 7)
+    await sleep(back ? 6200 : quick ? 5000 : 9000); // (up about 11 s in all, or 7; with the celebration, as long as that takes)
     host.classList.add('out'); await sleep(550);
-    host.style.display = 'none'; host.className = ''; host.innerHTML = '';
+    host.style.display = 'none'; host.className = ''; host.innerHTML = ''; if (back) back();
     return true;
+  }
+  // A touchdown goes to where it was scored: that matchup's stadium, the end zone of the team it counts for, and that team's
+  // own celebration (desk-cele.js), with the panels out of the way and the banner under it. Returns what puts the show back,
+  // or null when the stadium can't (off, or too slow): then it's the banner on its own.
+  async function tdScene(L, scorers) {
+    if (L !== cur || !filmOk() || filming) return null; const ids = scorers.map((x) => x.teamId), m = rxGame(L, ids) || L.matchups.find((x) => x.home === ids[0] || x.away === ids[0]); if (!m) return null; // (the same matchup "What it did" is about)
+    const id = ids.find((x) => x === m.home || x === m.away), side = id === m.home ? 1 : 0, want = side ? 'tdL' : 'tdR', sky = skyNow(), beg = m.done || begun(L, m), root = document.body; let done = false;
+    const back = () => { if (done) return; done = true; filming = false; filmEnd = Date.now(); root.classList.remove('film', 'tdf'); if (setOn()) DeskSet.shot('crowd'); if (currentSeg) setLayout(currentSeg); };
+    filming = true; root.classList.add('film', 'tdf'); DeskSet.quiet(0); DeskSet.emblems(false); DeskSet.tense(false);
+    try {
+      await DeskSet.game({ home: setTeam(L, m.home), away: m.away != null ? setTeam(L, m.away) : null, wp: m.wp, hs: beg ? m.hs : null, as: beg ? m.as : null, sky: sky.sky, am: sky.am, warm: L.studio !== 'pro', arrive: want });
+      if (DeskSet.at() !== want) DeskSet.shot(want, { mix: true }); setAir = { L: L.id, m: m.id, t: null };
+      if (!(await DeskSet.celebrate(T(L, id), side))) DeskSet.hype(T(L, id).color, side, true);
+    } catch (e) { console.warn('touchdown', e); back(); return null; }
+    return back;
   }
   async function leadFlip(L, m, newId, fromPct) {
     if (!L || !m || newId == null || reduceMotion() || Date.now() - lastFlipFx < 20000) return false;

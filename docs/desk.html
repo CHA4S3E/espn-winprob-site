@@ -1496,6 +1496,8 @@ html[data-champ="on"] #tv::after { content: ''; position: absolute; inset: -30%;
 /* the live spotlight film: nothing on the picture but the names */
 #logo3d.live { background: none; } #logo3d.live .l3-text { bottom: 92px; transition: opacity .2s; } #logo3d.live .l3-text.gone { opacity: 0; } #logo3d.live .l3-k { color: #fff; font: 800 26px var(--font-body); animation: none; } #logo3d.live .l3-t { display: table; margin-left: auto; margin-right: auto; font: var(--head-style) var(--head-weight) 112px/1 var(--font-head); white-space: nowrap; text-transform: none; }
 #logo3d.live .l3-t b { display: inline-block; line-height: 1; font-weight: inherit; padding-bottom: 6px; border-bottom: 8px solid var(--c); } #logo3d.live .l3-t i { font-size: .55em; margin: 0 .35em; color: #dfe7f7; } #logo3d.live .l3-s { min-height: 36px; margin-top: 26px; font: 700 30px/1.2 var(--font-body); color: #e8eefb; }
+/* (a touchdown keeps the ticker; its banner has its own back) */
+html[data-set="on"] body.film.tdf #frame > #ticker { opacity: 1 !important; }
 html[data-set="on"] body.film #frame > :is(#top, #stage, #side, #anchor, #ticker, #alert, .dk-layer) { opacity: 0 !important; transition: opacity .4s; } body.film #setHost::before { opacity: 0; } body.film #setHost::after { background: linear-gradient(0deg, rgba(3,6,14,.88), rgba(3,6,14,.45) 22%, transparent 42%) !important; opacity: 1 !important; }
 /* set cinematics (desk-cine.js) */
 .cine { position: absolute; inset: 0; z-index: 1; background: #000; opacity: 0; transition: opacity .45s; pointer-events: none; }
@@ -1665,7 +1667,7 @@ html[data-set="on"] #frame:has(> #coldOpen.show) > :is(#top, #stage, #side, #anc
 <script src="desk-bowl.js?v=2"></script>
 <script src="desk-story.js?v=4"></script>
 <script src="desk-day.js?v=1"></script>
-<script src="desk-set.js?v=5"></script>
+<script src="desk-set.js?v=6"></script>
 <script src="desk-analytics.js?v=6"></script>
 <script src="desk-stats.js?v=4"></script>
 <script src="desk-logo3d.js?v=24"></script>
