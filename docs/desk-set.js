@@ -333,14 +333,14 @@
     if (!running || !o || !o.home) return false; const mine = (going = o); try { return await change(o); } finally { if (going === mine) going = null; }
   }
   async function change(o) {
-    if (match && same(o.home, home) && same(o.away, away)) game.tk = (game.tk || 0) + 1; // (back to where it is: whatever was coming is off)
+    if (match && same(o.home, home) && same(o.away, away)) { game.tk = (game.tk || 0) + 1; canvas.classList.remove('dip'); } // (back to where it is: whatever was coming is off, and the picture comes back up)
     if (!running || !o || !o.home) return false; const nt = o.night !== false, wm = !!o.warm, moved = !same(o.home, home) || nt !== night || wm !== warm, dress = moved || !same(o.away, away);
     const first = !match; if (dress) { const tk = (game.tk = (game.tk || 0) + 1), [a, b, c1, c2] = await Promise.all([img(o.home.logo), img(o.away && o.away.logo), img(o.home.cut), img(o.away && o.away.cut)]); if (tk !== game.tk || !running) return false; o.home.im = a; o.home.cutIm = c1; if (o.away) o.away.im = b;
       const go = () => { if (nt !== night || wm !== warm) { night = nt; warm = wm; vibes.forEach((v) => scene.remove(v.g)); vibes.clear(); light(); } home = o.home; away = o.away; match = o; if (moved) dressHome(o.home); drawField(o.home, o.away, a); drawBoards(); U.uA.value.copy(lit(o.home.color)); U.uB.value.copy(lit((o.away || o.home).color)); U.uAway.value = o.away ? 1 : 0; { const h1 = {}, h2 = {}; U.uA.value.getHSL(h1); U.uB.value.getHSL(h2); if (o.away && Math.abs(h1.h - h2.h) < 0.05 && Math.abs(h1.l - h2.l) < 0.16) { if (o.away.alt) U.uB.value.copy(lit(o.away.alt)); else U.uB.value.lerp(new THREE.Color(1, 1, 1), 0.6); } }
         [c1, c2].forEach((im, i) => { const s = emb[i]; if (s.material.map) s.material.map.dispose(); s.material.map = im ? tex(im) : null; s.material.needsUpdate = true; if (im) s.userData.ar = im.width / im.height; }); if (moved) { wpV = o.away ? o.wp / 100 : 1; } gl.shadowMap.needsUpdate = true; };
       // a new venue: a dip through dark, and the next picture is the building from outside
-      if (moved && !first && !still) { canvas.classList.add('dip'); await new Promise((r) => setTimeout(r, 380)); if (tk !== game.tk) return false; go(); shot(o.arrive || 'blimp', { cut: true }); requestAnimationFrame(() => setTimeout(() => canvas.classList.remove('dip'), 60)); return true; }
-      go(); return moved; }
+      if (moved && !first && !still) { canvas.classList.add('dip'); await new Promise((r) => setTimeout(r, 380)); if (tk !== game.tk) return false; try { go(); shot(o.arrive || 'blimp', { cut: true }); } finally { requestAnimationFrame(() => setTimeout(() => { if (tk === game.tk) canvas.classList.remove('dip'); }, 60)); } return true; }
+      go(); canvas.classList.remove('dip'); return moved; }
     const keep = match; o.home.im = keep.home.im; if (o.away) o.away.im = keep.away && keep.away.im; match = o; if (keep.hs !== o.hs || keep.as !== o.as || Math.abs(keep.wp - o.wp) > 0.2) drawBoards(); return false;
   }
   // (how much happens is up to what happened: a tint is the crowd on its feet, a touchdown a little confetti, a win all of
