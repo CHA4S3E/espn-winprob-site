@@ -334,10 +334,12 @@
     ez: { p: [22, 25, 8], q: [26, 23, -6], l: [55, 2, 0], fov: 50 }, ezL: { p: [-22, 25, -8], q: [-26, 23, 6], l: [-55, 2, 0], fov: 50 },
     board: { p: [-40, 17, 22], q: [-28, 21, 15], l: [100, 45, 0], fov: 54 }, boardL: { p: [40, 17, 22], q: [28, 21, 15], l: [-100, 45, 0], fov: 54 },
     bowl: { p: [-8, 80, 58], q: [12, 72, 60], l: [0, 6, -8], fov: 58 }, high: { p: [34, 196, 196], q: [-34, 184, 204], l: [0, 8, 6], fov: 42, out: 1 },
-    blimp: { p: [96, 138, 262], q: [-30, 118, 268], l: [0, 24, 0], fov: 40, out: 1 }, gate: { p: [-60, 17, 208], q: [34, 24, 186], l: [0, 42, 40], fov: 46, out: 1 }, orbit: { p: [-150, 122, 246], q: [-108, 110, 266], l: [0, 26, 0], fov: 40, out: 1 } };
+    blimp: { p: [96, 138, 262], q: [-30, 118, 268], l: [0, 24, 0], fov: 40, out: 1 }, gate: { p: [-60, 17, 208], q: [34, 24, 186], l: [0, 42, 40], fov: 46, out: 1 }, orbit: { p: [-150, 122, 246], q: [-108, 110, 266], l: [0, 26, 0], fov: 40, out: 1 },
+    // (the spotlight film's three: one real camera move each, all the way through in `sec`, easing to a stop)
+    filmGate: { p: [-60, 13, 207], q: [22, 25, 182], l: [0, 42, 40], fov: 46, out: 1, sec: 5 }, filmHigh: { p: [-150, 136, 262], q: [34, 104, 226], l: [0, 20, 0], fov: 42, out: 1, sec: 5.2 }, filmBowl: { p: [-26, 84, 60], q: [8, 62, 54], l: [0, 6, -8], fov: 58, sec: 6 } };
   let shotName = 'blimp', shotAt = 0, fly = null, now = 0, last = 0, hypeV = 0, energyV = 0.35, tenseV = 0, tenseT = 0, waveT = -1, wpV = 0.5, emb = [], embOn = 0, embT = 0, quietV = 0, quietT = 0, inV = 0, fw = null, fwAt = -99;
   const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
-  function pose(name, t) { const s = SHOTS[name], k = 1 - Math.exp(-t * t / (t + 4) / 45), u = still ? 0 : k, p = v3(s.p).lerp(v3(s.q), u), l = v3(s.l); if (!still && quietV < 1) { const a = 1 - quietV; p.x += Math.sin(t * 0.08) * 0.7 * a; p.y += Math.sin(t * 0.1) * 0.3 * a; } return { p, l, fov: s.fov }; }
+  function pose(name, t) { const s = SHOTS[name], k = s.sec ? 1 - Math.pow(1 - clamp(t / s.sec), 1.7) : 1 - Math.exp(-t * t / (t + 4) / 45), u = still ? 0 : k, p = v3(s.p).lerp(v3(s.q), u), l = v3(s.l); if (!still && quietV < 1) { const a = 1 - quietV; p.x += Math.sin(t * 0.08) * 0.7 * a; p.y += Math.sin(t * 0.1) * 0.3 * a; } return { p, l, fov: s.fov }; }
   // Where the view points, as a heading and a tilt. (A move used to slide the point being looked at from one end of the
   // building to the other: it went right by the camera over midfield, and the picture whipped around in a split second.)
   const aim = (p, l) => { const x = l.x - p.x, y = l.y - p.y, z = l.z - p.z; return [Math.atan2(x, z), Math.atan2(y, Math.hypot(x, z))]; }, turnTo = (a, b) => { const d = (b - a) % TAU; return d > Math.PI ? d - TAU : d < -Math.PI ? d + TAU : d; };
@@ -351,7 +353,7 @@
     cam.position.copy(c.p); if (Math.abs(cam.fov - c.fov) > 0.01) { cam.fov = c.fov; cam.updateProjectionMatrix(); } cam.lookAt(c.p.x + Math.sin(c.h) * Math.cos(c.i) * 50, c.p.y + Math.sin(c.i) * 50, c.p.z + Math.cos(c.h) * Math.cos(c.i) * 50);
   }
   function shot(name, o = {}) {
-    if (!SHOTS[name] || !running) return; if (name === shotName && !o.cut) return; const from = SHOTS[shotName], to = SHOTS[name]; const cut = () => { shotName = name; inV = to.out ? 0 : 1; fly = null; eye = null; shotAt = now; }; if (o.cut || still || !eye) return cut();
+    if (!SHOTS[name] || !running) return; if (name === shotName && !o.cut && !o.mix) return; const from = SHOTS[shotName], to = SHOTS[name]; const cut = () => { shotName = name; inV = to.out ? 0 : 1; fly = null; eye = null; shotAt = now; }; if (o.mix && eye && !still) dissolve(); if (o.cut || o.mix || still || !eye) return cut();
     const p = cam.position.clone(), mid = p.clone().add(v3(to.p)).multiplyScalar(0.5); if (from.out || to.out) { mid.x *= 0.12; mid.z *= 0.12; mid.y = Math.max(mid.y, 150); if (from.out && to.out) mid.copy(p.clone().add(v3(to.p)).multiplyScalar(0.62)); } else { mid.x *= 0.7; mid.z *= 0.7; mid.y = Math.max(mid.y + 6, 24); }
     const f = { p, a: [eye.h, eye.i], v: eye.v.clone().clampLength(0, 30), w: eye.w.map((x) => clamp(x, -0.6, 0.6)), fov: cam.fov, c: mid, t0: now, d: o.d || (from.out !== to.out ? 6 : 5) };
     // never faster than an easy pan: a move that would have to spin is a dissolve to the new picture
