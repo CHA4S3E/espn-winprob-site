@@ -1,5 +1,5 @@
 // desk-ez.js -- each team's own end zone, painted the way NFL clubs paint theirs: the nickname as big as it goes, the
-// team's logo at both ends, and a pattern and lettering that belong to that team's stadium (desk-world.js). A team with
+// team's flat logo at both ends, and a pattern and lettering that belong to that team's stadium (desk-world.js). A team with
 // no design of its own gets a clean one.
 //
 //   EndZones.fonts()                          -> promise: the letterings are loaded (or given up on)
@@ -107,9 +107,18 @@
   ];
   const plain = (c, name) => ({ name, f: 'italic 900 1px "Barlow Condensed"', ink: '#ffffff', ink2: pale(c, 0.8), edge: dark(c, 0.78), rim: pale(c, 0.45), drop: dark(c, 0.78), w: 33, bg(x) { vgrad(x, pale(c, 0.08), dark(c, 0.3)); for (let i = -6; i < 30; i++) poly(x, [[X0 + i * 2.4, 5], [X0 + i * 2.4 + 1.2, 5], [X0 + i * 2.4 + 7, Y0], [X0 + i * 2.4 + 5.8, Y0]], 'rgba(255,255,255,.09)'); rule(x, 'rgba(255,255,255,.85)', 0.25); } });
 
+  // the flat logo, cut to its own edges and without stray specks (a few uploads have them; an outline would circle them)
+  function trim(logo) {
+    const w = logo.naturalWidth || logo.width, h = logo.naturalHeight || logo.height, c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(logo, 0, 0, w, h);
+    let d; try { d = x.getImageData(0, 0, w, h); } catch (e) { return c; }
+    const seen = new Uint8Array(w * h), least = w * h * 0.001; let x0 = w, y0 = h, x1 = 0, y1 = 0;
+    for (let i = 0; i < w * h; i++) { if (seen[i] || d.data[i * 4 + 3] < 40) continue; const part = [i]; seen[i] = 1; for (let k = 0; k < part.length; k++) { const q = part[k], a = q % w; for (const n of [a ? q - 1 : -1, a < w - 1 ? q + 1 : -1, q - w, q + w]) if (n >= 0 && n < w * h && !seen[n] && d.data[n * 4 + 3] >= 40) { seen[n] = 1; part.push(n); } }
+      for (const q of part) if (part.length < least) d.data[q * 4 + 3] = 0; else { const a = q % w, b = (q / w) | 0; x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b); } }
+    if (x1 <= x0) return c; x.putImageData(d, 0, 0); const o = document.createElement('canvas'); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1; o.getContext('2d').drawImage(c, -x0, -y0); return o;
+  }
   // a logo with a clean painted outline round it
   const cut = new WeakMap();
-  function painted(logo, edge) { let m = cut.get(logo); if (m && m.edge === edge) return m; const N = 420, P = 26, k = (N - P * 2) / Math.max(logo.width, logo.height), w = logo.width * k, h = logo.height * k, mk = () => { const c = document.createElement('canvas'); c.width = c.height = N; return c; }, sil = mk(), a = sil.getContext('2d'); a.drawImage(logo, (N - w) / 2, (N - h) / 2, w, h); a.globalCompositeOperation = 'source-in'; a.fillStyle = edge; a.fillRect(0, 0, N, N); const wh = mk(), b = wh.getContext('2d'); b.drawImage(sil, 0, 0); b.globalCompositeOperation = 'source-in'; b.fillStyle = '#fff'; b.fillRect(0, 0, N, N); m = mk(); m.edge = edge; const x = m.getContext('2d'); for (const [im, q] of [[sil, 17], [wh, 10]]) for (let i = 0; i < 40; i++) x.drawImage(im, Math.cos(i / 40 * TAU) * q, Math.sin(i / 40 * TAU) * q); x.drawImage(logo, (N - w) / 2, (N - h) / 2, w, h); cut.set(logo, m); return m; }
+  function painted(logo, edge) { let m = cut.get(logo); if (m && m.edge === edge) return m; const key = logo; logo = trim(logo); const N = 840, P = 52, k = (N - P * 2) / Math.max(logo.width, logo.height), w = logo.width * k, h = logo.height * k, mk = () => { const c = document.createElement('canvas'); c.width = c.height = N; return c; }, sil = mk(), a = sil.getContext('2d'); a.imageSmoothingQuality = 'high'; a.drawImage(logo, (N - w) / 2, (N - h) / 2, w, h); a.globalCompositeOperation = 'source-in'; a.fillStyle = edge; a.fillRect(0, 0, N, N); const wh = mk(), b = wh.getContext('2d'); b.drawImage(sil, 0, 0); b.globalCompositeOperation = 'source-in'; b.fillStyle = '#fff'; b.fillRect(0, 0, N, N); m = mk(); m.edge = edge; const x = m.getContext('2d'); for (const [im, q] of [[sil, 34], [wh, 20]]) for (let i = 0; i < 64; i++) x.drawImage(im, Math.cos(i / 64 * TAU) * q, Math.sin(i / 64 * TAU) * q); x.imageSmoothingQuality = 'high'; x.drawImage(logo, (N - w) / 2, (N - h) / 2, w, h); cut.set(key, m); return m; }
 
   function draw(x, team, logo, L, D) {
     const col = team.color || '#33425e', nm = String(team.name || '').replace(/^the /i, ''), hit = TEAMS.find(([re]) => re.test(nm)), z = hit ? hit[1](col) : plain(col, nm);
