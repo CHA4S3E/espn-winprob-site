@@ -514,6 +514,9 @@
 
   // ------------------------------------------------------------------ NFL scoreboard
   const nfl = { games: [], at: 0, prev: new Map() };
+  // In the red zone: by where the ball is (yards from the home goal line). ESPN's own flag stays on after a touchdown,
+  // through the kickoff, so it's only used when the spot isn't known.
+  const redZone = (sit, hs, as) => { const y = Number(sit.yardLine), p = String(sit.possession || ''), toGo = !(y > 0 && y < 100) ? null : p === String(hs.tid) ? 100 - y : p === String(as.tid) ? y : null; return toGo != null ? toGo <= 20 : !!sit.isRedZone; };
   async function refreshNfl() {
     try {
       const j = await (await fetch(NFL_SB)).json();
@@ -526,7 +529,7 @@
         const st = e.status && e.status.type, brk = st && (/HALFTIME|END_PERIOD|DELAY/.test(String(st.name || '')) || /half|end of/i.test(String(st.shortDetail || '')));
         const situation = sit && st && st.state === 'in' && !brk ? {
           poss: sit.possession ? (String(sit.possession) === String(hs.tid) ? 'home' : String(sit.possession) === String(as.tid) ? 'away' : null) : null,
-          dd: sit.shortDownDistanceText || sit.downDistanceText || '', spot: sit.possessionText || '', red: !!sit.isRedZone,
+          dd: sit.shortDownDistanceText || sit.downDistanceText || '', spot: sit.possessionText || '', red: redZone(sit, hs, as),
           last: sit.lastPlay && sit.lastPlay.text ? String(sit.lastPlay.text).slice(0, 400) : '',
           // for the Gamecast field: the down, the distance, the ball's spot, and the last play's gain and drive
           down: Number(sit.down) || 0, dist: Number(sit.distance) || 0, ddText: sit.downDistanceText || '',

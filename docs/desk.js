@@ -272,7 +272,7 @@
       if (toGo != null && toGo <= 0) continue; // (the ball in the end zone: they just scored -- the try, not a drive; never "at the 0")
       const imp = offP.length || defP.length ? driveImpact(offP, defP, toGo, leftCache) : driveImpact(sideP, [], null, leftCache);
       if (!offP.length && !defP.length) { imp.impact *= 0.3; imp.onLine = false; imp.poLine = false; }
-      out.push({ g, s, off, def, offP, defP, sideP, toGo, spot, dd, red: !!s.red || (toGo != null && toGo <= 20), weight: offP.filter((x) => x.close).length * 2 + offP.length + defP.filter((x) => x.close).length, impact: imp.impact, onLine: imp.onLine, poLine: imp.poLine });
+      out.push({ g, s, off, def, offP, defP, sideP, toGo, spot, dd, red: toGo != null ? toGo <= 20 : !!s.red, weight: offP.filter((x) => x.close).length * 2 + offP.length + defP.filter((x) => x.close).length, impact: imp.impact, onLine: imp.onLine, poLine: imp.poLine });
     }
     return out.sort((a, b) => b.impact - a.impact || (b.red - a.red) || (b.weight - a.weight));
   }
@@ -1455,12 +1455,12 @@
   const storyRank = (L) => { if (!window.DeskStory || !L || !L.matchups.length) return [];
     const br = bracketOf(L), pairs = playoffPairs(L), nr = br && br.curRound ? br.rounds[br.curRound.index + 1] : null;
     try { return DeskStory.rank(L, { inPlay: (m) => inPlay(L, m), playoff: (m) => (pairs ? isPlayoffM(L, m) : null), seedOf: (id) => br && br.seedOf.get(id), next: nr ? nr.name.toLowerCase() : '', toPlay: br && br.curRound && br.curRound.weeks.some((w) => w > L.week) ? `Week ${Math.max(...br.curRound.weeks)}` : '',
-      left: (id) => (L.lineups.get(id) || []).filter((p) => !p.bench && p.g !== 'post' && D.pointsLeft(p) > 0.05), name: (id) => T(L, id).name, games: D.nfl.games, pro: proKey, now: Date.now() }); } catch (e) { console.warn('stories skipped', e); return []; } };
+      left: (id) => (L.lineups.get(id) || []).filter((p) => !p.bench && p.g !== 'post' && D.pointsLeft(p) > 0.05), scored: (id) => (L.lineups.get(id) || []).filter((p) => !p.bench && Number(p.pts) > 0).map((p) => ({ n: p.n, pts: Number(p.pts) })).sort((a, b) => b.pts - a.pts), name: (id) => T(L, id).name, games: D.nfl.games, pro: proKey, now: Date.now() }); } catch (e) { console.warn('stories skipped', e); return []; } };
   // The nth story of the block. The lead is settled when it airs and its follow-ups stay on that game (with fresh numbers).
-  // On a day with nothing live, each visit leads with the next of the top three, so the desk doesn't open the same way all day.
+  // When the biggest story isn't a live game, each visit leads with the next of the top three, so the desk doesn't open the same way all day.
   function storyFor(L, n, fresh) {
     let list = storyRank(L); if (!list.length) return null;
-    if (!list.some((x) => x.state === 'live')) { const k = Math.min(3, list.filter((x) => x.score >= 12).length); if (k > 1) { const t = (storyTurn.get(L.id) || 0) % k; list = list.slice(t, k).concat(list.slice(0, t), list.slice(k)); } }
+    if (list[0].state !== 'live') { const k = Math.min(3, list.filter((x) => x.score >= 12).length); if (k > 1) { const t = (storyTurn.get(L.id) || 0) % k; list = list.slice(t, k).concat(list.slice(0, t), list.slice(k)); } }
     const lock = storyLock.get(L.id); if (!fresh && lock && Date.now() - lock.at < 4 * 60000) { const i = list.findIndex((x) => x.m.id === lock.id); if (i > 0) list = [list[i]].concat(list.slice(0, i), list.slice(i + 1)); }
     return list[n] || null;
   }
@@ -1478,8 +1478,11 @@
   // The story moved (another game took over, or the same one turned): bring the new lead in next. Only while games are
   // on, and never twice in two minutes.
   function storyCheck() {
-    if (!cur || busy || !currentSeg || !L_live(cur) || isChamp(cur)) return; const was = storyAired.get(cur.id), top = storyRank(cur)[0]; if (!top || top.state !== 'live' || top.kind === 'lock') return;
-    if (was && (Date.now() - was.at < 120000 || top.key === was.key || (top.m.id !== was.id && top.score < was.score * 1.15))) return;
+    if (!cur || busy || !currentSeg || !L_live(cur) || isChamp(cur)) return; const was = storyAired.get(cur.id), all = storyRank(cur), top = all[0]; if (!top || top.state !== 'live' || ['lock', 'early'].includes(top.kind)) return;
+    // (against how the story on air stands NOW, not when it aired: another game has to be clearly bigger, and the same
+    // game has to have got bigger, not just be described another way)
+    const on = was && all.find((x) => x.m.id === was.id);
+    if (was && (Date.now() - was.at < 120000 || top.key === was.key || top.score < (top.m.id === was.id ? was.score * 1.15 : Math.max(on ? on.score : 0, 1) * 1.25))) return;
     if (segPlan[segIdx] === 'lead') return; storyLock.delete(cur.id); storyAired.set(cur.id, { key: top.key, id: top.m.id, score: top.score, at: Date.now() });
     segPlan.splice(segIdx, 0, ...['lead', 'leadwp'].filter((k) => k === 'lead' || top.kind !== 'finish'), ...(top.kind === 'finish' ? ['leadwho'] : []));
   }
@@ -3398,7 +3401,7 @@
   // Plan the rest of the current block again (what's already been on stays as it was).
   function replanRest() {
     if (!cur || !segPlan) return;
-    const shown = segPlan.slice(0, segIdx), again = new Set(['lead', 'spotlight', 'whip', 'focus', 'breakdown', 'scenarios', 'need', 'leverage', 'outcomes', 'gamecast', 'scoreboard']); // (live ones can come back)
+    const shown = segPlan.slice(0, segIdx), again = new Set(['spotlight', 'whip', 'focus', 'breakdown', 'scenarios', 'need', 'leverage', 'outcomes', 'gamecast', 'scoreboard']); // (live ones can come back; the lead story doesn't, unless storyCheck brings a new one)
     const rest = planFor(cur).filter((k) => !shown.includes(k) || again.has(k));
     if (rest.length > 1 && rest[0] === shown[shown.length - 1]) rest.push(rest.shift()); // (not the one just on, twice in a row)
     if (rest.length) segPlan = shown.concat(rest);
