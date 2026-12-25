@@ -406,7 +406,9 @@
   function camera() {
     let c; if (fly) { const u = clamp((now - fly.t0) / fly.d); c = along(fly, shotName, u); if (u >= 1) { fly = null; shotAt = now; } } else { const q = pose(shotName, now - shotAt), a = aim(q.p, q.l); c = { p: q.p, h: a[0], i: a[1], fov: q.fov }; }
     const dt = eye ? now - eye.t : 0; if (dt > 0 && dt < 0.5) { eye.v.copy(c.p).sub(eye.p).divideScalar(dt); eye.w = [turnTo(eye.h, c.h) / dt, (c.i - eye.i) / dt]; } else if (!eye || dt) eye = { v: new THREE.Vector3(), w: [0, 0] }; eye.p = c.p.clone(); eye.h = c.h; eye.i = c.i; eye.t = now;
-    cam.position.copy(c.p); { const nr = Math.hypot(c.p.x, c.p.z / OV) > R * 1.5 || c.p.y > R * 0.75 ? 3 : 0.8; if (Math.abs(cam.fov - c.fov) > 0.01 || cam.near !== nr) { cam.fov = c.fov; cam.near = nr; cam.updateProjectionMatrix(); } } // (nothing is close in the wide outside shots: finer depth, so thin layers far away never flicker) cam.lookAt(c.p.x + Math.sin(c.h) * Math.cos(c.i) * 50, c.p.y + Math.sin(c.i) * 50, c.p.z + Math.cos(c.h) * Math.cos(c.i) * 50);
+    // (nothing is close in the wide outside shots: finer depth, so thin layers far away never flicker)
+    cam.position.copy(c.p); { const nr = Math.hypot(c.p.x, c.p.z / OV) > R * 1.5 || c.p.y > R * 0.75 ? 3 : 0.8; if (Math.abs(cam.fov - c.fov) > 0.01 || cam.near !== nr) { cam.fov = c.fov; cam.near = nr; cam.updateProjectionMatrix(); } }
+    cam.lookAt(c.p.x + Math.sin(c.h) * Math.cos(c.i) * 50, c.p.y + Math.sin(c.i) * 50, c.p.z + Math.cos(c.h) * Math.cos(c.i) * 50);
   }
   function shot(name, o = {}) {
     if (!SHOTS[name] || !running) return; if (name === shotName && !o.cut && !o.mix) return; const from = SHOTS[shotName], to = SHOTS[name]; const cut = () => { shotName = name; inV = to.out ? 0 : 1; fly = null; eye = null; shotAt = now; }; if (o.mix && eye && !still) dissolve(); if (o.cut || o.mix || still || !eye) return cut();
