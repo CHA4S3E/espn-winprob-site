@@ -19,6 +19,7 @@
   const rng = (s) => () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
   let THREE, W, host, canvas, gl, scene, cam, raf = 0, running = false, held = false, still = false, forced = false, warm = false, night = true, sky = 'night', am = false; // (night: the lights are on, from dusk to dawn)
   let U = null, base = null, env = null, home = null, away = null, match = null, vibes = new Map(), curVibe = null, tier = 0, fansMesh, glints;
+  const CELE = 'desk-cele.js?v=2';
   const TIERS = [{ px: 2560, fans: 1 }, { px: 1920, fans: 1 }, { px: 1600, fans: 0.8 }, { px: 1280, fans: 0.6 }, { px: 1024, fans: 0.45 }, { px: 800, fans: 0.3 }];
 
   const script = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
@@ -177,35 +178,40 @@
     for (const v of [[0.1, 1.9], [0.75, 1.9], [0.75, 2.5], [0.1, 1.9], [0.75, 2.5], [0.1, 2.5]]) { P.push(v[0], v[1], 0.05); N.push(0, 0.4, 1); K.push(4); }
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('kind', new THREE.Float32BufferAttribute(K, 1)); return g;
   }
-  const FAN_VS = `attribute float kind; attribute vec3 iPos; attribute vec4 iD; uniform float uT, uWp, uHype, uSide, uWave, uTense, uEnergy; varying vec3 vN; varying vec4 vI; varying float vK, vFar;
+  const FAN_VS = `attribute float kind; attribute vec3 iPos; attribute vec4 iD, iE; attribute float iY; uniform float uT, uWp, uHype, uSide, uWave, uTense, uEnergy, uLeave, uOut, uWipe, uCards, uFrom; varying vec3 vN; varying vec4 vI; varying float vK, vFar, vR;
     void main() { vec3 p = position; float home = step(iD.x, uWp + (iD.y - .5) * .035); float mine = uSide < 0. ? 1. : 1. - abs(home - uSide);
       float up = clamp(uHype * mine * 1.25 - iD.z * .25, 0., 1.); float w = uWave < 0. ? 0. : smoothstep(.09, 0., abs(fract(iD.w - uWave + .5) - .5)); up = max(up, w);
       up = max(up, step(.93, fract(iD.y * 7.3 + floor(uT * .25 + iD.z * 9.) * .37)) * uEnergy);
+      float rk = uFrom > .5 ? iD.x : 1. - iD.x; vR = rk + (iD.y - .5) * .03; up = max(up, uCards * smoothstep(.07, 0., abs(vR - uWipe)));
+      float wk = uLeave > 0. && uOut >= 0. ? (1. - abs(home - uOut)) * step(.14, fract(iD.y * 5.7)) * max(0., uLeave - iD.z * 5.) * (2.6 + 1.8 * fract(iD.z * 9.1)) : 0., d1 = max(.01, abs(iE.z - iE.x) * iE.y * RR), d2 = max(.01, abs(iE.w - iE.y) * RR * 1.1), k1 = min(1., wk / d1), k2 = clamp((wk - d1) / d2, 0., 1.); up *= 1. - min(1., wk);
+      vec3 at = iPos; if (wk > 0.) { float aa = mix(iE.x, iE.z, k1), rr = mix(iE.y, iE.w, k2) * RR; at = vec3(cos(aa) * rr, iPos.y + iY * k2 + abs(sin(wk * 4.)) * .1, sin(aa) * rr * OVV); p *= 1. - smoothstep(.93, 1., k2); }
       float jump = up * abs(sin(uT * 7. + iD.z * 6.28)) * .55; float sway = sin(uT * (1.2 + iD.z) + iD.y * 40.) * .05;
       if (kind > 1.5 && kind < 3.5) { float s = kind < 2.5 ? -1. : 1.; p.y += up * .62; p.x += s * (up * .06) + up * sin(uT * 9. + iD.z * 20.) * .1; }
       if (kind > 3.5) { float on = step(.62, fract(iD.y * 13.7)) * smoothstep(.25, .6, up); p = mix(vec3(0., .6, 0.), p + vec3(sin(uT * 13. + iD.z * 30.) * .35, up * .25, 0.), on); }
-      p.x += sway * p.y; p.y += jump; p *= 1.02 + iD.y * .26; vec2 f = normalize(-iPos.xz); vec3 fw = vec3(f.x, 0., f.y), rt = vec3(f.y, 0., -f.x);
-      vec3 q = iPos + rt * p.x + vec3(0., p.y, 0.) + fw * p.z; vN = normalize(rt * normal.x + vec3(0., normal.y, 0.) + fw * normal.z); vI = vec4(home, iD.yzw); vK = kind; vec4 mv = viewMatrix * vec4(q, 1.); vFar = -mv.z; gl_Position = projectionMatrix * mv; }`;
-  const FAN_FS = `precision highp float; uniform vec3 uA, uB, uSky, uSun; uniform float uTense, uHype, uSide, uAway; varying vec3 vN; varying vec4 vI; varying float vK, vFar;
+      p.x += sway * p.y; p.y += jump; p *= 1.02 + iD.y * .26; vec2 f = normalize(-at.xz); vec3 fw = vec3(f.x, 0., f.y), rt = vec3(f.y, 0., -f.x);
+      vec3 q = at + rt * p.x + vec3(0., p.y, 0.) + fw * p.z; vN = normalize(rt * normal.x + vec3(0., normal.y, 0.) + fw * normal.z); vI = vec4(home, iD.yzw); vK = kind; vec4 mv = viewMatrix * vec4(q, 1.); vFar = -mv.z; gl_Position = projectionMatrix * mv; }`.replace(/RR/g, R.toFixed(1)).replace(/OVV/g, OV.toFixed(4));
+  const FAN_FS = `precision highp float; uniform vec3 uA, uB, uSky, uSun; uniform float uTense, uHype, uSide, uAway, uWipe, uCards; uniform vec3 uOld, uNew; varying vec3 vN; varying vec4 vI; varying float vK, vFar, vR;
     void main() { vec3 team = mix(uB, uA, vI.x); float k = fract(vI.y * 3.17); vec3 c = team * (.72 + .56 * fract(vI.z * 5.3)); c = k < .13 ? vec3(.86) : k < .22 ? team * .32 + .03 : c;
       if (uAway < .5 && k > .8) c = vec3(.78, .78, .8);
       if (vK > .5 && vK < 3.5) { float s = fract(vI.y * 11.); c = mix(vec3(.93, .72, .56), vec3(.35, .21, .14), s * s); if (vK < 1.5 && fract(vI.z * 17.) > .55 && vN.y > .15) c = team * .8; }
       if (vK > 3.5) c = mix(team, vec3(1.), .45);
+      c = mix(c, mix(uNew, uOld, step(uWipe, vR)) * (.86 + .28 * fract(vI.z * 5.3)), step(.5 + .42 * (fract(vI.y * 23.7) * 2. - 1.), uCards) * .93);
       float l = .5 + .5 * vN.y; float face = max(0., dot(vN, normalize(vec3(.35, .8, .45)))); vec3 o = c * (uSky * (.35 + .65 * l) + uSun * (.35 + face * .8)) * (1. - uTense * .55); gl_FragColor = vec4(o, 1.); #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`.replace('1.); #include', '1.);\n#include');
   function buildFans() {
     const g = personGeo(), pos = [], d = [], r = rng(4242), rows = [];
     for (const t of [LOW, UP]) for (let i = 0; i < t.n; i++) rows.push([lerp(t.r0, t.r1, (i + 0.45) / t.n), lerp(t.y0, t.y1, i / t.n)]);
-    const all = []; for (const [rr, y] of rows) { const n = Math.floor(TAU * rr * R * 0.875 / 0.86); for (let k = 0; k < n; k++) { const a = (k + r() * 0.35) / n * TAU, al = (a / TAU * AISLES) % 1; if (al < 0.05 || al > 0.95 || r() < 0.045) continue; const [x, z] = ringXZ(a, rr); all.push([x, y * R, z, a / TAU]); } }
+    const all = [], out = (a, rr) => { const t = rr < 0.82 ? LOW : UP, k = Math.floor(a / TAU * AISLES), q = t === LOW ? 0.62 : k % 2 ? 0.3 : (rr - t.r0) / (t.r1 - t.r0) > 0.5 ? 0.72 : 0.3, dr = lerp(t.r0, t.r1, q); return [(k + 0.5) / AISLES * TAU, dr, (dr - rr) / (t.r1 - t.r0) * (t.y1 - t.y0) * R]; }; /* (the way out: along the row to the doorway in that section) */ for (const [rr, y] of rows) { const n = Math.floor(TAU * rr * R * 0.875 / 0.86); for (let k = 0; k < n; k++) { const a = (k + r() * 0.35) / n * TAU, al = (a / TAU * AISLES) % 1; if (al < 0.05 || al > 0.95 || r() < 0.045) continue; const [x, z] = ringXZ(a, rr); all.push([x, y * R, z, a / TAU, a, rr]); } }
     const xs = all.map((p) => p[0]).sort((a, b) => a - b), rank = (x) => { let lo = 0, hi = xs.length; while (lo < hi) { const m = (lo + hi) >> 1; if (xs[m] < x) lo = m + 1; else hi = m; } return lo / xs.length; }; // (the share of the house sitting to the left: that's what makes the split honest)
     for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; } // (shuffled, so fewer fans on a slow machine thins the house evenly)
-    for (const p of all) { pos.push(p[0], p[1], p[2]); d.push(rank(p[0]), r(), r(), p[3]); }
+    const ex = [], ey = []; for (const p of all) { pos.push(p[0], p[1], p[2]); d.push(rank(p[0]), r(), r(), p[3]); const o = out(p[4], p[5]); ex.push(p[4], p[5], o[0], o[1]); ey.push(o[2]); }
+    g.setAttribute('iE', new THREE.InstancedBufferAttribute(new Float32Array(ex), 4)); g.setAttribute('iY', new THREE.InstancedBufferAttribute(new Float32Array(ey), 1));
     // the sidelines: players, coaches and crew
     g.setAttribute('iPos', new THREE.InstancedBufferAttribute(new Float32Array(pos), 3)); g.setAttribute('iD', new THREE.InstancedBufferAttribute(new Float32Array(d), 4)); g.instanceCount = all.length;
     const mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: FAN_VS, fragmentShader: FAN_FS, side: THREE.DoubleSide }), m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.userData.n = all.length;
     const sg = personGeo(true), sp = [], sd = []; for (const s of [-1, 1]) for (let i = 0; i < 62; i++) { sp.push(-26 + r() * 52, FY, s * (30.5 + r() * 4)); sd.push(s < 0 ? 0 : 1, r(), r(), 0); } // (home on the near side, visitors on the far one)
-    sg.setAttribute('iPos', new THREE.InstancedBufferAttribute(new Float32Array(sp), 3)); sg.setAttribute('iD', new THREE.InstancedBufferAttribute(new Float32Array(sd), 4)); sg.instanceCount = sp.length / 3; const sm = new THREE.Mesh(sg, new THREE.ShaderMaterial({ uniforms: Object.assign({}, U, { uWp: { value: 0.5 } }), vertexShader: FAN_VS, fragmentShader: FAN_FS, side: THREE.DoubleSide })); sm.frustumCulled = false;
+    sg.setAttribute('iPos', new THREE.InstancedBufferAttribute(new Float32Array(sp), 3)); sg.setAttribute('iD', new THREE.InstancedBufferAttribute(new Float32Array(sd), 4)); sg.instanceCount = sp.length / 3; const sm = new THREE.Mesh(sg, new THREE.ShaderMaterial({ uniforms: Object.assign({}, U, { uWp: { value: 0.5 }, uLeave: { value: 0 }, uCards: { value: 0 } }), vertexShader: FAN_VS, fragmentShader: FAN_FS, side: THREE.DoubleSide })); sm.frustumCulled = false;
     // camera flashes, and phone lights held up when it's down to the end
     const pg = new THREE.BufferGeometry(), np = Math.min(5200, all.length), pp = new Float32Array(np * 3), ps = new Float32Array(np); for (let i = 0; i < np; i++) { pp.set([all[i][0], all[i][1] + 1.9, all[i][2]], i * 3); ps[i] = r(); }
     pg.setAttribute('position', new THREE.BufferAttribute(pp, 3)); pg.setAttribute('s', new THREE.BufferAttribute(ps, 1));
@@ -214,7 +220,7 @@
     // out on the plaza: people on their way to the gates, and the band in ranks out front
     const zg = personGeo(true), zp = [], zd = []; for (let i = 0; i < 620; i++) { const f = r() < 0.55, a = f ? (r() < 0.5 ? 1 : -1) * Math.PI / 2 + (r() - 0.5) * 0.9 : r() * TAU, q = R * (1.16 + r() * 0.42); zp.push(Math.cos(a) * q, 0.05, Math.sin(a) * q * OV); zd.push(r(), r(), r(), r()); }
     for (let i = 0; i < 84; i++) { zp.push(-19.5 + (i % 14) * 3, 0.05, R * 1.4 * OV + Math.floor(i / 14) * 2.6); zd.push(0, 0.31, 0.5, 0); }
-    zg.setAttribute('iPos', new THREE.InstancedBufferAttribute(new Float32Array(zp), 3)); zg.setAttribute('iD', new THREE.InstancedBufferAttribute(new Float32Array(zd), 4)); zg.instanceCount = zp.length / 3; const zm = new THREE.Mesh(zg, new THREE.ShaderMaterial({ uniforms: Object.assign({}, U, { uWp: { value: 0.72 }, uWave: { value: -1 }, uHype: { value: 0 }, uTense: { value: 0 } }), vertexShader: FAN_VS, fragmentShader: FAN_FS, side: THREE.DoubleSide })); zm.frustumCulled = false; m.add(zm);
+    zg.setAttribute('iPos', new THREE.InstancedBufferAttribute(new Float32Array(zp), 3)); zg.setAttribute('iD', new THREE.InstancedBufferAttribute(new Float32Array(zd), 4)); zg.instanceCount = zp.length / 3; const zm = new THREE.Mesh(zg, new THREE.ShaderMaterial({ uniforms: Object.assign({}, U, { uWp: { value: 0.72 }, uWave: { value: -1 }, uHype: { value: 0 }, uTense: { value: 0 }, uLeave: { value: 0 }, uCards: { value: 0 } }), vertexShader: FAN_VS, fragmentShader: FAN_FS, side: THREE.DoubleSide })); zm.frustumCulled = false; m.add(zm);
     return { fans: m, side: sm, pts, walk: { at: zg.attributes.iPos, was: zp.slice() } };
   }
 
@@ -283,7 +289,7 @@
   function drawBoards() {
     const m = match; if (!m) return; const x = base.brdC.getContext('2d'), w = 1024, H = 440, ca = hexOf(lit(m.home.color)), cb = m.away ? hexOf(lit(m.away.color)) : ca; x.fillStyle = '#05070d'; x.fillRect(0, 0, w, H);
     const half = (x0, t, col, sc, im) => { const g = x.createLinearGradient(x0, 0, x0, H); g.addColorStop(0, col); g.addColorStop(1, 'rgba(5,7,13,.9)'); x.fillStyle = g; x.fillRect(x0 + 4, 4, w / 2 - 8, H - 90); if (im) { const k = 190 / Math.max(im.width, im.height); x.drawImage(im, x0 + 130 - im.width * k / 2, 122 - im.height * k / 2, im.width * k, im.height * k); } x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; if (sc != null) { fitText(x, sc, 230, 150, HEAD); x.fillText(sc, x0 + 360, 128); } fitText(x, t.name.toUpperCase(), w / 2 - 50, 62, HEAD); x.fillText(t.name.toUpperCase(), x0 + w / 4, 290); };
-    if (m.away) { half(0, m.home, ca, m.hs != null ? m.hs.toFixed(1) : null, m.home.im); half(w / 2, m.away, cb, m.as != null ? m.as.toFixed(1) : null, m.away.im); const k = clamp(m.wp / 100) * w; x.fillStyle = ca; x.fillRect(0, H - 76, k, 76); x.fillStyle = cb; x.fillRect(k, H - 76, w - k, 76); x.fillStyle = '#fff'; x.fillRect(k - 3, H - 84, 6, 84); x.font = HEAD(58); x.textAlign = 'left'; x.fillText(`${Math.round(m.wp)}%`, 20, H - 36); x.textAlign = 'right'; x.fillText(`${100 - Math.round(m.wp)}%`, w - 20, H - 36); }
+    if (m.away) { half(0, m.home, ca, m.hs != null ? m.hs.toFixed(1) : null, m.home.im); half(w / 2, m.away, cb, m.as != null ? m.as.toFixed(1) : null, m.away.im); const k = clamp(m.wp / 100) * w; x.fillStyle = ca; x.fillRect(0, H - 76, k, 76); x.fillStyle = cb; x.fillRect(k, H - 76, w - k, 76); x.fillStyle = '#fff'; x.fillRect(k - 3, H - 84, 6, 84); if (m.final || split != null) { const hw = m.hs >= m.as; x.fillStyle = hw ? ca : cb; x.fillRect(0, H - 84, w, 84); x.fillStyle = 'rgba(5,7,13,.62)'; x.fillRect(hw ? w / 2 : 0, 0, w / 2, H - 84); x.fillStyle = '#fff'; x.font = HEAD(70); x.textAlign = 'center'; x.fillText('FINAL', w / 2, H - 40); } else { x.font = HEAD(58); x.textAlign = 'left'; x.fillText(`${Math.round(m.wp)}%`, 20, H - 36); x.textAlign = 'right'; x.fillText(`${100 - Math.round(m.wp)}%`, w - 20, H - 36); } }
     else { const g = x.createLinearGradient(0, 0, w, H); g.addColorStop(0, ca); g.addColorStop(1, '#0a0d16'); x.fillStyle = g; x.fillRect(0, 0, w, H); if (m.home.im) { const k = 250 / Math.max(m.home.im.width, m.home.im.height); x.drawImage(m.home.im, w / 2 - m.home.im.width * k / 2, 150 - m.home.im.height * k / 2, m.home.im.width * k, m.home.im.height * k); } x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; fitText(x, m.home.name.toUpperCase(), w - 80, 96, HEAD); x.fillText(m.home.name.toUpperCase(), w / 2, 350); }
     x.fillStyle = 'rgba(0,0,0,.16)'; for (let y = 0; y < H; y += 4) x.fillRect(0, y, w, 1); base.brdT.needsUpdate = true;
     // the ribbon
@@ -338,7 +344,12 @@
     // (the spotlight film's three: one real camera move each, all the way through in `sec`, easing to a stop)
     filmGate: { p: [-60, 13, 207], q: [22, 25, 182], l: [0, 42, 40], fov: 46, out: 1, sec: 5 }, filmHigh: { p: [-150, 136, 262], q: [34, 104, 226], l: [0, 20, 0], fov: 42, out: 1, sec: 5.2 }, filmBowl: { p: [-26, 84, 60], q: [8, 62, 54], l: [0, 6, -8], fov: 58, sec: 6 },
     // (a touchdown: the end zone it was scored in, high enough in the picture that the banner sits under it)
-    tdL: { p: [-13, 25, 15], q: [-17, 20, -7], l: [-55, 10, 0], fov: 50, sec: 9 }, tdR: { p: [13, 25, -15], q: [17, 20, 7], l: [55, 10, 0], fov: 50, sec: 9 } };
+    tdL: { p: [-13, 25, 15], q: [-17, 20, -7], l: [-55, 10, 0], fov: 50, sec: 9 }, tdR: { p: [13, 25, -15], q: [17, 20, 7], l: [55, 10, 0], fov: 50, sec: 9 },
+    // (the lead changing hands, and a final: both halves of the house and the far stand)
+    flip: { p: [-10, 34, 66], q: [8, 38, 62], l: [0, 24, -40], fov: 62, sec: 7 }, finL: { p: [30, 30, 56], q: [16, 36, 58], l: [-34, 22, -40], fov: 58, sec: 9 }, finR: { p: [-30, 30, 56], q: [-16, 36, 58], l: [34, 22, -40], fov: 58, sec: 9 },
+    // (introductions: low on the grass, looking back at the tunnel)
+    inL: { p: [-38.4, 7.9, 3], q: [-39.6, 8.5, -2], l: [-62, 8.4, 0], fov: 46, sec: 26 }, inR: { p: [38.4, 7.9, -3], q: [39.6, 8.5, 2], l: [62, 8.4, 0], fov: 46, sec: 26 },
+    trophy: { p: [-20, 13, 19], q: [4, 11, 25], l: [0, 15, 0], fov: 50, sec: 9 } };
   let shotName = 'blimp', shotAt = 0, fly = null, now = 0, last = 0, hypeV = 0, energyV = 0.35, tenseV = 0, tenseT = 0, waveT = -1, wpV = 0.5, emb = [], embOn = 0, embT = 0, quietV = 0, quietT = 0, inV = 0, fw = null, fwAt = -99;
   const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
   function pose(name, t) { const s = SHOTS[name], k = s.sec ? 1 - Math.pow(1 - clamp(t / s.sec), 1.7) : 1 - Math.exp(-t * t / (t + 4) / 45), u = still ? 0 : k, p = v3(s.p).lerp(v3(s.q), u), l = v3(s.l); if (!still && quietV < 1) { const a = 1 - quietV; p.x += Math.sin(t * 0.08) * 0.7 * a; p.y += Math.sin(t * 0.1) * 0.3 * a; } return { p, l, fov: s.fov }; }
@@ -377,7 +388,7 @@
   let crowdT = 0, U_R = null; // (the camera's right: the logos stand side by side as it sees them)
   function tick(d) { U_R = U_R || new THREE.Vector3();
     const ease = 1 - Math.exp(-d * 1.6); quietV += (quietT - quietV) * (still ? 1 : 1 - Math.exp(-d * 2.4)); if (Math.abs(quietT - quietV) < 0.004) quietV = quietT; crowdT += d * (1 - quietV * 0.65); U.uT.value = crowdT; if (!fly) shotAt += d * quietV * 0.85; // (the crowd and the drift settle down with the focus)
-    wpV += ((match ? (match.away ? match.wp / 100 : 1) : 0.5) - wpV) * ease; U.uWp.value = wpV; hypeV *= Math.exp(-d * 0.38); if (hypeV < 0.03) { hypeV = 0; U.uSide.value = -1; } U.uHype.value = hypeV; U.uEnergy.value += (energyV * (1 - quietV * 0.6) - U.uEnergy.value) * ease; tenseV += (tenseT - tenseV) * ease; U.uTense.value = tenseV;
+    wpV += ((split != null ? split : match ? (match.away ? match.wp / 100 : 1) : 0.5) - wpV) * ease; event(d); U.uWp.value = wpV; hypeV *= Math.exp(-d * 0.38); if (hypeV < 0.03) { hypeV = 0; U.uSide.value = -1; } U.uHype.value = hypeV; U.uEnergy.value += (energyV * (1 - quietV * 0.6) - U.uEnergy.value) * ease; tenseV += (tenseT - tenseV) * ease; U.uTense.value = tenseV;
     if (waveT >= 0) { waveT += d / 9; if (waveT > 2) waveT = -1; } else if (energyV > 0.45 && !still && quietV < 0.5 && Math.random() < d / 240) waveT = 0; U.uWave.value = waveT < 0 ? -1 : waveT % 1;
     camera(); env.wxU.cam.value.copy(cam.position); if (surf.water) { surf.water.offset.x = now * 0.006 % 1; surf.water.offset.y = now * 0.004 % 1; } base.ribT.offset.x = (now * 0.0025) % 1; if (curVibe) curVibe.tick(now * 0.5); env.cf.visible = now - env.cfU.t0.value < 13; const br = night ? 1 : 0.12, pulse = 1 + hypeV * 0.15; for (const q of base.glows) {
       // the glow is flat and faces the camera, so it cut through its own lamps: from in front it sits just ahead of them, from
@@ -388,6 +399,7 @@
     // settled (flying in, it passed right by them and they filled the screen)
     embOn += ((embT && !fly ? 1 : 0) - embOn) * (1 - Math.exp(-d * (embT && !fly ? 1.6 : 6))); { const far = cam.position.length(), S0 = clamp(far * Math.tan(cam.fov * Math.PI / 360) * 0.3, 8, 34); for (const [i, s] of emb.entries()) { const S = S0 * smooth(clamp(embOn)), ar = s.userData.ar || 1, k = ar > 1 ? 1 / ar : 1; s.visible = embOn > 0.02 && !!s.material.map; s.scale.set(S * ar * k, S * k, 1); s.position.set(0, 7 + S0 * 0.62 + Math.sin(now * 0.9 + i * 2) * 0.03 * S0, 0).addScaledVector(U_R.set(1, 0, 0).applyQuaternion(cam.quaternion), (i ? 1 : -1) * S0 * 0.72); } }
     if (cele) { const t = now - cele.t0; if (t > cele.dur) endCele(); else cele.tick(Math.max(0, t)); }
+    if (title) title.tick(now, inV, quietV);
     if (fw) { const t = now - fwAt; for (const [i, f] of fw.entries()) f(t < 0 || t > 6.5 + i * 0.4 ? -1 : t - i * 0.4); }
   }
 
@@ -395,19 +407,19 @@
   const same = (a, b) => (!a && !b) || (a && b && a.id === b.id && a.name === b.name && a.color === b.color);
   let going = null; // (the change under way: news about the same matchup updates it, and never starts it over)
   async function game(o) {
-    if (going && o && same(o.home, going.home) && same(o.away, going.away) && o.sky === going.sky && !!o.warm === !!going.warm) { going.wp = o.wp; going.hs = o.hs; going.as = o.as; return false; }
+    if (going && o && same(o.home, going.home) && same(o.away, going.away) && o.sky === going.sky && (o.title || '') === (going.title || '') && !!o.warm === !!going.warm) { going.wp = o.wp; going.hs = o.hs; going.as = o.as; return false; }
     if (!running || !o || !o.home) return false; const mine = (going = o); try { return await change(o); } finally { if (going === mine) going = null; }
   }
   async function change(o) {
     if (match && same(o.home, home) && same(o.away, away)) { game.tk = (game.tk || 0) + 1; canvas.classList.remove('dip'); } // (back to where it is: whatever was coming is off, and the picture comes back up)
-    if (!running || !o || !o.home) return false; const sk = SKY[o.sky] ? o.sky : 'night', nt = !/day|gold/.test(sk), wm = !!o.warm, moved = !same(o.home, home) || sk !== sky || wm !== warm, dress = moved || !same(o.away, away);
+    if (!running || !o || !o.home) return false; const sk = SKY[o.sky] ? o.sky : 'night', nt = !/day|gold/.test(sk), wm = !!o.warm, moved = !same(o.home, home) || sk !== sky || wm !== warm, dress = moved || !same(o.away, away) || (o.title || '') !== (match && match.title || '');
     const first = !match; if (dress) { const tk = (game.tk = (game.tk || 0) + 1), [a, b, c1, c2] = await Promise.all([img(o.home.logo), img(o.away && o.away.logo), img(o.home.cut), img(o.away && o.away.cut)]); if (tk !== game.tk || !running) return false; o.home.im = a; o.home.cutIm = c1; if (o.away) o.away.im = b;
-      const go = () => { if (sk !== sky || wm !== warm) { sky = sk; am = !!o.am; night = nt; warm = wm; vibes.forEach((v) => scene.remove(v.g)); vibes.clear(); light(); } home = o.home; away = o.away; match = o; if (moved) dressHome(o.home); drawField(o.home, o.away, a); drawBoards(); U.uA.value.copy(lit(o.home.color)); U.uB.value.copy(lit((o.away || o.home).color)); U.uAway.value = o.away ? 1 : 0; { const h1 = {}, h2 = {}; U.uA.value.getHSL(h1); U.uB.value.getHSL(h2); if (o.away && Math.abs(h1.h - h2.h) < 0.05 && Math.abs(h1.l - h2.l) < 0.16) { if (o.away.alt) U.uB.value.copy(lit(o.away.alt)); else U.uB.value.lerp(new THREE.Color(1, 1, 1), 0.6); } }
+      const go = () => { if (sk !== sky || wm !== warm) { sky = sk; am = !!o.am; night = nt; warm = wm; vibes.forEach((v) => scene.remove(v.g)); vibes.clear(); light(); } clearEvent(); home = o.home; away = o.away; match = o; dressTitle(o); if (moved) dressHome(o.home); drawField(o.home, o.away, a); drawBoards(); U.uA.value.copy(lit(o.home.color)); U.uB.value.copy(lit((o.away || o.home).color)); U.uAway.value = o.away ? 1 : 0; { const h1 = {}, h2 = {}; U.uA.value.getHSL(h1); U.uB.value.getHSL(h2); if (o.away && Math.abs(h1.h - h2.h) < 0.05 && Math.abs(h1.l - h2.l) < 0.16) { if (o.away.alt) U.uB.value.copy(lit(o.away.alt)); else U.uB.value.lerp(new THREE.Color(1, 1, 1), 0.6); } }
         [c1, c2].forEach((im, i) => { const s = emb[i]; if (s.material.map) s.material.map.dispose(); s.material.map = im ? tex(im) : null; s.material.needsUpdate = true; if (im) s.userData.ar = im.width / im.height; }); if (moved) { wpV = o.away ? o.wp / 100 : 1; } gl.shadowMap.needsUpdate = true; };
       // a new venue: a dip through dark, and the next picture is the building from outside
       if (moved && !first && !still) { canvas.classList.add('dip'); if (ghost) ghost.remove(); await new Promise((r) => setTimeout(r, 380)); if (tk !== game.tk) return false; try { go(); shot(o.arrive || 'blimp', { cut: true }); } finally { requestAnimationFrame(() => setTimeout(() => { if (tk === game.tk) canvas.classList.remove('dip'); }, 60)); } return true; }
       go(); canvas.classList.remove('dip'); return moved; }
-    const keep = match; o.home.im = keep.home.im; if (o.away) o.away.im = keep.away && keep.away.im; match = o; if (keep.hs !== o.hs || keep.as !== o.as || Math.abs(keep.wp - o.wp) > 0.2) drawBoards(); return false;
+    const keep = match; o.home.im = keep.home.im; if (o.away) o.away.im = keep.away && keep.away.im; match = o; if (keep.hs !== o.hs || keep.as !== o.as || !!keep.final !== !!o.final || Math.abs(keep.wp - o.wp) > 0.2) drawBoards(); return false;
   }
   // (how much happens is up to what happened: a tint is the crowd on its feet, a touchdown a little confetti, a win all of
   // it with fireworks. The camera never shakes and nothing strobes.)
@@ -415,12 +427,36 @@
 
   // A touchdown, in the end zone of the team that scored it (side 1: the home team's, 0: the visitors'). desk-cele.js has
   // what each team does; it runs once and clears itself away. False: there's nothing to show it with.
-  let cele = null;
+  let cele = null, split = null, flipT = -1, leaveT = -1;
+  const FLIP = { up: 0.9, from: 1.3, to: 3.3, off: 5.6, end: 7 }; // (seconds: the cards go up in the old leader's color, turn over from the new leader's side, and come down)
+  // The lead changes hands: the whole house holds up cards in the old leader's color, and they turn over to the new
+  // leader's, starting from their own side. side: the new leader (1 home, 0 visitors).
+  function flip(oldC, newC, side) { if (!running || still || !match) return false; const a = {}, b = {}; U.uOld.value.copy(lit(oldC)); U.uNew.value.copy(lit(newC)); U.uOld.value.getHSL(a); U.uNew.value.getHSL(b); if (Math.abs(a.h - b.h) < 0.05 && Math.abs(a.l - b.l) < 0.16) U.uOld.value.lerp(new THREE.Color(1, 1, 1), 0.6); U.uFrom.value = side ? 1 : 0; flipT = 0; return true; }
+  // It's over: the winner's half stays and celebrates, the other half files out through the doorways.
+  function finale(color, side) { if (!running || still || !match) return false; split = 0.5; wpV = 0.5; leaveT = 0; U.uOut.value = side ? 0 : 1; hype(color, side, 'win'); drawBoards(); return true; }
+  function clearEvent() { split = null; leaveT = flipT = -1; if (U) { U.uLeave.value = U.uCards.value = U.uWipe.value = 0; U.uOut.value = -1; } }
+  function event(d) {
+    if (flipT >= 0) { flipT += d; const t = flipT; U.uCards.value = smooth(clamp(t / FLIP.up)) * (1 - smooth(clamp((t - FLIP.off) / (FLIP.end - FLIP.off)))); U.uWipe.value = lerp(-0.08, 1.08, smooth(clamp((t - FLIP.from) / (FLIP.to - FLIP.from)))); if (t > FLIP.end) { flipT = -1; U.uCards.value = U.uWipe.value = 0; } }
+    if (leaveT >= 0) { leaveT += d; U.uLeave.value = leaveT; if (leaveT > 25 && (quietV > 0.97 || SHOTS[shotName].out)) clearEvent(); } // (back in their seats only while nobody's looking)
+  }
   function endCele() { if (!cele) return; scene.remove(cele.g); cele.free(); cele = null; }
   async function celebrate(team, side) {
-    if (!running || still || !team || !window.DeskProps) return false; try { if (!window.DeskCele) await script('desk-cele.js?v=1'); } catch (e) { return false; } if (!running) return false; endCele();
+    if (!running || still || !team || !window.DeskProps) return false; try { if (!window.DeskCele) await script(CELE); } catch (e) { return false; } if (!running) return false; endCele();
     try { const c = DeskCele.build(THREE, DeskCele.kitOf(team.name), { col: lit(team.color), night, uPx: U.uPx }); c.g.position.set(side ? -55 : 55, FY, 0); c.g.rotation.y = side ? 0 : Math.PI; c.tick(0.5); scene.add(c.g); gl.compile(scene, cam); c.tick(0); c.t0 = now + 0.05; cele = c; } catch (e) { console.warn('celebration', e); endCele(); return false; }
     wasHidden = true; hype(team.color, side, false); return true; // (wasHidden: the moment it takes to build isn't a slow frame)
+  }
+
+  // Introductions: the tunnel at that team's end, lit up (desk-cele.js). Resolves to when each player's photo is due.
+  async function introduce(team, side, n) {
+    if (!running || still || !team || !window.DeskProps) return null; try { if (!window.DeskCele) await script(CELE); } catch (e) { return null; } if (!running) return null; endCele();
+    try { const c = DeskCele.build(THREE, DeskCele.kitOf(team.name), { col: lit(team.color), night, uPx: U.uPx, intro: n }); c.g.position.set(side ? -55 : 55, FY, 0); c.g.rotation.y = side ? 0 : Math.PI; c.tick(1); scene.add(c.g); gl.compile(scene, cam); c.tick(0); c.t0 = now + 0.05; cele = c; wasHidden = true; return { at: c.at, dur: c.dur }; } catch (e) { console.warn('intro', e); endCele(); return null; }
+  }
+
+  // The championship: this building, dressed for it (desk-title.js). It comes down again when the show goes anywhere else.
+  let title = null;
+  async function dressTitle(o) {
+    if (title) { scene.remove(title.g); title.free(); title = null; } if (!o.title || !window.DeskProps) return;
+    try { if (!window.DeskTitle) await script('desk-title.js?v=1'); if (!running || match !== o && (!match || match.title !== o.title || !same(match.home, o.home)) || title) return; title = DeskTitle.build(THREE, { night, sky, label: o.title, home: lit(o.home.color), away: lit((o.away || o.home).color), R, OV, FY, LOW, UP, AISLES }); scene.add(title.g); wasHidden = true; } catch (e) { console.warn('title', e); }
   }
 
   async function start(h, o = {}) {
@@ -428,7 +464,7 @@
     try { const c = document.createElement('canvas'), g = c.getContext('webgl2'); if (!g) return false; const d = g.getExtension('WEBGL_debug_renderer_info'), n = d ? String(g.getParameter(d.UNMASKED_RENDERER_WEBGL)) : ''; const lose = g.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); if (!forced && /swiftshader|llvmpipe|software|basic render/i.test(n)) return false; if (/intel.*(hd|uhd) graphics|mali|adreno [1-6]/i.test(n)) tier = 2; } catch (e) { return false; }
     try { THREE = await import('three'); if (!window.DeskWorld || !DeskWorld.parts) await script('desk-world.js?v=4'); W = DeskWorld.parts; /* the props outside, modeled for close up; without them, the simple ones */ try { if (!window.DeskProps) await script('desk-props.js?v=2'); } catch (e) { } /* the painted end zones; without them, plain ones */ try { if (!window.EndZones) await script('desk-ez.js?v=1'); await EndZones.fonts(); } catch (e) { } if (document.fonts && document.fonts.load) await Promise.race([document.fonts.load(HEAD(40)), new Promise((r) => setTimeout(r, 1500))]); } catch (e) { return false; }
     if (o.tier != null) tier = o.tier;
-    U = { uT: { value: 0 }, uWp: { value: 0.5 }, uHype: { value: 0 }, uSide: { value: -1 }, uWave: { value: -1 }, uTense: { value: 0 }, uEnergy: { value: 0.3 }, uPx: { value: 900 }, uAway: { value: 1 }, uA: { value: new THREE.Color('#2f6bff') }, uB: { value: new THREE.Color('#ff6a2a') }, uSky: { value: new THREE.Color() }, uSun: { value: new THREE.Color() } };
+    U = { uT: { value: 0 }, uWp: { value: 0.5 }, uHype: { value: 0 }, uSide: { value: -1 }, uWave: { value: -1 }, uTense: { value: 0 }, uEnergy: { value: 0.3 }, uPx: { value: 900 }, uAway: { value: 1 }, uLeave: { value: 0 }, uOut: { value: -1 }, uWipe: { value: 0 }, uCards: { value: 0 }, uFrom: { value: 1 }, uOld: { value: new THREE.Color() }, uNew: { value: new THREE.Color() }, uA: { value: new THREE.Color('#2f6bff') }, uB: { value: new THREE.Color('#ff6a2a') }, uSky: { value: new THREE.Color() }, uSun: { value: new THREE.Color() } };
     canvas = document.createElement('canvas'); canvas.id = 'setCv'; canvas.setAttribute('aria-hidden', 'true'); host.prepend(canvas);
     gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false }); gl.toneMapping = THREE.NoToneMapping; gl.shadowMap.enabled = true; gl.shadowMap.autoUpdate = false; gl.shadowMap.type = THREE.PCFSoftShadowMap;
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); stop('lost'); }); scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.8, 4200); base = buildBase(); scene.add(base.g); env = buildEnv(); scene.add(env.g);
@@ -438,9 +474,9 @@
   }
   function stop(gone) { if (!running) return; running = false; cancelAnimationFrame(raf); removeEventListener('resize', size); if (canvas) canvas.remove(); if (ghost) ghost.remove(); eye = null; try { gl.dispose(); if (gone !== 'lost') gl.forceContextLoss(); } catch (e) { /* already gone */ }
     // (nothing carried over: it can be started again from scratch, and is when the browser took its canvas away)
-    if (cele) cele.free(); cele = null; match = home = away = curVibe = fly = fw = post = null; vibes.clear(); embOn = embT = 0; game.tk = (game.tk || 0) + 1; slow = seen = 0; for (const k of Object.keys(surf)) delete surf[k]; fwAt = -99; if (gone && API.onstop) API.onstop(gone); }
+    if (cele) cele.free(); cele = null; if (title) title.free(); title = null; split = null; flipT = leaveT = -1; match = home = away = curVibe = fly = fw = post = null; vibes.clear(); embOn = embT = 0; game.tk = (game.tk || 0) + 1; slow = seen = 0; for (const k of Object.keys(surf)) delete surf[k]; fwAt = -99; if (gone && API.onstop) API.onstop(gone); }
 
-  const API = { start, stop, game, shot, hype, celebrate, size, energy: (e) => { energyV = clamp(e); }, tense: (b) => { tenseT = b ? 1 : 0; }, emblems: (b) => { embT = b ? 1 : 0; }, quiet: (k) => { quietT = clamp(k); }, wave: () => { if (running) waveT = 0; }, hold: (b) => { held = !!b; }, on: () => running, venue: () => (home ? home.name + ' ' + Math.round(match.wp) : ''), at: () => shotName, isOut: (n) => !!(SHOTS[n] && SHOTS[n].out),
+  const API = { start, stop, game, shot, hype, celebrate, introduce, flip, finale, size, energy: (e) => { energyV = clamp(e); }, tense: (b) => { tenseT = b ? 1 : 0; }, emblems: (b) => { embT = b ? 1 : 0; }, quiet: (k) => { quietT = clamp(k); }, wave: () => { if (running) waveT = 0; }, hold: (b) => { held = !!b; }, eventT: () => (cele ? Math.max(0, now - cele.t0) : null), on: () => running, venue: () => (home ? home.name + ' ' + Math.round(match.wp) : ''), at: () => shotName, isOut: (n) => !!(SHOTS[n] && SHOTS[n].out),
     weather: (k) => { if (!running) return; env.wx.visible = k === 'snow' || k === 'rain'; env.wxU.k.value = k === 'rain' ? 2 : 1; }, stats: () => ({ tier, fans: fansMesh && fansMesh.fans.geometry.instanceCount, tris: gl && gl.info.render.triangles, calls: gl && gl.info.render.calls }),
     // (tests: jump the clock and draw one frame)
     peek: () => ({ THREE, scene, cam, SHOTS, R, OV, vibe: curVibe, now: () => now, fly: () => fly }),
