@@ -1527,6 +1527,50 @@ html[data-lite] #aurora, html[data-lite] #holidayFx, html[data-lite] #weatherFx 
 html[data-lite] #breaking .stripes { animation: none !important; }
 html[data-lite] #tickerRun { will-change: auto; }
 @media (prefers-reduced-motion: reduce) { .seg-in, #breaking .stripes, #live i { animation: none !important; } }
+/* ======================================================================
+   The set (desk-set.js): a live stadium behind everything, and the show laid out in it
+   ====================================================================== */
+html[data-set="on"] .dk-cap { display: none; } /* (the panes come and go here: no snow left hanging on nothing) */
+#setHost { position: absolute; inset: 0; z-index: 0; background: #04070f; overflow: hidden; } #setCv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; transition: opacity .34s; } #setCv.dip { opacity: 0; }
+#setHost::after { content: ''; position: absolute; inset: 0; pointer-events: none; transition: opacity .8s; background: linear-gradient(90deg, rgba(3,6,14,.62), rgba(3,6,14,.2) 52%, transparent 74%), linear-gradient(0deg, rgba(3,6,14,.86), transparent 30%), linear-gradient(180deg, rgba(3,6,14,.72), transparent 17%); }
+body.house #setHost::after { opacity: .55; }
+/* calm behind anything you have to read: the picture is turned down, and the little things that twinkle hold still */
+#setHost::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: rgba(3,6,14,.4); transition: opacity 1.2s; } body:is(.hero, .house) #setHost::before { opacity: 0; }
+#setHost::after { z-index: 1; } body.hero #setHost::after { background: radial-gradient(ellipse 62% 46% at 26% 26%, rgba(3,6,14,.72), transparent 78%), linear-gradient(90deg, rgba(3,6,14,.62), rgba(3,6,14,.2) 52%, transparent 74%), linear-gradient(0deg, rgba(3,6,14,.86), transparent 30%); }
+html[data-set="on"] #holidayFx { display: none; } html[data-set="on"] .dk-bulb { animation: none; }
+html[data-set="on"] #tv { background: #04070f !important; } html[data-set="on"] #tv::before, html[data-set="on"] #aurora { display: none; }
+/* on the set the show is always dark: white type over the picture, whatever the hour outside */
+html[data-set="on"] { --fg: #f4f7ff; --muted: #b9c5de; --panel: rgba(6,11,24,.78); --panel-2: rgba(150,180,240,.13); --line: rgba(190,212,255,.16); --glow: 0 0 0 transparent; }
+html[data-set="on"][data-studio="casual"] { --fg: #fff6e8; --muted: #dcc7a8; --panel: rgba(24,15,10,.78); --panel-2: rgba(255,214,160,.13); --line: rgba(255,220,170,.17); --accent: #f2a54a; --accent-2: #8fd18a; --bar: linear-gradient(90deg, #6b3d1c, #c0702a 55%, #f2b544); --bar-fg: #fff8ec; }
+html[data-set="on"][data-studio="pro"] { --accent: #4f97ff; --accent-2: #36e0ff; --bar: linear-gradient(90deg, #08163f, #1440a8 55%, #36e0ff); --bar-fg: #fff; }
+html[data-set="on"] #stage, html[data-set="on"] .card, html[data-set="on"] #anchorText { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html[data-set="on"] #stage { left: 48px; top: 126px; width: 1210px; height: 706px; background: linear-gradient(115deg, rgba(5,10,24,.93), rgba(5,10,24,.86) 70%, rgba(5,10,24,.76)) !important; border-color: rgba(200,220,255,.16); transition: opacity .32s, transform .5s cubic-bezier(.2,.8,.2,1); transform-origin: 0 60%; }
+html[data-set="on"][data-studio="casual"] #stage { background: linear-gradient(115deg, rgba(26,16,10,.94), rgba(26,16,10,.87) 70%, rgba(26,16,10,.78)) !important; }
+html[data-set="on"] .card { background: linear-gradient(180deg, rgba(5,10,24,.84), rgba(5,10,24,.76)) !important; } html[data-set="on"][data-studio="casual"] .card { background: linear-gradient(180deg, rgba(26,16,10,.86), rgba(26,16,10,.78)) !important; }
+html[data-set="on"] #side { justify-content: flex-end; pointer-events: none; } html[data-set="on"] #side > * { pointer-events: auto; }
+html[data-set="on"] #rundown { flex: 0 1 auto; transition: opacity .5s, transform .6s cubic-bezier(.2,.8,.2,1); } html[data-set="on"] body.rdoff #rundown { opacity: 0; transform: translateX(60px); visibility: hidden; transition: opacity .4s, transform .5s, visibility 0s .5s; }
+html[data-set="on"] #anchorText { background: linear-gradient(90deg, rgba(5,10,24,.88), rgba(5,10,24,.62) 60%, rgba(5,10,24,.12)) !important; border-color: transparent; border-right: 0; } html[data-set="on"][data-studio="casual"] #anchorText { background: linear-gradient(90deg, rgba(26,16,10,.9), rgba(26,16,10,.64) 60%, rgba(26,16,10,.12)) !important; }
+html[data-set="on"] #brandShow, html[data-set="on"] #brandSub, html[data-set="on"] #clock { text-shadow: 0 2px 10px rgba(0,0,0,.7); } html[data-set="on"] #brandSub { color: #dfe7f7; }
+/* what's on lifts away while the camera moves */
+html[data-set="on"] body.away #stage { opacity: 0; transform: translateX(-28px); }
+html[data-set="on"] body:not(.away) #stage { transform: none; }
+/* a story: no pane at all, the headline set in the picture */
+html[data-set="on"] body.hero #stage { width: 1824px; background: none !important; border-color: transparent; box-shadow: none !important; overflow: visible; } html[data-set="on"] body.hero #stage.rim::after { display: none; }
+html[data-set="on"] body.hero #segBody { padding: 22px 0 10px; } html[data-set="on"] body.hero .lede, html[data-set="on"] body.hero .pay { max-width: 1190px; } html[data-set="on"] body.hero .lede-hook h2 { width: 1500px; font-size: 128px; text-shadow: 0 6px 30px rgba(0,0,0,.75), 0 2px 4px rgba(0,0,0,.6); } html[data-set="on"] body.hero .lede-hook h2::after { width: 520px; }
+html[data-set="on"] body.hero .lede-eye { color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.8); } html[data-set="on"] body.hero .lede-t { background: linear-gradient(100deg, color-mix(in srgb, var(--c) 46%, rgba(4,8,18,.86)), rgba(4,8,18,.74)); flex: none; } html[data-set="on"] body.hero .lede-teams { flex: 0 1 220px; margin-top: auto; }
+html[data-set="on"] body.hero .lede-nx { background: linear-gradient(180deg, color-mix(in srgb, var(--c, #203050) 40%, rgba(4,8,18,.84)), rgba(4,8,18,.8)); } html[data-set="on"] body.hero .lede-day span, html[data-set="on"] body.hero .pay-who > div { background: rgba(4,8,18,.76); } html[data-set="on"] body.hero .pay-hd { text-shadow: 0 4px 22px rgba(0,0,0,.8); }
+html[data-set="on"] body.hero #segProgress { display: none; }
+/* the house: only the stadium, two names and the split */
+html[data-set="on"] body.house #stage { left: 0; width: 1920px; top: 104px; height: 740px; background: none !important; border-color: transparent; box-shadow: none !important; overflow: visible; } html[data-set="on"] body.house #segLabel, html[data-set="on"] body.house #segProgress, html[data-set="on"] body.house #stage.rim::after { display: none; } html[data-set="on"] body.house #segBody { inset: 0; padding: 0 48px; }
+html[data-set="on"] body.house #side { top: 110px; height: 300px; justify-content: flex-start; } html[data-set="on"] body.house #otherStudio:not(.field) { display: none; } html[data-set="on"] body.house #otherStudio.field { transform: scale(.74); transform-origin: 100% 0; }
+.hse { height: 100%; display: flex; flex-direction: column; } .hse-top { margin-top: 26px; } .hse-top small { display: block; font: 700 24px var(--font-body); color: #fff; text-shadow: 0 2px 10px rgba(0,0,0,.8); } .hse-top b { font: var(--head-style) var(--head-weight) 64px/1 var(--font-head); color: #fff; text-shadow: 0 4px 22px rgba(0,0,0,.8); }
+.hse-row { margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; } .hse-t { display: flex; align-items: center; gap: 24px; min-width: 0; padding: 18px 30px; background: linear-gradient(90deg, color-mix(in srgb, var(--c) 62%, #04070f), rgba(4,7,15,.72)); } .hse-t.r { flex-direction: row-reverse; text-align: right; background: linear-gradient(270deg, color-mix(in srgb, var(--c) 62%, #04070f), rgba(4,7,15,.72)); } .hse-t .ic { width: 104px; height: 104px; font-size: 84px; flex: none; } .hse-t > div { flex: 1; min-width: 0; } .hse-t b { display: block; font: 700 46px/1 var(--font-head); color: #fff; } .hse-t em { font: 600 23px var(--font-body); font-style: normal; color: rgba(255,255,255,.86); } .hse-t strong { font: 800 112px/.9 var(--font-head); color: #fff; font-variant-numeric: tabular-nums; }
+.hse-bar { height: 14px !important; border-radius: 0 !important; margin-bottom: 8px; } .seg-in .hse-t.l { animation: hsL .7s .25s cubic-bezier(.2,.9,.2,1) both; } .seg-in .hse-t.r { animation: hsR .7s .25s cubic-bezier(.2,.9,.2,1) both; } .seg-in .hse-top { animation: stUp .7s .1s cubic-bezier(.2,.9,.2,1) both; } .seg-in .hse-bar { animation: stLine .9s .6s cubic-bezier(.2,.8,.2,1) both; transform-origin: 50% 50%; } @keyframes hsL { from { opacity: 0; transform: translateX(-160px); } } @keyframes hsR { from { opacity: 0; transform: translateX(160px); } }
+html[data-set="on"] body.bigf #rundown { opacity: 0; visibility: hidden; }
+/* the open and the sign-off happen in the stadium too */
+html[data-set="on"] #coldOpen { background: radial-gradient(ellipse at 50% 50%, rgba(4,8,20,.62), rgba(3,6,15,.3) 85%); } html[data-set="on"] #coldOpen :is(.co-day, .co-title, .co-lines) { text-shadow: 0 3px 16px rgba(0,0,0,.85); } html[data-set="on"] #coldOpen.bye .sgn section { background: rgba(5,10,24,.84); }
+html[data-set="on"] #frame:has(> #coldOpen.show) > :is(#top, #stage, #side, #anchor, #ticker, .dk-layer) { opacity: 0; transition: opacity .4s; }
+@media (prefers-reduced-motion: reduce) { .hse-t, .hse-top, .hse-bar { animation: none !important; } }
 </style>
 </head>
 <body>
@@ -1577,7 +1621,7 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="season-look.js?v=5"></script>
 <script src="desk-lines.js?v=19"></script>
 <script src="desk-music.js?v=12"></script>
-<script src="desk-fx.js?v=9"></script>
+<script src="desk-fx.js?v=10"></script>
 <script src="upset-watch.js?v=1"></script>
 <script src="desk-data.js?v=29"></script>
 <script src="desk-records.js?v=2"></script>
@@ -1586,11 +1630,12 @@ html[data-lite] #tickerRun { will-change: auto; }
 <script src="desk-bowl.js?v=2"></script>
 <script src="desk-story.js?v=3"></script>
 <script src="desk-day.js?v=1"></script>
+<script src="desk-set.js?v=1"></script>
 <script src="desk-analytics.js?v=6"></script>
 <script src="desk-stats.js?v=4"></script>
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=5"></script>
-<script src="desk.js?v=207"></script>
+<script src="desk.js?v=208"></script>
 </body>
 </html>

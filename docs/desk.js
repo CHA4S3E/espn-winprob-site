@@ -1622,8 +1622,8 @@
     const pro = voice(cur) === 'pro'; busy = true; stopRecap();
     el.querySelector('.co-day').textContent = `${etParts(dayStart() + 3600000).weekday.toUpperCase()} · WEEK ${cur.week}`; el.querySelector('.co-title').textContent = pro ? 'THAT’S THE DAY' : 'THAT’S A WRAP';
     el.querySelector('.co-lines').innerHTML = `<div class="sgn">${cards.map((c, i) => `<section style="animation-delay:${2.2 + i * 2.6}s"><h3>${esc(c.k)}</h3>${c.rows.map((x) => `<p${x.L ? ` style="--c:${esc(T(x.L, x.id).color)}"` : ''}>${x.pid != null ? headshot(x.pid, x.pro, 'sgn-hs') : x.L ? icon(T(x.L, x.id)) : ''}<span><b>${esc(x.b)}</b>${esc(x.s)}</span></p>`).join('')}</section>`).join('')}</div>`;
-    el.classList.remove('out'); el.classList.add('show', 'bye'); M.sting('open'); say(pro ? 'That’s the day. Here’s how it came out.' : 'That’s a wrap on today. Here’s how it went.');
-    await sleep(19000 + 2500 * Math.max(0, cards.length - 2)); el.classList.add('out'); await sleep(700); el.classList.remove('show', 'out', 'bye'); el.querySelector('.co-lines').innerHTML = ''; busy = false; return true;
+    el.classList.remove('out'); el.classList.add('show', 'bye'); M.sting('open'); if (setOn()) DeskSet.shot('blimp'); say(pro ? 'That’s the day. Here’s how it came out.' : 'That’s a wrap on today. Here’s how it went.');
+    await sleep(19000 + 2500 * Math.max(0, cards.length - 2)); el.classList.add('out'); await sleep(700); el.classList.remove('show', 'out', 'bye'); el.querySelector('.co-lines').innerHTML = ''; busy = false; if (setOn() && currentSeg) setScene(currentSeg, true); return true;
   }
   // Every second: a touchdown waiting to be shown, the open before the day's first kickoff, the sign-off after its last game
   function liveShow() {
@@ -3285,6 +3285,13 @@
       const html = `<div class="lede lede-who">${groups.map((g) => { const t = T(L, g.id); return `<div class="lede-col" style="--c:${esc(t.color)}"><div class="lede-ch">${icon(t)}<b>${esc(t.name)}</b><em>${esc(g.head)}</em></div>${g.ps.map((x, i) => `<div class="lede-pl${x.on ? ' on' : ''}" style="--k:${i}">${headshot(x.p.id, x.p.tm, 'lede-hs')}<span><b>${esc(x.p.n)}</b><em>${esc(x.p.pos || '')} · ${esc(x.p.tm || '')} · ${esc(x.note)}</em></span><strong><i>${x.big}</i><small>${x.small}</small></strong></div>`).join('') || '<div class="lede-none">Nobody left to play</div>'}</div>`; }).join('')}</div>`;
       return { key: 'leadwho', matchup: m, rim: groups.map((g) => T(L, g.id).color), title, html, dur: 13000, line, story: st };
     },
+    // The house: nothing but the stadium, the two names, and the stands split at their chance to win
+    house(L, keep) {
+      if (!setOn()) return null; const m = keep || houseGame(L); if (!m) return null; const h = T(L, m.home), a = T(L, m.away), beg = m.done || begun(L, m), up = m.wp >= 50 ? h : a, p = Math.max(m.wp, 100 - m.wp);
+      const side = (t, sc, wp, cls) => `<div class="hse-t ${cls}" style="--c:${esc(t.color)}">${icon(t)}<div><b>${esc(t.name)}</b><em>${m.done ? (wp > 50 ? 'Winner' : 'Final') : `${pctText(wp)} of the house`}</em></div>${beg ? `<strong data-roll="hs${m.id}${cls}">${fmt(sc)}</strong>` : `<strong>${pctText(wp)}</strong>`}</div>`;
+      const html = `<div class="hse"><div class="hse-top"><small>${esc(m.done ? 'Final' : beg ? 'Live from' : 'Coming up at')}</small><b>${esc(h.name)}</b></div><div class="hse-row">${side(h, m.hs, m.wp, 'l')}${side(a, m.as, 100 - m.wp, 'r')}</div><div class="lede-bar hse-bar"><i style="width:${m.wp}%;background:${esc(h.color)}"></i><i style="width:${100 - m.wp}%;background:${esc(a.color)}"></i></div></div>`;
+      return { key: 'house', matchup: m, rim: null, title: 'In the house', html, dur: 13000, line: m.done ? `${T(L, m.hs >= m.as ? m.home : m.away).name} take it, ${fmt(Math.max(m.hs, m.as))}–${fmt(Math.min(m.hs, m.as))}.` : p < 52 ? 'The house is split right down the middle.' : `${up.name} have ${pctText(p)} of the house. That’s their chance to win.`, after(first) { if (first) houseSeen.set(L.id + m.id, Date.now()); } };
+    },
     leadnext(L, keep) {
       const st = keep || storyFor(L, 0), br = bracketOf(L); if (!st || !st.po || !br || !br.curRound) return null; const ri = br.curRound.index, nr = br.rounds[ri + 1]; if (!nr) return null;
       const m = st.m, done = st.state === 'done', ids = done ? [st.side] : [m.home, m.away];
@@ -3600,6 +3607,48 @@
   function sweep() {
     const lb = $('segLabel'); lb.classList.remove('lbl-in'); void lb.offsetWidth; lb.classList.add('lbl-in');
   }
+  // ================================================================== the set: each matchup's home stadium, live behind
+  // everything (desk-set.js). The show is laid out in it: stories sit right in the picture, data on glass, and the camera
+  // moves on every cut. Without WebGL (or on a phone) none of this happens and the desk looks as it did.
+  const setOn = () => !!(window.DeskSet && DeskSet.on());
+  const HERO = new Set(['lead', 'second', 'third', 'leadnext', 'payoff']), INSIDE = ['upper', 'crowd', 'goal', 'sky', 'boardL', 'field', 'upperR', 'crowdN', 'goalR', 'board', 'bowl'], OUTSIDE = ['blimp', 'gate', 'orbit', 'high'];
+  const SHOT_FOR = { bigfield: 'sky', leadwp: 'crowdN', leadwho: 'field', payoff: 'crowd', scoreboard: 'bowl', standings: 'high', bracket: 'high', nfl: 'high', champion: 'field' };
+  let shotTurn = 0, houseTurn = 0, stillFor = 0, setAir = null, houseAt = 0, sinceHouse = 0; const houseSeen = new Map();
+  const setTeam = (L, id) => { const t = T(L, id), t3 = T3(L, id), cut = window.Cine && Cine.ready && Cine.clipOf ? Cine.clipOf(t3, 'cutout') : null; return { id: `${L.id}:${id}`, name: t.name, color: t.color, alt: t.alt, logo: t.logoUrl || '', cut: cut || '' }; };
+  function setScene(seg, animate) {
+    if (!setOn() || !cur) return; const L = cur, live = L.matchups.filter((m) => inPlay(L, m)), root = document.documentElement;
+    // the venue: the matchup on air's; a screen about one team, at theirs; anything else stays where it is
+    let m = seg.matchup && seg.matchup.home != null && L.teams[seg.matchup.home] ? L.matchups.find((x) => x.id === seg.matchup.id) || (seg.matchup.away != null ? seg.matchup : null) : null, tid = !m && seg.teamId != null && L.teams[seg.teamId] ? seg.teamId : null;
+    if (!m && !tid) { if (setAir && setAir.L === L.id) { if (setAir.m) m = L.matchups.find((x) => x.id === setAir.m) || null; else tid = setAir.t; } if (!m && !tid) m = live[0] || L.matchups.find((x) => isPlayoffM(L, x)) || L.matchups[0] || null; }
+    if (!m && !tid) return; const moved = !setAir || setAir.L !== L.id || (m ? setAir.m !== m.id : setAir.t !== tid); setAir = { L: L.id, m: m ? m.id : null, t: tid };
+    const beg = m && (m.done || begun(L, m)); DeskSet.game({ home: setTeam(L, m ? m.home : tid), away: m ? setTeam(L, m.away) : null, wp: m ? m.wp : 100, hs: beg ? m.hs : null, as: beg ? m.as : null, night: root.dataset.daypart !== 'day', warm: L.studio !== 'pro' });
+    DeskSet.tense(!!seg.hold); DeskSet.emblems(seg.key === 'house'); if (!animate) return;
+    // The camera is mostly still. It goes somewhere for a story or a look at the house, and otherwise only every third
+    // screen, so what you're reading isn't competing with it.
+    const inn = () => SHOT_FOR[seg.key] || INSIDE[shotTurn++ % INSIDE.length];
+    if (moved || DeskSet.isOut(DeskSet.at())) setTimeout(() => { if (setOn() && currentSeg === seg && DeskSet.isOut(DeskSet.at()) && !/^(standings|bracket|nfl)$/.test(seg.key)) DeskSet.shot(inn()); }, moved ? 6000 : 0); // (a new venue: a few seconds of it from outside, then in)
+    else if (seg.key === 'house') DeskSet.shot(['bowl', 'crowd', 'upper'][houseTurn++ % 3]);
+    else if (SHOT_FOR[seg.key] || HERO.has(seg.key) || ++stillFor >= 3) { stillFor = 0; DeskSet.shot(inn()); }
+  }
+  // The room it takes: a story has the whole picture, everything else a pane of glass on the left. The rundown comes in
+  // with something new, or for one screen in three, and leaves the picture clear the rest of the time.
+  let rdTurn = 0;
+  function setLayout(seg, animate) {
+    const b = document.body; b.classList.toggle('hero', setOn() && HERO.has(seg.key)); b.classList.toggle('house', setOn() && seg.key === 'house'); if (!animate || !setOn()) return;
+    const fresh = (rundown.get(cur.id) || []).some((x) => Date.now() - x.ts < 90000), show = !HERO.has(seg.key) && seg.key !== 'house' && (fresh || rdTurn++ % 3 === 1); b.classList.toggle('rdoff', !show);
+  }
+  // From one screen to the next: what's on lifts away, the camera's already moving, and the next one lands
+  async function flyCut(seg, swap) {
+    if (busy) return swap(); busy = true; document.body.classList.add('away'); M.sting('bump'); await sleep(330); swap(); await sleep(seg.key === 'house' ? 500 : 750); document.body.classList.remove('away'); const el = $('segBody'); el.classList.remove('seg-in'); void el.offsetWidth; el.classList.add('seg-in'); sweep(); busy = false;
+  }
+  const houseGame = (L) => { const last = lastPick && lastPick.league === L.id && lastPick.seg.matchup ? lastPick.seg.matchup.id : currentSeg && currentSeg.matchup ? currentSeg.matchup.id : null, ok = L.matchups.filter((m) => m.id !== last && !(m.wp <= 2 || m.wp >= 98 && !m.done)); return ok.sort((a, b) => (isPlayoffM(L, b) - isPlayoffM(L, a)) || (houseSeen.get(L.id + a.id) || 0) - (houseSeen.get(L.id + b.id) || 0) || Math.abs(a.wp - 50) - Math.abs(b.wp - 50))[0] || (isChamp(L) && L.matchups.find((m) => isPlayoffM(L, m))) || null; };
+  async function startSet() {
+    if (!window.DeskSet || params.get('set') === 'off' || PHONE) return; const forced = params.get('set') === 'on'; if (document.documentElement.dataset.lite && !forced) { const n = navigator.hardwareConcurrency || 8; if (n < 4 || /Mobile|iPhone|iPod/i.test(navigator.userAgent || '')) return; }
+    const h = document.createElement('div'); h.id = 'setHost'; h.setAttribute('aria-hidden', 'true'); $('tv').prepend(h); DeskSet.onstop = () => { delete document.documentElement.dataset.set; document.body.classList.remove('hero', 'house', 'rdoff', 'away'); h.remove(); if (currentSeg) refreshSegment(); };
+    const ok = await DeskSet.start(h, { force: forced, still: reduceMotion(), tier: document.documentElement.dataset.lite ? 3 : undefined }); if (!ok) { h.remove(); return; }
+    document.documentElement.dataset.set = 'on'; setMood(0.4); if (currentSeg) { setLayout(currentSeg, true); setScene(currentSeg, true); } else setScene({ key: 'open' }, false); // (still in the open: the first matchup's stadium is behind it)
+    const wx = () => { const k = (liveWx.find((x) => x.kind === 'snow' || x.kind === 'rain') || {}).kind || null; DeskSet.weather(k); }; wx(); setInterval(() => { if (setOn()) { wx(); DeskSet.hold(!!document.querySelector('#champFx.on, #kickFx.on, #kickFx.show, #champFx.show')); } }, 5000);
+  }
   function showSegment(seg, animate) {
     if (seg.key !== 'recap' || animate) stopRecap();
     seg.leagueId = seg.leagueId || cur.id;
@@ -3611,6 +3660,7 @@
     currentSeg = seg;
     const big = seg.key === 'bigfield'; fvPin = big ? { L: seg.leagueId, m: seg.matchup.id } : null; if (big) bigFieldAt = Date.now();
     document.body.classList.toggle('bigf', big); if (animate) setTimeout(renderSide, 60); // (the side card goes with what's on)
+    setScene(seg, animate); setLayout(seg, animate); // (before the content goes in: it's measured to fit)
     $('segLabel').textContent = seg.title;
     body.innerHTML = seg.html;
     setRim(seg);
@@ -3663,7 +3713,7 @@
 
   // ...and nothing sits small at the top of an empty screen: content that leaves a fifth of the stage blank is scaled up
   // as far as it fits (no name cut short, nothing past the edge), and what's left over is shared above and below
-  const NO_FILL = new Set(['lead', 'second', 'third', 'leadwp', 'leadwho', 'leadnext', 'bigfield', 'titlefield', 'recap', 'crewflight', 'bracket', 'champion', 'champLive']);
+  const NO_FILL = new Set(['house', 'payoff', 'lead', 'second', 'third', 'leadwp', 'leadwho', 'leadnext', 'bigfield', 'titlefield', 'recap', 'crewflight', 'bracket', 'champion', 'champLive']);
   function fillSegment(body) {
     body.style.paddingTop = ''; if (!currentSeg || NO_FILL.has(currentSeg.key) || !body.children.length) return;
     const pad = 26, used = () => Math.max(...[...body.children].map((c) => c.offsetTop + c.offsetHeight)) - pad, room = () => body.clientHeight - pad - 28;
@@ -3703,10 +3753,10 @@
     el.querySelector('.co-day').textContent = `${day.split(',')[0].toUpperCase()} · WEEK ${cur.week}`;
     el.querySelector('.co-title').textContent = liveNow ? (pro ? 'WE\u2019RE LIVE' : 'GAME ON') : (pro ? 'HERE\u2019S WHAT\u2019S AT STAKE' : 'HERE\u2019S THE DEAL');
     el.querySelector('.co-lines').innerHTML = lines.slice(0, 4).map((x, i) => `<div style="animation-delay:${2.3 + i * 0.8}s">${x}</div>`).join('');
-    busy = true; el.classList.remove('out'); el.classList.add('show'); M.sting('open');
+    busy = true; el.classList.remove('out'); el.classList.add('show'); M.sting('open'); if (setOn()) DeskSet.shot('blimp');
     say(pro ? `Good ${(() => { const h = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(new Date())); return h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'; })()}, and welcome in. Here's what's at stake.` : 'Hey hey! Pull up a chair, here\u2019s what\u2019s going on.');
     await sleep(10000);
-    el.classList.add('out'); await sleep(700); el.classList.remove('show', 'out'); busy = false;
+    el.classList.add('out'); await sleep(700); el.classList.remove('show', 'out'); busy = false; if (setOn() && currentSeg) setScene(currentSeg, true);
   }
   // ---- the bumper between segments
   async function bumper(seg, swap) {
@@ -3737,6 +3787,7 @@
       if (!segPlan.length) { showSegment({ title: 'Studio', html: `<div class="empty-seg">No games this week yet.</div>`, line: 'Stand by.' }, true); segTimer = setTimeout(nextSegment, 20000); return; }
     }
     if (segIdx === 0 && phaseOf(cur) === 'championship') await champIntro(cur);
+    if (setOn() && ++sinceHouse > 6 && !STORY_NEXT.has(segPlan[segIdx]) && Date.now() - houseAt > 110000) { sinceHouse = 0; houseAt = Date.now(); segPlan.splice(segIdx, 0, 'house'); }
     const key = segPlan[segIdx++];
     const seg = SEGMENTS[key](cur), prevSeg = lastPick && lastPick.league === cur.id ? lastPick.seg : currentSeg; // (the last one picked: what's on screen lags while a transition plays)
     if (!seg) return nextSegment();
@@ -3744,7 +3795,7 @@
     // from the block goes first, or if nothing's left to go between, it sits this one out
     const gameOf = (x) => (x && x.matchup ? x.leagueId === undefined || x.leagueId === cur.id ? x.matchup.id : null : x && TITLE_SEGS.has(x.key) ? 'title' : null), titleId = isChamp(cur) ? (SEGMENTS.champLive(cur) || {}).matchup : null;
     const same = (a, b) => { const f = (v) => (v === 'title' && titleId ? titleId.id : v), x = f(gameOf(a)), y = f(gameOf(b)); return x != null && x === y; };
-    if (!STORY_NEXT.has(key) && key !== 'bigfield' && prevSeg && swaps < 16 && same(prevSeg, seg)) {
+    if (!STORY_NEXT.has(key) && key !== 'bigfield' && !(key === 'house' && isChamp(cur)) && prevSeg && swaps < 16 && same(prevSeg, seg)) {
       swaps++;
       const j = segPlan.findIndex((k, i) => i >= segIdx && !STORY_NEXT.has(k) && k !== key && k !== 'spotlight' && k !== 'whip' && /* (those pick a game each time they're built) */ (() => { const x = SEGMENTS[k](cur); return x && !same(prevSeg, x); })());
       if (j > 0) { const [k] = segPlan.splice(j, 1); segPlan.splice(segIdx - 1, 0, k); segIdx--; } // (that one now, this one after it)
@@ -3758,7 +3809,8 @@
     // the doors: always into a featured game (unless the cinematic just played), now and then elsewhere
     const pair = seg.matchup ? [seg.matchup.home, seg.matchup.away] : seg.teamId ? [seg.teamId] : null;
     if (quickCut || key === 'bigfield' || (seg.story && !['lead', 'second', 'third'].includes(key))) showSegment(seg, true); // (one story, one flow: its next screen cuts straight in)
-    else if (!bumped && !busy && !REPLAYS.has(key) && !['second', 'third'].includes(key) && (seg.matchup || Math.random() < 0.3)) await doors(cur, pair, () => showSegment(seg, true)); // (a time-lapse cuts straight in: behind the doors its first seconds were hidden)
+    else if (!bumped && !busy && !REPLAYS.has(key) && !['second', 'third'].includes(key) && !setOn() && (seg.matchup || Math.random() < 0.3)) await doors(cur, pair, () => showSegment(seg, true)); // (a time-lapse cuts straight in: behind the doors its first seconds were hidden)
+    else if (!bumped && currentSeg && setOn() && !REPLAYS.has(key)) await flyCut(seg, () => showSegment(seg, true));
     else if (!bumped && currentSeg && !REPLAYS.has(key)) await bumper(seg, () => showSegment(seg, true)); // (between segments: a quick bumper with its title)
     else showSegment(seg, true);
     prepareUpcoming3D();
@@ -4665,7 +4717,7 @@
     host.innerHTML = `<div class="fs-stage" style="--c:${esc(t.color)}"><div class="fs-glow"></div><div class="fs-badge">${emblemArt(L, wid, 'fs-emb')}</div><div class="fs-stamp">${pro ? 'FINAL' : 'WINNER'}</div></div>
       <div class="fs-plate" style="--c:${esc(t.color)}"><b>${esc(t.name)}</b><span>${fmt(wid === m.home ? m.hs : m.as)} – ${fmt(wid === m.home ? m.as : m.hs)} over ${esc(l.name)}</span></div>`;
     host.style.display = 'block'; requestAnimationFrame(() => { void host.offsetWidth; host.classList.add('go'); });
-    await sleep(950); M.sting('stamp'); tintSet(t.color, false); shake();
+    await sleep(950); M.sting('stamp'); tintSet(t.color, false); if (setOn()) DeskSet.hype(t.color, null, 'win'); shake();
     await sleep(2900); host.classList.add('out'); await sleep(450);
     host.style.display = 'none'; host.className = ''; host.innerHTML = '';
     return true;
@@ -4730,6 +4782,7 @@
     if (!L || !scorers.length || reduceMotion() || Date.now() - lastTdFx < 20000) return false;
     lastTdFx = Date.now();
     players = (players || []).filter((p) => p && p.name).slice(0, 2);
+    if (setOn()) { const am = setAir && setAir.m != null && L.matchups.find((x) => x.id === setAir.m); DeskSet.hype(T(L, scorers[0].teamId).color, am ? (am.home === scorers[0].teamId ? 1 : am.away === scorers[0].teamId ? 0 : null) : null, true); }
     const t = T3(L, scorers[0].teamId), c = t.color || '#e11d2e', host = $('bigFx'), pro2 = voice(L) === 'pro';
     const word = label || 'TOUCHDOWN', n = scorers.length, one = n === 1 && players.length <= 1;
     const ptsTxt = (v) => (Number(v) > 0 ? '+' + fmt(v) : '');
@@ -4983,12 +5036,14 @@
   // live games and a run of scoring plays, a little lift for the big live shows, softer for the wrap-up.
   // the set breathes with the same energy: its light sweep speeds up and brightens, and it dims after midnight
   function setMood(e) {
+    if (setOn()) DeskSet.energy(e);
     const r = document.documentElement, h = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
     r.style.setProperty('--energy', Math.max(0, Math.min(1, e + (M && M.energy != null ? (M.energy - e) : 0))).toFixed(2));
     if (h >= 0 && h < 6) r.dataset.late = '1'; else delete r.dataset.late;
   }
   // a big play: the set glows in the team's color for a moment, and the side panels flash
   function tintSet(color, flashPanels) {
+    if (setOn()) DeskSet.hype(color, null, false);
     const t = $('tintFx'); if (!t || reduceMotion()) return;
     t.style.setProperty('--tc', color || '#e11d2e'); t.classList.remove('go'); void t.offsetWidth; t.classList.add('go');
     if (flashPanels) for (const id of ['rundown', 'otherStudio', 'stage']) { const el = $(id); if (!el) continue; el.style.setProperty('--fc', color || '#e11d2e'); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
@@ -5025,6 +5080,7 @@
   // The segment on screen, rebuilt with fresh numbers but the SAME subject (team, player, game).
   function rebuildSegment(c) {
     let s = null;
+    if (c.key === 'house') { const m = cur.matchups.find((x) => x.id === c.matchup.id); return m ? SEGMENTS.house(cur, m) : null; }
     if (c.key === 'payoff') return null; // (it plays once, as it happened)
     if (c.key === 'bigfield') { const m = cur.matchups.find((x) => x.id === c.matchup.id); return m ? SEGMENTS.bigfield(cur, m) : null; }
     if (c.story) { const st = storyRank(cur).find((x) => x.m.id === c.story.m.id); return !st ? null : c.back ? storyCard(cur, st, c.key, c.back) : SEGMENTS[c.key](cur, st); }
@@ -5080,7 +5136,7 @@
     // (for testing: each league's plan for the current show, and which segments it can't show right now)
     window.__deskNow = () => ({ league: cur && cur.name, idx: segIdx, plan: segPlan });
     window.__deskPlans = () => leagues.map((L) => ({ league: L.name, mode, plan: planFor(L), empty: Object.keys(SEGMENTS).filter((k) => { try { return k !== 'recap' && !SEGMENTS[k](L); } catch (e) { return true; } }) }));
-    window.__deskDebug = { plan: () => segPlan.map((k) => { let sg = null; try { sg = SEGMENTS[k](cur); } catch (e) {} return [k, sg ? sg.dur : 0]; }), mode: () => mode, hold: () => { clearTimeout(segTimer); segTimer = setTimeout(nextSegment, 1e9); }, doors: () => { const m = cur.matchups[0]; return doors(cur, m ? [m.home, m.away] : null, () => { const sg = SEGMENTS.scoreboard(cur); if (sg) showSegment(sg, true); }); }, show: (k) => { const sg = SEGMENTS[k](cur); if (sg) showSegment(sg, true); return !!sg; }, refreshSegment, nextSegment, replan: () => { segPlan = planFor(cur); segIdx = 0; }, storyAge: () => { const x = storyAired.get(cur.id); if (x) x.at -= 200000; }, stories: () => storyRank(cur).map((x) => [x.score.toFixed(0), x.kind, x.headline, x.sub]), storyCheck, fieldCheck, signOff: () => signOff(true), signOffCards, coldOpen: () => coldOpen(true), liveShow, liveTick, pace: () => paceNow(), endgame: () => { const m = endgameOf(cur); return m && m.id; }, dayLog, seg: () => currentSeg, left: () => segDur - (Date.now() - segStarted), rxReset: () => { rxAt = 0; lastTdFx = 0; }, keys: () => Object.keys(SEGMENTS), line: () => (currentSeg && currentSeg.line) || '', cur: () => { const x = currentSeg; return x && x.matchup ? x.matchup.id : x && TITLE_SEGS.has(x.key) ? (cur.matchups.find((m) => isPlayoffM(cur, m)) || {}).id : null; }, state: () => ({ busy, segIdx, key: currentSeg && currentSeg.key, plan: segPlan.length, ran: Math.round((Date.now() - segStarted) / 1000), q: [breakingQ.length, storyQ.length, alertQ.length] }), kickoff: kickoffPreview };
+    window.__deskDebug = { plan: () => segPlan.map((k) => { let sg = null; try { sg = SEGMENTS[k](cur); } catch (e) {} return [k, sg ? sg.dur : 0]; }), mode: () => mode, hold: () => { clearTimeout(segTimer); segTimer = setTimeout(nextSegment, 1e9); }, doors: () => { const m = cur.matchups[0]; return doors(cur, m ? [m.home, m.away] : null, () => { const sg = SEGMENTS.scoreboard(cur); if (sg) showSegment(sg, true); }); }, show: (k) => { const sg = SEGMENTS[k](cur); if (sg) showSegment(sg, true); return !!sg; }, refreshSegment, nextSegment, replan: () => { segPlan = planFor(cur); segIdx = 0; }, storyAge: () => { const x = storyAired.get(cur.id); if (x) x.at -= 200000; }, stories: () => storyRank(cur).map((x) => [x.score.toFixed(0), x.kind, x.headline, x.sub]), storyCheck, fieldCheck, setAir: () => setAir, flyCut, house: () => { sinceHouse = 9; houseAt = 0; }, signOff: () => signOff(true), signOffCards, coldOpen: () => coldOpen(true), liveShow, liveTick, pace: () => paceNow(), endgame: () => { const m = endgameOf(cur); return m && m.id; }, dayLog, seg: () => currentSeg, left: () => segDur - (Date.now() - segStarted), rxReset: () => { rxAt = 0; lastTdFx = 0; }, keys: () => Object.keys(SEGMENTS), line: () => (currentSeg && currentSeg.line) || '', cur: () => { const x = currentSeg; return x && x.matchup ? x.matchup.id : x && TITLE_SEGS.has(x.key) ? (cur.matchups.find((m) => isPlayoffM(cur, m)) || {}).id : null; }, state: () => ({ busy, segIdx, key: currentSeg && currentSeg.key, plan: segPlan.length, ran: Math.round((Date.now() - segStarted) / 1000), q: [breakingQ.length, storyQ.length, alertQ.length] }), kickoff: kickoffPreview };
     if (params.get('kickoff')) setTimeout(() => kickoffPreview(params.get('kickoff') === 'prime'), 6000); // for testing from the console
     window.DeskShow = { segment: (k) => { const seg = SEGMENTS[k] && SEGMENTS[k](cur); if (seg) showSegment(seg, true); return !!seg; }, demo: () => demoEvent(), story: (t) => storyDemo(t), flush: () => flushStories(), commercial: () => commercialBreak(), handoff: (fromAd) => handoff(leagues.find((L) => L !== cur && L.year), { fromAd }), bumper: (i) => logoBumper(cur, cur.matchups[i || 0]), logo3d: (mode, i) => { const m = cur.matchups[i || 0]; const el = $('logo3d'); el.classList.add('show'); return Logo3D.play(el, { mode, teams: [D.team(cur, m.home), D.team(cur, m.away)], ms: 6000 }).then((ok) => { el.classList.remove('show'); return ok; }); }, champIntro: () => { champIntroAt.clear(); return champIntro(cur); }, champFinale: (id) => champFinale(cur, id || (bracketOf(cur) || {}).champion), bracket: () => bracketOf(cur), restudio: () => applyStudio(cur), checkPlayoffs: (q) => checkPlayoffs(q), replay: (i) => playReplay(cur, cur.matchups[i || 0]), td: (i, two) => { lastTdFx = 0; const m = cur.matchups[i || 0], ps = (id) => (cur.lineups.get(id) || []).filter((x) => !x.bench && x.id > 0); const a = ps(m.home)[0] || {}, b = ps(m.away)[0] || {}; return tdTakeover({ L: cur, scorers: two ? [{ teamId: m.home, pts: 4.6 }, { teamId: m.away, pts: 7.2 }] : [{ teamId: m.home, pts: 6.8 }], players: two ? [{ name: a.n, pid: a.id, pro: a.tm, pos: a.pos }, { name: b.n, pid: b.id, pro: b.tm, pos: b.pos }] : [{ name: a.n || 'Test Player', pid: a.id, pro: a.tm, pos: a.pos }] }); }, flip: (i) => { lastFlipFx = 0; const m = cur.matchups[i || 0]; return leadFlip(cur, m, m.wp >= 50 ? m.home : m.away, 62); }, get cur() { return cur; } }; // for testing
     try {
@@ -5143,6 +5199,8 @@
     setInterval(async () => { if (document.hidden || !D.nfl.games.some((g) => g.state === 'in') || (!liveDrives().length && !fvPick)) return; // (between drives too: a field goal ends one, and its play is gone from the feed within seconds)
       try { await D.refreshNfl(); await liveTick(); renderSide(); fieldCheck(); } catch (e) { /* the regular refresh catches up */ } }, 5000);
     setInterval(() => { renderTop(); renderSide(); }, 15000);
+
+    startSet(); // (the stadium loads behind the show; the desk is already on air)
 
     // Sound: browsers need one click first.
     const gate = $('soundGate');
