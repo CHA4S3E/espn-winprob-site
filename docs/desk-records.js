@@ -113,6 +113,7 @@
     const out = [];
     const once = (k) => { const key = L.id + '|' + L.year + '|' + L.week + '|' + k; if (fired.has(key)) return false; fired.add(key); return true; };
     for (const m of L.matchups) {
+      if (m.leg && m.leg.n > 1) continue; // (a two-week running total isn't a week's score)
       for (const [id, s, x, oid, os, ox] of [[m.home, m.hs, m.hx, m.away, m.as, m.ax], [m.away, m.as, m.ax, m.home, m.hs, m.hx]]) {
         if (rec.high) {
           if (s > rec.high.value && once(id + '|high|broken')) out.push({ kind: 'record_broken', priority: 3, teamId: id, oppId: oid, record: rec.high, value: s, matchup: m });

@@ -4,7 +4,7 @@
 // sideline and a town. The crowd is the scoreboard: the stands split into the two teams' colors at their win chance.
 //
 //   DeskSet.start(host, { force })  -> promise of true (running) or false (no WebGL, or too slow: the flat look stays)
-//   DeskSet.game({ home, away, wp, hs, as, tag, warm, night })   home/away: { id, name, color, alt, logo, cut }; away may be null
+//   DeskSet.game({ home, away, wp, hs, as, tag, warm, sky, am })   home/away: { id, name, color, alt, logo, cut }; away may be null
 //   DeskSet.shot(name, { cut })     DeskSet.hype(color, side)    DeskSet.energy(0..1)   DeskSet.tense(on)
 //   DeskSet.quiet(0..1)             behind something to read: out of focus, darker, barely moving
 //   DeskSet.emblems(on)             DeskSet.weather('snow' | 'rain' | null)             DeskSet.hold(on)
@@ -17,7 +17,7 @@
   const LOW = { r0: 0.67, r1: 0.795, y0: 0.075, y1: 0.155, n: 14 }, UP = { r0: 0.852, r1: 0.985, y0: 0.2, y1: 0.345, n: 18 }, AISLES = 28;
   const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, smooth = (t) => t * t * (3 - 2 * t);
   const rng = (s) => () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
-  let THREE, W, host, canvas, gl, scene, cam, raf = 0, running = false, held = false, still = false, forced = false, warm = false, night = true;
+  let THREE, W, host, canvas, gl, scene, cam, raf = 0, running = false, held = false, still = false, forced = false, warm = false, night = true, sky = 'night', am = false; // (night: the lights are on, from dusk to dawn)
   let U = null, base = null, env = null, home = null, away = null, match = null, vibes = new Map(), curVibe = null, tier = 0, fansMesh, glints;
   const TIERS = [{ px: 2560, fans: 1 }, { px: 1920, fans: 1 }, { px: 1600, fans: 0.8 }, { px: 1280, fans: 0.6 }, { px: 1024, fans: 0.45 }, { px: 800, fans: 0.3 }];
 
@@ -306,12 +306,19 @@
     const fl = [], geo = new THREE.PlaneGeometry(9, 5, 8, 2); geo.translate(4.5, 0, 0); const fm = new THREE.ShaderMaterial({ uniforms: { uT: U.uT, c: { value: c }, k: { value: night ? 0.95 : 1 } }, side: THREE.DoubleSide, vertexShader: 'uniform float uT; varying vec2 q; varying float s; void main() { vec3 p = position; vec4 o = instanceMatrix * vec4(0., 0., 0., 1.); float w = sin(p.x * .8 - uT * 6. + o.x); p.z += w * p.x * .13; s = w; q = uv; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p, 1.); }', fragmentShader: 'uniform vec3 c; uniform float k; varying vec2 q; varying float s; void main() { gl_FragColor = vec4(mix(c, vec3(1.), step(abs(q.y - .5), .1) * .85) * (.75 + .25 * s) * k, 1.);\n#include <colorspace_fragment>\n}' });
     const po = []; for (let k = 0; k < 24; k++) { const [x, z] = ringXZ(k / 24 * TAU, 1.0); po.push({ p: [x, R * 0.46, z], s: [0.3, 14, 0.3] }); fl.push({ p: [x, R * 0.5, z], ry: 0.4 }); } g.add(inst(new THREE.BoxGeometry(1, 1, 1), dk, po), inst(geo, fm, fl)); base.dress = g; scene.add(g);
   }
-  // time of day: night games under the lights, afternoons in the sun, a golden hour for the Family League's day games
+  // time of day, as it is outside: a blue day, a low gold sun early and late, the glow of dawn and dusk with the lights
+  // on, and night. The Family League's sky is always a little warmer.
+  const SKY = {
+    day: [{ a: '#2a70c8', b: '#7db4e6', c: '#dbeaf4', hemi: [0xcfe4ff, 0x68765a, 1.6], sun: [0xfff4e2, 2.9] }, { a: '#2f78c6', b: '#8dbde2', c: '#f2e9d8', hemi: [0xe2e6f0, 0x6c7356, 1.55], sun: [0xffecd0, 2.9] }],
+    gold: [{ a: '#3a6fb4', b: '#a5bcd0', c: '#ffcf96', hemi: [0xe6dcd6, 0x66684c, 1.3], sun: [0xffc987, 2.9] }, { a: '#3f7ec6', b: '#a9c4d6', c: '#ffd29a', hemi: [0xffe6c6, 0x6a6a48, 1.4], sun: [0xffd39a, 2.8] }],
+    dawn: [{ a: '#14264f', b: '#4b6296', c: '#e9a89a', hemi: [0x8794c4, 0x22261f, 1.0], sun: [0xf4f0ff, 1.9] }, { a: '#1a2850', b: '#6a6490', c: '#f3b093', hemi: [0x9a94bc, 0x24261e, 1.0], sun: [0xfff0e0, 1.9] }],
+    dusk: [{ a: '#0c1a44', b: '#3b3f7c', c: '#e08355', hemi: [0x7078b4, 0x1c2019, 0.95], sun: [0xf6f2ff, 2.0] }, { a: '#141a44', b: '#5a3f70', c: '#ee8a50', hemi: [0x8478a6, 0x201f18, 0.95], sun: [0xfff0dc, 2.0] }],
+    night: [{ a: '#030818', b: '#0d2150', c: '#38548c', hemi: [0x5b74b8, 0x151d1c, 0.85], sun: [0xf2f5ff, 2.1] }, { a: '#0b1030', b: '#33234f', c: '#8a4a3c', hemi: [0x59639a, 0x1d2116, 0.9], sun: [0xfff1dc, 2.0] }],
+  };
   function light() {
-    const P = night ? (warm ? { a: '#0b1030', b: '#33234f', c: '#8a4a3c', hemi: [0x59639a, 0x1d2116, 0.9], sun: [0xfff1dc, 2.0] } : { a: '#030818', b: '#0d2150', c: '#38548c', hemi: [0x5b74b8, 0x151d1c, 0.85], sun: [0xf2f5ff, 2.1] })
-      : warm ? { a: '#3f7ec6', b: '#a9c4d6', c: '#ffd29a', hemi: [0xffe6c6, 0x6a6a48, 1.5], sun: [0xffd39a, 2.7] } : { a: '#2a70c8', b: '#7db4e6', c: '#dbeaf4', hemi: [0xcfe4ff, 0x68765a, 1.6], sun: [0xfff4e2, 2.9] };
-    const s = env.skyU; s.a.value.set(P.a); s.b.value.set(P.b); s.c.value.set(P.c); s.n.value = night ? 1 : 0; env.hemi.color.set(P.hemi[0]); env.hemi.groundColor.set(P.hemi[1]); env.hemi.intensity = P.hemi[2]; env.sun.color.set(P.sun[0]); env.sun.intensity = P.sun[1]; env.sun.position.set(night ? 60 : 210, 260, night ? 90 : 150);
-    scene.fog = new THREE.Fog(new THREE.Color(P.c).multiplyScalar(night ? 0.5 : 1), 300, night ? 1300 : 1900); env.hillM.color.set(P.c).multiplyScalar(night ? 0.22 : 0.62); env.hillM.fog = false; env.farM.color.set(P.c).multiplyScalar(night ? 0.2 : 0.55); env.farM.fog = false;
+    const P = SKY[sky][warm ? 1 : 0], half = sky === 'dawn' || sky === 'dusk'; // (half: lights on, and still some light in the sky)
+    const s = env.skyU; s.a.value.set(P.a); s.b.value.set(P.b); s.c.value.set(P.c); s.n.value = half ? 0.35 : night ? 1 : 0; env.hemi.color.set(P.hemi[0]); env.hemi.groundColor.set(P.hemi[1]); env.hemi.intensity = P.hemi[2]; env.sun.color.set(P.sun[0]); env.sun.intensity = P.sun[1]; env.sun.position.set(night ? 60 : sky === 'gold' ? (am ? -300 : 300) : am ? -210 : 210, sky === 'gold' ? 170 : 260, night ? 90 : 150);
+    scene.fog = new THREE.Fog(half ? new THREE.Color(P.c).lerp(new THREE.Color(P.b), 0.6).multiplyScalar(0.5) : new THREE.Color(P.c).multiplyScalar(night ? 0.5 : 1), 300, night ? 1300 : 1900); env.hillM.color.set(half ? P.b : P.c).multiplyScalar(half ? 0.36 : night ? 0.22 : 0.62); env.hillM.fog = false; env.farM.color.set(half ? P.b : P.c).multiplyScalar(half ? 0.3 : night ? 0.2 : 0.55); env.farM.fog = false;
     env.gM.color.setScalar(night ? 0.34 : 1); env.leafM.color.setScalar(night ? 0.42 : 1); env.crownM.color.setScalar(night ? 0.5 : 1.15); base.paveM.color.setScalar(night ? 0.42 : 0.95); base.lotM.color.setScalar(night ? 0.5 : 1); reflections(P); for (const m of [base.wallM, base.pilM, base.trimM, base.paveM, base.lotM, base.seatM, base.fieldM, env.gM, env.crownM, env.leafM, env.houseM]) m.envMapIntensity = night ? 0.25 : 0.4; env.houseM.emissiveIntensity = night ? 1.6 : 0; env.houseM.color.setScalar(night ? 0.35 : 1); env.lampM.opacity = night ? 0.9 : 0; base.roofM.color.setScalar(night ? 0.5 : 1); base.wallM.emissiveIntensity = night ? 0.42 : 0; base.wallM.color.setScalar(night ? 0.55 : 1); base.glassM.emissiveIntensity = night ? 1 : 0.15; base.suiteM.emissiveIntensity = night ? 1.1 : 0.5;
     // (at night the light comes from the banks all round: the building throws no shadow on itself; by day the roof does)
     base.g.traverse((m) => { if (m.isMesh) { if (m.userData.cast == null) m.userData.cast = m.castShadow; m.castShadow = m.userData.cast; if (m.userData.inn) m.receiveShadow = !night; } }); base.fieldM.emissive.setScalar(1); base.fieldM.emissiveIntensity = night ? 0.3 : 0; base.roofM.emissive.set(0x8fa4cc); base.roofM.emissiveIntensity = night ? 0.14 : 0.05;
@@ -330,16 +337,29 @@
     blimp: { p: [96, 138, 262], q: [-30, 118, 268], l: [0, 24, 0], fov: 40, out: 1 }, gate: { p: [-60, 17, 208], q: [34, 24, 186], l: [0, 42, 40], fov: 46, out: 1 }, orbit: { p: [-150, 122, 246], q: [-108, 110, 266], l: [0, 26, 0], fov: 40, out: 1 } };
   let shotName = 'blimp', shotAt = 0, fly = null, now = 0, last = 0, hypeV = 0, energyV = 0.35, tenseV = 0, tenseT = 0, waveT = -1, wpV = 0.5, emb = [], embOn = 0, embT = 0, quietV = 0, quietT = 0, inV = 0, fw = null, fwAt = -99;
   const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
-  function pose(name, t) { const s = SHOTS[name], k = 1 - Math.exp(-t / 45), u = still ? 0 : k, p = v3(s.p).lerp(v3(s.q), u), l = v3(s.l); if (!still && quietV < 1) { const a = 1 - quietV; p.x += Math.sin(t * 0.08) * 0.7 * a; p.y += Math.sin(t * 0.1) * 0.3 * a; } return { p, l, fov: s.fov }; }
+  function pose(name, t) { const s = SHOTS[name], k = 1 - Math.exp(-t * t / (t + 4) / 45), u = still ? 0 : k, p = v3(s.p).lerp(v3(s.q), u), l = v3(s.l); if (!still && quietV < 1) { const a = 1 - quietV; p.x += Math.sin(t * 0.08) * 0.7 * a; p.y += Math.sin(t * 0.1) * 0.3 * a; } return { p, l, fov: s.fov }; }
+  // Where the view points, as a heading and a tilt. (A move used to slide the point being looked at from one end of the
+  // building to the other: it went right by the camera over midfield, and the picture whipped around in a split second.)
+  const aim = (p, l) => { const x = l.x - p.x, y = l.y - p.y, z = l.z - p.z; return [Math.atan2(x, z), Math.atan2(y, Math.hypot(x, z))]; }, turnTo = (a, b) => { const d = (b - a) % TAU; return d > Math.PI ? d - TAU : d < -Math.PI ? d + TAU : d; };
+  const along = (f, name, u) => { const e = smooth(smooth(u)) * 0.55 + smooth(u) * 0.45, b = pose(name, 0), s = u * f.d, k = s * Math.exp(-s * 1.6); // (k: the way it was already moving, let go of gently)
+    const p = f.p.clone().multiplyScalar((1 - e) * (1 - e)).addScaledVector(f.c, 2 * e * (1 - e)).addScaledVector(b.p, e * e).addScaledVector(f.v, k), to = aim(b.p, b.l);
+    return { p, h: f.a[0] + turnTo(f.a[0], to[0]) * e + f.w[0] * k, i: f.a[1] + (to[1] - f.a[1]) * e + f.w[1] * k, fov: lerp(f.fov, b.fov, e) }; };
+  let eye = null; // (where the camera is and how fast it's going)
   function camera() {
-    let c = pose(shotName, now - shotAt); if (fly) { const u = clamp((now - fly.t0) / fly.d), e = smooth(smooth(u)) * 0.55 + smooth(u) * 0.45; const b = pose(shotName, 0), q = fly.c; const p = fly.p.clone().multiplyScalar((1 - e) * (1 - e)).addScaledVector(q, 2 * e * (1 - e)).addScaledVector(b.p, e * e); c = { p, l: fly.l.clone().lerp(b.l, e), fov: lerp(fly.fov, b.fov, e) }; if (u >= 1) { fly = null; shotAt = now; } }
-    cam.position.copy(c.p); if (Math.abs(cam.fov - c.fov) > 0.01) { cam.fov = c.fov; cam.updateProjectionMatrix(); } cam.lookAt(c.l); camera.l = c.l;
+    let c; if (fly) { const u = clamp((now - fly.t0) / fly.d); c = along(fly, shotName, u); if (u >= 1) { fly = null; shotAt = now; } } else { const q = pose(shotName, now - shotAt), a = aim(q.p, q.l); c = { p: q.p, h: a[0], i: a[1], fov: q.fov }; }
+    const dt = eye ? now - eye.t : 0; if (dt > 0 && dt < 0.5) { eye.v.copy(c.p).sub(eye.p).divideScalar(dt); eye.w = [turnTo(eye.h, c.h) / dt, (c.i - eye.i) / dt]; } else if (!eye || dt) eye = { v: new THREE.Vector3(), w: [0, 0] }; eye.p = c.p.clone(); eye.h = c.h; eye.i = c.i; eye.t = now;
+    cam.position.copy(c.p); if (Math.abs(cam.fov - c.fov) > 0.01) { cam.fov = c.fov; cam.updateProjectionMatrix(); } cam.lookAt(c.p.x + Math.sin(c.h) * Math.cos(c.i) * 50, c.p.y + Math.sin(c.i) * 50, c.p.z + Math.cos(c.h) * Math.cos(c.i) * 50);
   }
   function shot(name, o = {}) {
-    if (!SHOTS[name] || !running) return; if (name === shotName && !o.cut) return; const from = SHOTS[shotName], to = SHOTS[name], p = cam.position.clone(), l = (camera.l || v3(from.l)).clone(); shotName = name; if (o.cut || still) { inV = to.out ? 0 : 1; fly = null; shotAt = now; return; }
-    const mid = p.clone().add(v3(to.p)).multiplyScalar(0.5); if (from.out || to.out) { mid.x *= 0.12; mid.z *= 0.12; mid.y = Math.max(mid.y, 150); if (from.out && to.out) mid.copy(p.clone().add(v3(to.p)).multiplyScalar(0.62)); } else { mid.x *= 0.7; mid.z *= 0.7; mid.y = Math.max(mid.y + 6, 24); }
-    fly = { p, l, fov: cam.fov, c: mid, t0: now, d: o.d || (from.out !== to.out ? 6 : 5) };
+    if (!SHOTS[name] || !running) return; if (name === shotName && !o.cut) return; const from = SHOTS[shotName], to = SHOTS[name]; const cut = () => { shotName = name; inV = to.out ? 0 : 1; fly = null; eye = null; shotAt = now; }; if (o.cut || still || !eye) return cut();
+    const p = cam.position.clone(), mid = p.clone().add(v3(to.p)).multiplyScalar(0.5); if (from.out || to.out) { mid.x *= 0.12; mid.z *= 0.12; mid.y = Math.max(mid.y, 150); if (from.out && to.out) mid.copy(p.clone().add(v3(to.p)).multiplyScalar(0.62)); } else { mid.x *= 0.7; mid.z *= 0.7; mid.y = Math.max(mid.y + 6, 24); }
+    const f = { p, a: [eye.h, eye.i], v: eye.v.clone().clampLength(0, 30), w: eye.w.map((x) => clamp(x, -0.6, 0.6)), fov: cam.fov, c: mid, t0: now, d: o.d || (from.out !== to.out ? 6 : 5) };
+    // never faster than an easy pan: a move that would have to spin is a dissolve to the new picture
+    let top = 0; for (let i = 1, q = along(f, name, 0); i <= 60; i++) { const n = along(f, name, i / 60); top = Math.max(top, Math.hypot(turnTo(q.h, n.h) * Math.cos(n.i), n.i - q.i) * 60 / f.d); q = n; }
+    if (top > PAN) { dissolve(); return cut(); } shotName = name; fly = f;
   }
+  const PAN = 0.56; let ghost = null; // (32 degrees a second)
+  function dissolve() { try { if (!ghost) { ghost = document.createElement('canvas'); ghost.id = 'setDs'; ghost.setAttribute('aria-hidden', 'true'); } if (!ghost.parentNode) canvas.after(ghost); ghost.width = canvas.width; ghost.height = canvas.height; post.render(); ghost.getContext('2d').drawImage(canvas, 0, 0); ghost.style.transition = 'none'; ghost.style.opacity = '1'; void ghost.offsetWidth; ghost.style.transition = 'opacity 1.2s ease-in-out'; ghost.style.opacity = '0'; } catch (e) { /* a plain cut, then */ } }
 
   // ------------------------------------------------------------------ frames
   function size() { if (!gl) return; const r = host.getBoundingClientRect(), w = Math.max(320, r.width), h = Math.max(180, r.height), k = Math.min(devicePixelRatio || 1, TIERS[tier].px / w); gl.setPixelRatio(1); gl.setSize(Math.round(w * k), Math.round(h * k), false); if (!post) post = buildPost(); post.size(Math.round(w * k), Math.round(h * k)); cam.aspect = w / h; cam.updateProjectionMatrix(); U.uPx.value = h * k * 0.9; }
@@ -370,17 +390,17 @@
   const same = (a, b) => (!a && !b) || (a && b && a.id === b.id && a.name === b.name && a.color === b.color);
   let going = null; // (the change under way: news about the same matchup updates it, and never starts it over)
   async function game(o) {
-    if (going && o && same(o.home, going.home) && same(o.away, going.away) && (o.night !== false) === (going.night !== false) && !!o.warm === !!going.warm) { going.wp = o.wp; going.hs = o.hs; going.as = o.as; return false; }
+    if (going && o && same(o.home, going.home) && same(o.away, going.away) && o.sky === going.sky && !!o.warm === !!going.warm) { going.wp = o.wp; going.hs = o.hs; going.as = o.as; return false; }
     if (!running || !o || !o.home) return false; const mine = (going = o); try { return await change(o); } finally { if (going === mine) going = null; }
   }
   async function change(o) {
     if (match && same(o.home, home) && same(o.away, away)) { game.tk = (game.tk || 0) + 1; canvas.classList.remove('dip'); } // (back to where it is: whatever was coming is off, and the picture comes back up)
-    if (!running || !o || !o.home) return false; const nt = o.night !== false, wm = !!o.warm, moved = !same(o.home, home) || nt !== night || wm !== warm, dress = moved || !same(o.away, away);
+    if (!running || !o || !o.home) return false; const sk = SKY[o.sky] ? o.sky : 'night', nt = !/day|gold/.test(sk), wm = !!o.warm, moved = !same(o.home, home) || sk !== sky || wm !== warm, dress = moved || !same(o.away, away);
     const first = !match; if (dress) { const tk = (game.tk = (game.tk || 0) + 1), [a, b, c1, c2] = await Promise.all([img(o.home.logo), img(o.away && o.away.logo), img(o.home.cut), img(o.away && o.away.cut)]); if (tk !== game.tk || !running) return false; o.home.im = a; o.home.cutIm = c1; if (o.away) o.away.im = b;
-      const go = () => { if (nt !== night || wm !== warm) { night = nt; warm = wm; vibes.forEach((v) => scene.remove(v.g)); vibes.clear(); light(); } home = o.home; away = o.away; match = o; if (moved) dressHome(o.home); drawField(o.home, o.away, a); drawBoards(); U.uA.value.copy(lit(o.home.color)); U.uB.value.copy(lit((o.away || o.home).color)); U.uAway.value = o.away ? 1 : 0; { const h1 = {}, h2 = {}; U.uA.value.getHSL(h1); U.uB.value.getHSL(h2); if (o.away && Math.abs(h1.h - h2.h) < 0.05 && Math.abs(h1.l - h2.l) < 0.16) { if (o.away.alt) U.uB.value.copy(lit(o.away.alt)); else U.uB.value.lerp(new THREE.Color(1, 1, 1), 0.6); } }
+      const go = () => { if (sk !== sky || wm !== warm) { sky = sk; am = !!o.am; night = nt; warm = wm; vibes.forEach((v) => scene.remove(v.g)); vibes.clear(); light(); } home = o.home; away = o.away; match = o; if (moved) dressHome(o.home); drawField(o.home, o.away, a); drawBoards(); U.uA.value.copy(lit(o.home.color)); U.uB.value.copy(lit((o.away || o.home).color)); U.uAway.value = o.away ? 1 : 0; { const h1 = {}, h2 = {}; U.uA.value.getHSL(h1); U.uB.value.getHSL(h2); if (o.away && Math.abs(h1.h - h2.h) < 0.05 && Math.abs(h1.l - h2.l) < 0.16) { if (o.away.alt) U.uB.value.copy(lit(o.away.alt)); else U.uB.value.lerp(new THREE.Color(1, 1, 1), 0.6); } }
         [c1, c2].forEach((im, i) => { const s = emb[i]; if (s.material.map) s.material.map.dispose(); s.material.map = im ? tex(im) : null; s.material.needsUpdate = true; if (im) s.userData.ar = im.width / im.height; }); if (moved) { wpV = o.away ? o.wp / 100 : 1; } gl.shadowMap.needsUpdate = true; };
       // a new venue: a dip through dark, and the next picture is the building from outside
-      if (moved && !first && !still) { canvas.classList.add('dip'); await new Promise((r) => setTimeout(r, 380)); if (tk !== game.tk) return false; try { go(); shot(o.arrive || 'blimp', { cut: true }); } finally { requestAnimationFrame(() => setTimeout(() => { if (tk === game.tk) canvas.classList.remove('dip'); }, 60)); } return true; }
+      if (moved && !first && !still) { canvas.classList.add('dip'); if (ghost) ghost.remove(); await new Promise((r) => setTimeout(r, 380)); if (tk !== game.tk) return false; try { go(); shot(o.arrive || 'blimp', { cut: true }); } finally { requestAnimationFrame(() => setTimeout(() => { if (tk === game.tk) canvas.classList.remove('dip'); }, 60)); } return true; }
       go(); canvas.classList.remove('dip'); return moved; }
     const keep = match; o.home.im = keep.home.im; if (o.away) o.away.im = keep.away && keep.away.im; match = o; if (keep.hs !== o.hs || keep.as !== o.as || Math.abs(keep.wp - o.wp) > 0.2) drawBoards(); return false;
   }
@@ -401,7 +421,7 @@
     fansMesh = buildFans(); fansMesh.fans.geometry.instanceCount = Math.floor(fansMesh.fans.userData.n * TIERS[tier].fans); scene.add(fansMesh.fans, fansMesh.side, fansMesh.pts); emb = [0, 1].map(() => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, toneMapped: false })); s.visible = false; scene.add(s); return s; });
     light(); running = true; size(); addEventListener('resize', size); raf = requestAnimationFrame(frame); return true;
   }
-  function stop(gone) { if (!running) return; running = false; cancelAnimationFrame(raf); removeEventListener('resize', size); if (canvas) canvas.remove(); try { gl.dispose(); if (gone !== 'lost') gl.forceContextLoss(); } catch (e) { /* already gone */ }
+  function stop(gone) { if (!running) return; running = false; cancelAnimationFrame(raf); removeEventListener('resize', size); if (canvas) canvas.remove(); if (ghost) ghost.remove(); eye = null; try { gl.dispose(); if (gone !== 'lost') gl.forceContextLoss(); } catch (e) { /* already gone */ }
     // (nothing carried over: it can be started again from scratch, and is when the browser took its canvas away)
     match = home = away = curVibe = fly = fw = post = null; vibes.clear(); embOn = embT = 0; game.tk = (game.tk || 0) + 1; slow = seen = 0; for (const k of Object.keys(surf)) delete surf[k]; fwAt = -99; if (gone && API.onstop) API.onstop(gone); }
 

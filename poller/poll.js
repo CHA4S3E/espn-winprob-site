@@ -15,7 +15,7 @@ const { createClient } = require('@supabase/supabase-js');
 const { fetchLeagueWeek, fetchNflGameStatusMap, fetchTransactions, fetchAthlete, fetchMatchupPeriods } = require('./lib/espnClient');
 const { periodForWeek, carryIn, rostersPresent } = require('./lib/multiweek');
 const { parseTransactions } = require('./lib/transactions');
-const { teamExpected, computeDynamicStddev, matchupWinProbability, legacyMatchupWinProbability, DEFAULT_STDDEV } = require('./lib/winProb');
+const { teamExpected, computeDynamicStddev, matchupWinProbability, legacyMatchupWinProbability, weeksAhead, DEFAULT_STDDEV } = require('./lib/winProb');
 const PRO_TEAM_MAP = require('./lib/proTeamMap');
 const { buildPlayers, diffEvents } = require('./lib/lineups');
 
@@ -430,6 +430,19 @@ async function pollLeagueWeek(league, year, week, teamIdByEspnId, { plottingOpen
     }
   }
 
+  // The other half of the same thing: an EARLIER week of such a matchup. Week 16 of a 16+17 final is found above
+  // like any other week, but it settles nothing: the win % has to count the week still to come, and the matchup
+  // isn't final when this week's games are. (Asked only once playoffs can be on. If ESPN doesn't answer, this run
+  // stops here and the next one tries again, rather than risk calling a final over at half time.)
+  let weeksToCome = 0;
+  if (!carryByTeam.size && schedule.length && (week >= 14 || schedule.some((m) => m.playoffTierType && m.playoffTierType !== 'NONE'))) {
+    const periods = await fetchMatchupPeriods({ espnLeagueId: league.espn_league_id, espnS2: league.espn_s2, swid: league.swid, year });
+    if (!periods) throw new Error(`[${league.slug}] week ${week}: ESPN sent no matchup periods`);
+    const period = periodForWeek(periods, week);
+    weeksToCome = period ? period.weeks.filter((w) => w > week).length : 0;
+    if (weeksToCome && !quiet) console.log(`[${league.slug}] week ${week}: first of a multi-week matchup (weeks ${period.weeks.join('+')}) -- win % counts ${weeksToCome} more week(s), nothing final yet`);
+  }
+
   let insertedCount = 0;
   let skippedCount = 0;
   const pollStartedAt = new Date(Date.now() - 60 * 1000).toISOString(); // rows this poll writes are newer than this
@@ -447,12 +460,12 @@ async function pollLeagueWeek(league, year, week, teamIdByEspnId, { plottingOpen
         attachProTeamAbbrev(entry.playerPoolEntry.player);
       }
       const {
-        expected, modelExpected, replacedOut, actual, allDone, totalCount, doneCount, remainingFractionSum, varianceTotal, varianceLeft, lineupFingerprint, hasPendingPregamePlayer, left,
+        expected, modelExpected, replacedOut, actual, allDone, totalCount, doneCount, remainingFractionSum, varianceTotal, varianceLeft, lineupFingerprint, hasPendingPregamePlayer, left, pregame,
       } = teamExpected(side.rosterForCurrentScoringPeriod?.entries, nflStatusMap);
       const teamUuidForLineup = teamIdByEspnId[side.teamId];
       if (teamUuidForLineup) lineupByTeam.set(teamUuidForLineup, buildPlayers(side.rosterForCurrentScoringPeriod?.entries, nflStatusMap));
       const carry = carryByTeam.get(side.teamId) || 0; // multi-week matchups: earlier weeks' points
-      return { side, isHome, expected: expected + carry, modelExpected: modelExpected + carry, replacedOut, allDone, actual: actual + carry, totalCount, doneCount, remainingFractionSum, varianceTotal, varianceLeft, lineupFingerprint, hasPendingPregamePlayer, left };
+      return { side, isHome, expected: expected + carry, modelExpected: modelExpected + carry, replacedOut, allDone, actual: actual + carry, totalCount, doneCount, remainingFractionSum, varianceTotal, varianceLeft, lineupFingerprint, hasPendingPregamePlayer, left, pregame };
     });
 
     // Hold a questionable/Out PREGAME starter's projection drop at its last
@@ -527,23 +540,25 @@ async function pollLeagueWeek(league, year, week, teamIdByEspnId, { plottingOpen
     });
 
     const [homeC, awayC] = computed;
-    const allStartersDone = homeC.allDone && awayC.allDone;
-    const legacyHomeWinProb = legacyMatchupWinProbability({
+    const weekDone = homeC.allDone && awayC.allDone;
+    const allStartersDone = weekDone && !weeksToCome; // (what's saved: the MATCHUP is final)
+    const ahead = { weeks: weeksToCome, homeWeek: homeC.pregame, awayWeek: awayC.pregame };
+    const legacyHomeWinProb = legacyMatchupWinProbability(weeksAhead({
       homeExpected: homeC.expected, awayExpected: awayC.expected, homeActual: homeC.actual, awayActual: awayC.actual,
-      allDone: allStartersDone, homeAllDone: homeC.allDone, awayAllDone: awayC.allDone, stddev,
-    });
-    const homeWinProb = matchupWinProbability({
+      allDone: weekDone, homeAllDone: homeC.allDone, awayAllDone: awayC.allDone, stddev,
+    }, ahead));
+    const homeWinProb = matchupWinProbability(weeksAhead({
       homeExpected: homeC.modelExpected,
       awayExpected: awayC.modelExpected,
       homeActual: homeC.actual,
       awayActual: awayC.actual,
-      allDone: allStartersDone,
+      allDone: weekDone,
       homeAllDone: homeC.allDone,
       awayAllDone: awayC.allDone,
       stddev: modelStddev,
       homeLeft: homeC.left,
       awayLeft: awayC.left,
-    });
+    }, ahead));
     for (const c of computed) if (c.replacedOut) console.log(`[${league.slug}] matchup ${matchup.id}: win % counts ${c.replacedOut} Out starter(s) as their best healthy bench replacement`);
     const awayWinProb = 100 - homeWinProb;
 

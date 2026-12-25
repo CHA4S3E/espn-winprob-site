@@ -36,6 +36,12 @@
     return { rounds: Array.from({ length: R }, (_, i) => ({ name: i === R - 1 ? 'Championship' : i === R - 2 ? 'Semifinals' : `Round ${i + 1}`, weeks: [L.regEnd + 1 + i] })), P, size };
   }
 
+  // A week of a round played over several: which one it is (n of `of`) and how many are still to come. null for a one-week round.
+  function legOf(L, week) {
+    if (!L || !L.year) return null; const rd = format(L).rounds.find((r) => r.weeks.length > 1 && r.weeks.includes(week)); if (!rd) return null;
+    const n = rd.weeks.indexOf(week) + 1; return { n, of: rd.weeks.length, left: rd.weeks.length - n, last: rd.weeks[rd.weeks.length - 1] };
+  }
+
   // Latest row per team per week from the summary.
   function finalsByWeek(L) {
     const latest = new Map();
@@ -126,5 +132,5 @@
     return out;
   }
 
-  window.DeskPlayoffs = { bracket, check, format, seedOrder };
+  window.DeskPlayoffs = { bracket, check, format, legOf, seedOrder };
 })();

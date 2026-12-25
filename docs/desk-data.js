@@ -179,6 +179,7 @@
         pre: ph && ph.pregame_win_prob != null ? Number(ph.pregame_win_prob) : (pts[0] ? pts[0].wp : 50),
         done: !!(hl.all_starters_done && al.all_starters_done),
         updated: Math.max(Date.parse(hl.ts), Date.parse(al.ts)),
+        leg: window.DeskPlayoffs && DeskPlayoffs.legOf ? DeskPlayoffs.legOf(L, L.week) : null, // (a week of a two-week round: see legOf)
         series: pts,
       });
     }
@@ -389,7 +390,7 @@
           if (us && us.watch) { const ep = us.eps[us.eps.length - 1], up = us.upsetId, pUp = Math.round(up === m.home ? m.wp : 100 - m.wp);
             out.push({ ...base, team: T(up), opp: T(us.favId), pct: pUp, peak: ep.peak, kind: 'upset_watch', priority: 1, old: true, ts: m.updated }); }
           else if (leadPct >= WP.lock) out.push({ ...base, kind: 'lock', priority: 0, old: true, ts: m.updated });
-          if (leadPct <= WP.nail && Math.max(m.hx - m.hs, 0) + Math.max(m.ax - m.as, 0) < 25) flags.add('nail');
+          if (leadPct <= WP.nail && !(m.leg && m.leg.left) && Math.max(m.hx - m.hs, 0) + Math.max(m.ax - m.as, 0) < 25) flags.add('nail');
           for (const [id, s] of [[m.home, m.hs], [m.away, m.as]]) for (const mark of [100, 125, 150, 175]) if (s >= mark) flags.add(id + mark);
         }
         L.seen.set(m.id, { wp: m.wp, done: m.done, hs: m.hs, as: m.as, t: Date.now(), flags });
@@ -432,10 +433,10 @@
         }
         // (the old pregame-based 'favorite scare' is covered by Upset Watch now)
         if (leadPct >= WP.lock && !flags.has('lock')) { flags.add('lock'); out.push({ ...base, kind: 'lock', priority: 1 }); }
-        const close = leadPct <= WP.nail && Math.max(m.hx - m.hs, 0) + Math.max(m.ax - m.as, 0) < 25;
+        const close = leadPct <= WP.nail && !(m.leg && m.leg.left) && Math.max(m.hx - m.hs, 0) + Math.max(m.ax - m.as, 0) < 25;
         if (close && !flags.has('nail')) { flags.add('nail'); out.push({ ...base, kind: 'nail_biter', priority: 2, gap: Math.abs(m.hs - m.as).toFixed(1) }); }
         for (const [id, s, ps] of [[m.home, m.hs, prev.hs], [m.away, m.as, prev.as]]) {
-          for (const mark of [100, 125, 150, 175]) if (ps < mark && s >= mark && !flags.has(id + mark)) { flags.add(id + mark); out.push({ ...base, kind: 'score_mark', priority: 1, team: T(id), opp: T(id === m.home ? m.away : m.home), mark, score: s.toFixed(1) }); }
+          if (!(m.leg && m.leg.n > 1)) for (const mark of [100, 125, 150, 175]) if (ps < mark && s >= mark && !flags.has(id + mark)) { flags.add(id + mark); out.push({ ...base, kind: 'score_mark', priority: 1, team: T(id), opp: T(id === m.home ? m.away : m.home), mark, score: s.toFixed(1) }); }
         }
       }
       L.seen.set(m.id, { wp: m.wp, done: m.done, hs: m.hs, as: m.as, t: Date.now(), flags });
@@ -598,11 +599,19 @@
   // Points a player is still expected to add: his projection's rate for the time left.
   const pointsLeft = (p) => (p.g === 'pre' ? p.proj : p.g === 'in' ? p.proj * remainingFor(p.tm) : 0);
   const isNight = () => { const h = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }).format(new Date())) % 24; return h >= 18 || h < 6; };
-  const anyLive = () => nfl.games.some((g) => g.state === 'in') || leagues.some((L) => L.matchups.some((m) => !m.done && (m.hs || 0) + (m.as || 0) > 0 && m.series.length > 1 && Date.now() - m.updated < 30 * 60 * 1000));
+  // The sky over Connecticut right now, from where the sun really is: dawn, day, gold (the low sun of an early morning or a
+  // late afternoon), dusk or night. In late December that's gold from about 3 PM, sunset near 4:30 and dark by 5:15.
+  const skyNow = (t = Date.now()) => {
+    const r = Math.PI / 180, lat = 41.28 * r, d = t / 86400000 - 10957.5, g = (357.529 + 0.98560028 * d) * r, q = 280.459 + 0.98564736 * d, l = (q + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * r, e = 23.439 * r;
+    const dec = Math.asin(Math.sin(e) * Math.sin(l)), ra = Math.atan2(Math.cos(e) * Math.sin(l), Math.cos(l)), ha = ((18.697374558 + 24.06570982441908 * d) * 15 - 72.81) * r - ra, am = Math.sin(ha) < 0;
+    const el = Math.asin(Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(ha)) / r;
+    return { el, am, sky: el > 13 ? 'day' : el > -0.8 ? 'gold' : el > -8 ? (am ? 'dawn' : 'dusk') : 'night' };
+  };
+  const anyLive = () => nfl.games.some((g) => g.state === 'in') || leagues.some((L) => L.matchups.some((m) => !m.done && !(m.leg && m.leg.n > 1) && (m.hs || 0) + (m.as || 0) > 0 && m.series.length > 1 && Date.now() - m.updated < 30 * 60 * 1000));
 
   window.DeskData = {
     upsetState,
-    sb, init, leagues, refreshLeague, refreshNfl, refreshNews, news, nfl, isNight, anyLive,
+    sb, init, leagues, refreshLeague, refreshNfl, refreshNews, news, nfl, isNight, skyNow, anyLive,
     on: (fn) => listeners.push(fn),
     team: (L, id) => L.teams[id] || { name: 'Unknown', color: '#888' },
     pointsLeft, driveDetail,
