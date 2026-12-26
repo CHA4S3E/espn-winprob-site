@@ -73,7 +73,7 @@
     }
     // the two scores in a strip: under the other pages, and under the live picture
     function foot(x, y) {
-      const h = BH - y; for (const i of [0, 1]) { const t = side(i), s = num(i) || `${Math.round(i ? 100 - st.m.wp : st.m.wp)}%`; x.save(); x.beginPath(); x.rect(i ? BW / 2 : 0, y, BW / 2, h); x.clip(); x.fillStyle = col(i); x.fillRect(0, y, BW, h); shade(x, 0, y, BW, h, 0.05, 0.5); x.restore(); x.font = HEAD(68); const big = st.m.bowl && st.m.bowl.big, q = big ? 40 : 68; x.font = HEAD(q); const w = x.measureText(s).width; say(x, s, i ? BW / 2 + 26 : BW / 2 - 26, y + h / 2 + 2, q, 220, i ? 'left' : 'right', '#fff', 0.1); const L = mark(x, t, i ? BW - 44 : 44, y + h / 2, h * 0.96); say(x, short(t), i ? BW - (L ? 92 : 22) : L ? 92 : 22, y + h / 2 + 2, 50, BW / 2 - w - (L ? 146 : 76), i ? 'right' : 'left', '#fff', 0.1); }
+      const h = BH - y; for (const i of [0, 1]) { const t = side(i), s = num(i) || `${Math.round(i ? 100 - st.m.wp : st.m.wp)}%`; x.save(); x.beginPath(); x.rect(i ? BW / 2 : 0, y, BW / 2, h); x.clip(); x.fillStyle = col(i); x.fillRect(0, y, BW, h); shade(x, 0, y, BW, h, 0.05, 0.5); x.restore(); x.font = HEAD(68); const big = st.m.bowl && st.m.bowl.big, q = big ? 40 : 68; x.font = HEAD(q); const w = x.measureText(s).width; say(x, s, i ? BW / 2 + 26 : BW / 2 - 26, y + h / 2 + 2, q, 220, i ? 'left' : 'right', '#fff', 0.1); const L = mark(x, t, i ? BW - 14 - h * 0.45 : 14 + h * 0.45, y + h / 2, h * 0.9), nx = L ? 30 + h * 0.9 : 22; say(x, short(t), i ? BW - nx : nx, y + h / 2 + 2, 50, BW / 2 - w - nx - 54, i ? 'right' : 'left', '#fff', 0.1); }
       x.fillStyle = '#fff'; x.fillRect(BW / 2 - 3, y, 6, h); x.fillStyle = '#04060c'; x.fillRect(0, y, BW, 5);
     }
     // the rest of the league
