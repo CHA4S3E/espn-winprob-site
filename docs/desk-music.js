@@ -229,16 +229,16 @@
   function setEnergy(e) { energy = clamp(Number(e) || 0, 0, 1); }
   function pulse(amount = 0.25) { lift = Math.min(0.45, liftNow() + amount); liftAt = nowSec(); }
 
-  // the next piece: one that suits the mood and hasn't been on lately
+  // the next piece: one that suits the time of day (BOOK.suits: what's on when) and the mood, and hasn't been on lately
   const recent = {};
   // In a holiday's own week its songs come on two times in three (one in three in championship week), and the channel's own fill the rest.
   let holiday = null, turn = 0;
   function setHoliday(kind) { kind = kind || null; if (kind === holiday) return; holiday = kind; turn = 0; if (running && !waiting) next = null; }
-  function choose(key) {
+  function choose(key, at) {
     const hs = holiday ? BOOK.SONGS.filter((s) => s.holiday === holiday && s.styles.includes(key)) : [], k = turn++ % 3, hol = hs.length > 0 && (key === 'champ' || hs.length < 2 ? k === 1 : k < 2) /* (never the same one twice running) */;
-    const all = hol ? hs : BOOK.SONGS.filter((s) => s.style === key), mk = hol ? holiday : key, mem = recent[mk] || (recent[mk] = []), fresh = all.filter((s) => !mem.includes(s.id)), pool = fresh.length ? fresh : all, e = mood();
-    const w = pool.map((s) => Math.exp(-(((s.energy - e) / 0.4) ** 2)) + 0.15); let r = Math.random() * w.reduce((a, b) => a + b, 0), got = pool[pool.length - 1]; for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r <= 0) { got = pool[i]; break; } }
-    mem.push(got.id); while (mem.length > Math.max(1, all.length - 2)) mem.shift();
+    const all = hol ? hs : BOOK.SONGS.filter((s) => s.style === key), mk = hol ? holiday : key, mem = recent[mk] || (recent[mk] = []), hrs = new Map(all.map((s) => [s.id, BOOK.suits ? BOOK.suits(s.id, at) : 1])), now = all.filter((s) => hrs.get(s.id) >= 1).length, fresh = all.filter((s) => !mem.includes(s.id)), pool = fresh.length ? fresh : all, e = mood();
+    const w = pool.map((s) => (Math.exp(-(((s.energy - e) / 0.4) ** 2)) + 0.15) * hrs.get(s.id)); let r = Math.random() * w.reduce((a, b) => a + b, 0), got = pool[pool.length - 1]; for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r <= 0) { got = pool[i]; break; } }
+    mem.push(got.id); while (mem.length > Math.max(1, Math.min(all.length - 2, now - 2))) mem.shift(); // (never twice running, and the hour's own songs come round again before one from the wrong end of the day does)
     const s = arrange(got); s.style = key; return s;
   }
   function begin(s) { song = s; next = null; step = 0; song.e = mood(); tune(); tidy(); }
@@ -415,5 +415,5 @@
       airG = { rain: node(r, 'lowpass', 5200, 0.3), wind: node(wd, 'bandpass', 380, 0.7) }; const lf = ctx.createOscillator(), dp = ctx.createGain(); lf.frequency.value = 0.09; dp.gain.value = 130; lf.connect(dp); dp.connect(airG.wind.e.frequency); lf.start(); }
     for (const [k, v] of [['rain', rain * 0.2], ['wind', wind * 0.3]]) if (Math.abs(v - airWas[k]) > 0.002) { airWas[k] = v; airG[k].g.gain.setTargetAtTime(v, ctx.currentTime, 1.4); }
   }
-  window.DeskMusic = { weather, play, setEnergy, pulse, get energy() { return +mood().toFixed(2); }, start, stop, setStyle, setHoliday, sting, bed, hold, release, media, setVolume, nowPlaying, tap, _arrange: arrange, _tuneOf: tuneOf, _chordOf: chordOf, _render, _drums: DRUMS, _pending: () => ({ asked: asked.size, stored: store.size, waiting, pending, missing: song ? needs(song).filter((k) => !store.has(k)).length : null }), get _late() { return late; }, get running() { return running; }, get playing() { return running && !waiting; } };
+  window.DeskMusic = { weather, play, setEnergy, pulse, get energy() { return +mood().toFixed(2); }, start, stop, setStyle, setHoliday, sting, bed, hold, release, media, setVolume, nowPlaying, tap, _choose: choose, _arrange: arrange, _tuneOf: tuneOf, _chordOf: chordOf, _render, _drums: DRUMS, _pending: () => ({ asked: asked.size, stored: store.size, waiting, pending, missing: song ? needs(song).filter((k) => !store.has(k)).length : null }), get _late() { return late; }, get running() { return running; }, get playing() { return running && !waiting; } };
 })();
