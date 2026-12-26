@@ -44,9 +44,9 @@ button.main { background: #1f6fff; border-color: transparent; } #big { font-size
 <script src="wp-chart.js?v=2"></script>
 <script src="desk-playoffs.js?v=3"></script>
 <script src="desk-songs.js?v=3"></script>
-<script src="desk-music.js?v=14"></script>
+<script src="desk-music.js?v=15"></script>
 <script src="desk-set.js?v=16"></script>
-<script src="recap-video.js?v=8"></script>
+<script src="recap-video.js?v=9"></script>
 <script>
 (async function () {
   'use strict';
@@ -56,7 +56,7 @@ button.main { background: #1f6fff; border-color: transparent; } #big { font-size
   const close = () => { if (player) player.stop(); if (M) M.stop(); parent.postMessage('recap-close', location.origin); };
   if (inside) { $('close').hidden = false; $('close').onclick = close; } addEventListener('keydown', (e) => { if (e.key === 'Escape' && inside) close(); });
   const label = () => { $('play').textContent = !player ? 'Play' : paused ? 'Play' : 'Pause'; };
-  function music(on) { if (!M) return; if (on && sound && !M.running) { M.setStyle(show.o.studio, 'night', !!show.champion); if (M.setHoliday) M.setHoliday(show.holiday && show.holiday.big ? show.holiday.kind : null); M.start(); } else if (!on && M.running) M.stop(); }
+  function music(on) { if (!M) return; if (on && sound) { if (M.running) return void M.play(RecapVideo.songFor(show)); M.setStyle(show.o.studio, 'night', !!show.champion); if (M.setHoliday) M.setHoliday(show.holiday && show.holiday.big ? show.holiday.kind : null); M.play(RecapVideo.songFor(show)); M.start(); } else if (!on && M.running) M.stop(); }
   function go() {
     if (player) player.stop(); paused = false; msg(null); music(true); player = RecapVideo.play($('cv'), show, { dress: true, onCue: (c) => { if (M && M.running) M.sting(c); }, onTime: (a, b) => { $('time').firstElementChild.style.width = Math.min(100, a / b * 100) + '%'; }, onEnd: () => { player = null; label(); setTimeout(() => { if (!player) music(false); }, 1500); msg(`Week ${show.o.week}`, show.o.name, 'Watch again'); } }); ready(true); label();
   }
