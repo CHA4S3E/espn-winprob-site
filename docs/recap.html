@@ -45,36 +45,38 @@ button.main { background: #1f6fff; border-color: transparent; } #big { font-size
 <script src="desk-playoffs.js?v=3"></script>
 <script src="desk-songs.js?v=3"></script>
 <script src="desk-music.js?v=15"></script>
-<script src="desk-set.js?v=16"></script>
-<script src="recap-video.js?v=9"></script>
+<script src="desk-set.js?v=17"></script>
+<script src="recap-video.js?v=10"></script>
+<script src="season-film.js?v=1"></script>
 <script>
 (async function () {
   'use strict';
   const $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search), M = window.DeskMusic, inside = q.get('in') === '1' && parent !== window;
   const sb = supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey); let show = null, player = null, paused = false, sound = true, stopIt = false, saving = false;
   const msg = (h, p, big, bar) => { $('msg').hidden = !h; if (h) { $('head').textContent = h; $('say').textContent = p || ''; $('big').hidden = !big; if (big) $('big').textContent = big; $('prog').hidden = !bar; } }, ready = (on) => ['play', 'again', 'save'].forEach((id) => { $(id).disabled = !on; });
+  const film = ['champion', 'season', 'awards'].includes(q.get('show')) ? q.get('show') : '', name = () => show.title || `Week ${show.o.week}`;
   const close = () => { if (player) player.stop(); if (M) M.stop(); parent.postMessage('recap-close', location.origin); };
   if (inside) { $('close').hidden = false; $('close').onclick = close; } addEventListener('keydown', (e) => { if (e.key === 'Escape' && inside) close(); });
   const label = () => { $('play').textContent = !player ? 'Play' : paused ? 'Play' : 'Pause'; };
   function music(on) { if (!M) return; if (on && sound) { if (M.running) return void M.play(RecapVideo.songFor(show)); M.setStyle(show.o.studio, 'night', !!show.champion); if (M.setHoliday) M.setHoliday(show.holiday && show.holiday.big ? show.holiday.kind : null); M.play(RecapVideo.songFor(show)); M.start(); } else if (!on && M.running) M.stop(); }
   function go() {
-    if (player) player.stop(); paused = false; msg(null); music(true); player = RecapVideo.play($('cv'), show, { dress: true, onCue: (c) => { if (M && M.running) M.sting(c); }, onTime: (a, b) => { $('time').firstElementChild.style.width = Math.min(100, a / b * 100) + '%'; }, onEnd: () => { player = null; label(); setTimeout(() => { if (!player) music(false); }, 1500); msg(`Week ${show.o.week}`, show.o.name, 'Watch again'); } }); ready(true); label();
+    if (player) player.stop(); paused = false; msg(null); music(true); player = RecapVideo.play($('cv'), show, { dress: true, onCue: (c) => { if (M && M.running) M.sting(c); }, onTime: (a, b) => { $('time').firstElementChild.style.width = Math.min(100, a / b * 100) + '%'; }, onEnd: () => { player = null; label(); setTimeout(() => { if (!player) music(false); }, 1500); msg(name(), show.o.name, 'Watch again'); } }); ready(true); label();
   }
   $('big').onclick = $('again').onclick = go; $('play').onclick = () => { if (!player) return go(); paused = player.pause(); music(!paused); label(); };
   $('sound').onclick = () => { sound = !sound; $('sound').textContent = sound ? 'Sound on' : 'Sound off'; music(sound && !!player && !paused); };
   $('save').onclick = async () => {
     if (saving) { stopIt = true; return; } saving = true; stopIt = false; if (player) player.stop(); player = null; music(false); ready(false); $('save').disabled = false; $('save').textContent = 'Cancel'; $('sound').disabled = true; msg('Making the video', 'Keep this tab open.', null, true); const bar = $('prog').firstElementChild; bar.style.width = '0';
-    try { await RecapVideo.save(show, { dress: true, stopped: () => stopIt, onProgress: (p, t) => { bar.style.width = p * 100 + '%'; $('say').textContent = t + '. Keep this tab open.'; } }); msg('Saved', 'It’s in your downloads.', 'Watch again'); } catch (e) { if (!stopIt) console.warn(e); msg(stopIt ? 'Cancelled' : 'That didn’t work', stopIt ? '' : 'This browser couldn’t make the video. Chrome or Edge on a computer works best.', 'Watch the recap'); }
+    try { await RecapVideo.save(show, { dress: true, stopped: () => stopIt, onProgress: (p, t) => { bar.style.width = p * 100 + '%'; $('say').textContent = t + '. Keep this tab open.'; } }); msg('Saved', 'It’s in your downloads.', 'Watch again'); } catch (e) { if (!stopIt) console.warn(e); msg(stopIt ? 'Cancelled' : 'That didn’t work', stopIt ? '' : 'This browser couldn’t make the video. Chrome or Edge on a computer works best.', film ? 'Watch it' : 'Watch the recap'); }
     saving = false; $('save').textContent = 'Save video'; $('sound').disabled = false; ready(true); label();
   };
   try {
     let id = q.get('league') || ''; const { data } = await sb.from('leagues').select('id, slug, name').order('name'), lg = (data || []).find((l) => l.id === id || l.slug === id) || (data || [])[0]; if (!lg) throw new Error('no league');
-    let year = Number(q.get('year')) || 0, week = Number(q.get('week')) || 0; if (!year || !week) { const { data: d } = await sb.from('snapshot_summary').select('year, week').eq('league_id', lg.id).eq('all_starters_done', true).order('year', { ascending: false }).order('week', { ascending: false }).limit(1); if (d && d[0]) { year = d[0].year; week = d[0].week; } }
+    let year = Number(q.get('year')) || 0, week = Number(q.get('week')) || 0; if (!year || !week && !film) { const { data: d } = await sb.from('snapshot_summary').select('year, week').eq('league_id', lg.id).eq('all_starters_done', true).order('year', { ascending: false }).order('week', { ascending: false }).limit(1); if (d && d[0]) { year = d[0].year; week = d[0].week; } }
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, S = window.DeskSet, forced = q.get('set') === 'on';
-    const [s] = await Promise.all([RecapVideo.build(sb, { leagueId: lg.id, name: lg.name, year, week }), S && q.get('set') !== 'off' && !calm ? S.start($('set'), { force: forced, tier: forced ? 0 : undefined }).catch(() => false) : null, document.fonts ? Promise.all(["italic 800 40px 'Barlow Condensed'", "800 40px 'Baloo 2'", "700 40px 'Nunito'", "600 40px 'Inter'"].map((f) => document.fonts.load(f))).catch(() => null) : null]);
-    show = s; if (!show) { msg('Not finished yet', `Week ${week} doesn’t have a final score yet. The recap is ready once its games are over.`); return; }
-    document.title = `Week ${show.o.week} Recap — ${show.o.name}`; window.__recap = show; ready(true); label();
-    if (inside && (!navigator.userActivation || navigator.userActivation.hasBeenActive || parent.navigator.userActivation.hasBeenActive)) go(); else msg(`Week ${show.o.week}`, `${show.o.name}, ${Math.round(show.duration / 1000)} seconds`, 'Play the recap');
+    const [s] = await Promise.all([film ? SeasonFilm.build(sb, { film, leagueId: lg.id, name: lg.name, year }) : RecapVideo.build(sb, { leagueId: lg.id, name: lg.name, year, week }), S && q.get('set') !== 'off' && !calm ? S.start($('set'), { force: forced, tier: forced ? 0 : undefined }).catch(() => false) : null, document.fonts ? Promise.all(["italic 800 40px 'Barlow Condensed'", "800 40px 'Baloo 2'", "700 40px 'Nunito'", "600 40px 'Inter'"].map((f) => document.fonts.load(f))).catch(() => null) : null]);
+    show = s; if (!show) { if (film) msg('Not ready yet', film === 'champion' ? 'There’s no champion yet. The film is ready once the championship is over.' : 'It’s ready once the regular season is over.'); else msg('Not finished yet', `Week ${week} doesn’t have a final score yet. The recap is ready once its games are over.`); return; }
+    document.title = `${name()}${film ? '' : ' Recap'} — ${show.o.name}`; window.__recap = show; ready(true); label();
+    if (inside && (!navigator.userActivation || navigator.userActivation.hasBeenActive || parent.navigator.userActivation.hasBeenActive)) go(); else msg(name(), `${show.o.name}, ${show.duration < 100000 ? Math.round(show.duration / 1000) + ' seconds' : 'about ' + Math.round(show.duration / 30000) / 2 + ' minutes'}`, film ? 'Play' : 'Play the recap');
   } catch (e) { console.warn(e); msg('Couldn’t load the recap', 'Check your connection and try again.'); }
 })();
 </script>

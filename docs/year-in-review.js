@@ -1386,6 +1386,7 @@ function buildMatchupTimeSeries(allRows) {
 function renderEverything({ year, teamInfo, standings, finalRows, matchupTimeSeries, maxWeek, podiumResults, playoffSpots, isLite, pregameWinProbByKey, pregameExpectedByKey, cachedPowerHistory }) {
   document.getElementById('heroYear').textContent = `${year} Season`;
   renderLiteNote(isLite);
+  renderFilms(year, isLite);
   renderLogoBanner(teamInfo);
   renderPodium(standings, teamInfo, podiumResults);
   renderPeoplesChampion(computePeoplesChampion(standings, podiumResults), teamInfo, standings);
@@ -1499,6 +1500,12 @@ function buildYearCinemaPayload({ year, teamInfo, standings, matchupTimeSeries, 
   const moments = pick.map((m, i) => ({ ...m, no: pick.length - i, s: resample(m.s.map((v) => Math.max(1, Math.min(99, v))), 140) }));
 
   return { year, teams, order, weekNums, cum, totalPts, close, blow, awards, podium, champ: podium[1] != null ? podium[1] : null, moments };
+}
+
+// The season's films (season-film.js), for a season the tracker followed: they play in recap.html, over this page.
+function renderFilms(year, isLite) {
+  const el = document.getElementById('films'); if (!el) return; el.hidden = isLite || !window.RecapVideo;
+  el.querySelectorAll('button').forEach((b) => { b.onclick = () => RecapVideo.openModal(sb, { leagueId: leagueSelect.value, year: Number(year), film: b.dataset.film }); });
 }
 
 function renderLiteNote(isLite) {

@@ -1281,9 +1281,9 @@
           const eye = add(new THREE.Mesh(roundBox(THREE, 0.3), glowM(0xff2020, 3)), x * 1.03, R * 0.62, z * 1.03); eye.scale.set(R * 0.11, R * 0.026, R * 0.11); ticks.push((s) => { eye.material.emissiveIntensity = (night ? 3 : 1.2) * (0.6 + 0.4 * Math.sin(s * 4 + i)); }); });
         { const cube = add(new THREE.Mesh(roundBox(THREE, 0.18), glowM(0x6ad0ff, 2)), side, R * 0.4, 0); cube.scale.setScalar(R * 0.14); ticks.push((s) => { cube.rotation.set(s * 0.8, s * 1.1, 0); cube.position.y = R * (0.4 + Math.sin(s * 1.6) * 0.04); }); }
         break;
-      case 'scifi': { wall = 0xf4f6f8; const hr = add(new THREE.Mesh(new THREE.TorusGeometry(R * 0.96, R * 0.045, 24, 140), M(0xf4f6f8, { metalness: 0.3, roughness: 0.12 })), 0, R * (big ? 1.06 : 0.85), 0); hr.rotation.x = Math.PI / 2; hr.scale.y = OV;
+      case 'scifi': { wall = 0xf4f6f8; const hr = add(new THREE.Mesh(new THREE.TorusGeometry(R * 0.96, R * 0.045, 24, 140), M(0xf4f6f8, { metalness: 0.3, roughness: 0.12 })), 0, R * (big ? 1.1 : 0.85), 0); hr.rotation.x = Math.PI / 2; hr.scale.y = OV;
         for (let k = 0; k < 16; k++) { const a = k / 16 * 6.283, L = new THREE.Mesh(new THREE.SphereGeometry(R * 0.02, 12, 8), glowM(0x4ab0ff, 3)); L.position.set(Math.cos(a) * R * 0.96, Math.sin(a) * R * 0.96 * OV, -R * 0.045); hr.add(L); }
-        ticks.push((s) => { hr.rotation.z = s * 0.5; hr.position.y = R * 0.85 + Math.sin(s * 1.5) * R * 0.04; }); sparkles(0x8fd0ff, 50, 0.03); break; }
+        ticks.push((s) => { hr.rotation.z = s * 0.5; hr.position.y = R * (big ? 1.1 : 0.85) + Math.sin(s * 1.5) * R * 0.04; }); sparkles(0x8fd0ff, 50, 0.03); break; }
       case 'spooky': wall = 0x3a3446; if (!PX) ring(5, R * 1.24, (x, z, a, i) => { const t = new THREE.Group(), bark = M(0x2e2620, { roughness: 1 }); const tr = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.013, R * 0.024, R * 0.42, 10), bark); tr.position.y = R * 0.21; t.add(tr);
           for (let k = 0; k < 4; k++) { const br = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.004, R * 0.01, R * 0.2, 8), bark); br.position.set(0, R * (0.26 + k * 0.04), 0); br.rotation.set(0, k * 1.7, 0.9); br.translateY(R * 0.09); t.add(br); }
           t.position.set(x, 0, z); t.traverse((m) => { m.castShadow = true; }); g.add(t);

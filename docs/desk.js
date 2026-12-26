@@ -2320,6 +2320,8 @@
       const line = pro ? `${t.name} are the ${L.year} ${L.name} champions, beating ${opp.name} in the final.` : `All hail ${t.name}, ${L.year} champs! Sorry, ${opp.name}.`;
       return { key: 'champion', title: pro ? 'Your champions' : 'The champs', html, dur: 18000, line };
     },
+    seasonfilm(L) { const pro = voice(L) === 'pro'; return filmSeg(L, 'season', 'The season in review', pro ? `The ${L.year} ${L.name} season, start to finish.` : `Let’s look back at the whole ${L.year} season!`); },
+    awardsnight(L) { return filmSeg(L, 'awards', 'Awards night', voice(L) === 'pro' ? `It’s ${L.name} awards night.` : 'It’s awards night! Who’s taking one home?'); },
     whip(L) {
       const live = L.matchups.filter((m) => inPlay(L, m)).sort((a, b) => drama(b) - drama(a));
       if (!live.length) return null;
@@ -3447,7 +3449,7 @@
   };
   // In a playoff round the matchup segments are about the playoff games: anything that picks matchups only sees this
   // round's, while the league-wide ones (scoreboards, report cards, records, leaders...) still cover everyone.
-  const ALL_GAMES = new Set(['lead', 'second', 'third', 'leadwp', 'leadwho', 'leadnext', 'bigfield', 'crewflight', 'bowlslate', 'bowlboard', 'bowlresults', 'bowlchamp', 'bowlwin', 'bowlalive', 'scoreboard', 'preview', 'reportcards', 'recap', 'records', 'leaders', 'benchwatch', 'lineupiq', 'drama', 'comebacks', 'moves', 'power',
+  const ALL_GAMES = new Set(['seasonfilm', 'awardsnight', 'lead', 'second', 'third', 'leadwp', 'leadwho', 'leadnext', 'bigfield', 'crewflight', 'bowlslate', 'bowlboard', 'bowlresults', 'bowlchamp', 'bowlwin', 'bowlalive', 'scoreboard', 'preview', 'reportcards', 'recap', 'records', 'leaders', 'benchwatch', 'lineupiq', 'drama', 'comebacks', 'moves', 'power',
     'standings', 'bracket', 'tale', 'champLive', 'champion', 'mvps', 'positions', 'form', 'swap', 'history', 'hall', 'dyk', 'transactions', 'news', 'nfl', 'countdown',
     'timing', 'rundown', 'projections', 'benchwatch', 'tendencies', 'flashback', 'arcs', 'pickups', 'since', 'race',
     // (the whole-week views show every game -- consolation included; only the spotlights narrow to the playoffs)
@@ -3599,7 +3601,7 @@
     let plan = PLANS[mode] || (live ? ['spotlight', 'scoreboard', 'need', 'leverage', 'spotlight', 'players', 'outcomes', 'whip', 'wpall', 'spotlight', 'benchwatch', 'news', 'scoreboard', 'spotlight', 'nfl'] : ['recap', 'reportcards', 'wpall', 'benchwatch', 'scoreboard', 'standings', 'clinch', 'drama', 'comebacks', 'leaders', 'lineupiq', 'records', 'moves', 'timing', 'projections', 'transactions', 'news', 'players', 'spotlight', 'rundown', 'nfl']);
     const ph = phaseOf(L);
     if (ph === 'championship') plan = live ? ['champLive', 'tale', 'scenarios', 'champLive', 'bracket', 'need', 'records', 'champLive', 'news'] : ['tale', 'bracket', 'countdown', 'tale', 'records', 'news'];
-    else if (ph === 'champion') plan = ['champion', 'bracket', 'recap', 'leaders', 'records', 'champion', 'standings'];
+    else if (ph === 'champion') plan = ['champion', 'seasonfilm', 'bracket', 'leaders', 'awardsnight', 'records', 'recap', 'standings'];
     else if (fieldSet(L) && L.inSeason) plan = ['bracket'].concat(plan, ['bracket']); // (the field's set before the playoffs start: the matchups ahead)
     else if (ph === 'playoffs' || ph === 'between') plan = live ? plan.filter((k) => !['clinch', 'standings'].includes(k)).concat(['bracket']) : ['bracket'].concat(plan.filter((k) => !['clinch', 'standings'].includes(k)), ['bracket']);
     else if (ph === 'projected' && L.regEnd - L.week <= 2 && !live) { const i = plan.indexOf('standings'); plan.splice(i >= 0 ? i + 1 : 2, 0, 'bracket'); }
@@ -3611,7 +3613,7 @@
     if (mode === 'between') EXTRA.between = EXTRA.between.concat(['race', 'lapse', 'story', 'drift', 'oddsday', 'since', 'curvelapse', 'pastodds']);
     if (mode === 'pregame') EXTRA.pregame = EXTRA.pregame.concat(['race']);
     // bowl season: a lite show -- the bowls, the race, the champions, history (no poller, no new weeks)
-    if (bowlOn()) plan = ['bowlwin', 'bowlslate', 'bowlboard', 'bowlresults', 'bowlalive', 'bowlchamp', 'champion', 'bowlboard', 'hall', 'records', 'history', 'dyk', 'flashback', 'arcs', 'leaders'];
+    if (bowlOn()) plan = ['bowlwin', 'seasonfilm', 'bowlslate', 'awardsnight', 'bowlboard', 'bowlresults', 'bowlalive', 'bowlchamp', 'champion', 'bowlboard', 'hall', 'records', 'history', 'dyk', 'flashback', 'arcs', 'leaders'];
     else plan = plan.concat(EXTRA[mode] || ['power', 'swap', 'form', 'mvps', 'positions', 'dyk', 'history', 'hall', 'dyk', 'race', 'since', 'movers', 'story', 'pastodds']);
     // the moments of the day: halftime between windows, what we're watching before one, and when a game
     // comes down to one or two players, that player (every few segments, live)
@@ -3625,7 +3627,7 @@
     plan = plan.filter((k) => k !== 'gamecast'); // (the field view on the side does this now)
     if (SEGMENTS.crewflight(L)) plan.splice(Math.min(2, plan.length), 0, 'crewflight'); // (the crew in the air: early in each block)
     if (quietNow(L)) plan = plan.filter((k) => !LIVE_ONLY.has(k)).concat(QUIET_EXTRA);
-    if (bowlOn()) { const keep = new Set(['crewflight', 'bowlwin', 'bowlalive', 'bowlslate', 'bowlboard', 'bowlresults', 'bowlchamp', 'champion', 'hall', 'records', 'history', 'dyk', 'flashback', 'arcs', 'leaders']); plan = plan.filter((k) => keep.has(k)); }
+    if (bowlOn()) { const keep = new Set(['seasonfilm', 'awardsnight', 'crewflight', 'bowlwin', 'bowlalive', 'bowlslate', 'bowlboard', 'bowlresults', 'bowlchamp', 'champion', 'hall', 'records', 'history', 'dyk', 'flashback', 'arcs', 'leaders']); plan = plan.filter((k) => keep.has(k)); }
     plan = plan.filter((k) => (k === 'recap' ? !!(window.RecapVideo && L.recapWeek && !(L.recapWeek.week < L.week && L.matchups.some((m) => halfway(L, m)))) : SEGMENTS[k] && SEGMENTS[k](L) !== null));
     // A block is ~14 segments (4-5 minutes) before the other studio gets its turn -- it ran 30+ (9 minutes), padded
     // with repeats. Each segment once (a few live staples twice while games are on); the first 8 -- what matters
@@ -3641,11 +3643,12 @@
       tailOff.set(L.id, off + TAIL);
       plan = core.concat(tail.slice(off).concat(tail.slice(0, off)).slice(0, TAIL));
     }
+    if (!plan.includes('awardsnight') && SEGMENTS.awardsnight(L)) plan.push('awardsnight'); // (through the playoffs, between games: somewhere in the block whenever it's due)
     if (!chain.length) return varied(plan);
     if (isChamp(L)) { const v = varied(plan); return [v[0]].concat(chain.filter((k) => k !== 'lead' || !['champLive', 'tale'].includes(v[0])), v.slice(1)); } // (championship week opens with the title game itself)
     return chain.concat(varied(plan));
   }
-  const SLOW = new Set(['hall', 'mvps', 'positions', 'swap', 'history', 'dyk', 'flashback', 'arcs', 'tendencies', 'pickups', 'garbage', 'lineupiq', 'timing', 'power', 'form', 'records', 'leaders', 'moves', 'race', 'projections', 'reportcards', 'drama', 'comebacks', 'transactions', 'recap']);
+  const SLOW = new Set(['seasonfilm', 'awardsnight', 'hall', 'mvps', 'positions', 'swap', 'history', 'dyk', 'flashback', 'arcs', 'tendencies', 'pickups', 'garbage', 'lineupiq', 'timing', 'power', 'form', 'records', 'leaders', 'moves', 'race', 'projections', 'reportcards', 'drama', 'comebacks', 'transactions', 'recap']);
   let replanning = false;
   function storyChain(L) {
     if (bowlOn() || phaseOf(L) === 'champion') return []; let top = storyFor(L, 0, !replanning); if (!top) return [];
@@ -3799,7 +3802,7 @@
     setInterval(() => { if (setOn()) { if (!recapPlayer) wx(); DeskSet.hold(!!document.querySelector('#champFx.on, #kickFx.on, #kickFx.show, #champFx.show')); } }, 5000);
   }
   function showSegment(seg, animate) {
-    if (seg.key !== 'recap' || animate) stopRecap();
+    if (!FILMS.has(seg.key) || animate) stopRecap();
     seg.leagueId = seg.leagueId || cur.id;
     const body = $('segBody');
     // Every score that has been on screen is remembered (per league), so cutting back to a
@@ -3873,7 +3876,7 @@
 
   // ...and nothing sits small at the top of an empty screen: content that leaves a fifth of the stage blank is scaled up
   // as far as it fits (no name cut short, nothing past the edge), and what's left over is shared above and below
-  const NO_FILL = new Set(['house', 'payoff', 'tdround', 'lead', 'second', 'third', 'leadwp', 'leadwho', 'leadnext', 'bigfield', 'recap', 'crewflight', 'bracket', 'champion', 'champLive']);
+  const NO_FILL = new Set(['seasonfilm', 'awardsnight', 'house', 'payoff', 'tdround', 'lead', 'second', 'third', 'leadwp', 'leadwho', 'leadnext', 'bigfield', 'recap', 'crewflight', 'bracket', 'champion', 'champLive']);
   function fillSegment(body) {
     body.style.paddingTop = ''; if (!currentSeg || NO_FILL.has(currentSeg.key) || !body.children.length) return;
     const pad = 26, used = () => Math.max(...[...body.children].map((c) => c.offsetTop + c.offsetHeight)) - pad, room = () => body.clientHeight - pad - 28;
@@ -4346,8 +4349,20 @@
   }
 
   let confettiRaf = 0;
-  async function champFinale(L, championId, quiet) {
-    const br = bracketOf(L); if (!br) return;
+  // A champion: their film, in the building it was won in (season-film.js). Two leagues can finish on the same play, so they take
+  // turns. The numbers can be a few seconds behind the live score; if the film can't be made, the card below stands in.
+  let crowning = Promise.resolve();
+  function champFinale(L, championId, quiet) { return (crowning = crowning.then(() => crown(L, championId, quiet)).catch((e) => { console.warn('finale', e); busy = false; })); }
+  async function champFilm(L, championId) {
+    if (reduceMotion() || !window.SeasonFilm || !window.RecapVideo) return false; const o = { leagueId: L.id, name: L.name, studio: L.studio, year: L.year, film: 'champion' }; let show = null;
+    for (let i = 0; i < 3 && !show; i++) { if (i) await sleep(8000); show = await SeasonFilm.build(D.sb, { ...o, teams: L.teams }).catch(() => null); if (show && show.champion !== championId) show = null; } if (!show) return false;
+    for (let i = 0; i < 60 && (busy || recapPlayer); i++) await sleep(1000); busy = true; stopRecap();
+    if (L !== cur && lock === 'auto') { busy = false; await handoff(L, { held: true }); busy = true; }
+    clearTimeout(segTimer); let ended = false; const mine = rollFilm(o, show, () => { ended = true; }), until = Date.now() + show.duration * 1.5 + 15000; while (!ended && recapPlayer === mine && Date.now() < until) await sleep(250);
+    if (recapPlayer === mine) stopRecap(); busy = false; document.body.classList.remove('held'); applyStudio(cur); segPlan = planFor(cur); segIdx = 0; clearTimeout(segTimer); segTimer = setTimeout(nextSegment, 250); return true;
+  }
+  async function crown(L, championId, quiet) {
+    const br = bracketOf(L); if (!br) return; if (await champFilm(L, championId)) return;
     busy = true; stopRecap();
     if (L !== cur && lock === 'auto') { busy = false; await handoff(L, { held: true }); busy = true; }
     const t = T(L, championId), f = br.final, pro = L.studio === 'pro';
@@ -4409,20 +4424,31 @@
   }
 
   // ------------------------------------------------------------------ weekly recap video
-  let recapPlayer = null;
-  async function playRecap(L) {
+  let recapPlayer = null; const FILMS = new Set(['recap', 'seasonfilm', 'awardsnight']);
+  function playRecap(L) { const o = { leagueId: L.id, name: L.name, studio: L.studio, year: L.recapWeek.year, week: L.recapWeek.week }; return playFilm(o, () => RecapVideo.build(D.sb, { ...o, teams: L.teams })); }
+  // the season's films (season-film.js), as segments: awards night through the playoffs when no games are on, both once there's a champion. Each at most once in 45 minutes.
+  // (a film has the whole screen for two minutes: not with a game on, or about to start)
+  const noGames = () => !D.nfl.games.some((g) => g.state === 'in' || (g.state === 'pre' && g.date && Math.abs(g.date - Date.now()) < 6 * 60000));
+  const filmAt = new Map(), filmDue = (L, film) => !!(window.SeasonFilm && (phaseOf(L) === 'champion' || film === 'awards' && L.week > L.regEnd && noGames()) && Date.now() - (filmAt.get(L.id + film) || 0) > 45 * 60000);
+  function filmSeg(L, film, title, line) {
+    if (!filmDue(L, film)) return null; const o = { leagueId: L.id, name: L.name, studio: L.studio, year: L.year, film };
+    return { key: film === 'awards' ? 'awardsnight' : 'seasonfilm', title, html: `<div class="recap-wait" id="recapWait"><b>${L.year}</b><span>${esc(title)}</span></div>`, dur: 120000, line, after() { filmAt.set(L.id + film, Date.now()); playFilm(o, () => SeasonFilm.build(D.sb, { ...o, teams: L.teams })); } };
+  }
+  async function playFilm(o, make) {
     const at = $('recapWait'); if (!at || !window.RecapVideo) return;
     try {
-      const o = { leagueId: L.id, name: L.name, studio: L.studio, year: L.recapWeek.year, week: L.recapWeek.week }, show = await RecapVideo.build(D.sb, { ...o, teams: L.teams });
-      if (!show || $('recapWait') !== at || filming) return; stopRecap();
-      // the whole screen is the film, with the stadium to itself until it's done
-      const el = document.createElement('div'); el.id = 'recapFilm'; el.innerHTML = '<canvas width="1920" height="1080"></canvas><button type="button">Save the video</button>'; $('frame').append(el);
-      el.lastChild.onclick = () => window.open(RecapVideo.url(o), '_blank', 'noopener'); // (made on its own page, so the show goes on)
-      if (setOn()) { DeskSet.graphics(null); DeskSet.tense(false); } filming = true; sceneSeg = null; const on = () => { clearTimeout(segTimer); segTimer = setTimeout(nextSegment, 250); };
-      if (M.play && RecapVideo.songFor) M.play(RecapVideo.songFor(show));
-      recapPlayer = RecapVideo.play(el.firstChild, show, { onScene: (k) => { if (!k) setTimeout(() => el.classList.add('show'), 120); }, onLine: (t) => say(t), onCue: (c) => M.sting(c), onEnd: on });
+      const show = await make(); if ($('recapWait') !== at || filming) return; if (!show) { clearTimeout(segTimer); segTimer = setTimeout(nextSegment, 250); return; }
+      rollFilm(o, show, () => { clearTimeout(segTimer); segTimer = setTimeout(nextSegment, 250); });
       clearTimeout(segTimer); segTimer = setTimeout(nextSegment, show.duration * 1.5 + 10000); // (only if it never says it's done)
-    } catch (e) { console.warn('recap unavailable', e); }
+    } catch (e) { console.warn('film unavailable', e); if ($('recapWait') === at) { clearTimeout(segTimer); segTimer = setTimeout(nextSegment, 250); } }
+  }
+  // the whole screen is the film, with the stadium to itself until it's done
+  function rollFilm(o, show, onEnd) {
+    stopRecap(); const el = document.createElement('div'); el.id = 'recapFilm'; el.innerHTML = '<canvas width="1920" height="1080"></canvas><button type="button">Save the video</button>'; $('frame').append(el);
+    el.lastChild.onclick = () => window.open(RecapVideo.url(o), '_blank', 'noopener'); // (made on its own page, so the show goes on)
+    if (setOn()) { DeskSet.graphics(null); DeskSet.tense(false); } filming = true; sceneSeg = null;
+    if (M.play && RecapVideo.songFor) M.play(RecapVideo.songFor(show));
+    return (recapPlayer = RecapVideo.play(el.firstChild, show, { onScene: (k) => { if (!k) setTimeout(() => el.classList.add('show'), 120); }, onLine: (t) => say(t), onCue: (c) => M.sting(c), onEnd }));
   }
 
   // ------------------------------------------------------------------ handoff
@@ -5303,7 +5329,7 @@
   function checkPlayoffs(quiet) {
     if (!window.DeskPlayoffs) return;
     for (const L of leagues) for (const e of DeskPlayoffs.check(L, quiet)) {
-      if (e.kind === 'champion') { champFinale(L, e.teamId); onEvent({ league: L, kind: 'champion', priority: 0, team: D.team(L, e.teamId), opp: D.team(L, e.oppId), score: fmt(e.sa), oppScore: fmt(e.sb), ts: Date.now() }); }
+      if (e.kind === 'champion') { try { localStorage.setItem(`deskCrowned:${L.id}:${L.year}`, String(e.teamId)); } catch (x) { /* private mode */ } champFinale(L, e.teamId); onEvent({ league: L, kind: 'champion', priority: 0, team: D.team(L, e.teamId), opp: D.team(L, e.oppId), score: fmt(e.sa), oppScore: fmt(e.sb), ts: Date.now() }); }
       else onEvent({ league: L, kind: 'advance', priority: 3, team: D.team(L, e.teamId), opp: D.team(L, e.oppId), score: fmt(e.sa), oppScore: fmt(e.sb), round: e.round, next: e.next, ts: Date.now(), old: !!quiet });
     }
     playoffsReady = true;
@@ -5375,7 +5401,7 @@
   // rebuilt mid-segment -- some pick their content at random, and one is tied to a matchup, so a rebuild
   // would swap what's on screen halfway through.
   const REPLAYS = new Set(['story', 'lapse', 'curvelapse', 'race']); // (animated from the start every time they're shown)
-  const NO_REFRESH = new Set(['garbage', 'chase', 'tendencies', 'flashback', 'arcs', 'pickups', 'whatif', 'cbmath', 'watching', 'halftime', 'pastodds', 'since', 'movers', 'momentum', 'drift', 'story', 'lapse', 'curvelapse', 'oddsday', 'race', 'recap', 'records', 'power', 'swap', 'form', 'mvps', 'positions', 'history', 'hall', 'dyk', 'breakdown', 'stakes', 'leaders', 'drama', 'comebacks', 'timing', 'lineupiq', 'projections', 'moves', 'reportcards', 'transactions', 'news']);
+  const NO_REFRESH = new Set(['seasonfilm', 'awardsnight', 'garbage', 'chase', 'tendencies', 'flashback', 'arcs', 'pickups', 'whatif', 'cbmath', 'watching', 'halftime', 'pastodds', 'since', 'movers', 'momentum', 'drift', 'story', 'lapse', 'curvelapse', 'oddsday', 'race', 'recap', 'records', 'power', 'swap', 'form', 'mvps', 'positions', 'history', 'hall', 'dyk', 'breakdown', 'stakes', 'leaders', 'drama', 'comebacks', 'timing', 'lineupiq', 'projections', 'moves', 'reportcards', 'transactions', 'news']);
   function refreshSegment() {
     const c = currentSeg;
     if (!c || busy || c.leagueId !== cur.id || NO_REFRESH.has(c.key) || !SEGMENTS[c.key]) return;
@@ -5463,8 +5489,8 @@
       for (const L of leagues) await Logo3D.prepare(Object.keys(L.teams).map((id) => T3(L, id)));
       for (const L of leagues) { const b = bracketOf(L); if (b && b.champion) await Logo3D.prepare([T3(L, b.champion)], true); }
     }, 9000);
-    // A crowned champion gets the finale once when the channel starts.
-    setTimeout(() => { for (const L of leagues) { const b = bracketOf(L); if (b && b.phase === 'champion' && (lock === L.id || (lock === 'auto' && !sidelined(L)))) { champFinale(L, b.champion, true); break; } } }, 4000);
+    // A crowned champion gets the film when the channel starts, the first time on this device.
+    setTimeout(() => { for (const L of leagues) { const b = bracketOf(L); if (b && b.phase === 'champion' && (lock === L.id || (lock === 'auto' && !sidelined(L)))) { const k = `deskCrowned:${L.id}:${L.year}`; try { if (localStorage.getItem(k) === String(b.champion)) continue; localStorage.setItem(k, String(b.champion)); } catch (e) { /* private mode: every time */ } champFinale(L, b.champion, true); break; } } }, 4000);
     if (window.DeskFx) { DeskFx.onOnline = refreshAll; DeskFx.onHoliday = () => { if (cur) applyStudio(cur); if (window.DeskSet && DeskSet.festive) DeskSet.festive(DeskFx.party()); }; }
     rebuildTicker(); requestAnimationFrame(tickerFrame);
     segPlan = planFor(cur); segIdx = 0; coldOpen().then(nextSegment); // (the day's first load opens cold, then the show)
