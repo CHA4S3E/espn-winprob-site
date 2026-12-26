@@ -4,7 +4,8 @@
 // leaves, then blossom and new green from late April. Every tree has its own days for it, so nothing changes all at once.
 //
 //   DeskSeason.day()          the day of the year it is (Eastern); desk.html?season=fall (winter, spring, summer) to try one
-//   DeskSeason.tree(h, day)   h 0..1, which tree  ->  { leaf: 0..1 how full it is, c: color }
+//   DeskSeason.tree(h, day, fall)   h 0..1, which tree  ->  { leaf: 0..1 how full it is, c: color } (fall: the colors that
+//                             kind of woods turns; the day is the land's own, from desk-land.js)
 //   DeskSeason.grass(day)     -> { t: [r, g, b] tint, leaves: 0..1 how many are lying on it }
 //   DeskSeason.bare(THREE, depth, sides, far)   a tree without its leaves, sized to fill the same round crown
 (() => {
@@ -13,8 +14,8 @@
   function day() { const q = TRY[new URLSearchParams(location.search).get('season')]; if (q) return q; const [m, d] = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric' }).format(new Date()).split('/').map(Number); return [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334][m - 1] + d; }
   const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), mix = (a, b, t) => { const p = rgb(a), q = rgb(b); return '#' + p.map((v, i) => Math.round(v + (q[i] - v) * clamp(t)).toString(16).padStart(2, '0')).join(''); };
   const GREEN = ['#3f6b34', '#4b7a3a', '#5a8442', '#35602f', '#466f38'], FALL = ['#c4452a', '#d67a2a', '#e0a636', '#a8382c', '#cf8f34', '#b85c2c', '#dcb544'];
-  function tree(h, d) {
-    const g = GREEN[Math.floor(mod(h, 71.3) * GREEN.length)], f = FALL[Math.floor(mod(h, 37.7) * FALL.length)], oak = mod(h, 53.9) < 0.07, bloom = mod(h, 29.3) < 0.1;
+  function tree(h, d, fall) {
+    const F = fall || FALL, g = GREEN[Math.floor(mod(h, 71.3) * GREEN.length)], f = F[Math.floor(mod(h, 37.7) * F.length)], oak = mod(h, 53.9) < 0.07, bloom = mod(h, 29.3) < 0.1;
     if (d < 152) { const up = 112 + mod(h, 13.1) * 18; if (bloom && d >= 106 && d < 130) return { leaf: clamp((d - 100) / 12, 0.5), c: mod(h, 91.7) < 0.5 ? '#efb6c8' : '#f3e9e4' }; if (d < up) return oak ? { leaf: 0.86, c: '#7d5836' } : { leaf: 0, c: g }; return { leaf: clamp(0.62 + (d - up) / 45), c: mix('#93b04c', g, (d - up) / 24) }; }
     if (d < 262) return { leaf: 1, c: g };
     const turn = 264 + mod(h, 13.1) * 22, drop = 300 + mod(h, 17.9) * 26; if (oak) return { leaf: d > drop ? 0.88 : 1, c: mix(mix(g, '#a8642e', (d - turn - 8) / 14), '#7d5836', (d - 310) / 20) };
