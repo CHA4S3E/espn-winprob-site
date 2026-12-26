@@ -3746,7 +3746,9 @@
   function crowdOf(L, m) {
     const done = !!m.done, all = [m.home, m.away].flatMap((id) => (L.lineups.get(id) || []).filter((p) => !p.bench)), late = m.bowl ? (m.bowl.g ? 1 - (m.bowl.g.rem || 0) : 1) : all.length ? all.filter((p) => p.g === 'post').length / all.length : 0, left = m.bowl ? m.bowl.left : all.filter((p) => p.g && p.g !== 'post').length, close = 1 - Math.abs(m.wp - 50) / 50, big = isPlayoffM(L, m), out = { stand: [], clap: [], gone: [] };
     const drives = !done && begun(L, m) ? liveDrives().filter((d) => d.toGo != null && d.toGo <= 50) : [];
-    [m.home, m.away].forEach((id, i) => { const wp = i ? 100 - m.wp : m.wp, near = drives.filter((d) => d.offP.some((x) => x.L === L && x.teamId === id)).map((d) => d.toGo), go = near.length ? Math.min(...near) : null; let st, cl, gone;
+    const near2 = (id) => { const n = drives.filter((d) => d.offP.some((x) => x.L === L && x.teamId === id)).map((d) => d.toGo); return n.length ? Math.min(...n) : null; }; /* bowl season: each team's own block, up when its players are doing well or near the goal line */
+    if (m.bowl && m.bowl.house && m.bowl.house.length) { const top = Math.max(12, ...m.bowl.house.map((q) => q.pts)); out.house = {}; for (const q of m.bowl.house) { const go = near2(q.tid), k = Math.max(0, q.pts) / top; out.house[`${L.id}:${q.tid}`] = done ? { stand: 0.1 + 0.5 * k, clap: 0.45 * k, gone: 0.3 * (1 - k) } : !m.bowl.started ? { stand: 0.14, clap: 0.05, gone: 0.2 } : { stand: Math.min(1, 0.06 + 0.4 * k * (0.5 + 0.5 * late) + (go != null ? (go <= 20 ? 0.5 : 0.14) : 0)), clap: Math.min(0.9, 0.03 + 0.3 * k + (go != null && go <= 20 ? 0.35 : 0)), gone: 0.04 + 0.1 * late * (1 - k) }; } }
+    [m.home, m.away].forEach((id, i) => { const wp = i ? 100 - m.wp : m.wp, go = near2(id); let st, cl, gone;
       if (done && m.bowl && m.bowl.show) [st, cl, gone] = [0.3, 0.3, 0.2];
       else if (done) [st, cl, gone] = wp >= 50 ? [0.6, 0.5, 0.06] : [0.08, 0, 0.55];
       else if (!begun(L, m)) [st, cl, gone] = [0.14, 0.05, 0.22];
@@ -3768,8 +3770,13 @@
     const beg = m && m.away != null && (m.done || begun(L, m)); return { tag: m && m.away != null ? titleOf(L, m.home, m.away) || roundName(L, { po: isPlayoffM(L, m) }) : '', stars: beg ? [top(m.home), top(m.away)] : [],
       others: L.matchups.filter((x) => (!m || x.id !== m.id) && x.home != null && x.away != null && (x.done || begun(L, x))).map((x) => ({ a: { ...one(x.home), s: x.hs }, b: { ...one(x.away), s: x.as }, done: !!x.done })) };
   };
+  // (bowl season: the crowd is every team with a player in the game, as big as the number of players it has there)
+  const fan = (L, id) => { const t = T(L, id); return { id: `${L.id}:${id}`, name: t.name, color: t.color, logo: t.logoUrl || '' }; }, inHouse = (L, m) => (m.bowl.house || []).map((q) => ({ ...fan(L, q.tid), n: q.n, pts: q.pts, tot: q.tot })).sort((x, y) => (y.id === `${L.id}:${m.home}`) - (x.id === `${L.id}:${m.home}`));
   const dressOf = (L, m) => { const b = m && m.bowl; if (!b) return { title: m ? titleOf(L, m.home, m.away) : '', info: boardInfo(L, m) }; const tot = (x) => `${fmt(x.tot)} total`;
-    return { title: b.champ ? 'Bowl champions' : b.award ? '' : b.week === 5 ? 'Super Bowl' : b.week === 3 ? 'Final four' : '', bowl: { name: b.champ ? `${shortName(L)} bowl season` : bowlName(L, b), round: b.g ? `${b.g.away.abbr} at ${b.g.home.abbr}` : 'Best score', level: { 1: 1, 2: 2, 3: 3, 5: 4 }[b.week], show: !!b.show, big: b.show ? [b.a, b.b].map((x) => (x.n === 1 ? '1 player' : `${x.n} players`)) : null, sub: b.show ? [tot(b.a), tot(b.b)] : null } }; };
+    return { title: b.champ ? 'Bowl champions' : b.award ? '' : b.week === 5 ? 'Super Bowl' : b.week === 3 ? 'Final four' : '', bowl: { name: b.champ ? `${shortName(L)} bowl season` : bowlName(L, b), round: b.g ? `${b.g.away.abbr} at ${b.g.home.abbr}` : 'Best score', level: { 1: 1, 2: 2, 3: 3, 5: 4 }[b.week], show: !!b.show, big: b.show ? [b.a, b.b].map((x) => (x.n === 1 ? '1 player' : `${x.n} players`)) : null, sub: b.show ? [tot(b.a), tot(b.b)] : null, started: !!b.started,
+      house: b.show ? inHouse(L, m) : null, race: b.show ? DeskBowl.board(L).slice(0, 5).map((r) => ({ ...fan(L, r.tid), tot: r.pts })) : null } }; };
+  // (which part of the stands a team's fans are in: 1 home, 0 visitors, its own block in bowl season, null if it isn't there)
+  const seatOf = (L, m, id) => (!m ? null : id === m.home ? 1 : id === m.away ? 0 : m.bowl && (m.bowl.house || []).some((q) => q.tid === id) ? `${L.id}:${id}` : null);
   let filming = false, filmEnd = 0, bowlRootN = 0;
   const filmOk = () => setOn() && DeskSet.on() && !DeskSet.calm() && !reduceMotion();
   async function film(L, g, words) {
@@ -5089,7 +5096,7 @@
     lastTdFx = Date.now();
     players = (players || []).filter((p) => p && p.name).slice(0, 2);
     const back = await tdScene(L, scorers);
-    if (!back && setOn()) { const am = setAir && setAir.m != null && findGame(L, setAir.m); DeskSet.hype(T(L, scorers[0].teamId).color, am ? (am.home === scorers[0].teamId ? 1 : am.away === scorers[0].teamId ? 0 : null) : null, true); }
+    if (!back && setOn()) { const am = setAir && setAir.m != null && findGame(L, setAir.m); DeskSet.hype(T(L, scorers[0].teamId).color, seatOf(L, am, scorers[0].teamId), true); }
     const t = T3(L, scorers[0].teamId), c = t.color || '#e11d2e', host = $('bigFx'), pro2 = voice(L) === 'pro';
     const word = label || 'TOUCHDOWN', n = scorers.length, one = n === 1 && players.length <= 1;
     const ptsTxt = (v) => (Number(v) > 0 ? '+' + fmt(v) : '');
@@ -5139,11 +5146,11 @@
     return back;
   }
   // (bowl season: the night it's hosting, if that's on; otherwise its own stadium, with tonight's host in the visitors' stands)
-  function bowlTdHome(L, id) { if (!DeskBowl.ready) return null; const l = DeskBowl.now(L), b = l.find((x) => x.live && (x.a.tid === id || x.b.tid === id)); if (b) return bowlM(b); const on = l.find((x) => x.live) || l[0]; if (!on) return null; const r = DeskBowl.board(L).find((x) => x.tid === id); if (!r) return null; const me = { tid: id, n: 1, pts: r.by[on.week], tot: r.pts, rank: r.rank, left: 1 }; return bowlM({ ...on, id: 'bowl:td' + id, a: me, b: on.a, share: 60 }); }
+  function bowlTdHome(L, id) { if (!DeskBowl.ready) return null; const l = DeskBowl.now(L), b = l.find((x) => x.live && (x.a.tid === id || x.b.tid === id)); if (b) return bowlM(b); const in2 = (x) => x.live && x.house.some((q) => q.tid === id), on = l.find(in2) || l.find((x) => x.live) || l[0]; if (!on) return null; const r = DeskBowl.board(L).find((x) => x.tid === id); if (!r) return null; const me = { tid: id, n: 1, pts: r.by[on.week], tot: r.pts, rank: r.rank, left: 1 }; return bowlM({ ...on, id: 'bowl:td' + id, a: me, b: on.a, share: 60, house: on.house.slice().sort((x, y) => (y.tid === id) - (x.tid === id)) }); /* (the crowd from the game he's in) */ }
   async function tdScene(L, scorers) {
     const ids = scorers.map((x) => x.teamId), m = bowlOn() ? bowlTdHome(L, ids[0]) : rxGame(L, ids) || L.matchups.find((x) => x.home === ids[0] || x.away === ids[0]); if (!m) return null; // (the same matchup "What it did" is about)
     const id = ids.find((x) => x === m.home || x === m.away), side = id === m.home ? 1 : 0, back = await sceneAt(L, m, side ? 'tdL' : 'tdR', ['tdf']); if (!back) return null;
-    try { if (!(await DeskSet.celebrate(T(L, id), side))) DeskSet.hype(T(L, id).color, side, true); } catch (e) { console.warn('touchdown', e); back(); return null; }
+    try { if (!(await DeskSet.celebrate(T(L, id), side))) DeskSet.hype(T(L, id).color, side, true); for (const o of ids) { const s = o === id ? null : seatOf(L, m, o); if (s != null && m.bowl) DeskSet.react(s, 0.8); } /* (it can count for more than one team in there) */ } catch (e) { console.warn('touchdown', e); back(); return null; }
     return back;
   }
   // ---- who's on: before a window kicks off, a short film for a matchup -- the stadium, then everyone each side has playing
@@ -5431,7 +5438,7 @@
   }
   // a big play: the set glows in the team's color for a moment, and the side panels flash
   function tintSet(color, flashPanels) {
-    if (setOn()) { const m = cur && setAir && setAir.L === cur.id && setAir.m != null && findGame(cur, setAir.m), s = m ? [m.away, m.home].findIndex((id) => T(cur, id).color === color) : -1; if (s >= 0) DeskSet.hype(color, s, false); else DeskSet.react(-1, 0.25); }
+    if (setOn()) { const m = cur && setAir && setAir.L === cur.id && setAir.m != null && findGame(cur, setAir.m), who = m && [m.home, m.away, ...((m.bowl && m.bowl.house) || []).map((q) => q.tid)].find((id) => T(cur, id).color === color), s = who != null ? seatOf(cur, m, who) : null; if (s != null) DeskSet.hype(color, s, false); else DeskSet.react(-1, 0.25); }
     const t = $('tintFx'); if (!t || reduceMotion()) return;
     t.style.setProperty('--tc', color || '#e11d2e'); t.classList.remove('go'); void t.offsetWidth; t.classList.add('go');
     if (flashPanels) for (const id of ['rundown', 'otherStudio', 'stage']) { const el = $(id); if (!el) continue; el.style.setProperty('--fc', color || '#e11d2e'); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
