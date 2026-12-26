@@ -166,6 +166,8 @@
     crash(sr) { const x = metal(2.6, sr, 0.75, 390, 2600); return fade(x, sr, 0.7); },
     shaker(sr) { const x = buf(0.1, sr); for (let i = 0; i < x.length; i++) { const t = i / sr; x[i] = nz() * (rnd() < 0.5 ? 1 : 0.3) * Math.min(1, t / 0.014) * Math.exp(-Math.max(0, t - 0.014) / 0.02); } return biquad(biquad(x, sr, 'bp', 6800, 0.8), sr, 'hp', 3500); },
     tamb(sr) { const x = biquad(burst(0.22, sr, 0.03), sr, 'hp', 6500); for (const f of [5400, 6900, 8300, 9700]) ring(x, sr, f * (1 + nz() * 0.02), 0.09, 0.25); return x; },
+    // sleigh bells: a strap of little jingles, none of them quite together
+    sleigh(sr) { const x = buf(0.42, sr); for (let k = 0; k < 9; k++) { const o = Math.round((0.004 + rnd() * 0.034) * sr), y = buf(0.36, sr), f = 4300 + rnd() * 4600; ring(y, sr, f, 0.2, 0.075 + rnd() * 0.06); ring(y, sr, f * 1.53, 0.1, 0.05); for (let i = 0; i < y.length && i + o < x.length; i++) x[i + o] += y[i]; } return fade(biquad(mix(x, biquad(burst(0.42, sr, 0.03), sr, 'hp', 7000), 0.25), sr, 'hp', 3200), sr, 0.08); },
     tomh(sr) { return tom(sr, 168); }, tomm(sr) { return tom(sr, 124); }, toml(sr) { return tom(sr, 86); },
     taiko(sr) { const x = thump(1.1, sr, 120, 58, 0.04, 0.3); ring(x, sr, 148, 0.25, 0.4); mix(x, biquad(burst(0.2, sr, 0.03), sr, 'lp', 900), 0.8); return fade(drive(x, 1.5), sr, 0.3); },
     boom(sr) { const x = thump(2.2, sr, 95, 33, 0.09, 0.62); mix(x, biquad(burst(1.5, sr, 0.28), sr, 'lp', 260), 1.1); return fade(drive(x, 1.6), sr, 0.6); },

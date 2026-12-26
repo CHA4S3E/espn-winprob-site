@@ -12,7 +12,7 @@
 //   DeskMusic.setVolume(0..1), DeskMusic.stop(), DeskMusic.nowPlaying()
 (function () {
   'use strict';
-  const BOOK = window.DeskSongs, HERE = (document.currentScript && document.currentScript.src || '').replace(/[^/]*$/, ''), SYNTH = HERE + 'desk-synth.js?v=1';
+  const BOOK = window.DeskSongs, HERE = (document.currentScript && document.currentScript.src || '').replace(/[^/]*$/, ''), SYNTH = HERE + 'desk-synth.js?v=2';
   const STYLES = { 'pro-day': 'Studio Daylight', 'pro-night': 'Primetime', 'casual-day': 'Front Porch', 'casual-night': 'Couch Lo-Fi', champ: 'Championship Anthem' };
   let ctx = null, master, comp, limiter, toneLP, musicBus, duckGain, sfxBus, revSend, dlySend, dlyNode, strips = {};
   let running = false, timer = null, waiting = false, waitFrom = 0, volume = 0.55;
@@ -51,11 +51,11 @@
     strings: [0.78, 0.38, 0.4, 'h'], spic: [0.78, 0.3, 0.09, 'h', 'strings', 0.13], brass: [0.72, 0.26, 0.12, 'h'], trumpet: [0.62, 0.26, 0.1, 'h'], horn: [0.95, 0.36, 0.2, 'h'], choir: [0.85, 0.45, 0.6, 'h'], warm: [1, 0.3, 0.7, 'h'], glass: [0.7, 0.4, 0.9, 'h'],
     lead: [0.5, 0.26, 0.12, 'h'], flute: [0.72, 0.34, 0.12, 'h'], clar: [0.72, 0.26, 0.09, 'h'], whistle: [0.58, 0.32, 0.1, 'h'], organ: [0.6, 0.2, 0.07, 'h'], synp: [0.6, 0.26, 0.12],
     upright: [1.05, 0.06, 0.09], fbass: [1, 0.04, 0.07], pbass: [0.92, 0.04, 0.05], synb: [0.95, 0.03, 0.06], sub: [1.1, 0.02, 0.1],
-    kick: [0.36, 0.02], kicks: [0.34, 0.05], snare: [0.27, 0.14], snarel: [0.24, 0.14], brush: [0.24, 0.14], rim: [0.24, 0.2], clap: [0.26, 0.22], snap: [0.24, 0.24], hat: [0.17, 0.03, 0.2], hato: [0.15, 0.05, 0.2], ride: [0.14, 0.1, -0.3], crash: [0.22, 0.2, -0.2], shaker: [0.17, 0.05, -0.35], tamb: [0.14, 0.12, 0.35],
+    kick: [0.36, 0.02], kicks: [0.34, 0.05], snare: [0.27, 0.14], snarel: [0.24, 0.14], brush: [0.24, 0.14], rim: [0.24, 0.2], clap: [0.26, 0.22], snap: [0.24, 0.24], hat: [0.17, 0.03, 0.2], hato: [0.15, 0.05, 0.2], ride: [0.14, 0.1, -0.3], crash: [0.22, 0.2, -0.2], shaker: [0.17, 0.05, -0.35], tamb: [0.14, 0.12, 0.35], sleigh: [0.15, 0.16, 0.3],
     tomh: [0.3, 0.2, 0.25], tomm: [0.3, 0.2, 0], toml: [0.32, 0.2, -0.3], taiko: [0.36, 0.32, 0], boom: [0.5, 0.35, 0], swell: [0.2, 0.25, 0], whoosh: [0.24, 0.25, 0], whooshd: [0.24, 0.25, 0], roll: [0.26, 0.18, 0],
   };
-  const DRUMS = new Set(['kick', 'kicks', 'snare', 'snarel', 'brush', 'rim', 'clap', 'snap', 'hat', 'hato', 'ride', 'crash', 'shaker', 'tamb', 'tomh', 'tomm', 'toml', 'taiko', 'boom', 'swell', 'whoosh', 'whooshd', 'roll']);
-  const TAKES = { hat: 3, shaker: 3, snare: 3, snarel: 2, brush: 2, kick: 2, kicks: 2, rim: 2, clap: 2, snap: 2, ride: 2, tamb: 2 }; // (a few takes of each hit, so a pattern never machine-guns)
+  const DRUMS = new Set(['kick', 'kicks', 'snare', 'snarel', 'brush', 'rim', 'clap', 'snap', 'hat', 'hato', 'ride', 'crash', 'shaker', 'tamb', 'sleigh', 'tomh', 'tomm', 'toml', 'taiko', 'boom', 'swell', 'whoosh', 'whooshd', 'roll']);
+  const TAKES = { hat: 3, shaker: 3, snare: 3, snarel: 2, brush: 2, kick: 2, kicks: 2, rim: 2, clap: 2, snap: 2, ride: 2, tamb: 2, sleigh: 3 }; // (a few takes of each hit, so a pattern never machine-guns)
   const OCT = { horn: -12, glock: 12, nylon: 0, brass: 0 }; // where an instrument sits when it has the tune
   const ROLE = { mel: [0.6, 0], mel2: [0.34, 0.12], comp: [0.26, -0.28], comp2: [0.19, 0.32], pad: [0.15, 0], bass: [0.4, 0], ctr: [0.17, -0.18], fill: [0.21, 0.38], timp: [0.34, 0.1], drums: [1, 0] };
 
@@ -132,7 +132,7 @@
       if (mode === 'u') for (let b = 3; b < x.n; b += 4) { const z = slotAt(b * M + M / 2), up = z.v.map((q) => q + 12); for (let j = 0; j < 3; j++) put(b * M + M / 2 + j * 2, band.fill, up[j], 2, 0.6, 'fill'); }
       // drums
       const g = big ? G.B : G.A, light = mode === 'd' || mode === 'i', KEYS = { k: 'kick', s: 'snare', h: 'hat', o: 'hato' };
-      for (const part in g) { const inst = KEYS[part] || part, small = /^(h|shaker|ride|tamb)$/.test(part); if (light && !small) { if (!(mode === 'i' && /^kicks?$|^k$/.test(part))) continue; }
+      for (const part in g) { const inst = KEYS[part] || part, small = /^(h|shaker|ride|tamb|sleigh)$/.test(part); if (light && !small) { if (!(mode === 'i' && /^kicks?$|^k$/.test(part))) continue; }
         for (let at = mode === 'd' ? T / 2 : half; at < T; at++) {
           const c = g[part][at % M]; if (!(c > '0')) continue; const b = Math.floor(at / M), i = at % M, last = b === x.n - 1 && nx && nx.mode !== 'd' && !def.soft;
           if (last && i >= M - 4 && !/^k/.test(part) && !small) continue; // (room for the fill)
@@ -231,8 +231,12 @@
 
   // the next piece: one that suits the mood and hasn't been on lately
   const recent = {};
+  // In a holiday's own week its songs come on two times in three (one in three in championship week), and the channel's own fill the rest.
+  let holiday = null, turn = 0;
+  function setHoliday(kind) { kind = kind || null; if (kind === holiday) return; holiday = kind; turn = 0; if (running && !waiting) next = null; }
   function choose(key) {
-    const all = BOOK.SONGS.filter((s) => s.style === key), mem = recent[key] || (recent[key] = []), pool = all.filter((s) => !mem.includes(s.id)), e = mood();
+    const hs = holiday ? BOOK.SONGS.filter((s) => s.holiday === holiday && s.styles.includes(key)) : [], k = turn++ % 3, hol = hs.length > 0 && (key === 'champ' || hs.length < 2 ? k === 1 : k < 2) /* (never the same one twice running) */;
+    const all = hol ? hs : BOOK.SONGS.filter((s) => s.style === key), mk = hol ? holiday : key, mem = recent[mk] || (recent[mk] = []), fresh = all.filter((s) => !mem.includes(s.id)), pool = fresh.length ? fresh : all, e = mood();
     const w = pool.map((s) => Math.exp(-(((s.energy - e) / 0.4) ** 2)) + 0.15); let r = Math.random() * w.reduce((a, b) => a + b, 0), got = pool[pool.length - 1]; for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r <= 0) { got = pool[i]; break; } }
     mem.push(got.id); while (mem.length > Math.max(1, all.length - 2)) mem.shift();
     const s = arrange(got); s.style = key; return s;
@@ -394,5 +398,5 @@
       return await oc.startRendering();
     } finally { ({ ctx, master, comp, limiter, toneLP, musicBus, duckGain, sfxBus, revSend, dlySend, dlyNode, strips, song, next, step, running, waiting, styleKey, energy, held } = keepAll); }
   }
-  window.DeskMusic = { setEnergy, pulse, get energy() { return +mood().toFixed(2); }, start, stop, setStyle, sting, bed, hold, release, media, setVolume, nowPlaying, tap, _arrange: arrange, _tuneOf: tuneOf, _chordOf: chordOf, _render, _drums: DRUMS, _pending: () => ({ asked: asked.size, stored: store.size, waiting, pending, missing: song ? needs(song).filter((k) => !store.has(k)).length : null }), get _late() { return late; }, get running() { return running; }, get playing() { return running && !waiting; } };
+  window.DeskMusic = { setEnergy, pulse, get energy() { return +mood().toFixed(2); }, start, stop, setStyle, setHoliday, sting, bed, hold, release, media, setVolume, nowPlaying, tap, _arrange: arrange, _tuneOf: tuneOf, _chordOf: chordOf, _render, _drums: DRUMS, _pending: () => ({ asked: asked.size, stored: store.size, waiting, pending, missing: song ? needs(song).filter((k) => !store.has(k)).length : null }), get _late() { return late; }, get running() { return running; }, get playing() { return running && !waiting; } };
 })();

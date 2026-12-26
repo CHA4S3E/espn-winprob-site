@@ -335,7 +335,7 @@
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const stream = cv.captureStream(30);
     let musicStarted = false;
-    if (!window.DeskMusic) for (const src of ['desk-songs.js?v=1', 'desk-music.js?v=13']) await new Promise((res) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = res; document.head.appendChild(s); });
+    if (!window.DeskMusic) for (const src of ['desk-songs.js?v=2', 'desk-music.js?v=14']) await new Promise((res) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = res; document.head.appendChild(s); });
     if (window.DeskMusic) {
       if (!DeskMusic.running) { DeskMusic.setStyle(show.o.studio, 'night'); DeskMusic.start(); musicStarted = true; for (let i = 0; i < 80 && !DeskMusic.playing; i++) await new Promise((r) => setTimeout(r, 100)); } // (the band is ready within a second or two)
       try { for (const tr of DeskMusic.tap().getAudioTracks()) stream.addTrack(tr); } catch (e) { /* no audio */ }

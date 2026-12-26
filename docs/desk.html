@@ -1589,6 +1589,11 @@ html[data-set="on"] #rundown { display: flex; flex-direction: column; } html[dat
 html[data-set="on"] #alert { background: linear-gradient(90deg, rgb(5,10,24), rgb(10,20,46)); color: var(--fg); box-shadow: inset 0 0 0 1px rgba(200,220,255,.16), 0 16px 50px rgba(0,0,0,.45); } html[data-set="on"][data-studio="casual"] #alert { background: linear-gradient(90deg, rgb(26,16,10), rgb(52,33,20)); }
 html[data-set="on"] #anchorText { background: linear-gradient(90deg, rgba(5,10,24,.88), rgba(5,10,24,.62) 60%, rgba(5,10,24,.12)) !important; border-color: transparent; border-right: 0; } html[data-set="on"][data-studio="casual"] #anchorText { background: linear-gradient(90deg, rgba(26,16,10,.9), rgba(26,16,10,.64) 60%, rgba(26,16,10,.12)) !important; }
 html[data-set="on"] #brandShow, html[data-set="on"] #brandSub, html[data-set="on"] #clock { text-shadow: 0 2px 10px rgba(0,0,0,.7); } html[data-set="on"] #brandSub { color: #dfe7f7; }
+/* glass: the stadium (already soft and dark back there) shows through, and the top edge catches the light */
+html[data-set="on"] #stage { background: linear-gradient(180deg, rgba(170,200,255,.10), rgba(170,200,255,0) 24%), linear-gradient(115deg, rgba(5,10,24,.82), rgba(5,10,24,.72) 65%, rgba(5,10,24,.62)) !important; border-top-color: rgba(225,236,255,.5); }
+html[data-set="on"][data-studio="casual"] #stage { background: linear-gradient(180deg, rgba(255,214,160,.10), rgba(255,214,160,0) 24%), linear-gradient(115deg, rgba(26,16,10,.84), rgba(26,16,10,.75) 65%, rgba(26,16,10,.66)) !important; border-top-color: rgba(255,232,200,.5); }
+html[data-set="on"] .card { background: linear-gradient(180deg, rgba(170,200,255,.10), rgba(170,200,255,0) 30%), linear-gradient(180deg, rgba(5,10,24,.76), rgba(5,10,24,.68)) !important; border-top-color: rgba(225,236,255,.42); }
+html[data-set="on"][data-studio="casual"] .card { background: linear-gradient(180deg, rgba(255,214,160,.10), rgba(255,214,160,0) 30%), linear-gradient(180deg, rgba(26,16,10,.8), rgba(26,16,10,.7)) !important; border-top-color: rgba(255,232,200,.42); }
 /* what's on lifts away while the camera moves */
 html[data-set="on"] body.away #stage { opacity: 0; transform: translateX(-28px); }
 html[data-set="on"] body:not(.away) #stage { transform: none; }
@@ -1630,6 +1635,14 @@ html[data-set="on"] body.hero .lede-nx.two { background: linear-gradient(180deg,
 /* the open and the sign-off happen in the stadium too */
 html[data-set="on"] #coldOpen { background: radial-gradient(ellipse at 50% 50%, rgba(4,8,20,.62), rgba(3,6,15,.3) 85%); } html[data-set="on"] #coldOpen :is(.co-day, .co-title, .co-lines) { text-shadow: 0 3px 16px rgba(0,0,0,.85); } html[data-set="on"] #coldOpen.bye .sgn section { background: rgba(5,10,24,.84); }
 html[data-set="on"] #frame:has(> #coldOpen.show) > :is(#top, #stage, #side, #anchor, #ticker, .dk-layer) { opacity: 0; transition: opacity .4s; }
+/* several touchdowns at once: a row for each matchup they moved */
+.tr { height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 20px; } .tr-r { background: rgba(4,8,18,.82); border: 1px solid rgba(200,220,255,.18); border-radius: 14px; overflow: hidden; animation: stUp .6s calc(.15s + var(--k) * .22s) cubic-bezier(.2,.9,.2,1) both; }
+.tr-top { display: grid; grid-template-columns: minmax(0, 1fr) 300px minmax(0, 1fr); } .tr-t { display: flex; align-items: center; gap: 20px; min-width: 0; padding: 14px 24px; background: linear-gradient(90deg, color-mix(in srgb, var(--c) 55%, #04070f), rgba(4,7,15,0)); } .tr-t.r { flex-direction: row-reverse; text-align: right; background: linear-gradient(270deg, color-mix(in srgb, var(--c) 55%, #04070f), rgba(4,7,15,0)); }
+.tr-t .ic { width: 84px; height: 84px; font-size: 70px; flex: none; } .tr-t > div { flex: 1; min-width: 0; } .tr-t > div > b { display: block; font: var(--head-style) var(--head-weight) 36px/1.1 var(--font-head); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .tr-t strong { font: var(--head-style) var(--head-weight) 72px/1 var(--font-head); color: #fff; }
+.tr-ps { display: flex; gap: 10px; min-height: 48px; margin-top: 6px; } .tr-t.r .tr-ps { justify-content: flex-end; } .tr-p { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 4px 14px 4px 6px; border-radius: 24px; background: rgba(4,8,18,.72); box-shadow: inset 0 0 0 2px var(--c, #789); color: #fff; } .tr-p b { font: 700 22px var(--font-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .tr-p em { font: 800 24px var(--font-body); font-style: normal; } .tr-hs { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex: none; }
+.tr-mid { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; } .tr-mid small { font: 700 22px var(--font-body); color: #dfe7f7; } .tr-mid b { font: var(--head-style) var(--head-weight) 38px/1.05 var(--font-head); color: #fff; } .tr-bar { height: 40px !important; border-radius: 0 !important; margin: 0 !important; } .tr-bar i { transition: width 1.6s cubic-bezier(.4,0,.2,1); } .tr-more { text-align: center; font: 700 26px var(--font-body); color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.8); }
+.tr.n1 .tr-t, .tr.n2 .tr-t { padding: 30px 28px; } .tr.n4 { gap: 12px; } .tr.n4 .tr-t { padding: 8px 24px; } .tr.n4 .tr-bar { height: 32px !important; }
+html[data-set="on"] body.house.ar :is(.hse-row, .hse-bar) { visibility: hidden; } html[data-set="on"] body.house.ar .hse-top { margin-top: 8px; } /* (they're standing on the field: desk-ar.js) */
 @media (prefers-reduced-motion: reduce) { .hse-t, .hse-top, .hse-bar { animation: none !important; } }
 </style>
 </head>
@@ -1680,8 +1693,8 @@ html[data-set="on"] #frame:has(> #coldOpen.show) > :is(#top, #stage, #side, #anc
 <script src="config.js"></script>
 <script src="season-look.js?v=5"></script>
 <script src="desk-lines.js?v=20"></script>
-<script src="desk-songs.js?v=1"></script>
-<script src="desk-music.js?v=13"></script>
+<script src="desk-songs.js?v=2"></script>
+<script src="desk-music.js?v=14"></script>
 <script src="desk-fx.js?v=11"></script>
 <script src="upset-watch.js?v=1"></script>
 <script src="desk-data.js?v=30"></script>
@@ -1692,12 +1705,12 @@ html[data-set="on"] #frame:has(> #coldOpen.show) > :is(#top, #stage, #side, #anc
 <script src="desk-story.js?v=4"></script>
 <script src="desk-day.js?v=1"></script>
 <script src="desk-weather.js?v=1"></script>
-<script src="desk-set.js?v=14"></script>
+<script src="desk-set.js?v=15"></script>
 <script src="desk-analytics.js?v=6"></script>
 <script src="desk-stats.js?v=4"></script>
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
-<script src="recap-video.js?v=6"></script>
-<script src="desk.js?v=216"></script>
+<script src="recap-video.js?v=7"></script>
+<script src="desk.js?v=217"></script>
 </body>
 </html>
