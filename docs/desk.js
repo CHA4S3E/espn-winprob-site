@@ -1475,7 +1475,7 @@
   const storyRank = (L) => { if (!window.DeskStory || !L || !L.matchups.length) return [];
     const br = bracketOf(L), pairs = playoffPairs(L), nr = br && br.curRound ? br.rounds[br.curRound.index + 1] : null;
     try { return DeskStory.rank(L, { inPlay: (m) => inPlay(L, m), resting: (m) => halfway(L, m), playoff: (m) => (pairs ? isPlayoffM(L, m) : null), seedOf: (id) => br && br.seedOf.get(id), next: nr ? nr.name.toLowerCase() : '', toPlay: br && br.curRound && br.curRound.weeks.some((w) => w > L.week) ? `Week ${Math.max(...br.curRound.weeks)}` : '',
-      left: (id) => (L.lineups.get(id) || []).filter((p) => !p.bench && p.g !== 'post' && D.pointsLeft(p) > 0.05), scored: (id) => (L.lineups.get(id) || []).filter((p) => !p.bench && Number(p.pts) > 0).map((p) => ({ n: p.n, pts: Number(p.pts) })).sort((a, b) => b.pts - a.pts), name: (id) => T(L, id).name, games: D.nfl.games, pro: proKey, now: Date.now() }); } catch (e) { console.warn('stories skipped', e); return []; } };
+      left: (id) => (L.lineups.get(id) || []).filter((p) => !p.bench && p.g !== 'post' && D.pointsLeft(p) > 0.05), scored: (id) => (L.lineups.get(id) || []).filter((p) => !p.bench && Number(p.pts) > 0).map((p) => ({ n: p.n, pts: Number(p.pts), live: p.g === 'in' })).sort((a, b) => b.pts - a.pts), name: (id) => T(L, id).name, games: D.nfl.games, pro: proKey, now: Date.now() }); } catch (e) { console.warn('stories skipped', e); return []; } };
   // The nth story of the block. The lead is settled when it airs and its follow-ups stay on that game (with fresh numbers).
   // When the biggest story isn't a live game, each visit leads with the next of the top three, so the desk doesn't open the same way all day.
   function storyFor(L, n, fresh) {
@@ -3603,7 +3603,7 @@
     let plan = PLANS[mode] || (live ? ['spotlight', 'scoreboard', 'need', 'leverage', 'spotlight', 'players', 'outcomes', 'whip', 'wpall', 'spotlight', 'benchwatch', 'news', 'scoreboard', 'spotlight', 'nfl'] : ['recap', 'reportcards', 'wpall', 'benchwatch', 'scoreboard', 'standings', 'clinch', 'drama', 'comebacks', 'leaders', 'lineupiq', 'records', 'moves', 'timing', 'projections', 'transactions', 'news', 'players', 'spotlight', 'rundown', 'nfl']);
     const ph = phaseOf(L);
     if (ph === 'championship') plan = live ? ['champLive', 'tale', 'scenarios', 'champLive', 'bracket', 'need', 'records', 'champLive', 'news'] : ['tale', 'bracket', 'countdown', 'tale', 'records', 'news'];
-    else if (ph === 'champion') plan = ['champion', 'seasonfilm', 'bracket', 'leaders', 'awardsnight', 'records', 'recap', 'standings'];
+    else if (ph === 'champion') plan = ['champion', 'seasonfilm', 'bracket', 'leaders', 'records', 'recap', 'standings'];
     else if (fieldSet(L) && L.inSeason) plan = ['bracket'].concat(plan, ['bracket']); // (the field's set before the playoffs start: the matchups ahead)
     else if (ph === 'playoffs' || ph === 'between') plan = live ? plan.filter((k) => !['clinch', 'standings'].includes(k)).concat(['bracket']) : ['bracket'].concat(plan.filter((k) => !['clinch', 'standings'].includes(k)), ['bracket']);
     else if (ph === 'projected' && L.regEnd - L.week <= 2 && !live) { const i = plan.indexOf('standings'); plan.splice(i >= 0 ? i + 1 : 2, 0, 'bracket'); }
@@ -3645,7 +3645,6 @@
       tailOff.set(L.id, off + TAIL);
       plan = core.concat(tail.slice(off).concat(tail.slice(0, off)).slice(0, TAIL));
     }
-    if (!plan.includes('awardsnight') && SEGMENTS.awardsnight(L)) plan.push('awardsnight'); // (through the playoffs, between games: somewhere in the block whenever it's due)
     if (!chain.length) return varied(plan);
     if (isChamp(L)) { const v = varied(plan); return [v[0]].concat(chain.filter((k) => k !== 'lead' || !['champLive', 'tale'].includes(v[0])), v.slice(1)); } // (championship week opens with the title game itself)
     return chain.concat(varied(plan));
@@ -4448,10 +4447,10 @@
   // ------------------------------------------------------------------ weekly recap video
   let recapPlayer = null; const FILMS = new Set(['recap', 'seasonfilm', 'awardsnight']);
   function playRecap(L) { const o = { leagueId: L.id, name: L.name, studio: L.studio, year: L.recapWeek.year, week: L.recapWeek.week }; return playFilm(o, () => RecapVideo.build(D.sb, { ...o, teams: L.teams })); }
-  // the season's films (season-film.js), as segments: awards night through the playoffs when no games are on, both once there's a champion. Each at most once in 45 minutes.
+  // the season's films (season-film.js), as segments: the season's own once there's a champion, awards night in bowl season, when both leagues are done. Each at most once in 45 minutes, and never with a game on.
   // (a film has the whole screen for two minutes: not with a game on, or about to start)
   const noGames = () => !D.nfl.games.some((g) => g.state === 'in' || (g.state === 'pre' && g.date && Math.abs(g.date - Date.now()) < 6 * 60000));
-  const filmAt = new Map(), filmDue = (L, film) => !!(window.SeasonFilm && (phaseOf(L) === 'champion' || film === 'awards' && L.week > L.regEnd && noGames()) && Date.now() - (filmAt.get(L.id + film) || 0) > 45 * 60000);
+  const filmAt = new Map(), filmDue = (L, film) => !!(window.SeasonFilm && (film === 'awards' ? bowlOn() : bowlOn() || phaseOf(L) === 'champion') && noGames() && Date.now() - (filmAt.get(L.id + film) || 0) > 45 * 60000);
   function filmSeg(L, film, title, line) {
     if (!filmDue(L, film)) return null; const o = { leagueId: L.id, name: L.name, studio: L.studio, year: L.year, film };
     return { key: film === 'awards' ? 'awardsnight' : 'seasonfilm', title, html: `<div class="recap-wait" id="recapWait"><b>${L.year}</b><span>${esc(title)}</span></div>`, dur: 120000, line, after() { filmAt.set(L.id + film, Date.now()); playFilm(o, () => SeasonFilm.build(D.sb, { ...o, teams: L.teams })); } };
@@ -5384,13 +5383,15 @@
     M.setEnergy(e); setMood(e);
   }
   let bowlTk = false;
+  // (bowl season: the games and their box scores, as the desk opens and at every refresh)
+  const bowlLoad = () => { if (bowlOn() || (window.DeskBowl && leagues.length && leagues.every((L) => seasonOver(L)))) DeskBowl.refresh(DeskBowl.yearFor(leagues[0])).then(() => { if (!bowlTk && bowlOn()) { bowlTk = true; rebuildTicker(); renderSide(); replanRest(); } }).catch(() => {}); }; // (the ticker, the rundown and what's coming up switch over as soon as the bowls load)
   async function refreshAll() {
     let ok = true;
     await Promise.all([D.refreshNfl(), ...leagues.map((L) => D.refreshLeague(L).catch((e) => { ok = false; console.warn('refresh failed', L.slug, e); }))]);
     try { await liveTick(); } catch (e) { console.warn('live layer', e); }
     if (window.DeskFx) DeskFx.refreshResult(ok);
     D.refreshNews().catch(() => {});
-    if (bowlOn() || (window.DeskBowl && leagues.length && leagues.every((L) => seasonOver(L)))) DeskBowl.refresh(DeskBowl.yearFor(leagues[0])).then(() => { if (!bowlTk && bowlOn()) { bowlTk = true; rebuildTicker(); renderSide(); } }).catch(() => {}); // (the ticker and rundown switch over as soon as the bowls load)
+    bowlLoad();
     for (const LL of leagues) for (const ps of LL.lineups.values()) for (const p of ps) { const k = LL.id + ':' + p.id, v = Number(p.pts) || 0, was = ptsSeen.get(k); if (was != null && Math.abs(v - was) >= 0.05) ptsDelta.set(k, { d: v - was, t: Date.now() }); ptsSeen.set(k, v); }
     checkMode(true);
     if (recordsReady) checkRecords(false);
@@ -5518,6 +5519,7 @@
     segPlan = planFor(cur); segIdx = 0; coldOpen().then(nextSegment); // (the day's first load opens cold, then the show)
     setInterval(tickClock, 1000); tickClock();
     setInterval(pump, 1000);
+    bowlLoad();
     setInterval(refreshAll, REFRESH_MS);
     // while our players are on the field, the NFL side (ball, field position, red zone, how drives end) is checked
     // every 5 s straight from ESPN's live scoreboard -- the fantasy points still come with the regular refresh

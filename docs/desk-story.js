@@ -6,7 +6,7 @@
 //
 //   DeskStory.rank(L, ctx) -> [{ m, state, kind, key, side, headline, sub, score, low, ... }] (best first)
 //   ctx: { inPlay(m), playoff(m) (true/false in a playoff round, null outside one), seedOf(id), next (the next round's name), toPlay ('Week 17' while a two-week round has a week to go), left(id) (starters
-//          with points still to come), scored(id) (starters with points so far, most first: [{ n, pts }]), name(id), games (NFL games), pro(abbr), now }
+//          with points still to come), scored(id) (starters with points so far, most first: [{ n, pts, live: his game is on }]), name(id), games (NFL games), pro(abbr), now }
 (function () {
   'use strict';
   const f1 = (v) => Math.abs(Number(v) || 0).toFixed(1), pc = (v) => (v <= 0 ? '0%' : v >= 100 ? '100%' : v < 1 ? '<1%' : v > 99 ? '>99%' : Math.round(v) + '%');
@@ -89,7 +89,8 @@
     // still to come, and everything at the end. Until a quarter is in, the story is the matchup, or whoever's gone off.
     const total = (m.hx || 0) + (m.ax || 0), played = total > 0 ? Math.max(0, Math.min(1, (m.hs + m.as) / total)) : n ? 0 : 1, ripe = 0.25 + 0.75 * Math.min(1, played / 0.6), early = played < 0.25 && n > 3;
     if (early) {
-      const hot = [m.home, m.away].flatMap((id) => (ctx.scored ? ctx.scored(id) : []).slice(0, 1).map((x) => ({ id, n: x.n, pts: x.pts }))).sort((a, b) => b.pts - a.pts)[0];
+      // (only while he's still playing: hours after his game it's old news, and the matchup itself is the story)
+      const hot = [m.home, m.away].flatMap((id) => (ctx.scored ? ctx.scored(id) : []).filter((x) => x.live).slice(0, 1).map((x) => ({ id, n: x.n, pts: x.pts }))).sort((a, b) => b.pts - a.pts)[0];
       const big = hot && hot.pts >= 15 ? { kind: 'hot', v: 8 + hot.pts * 0.5, side: hot.id, h: `${last(hot.n)} has ${f1(hot.pts)} already` } : null, sw = open && Math.abs(d) >= 15 && was.hs + was.as !== m.hs + m.as ? 6 : 0;
       const e = big || { kind: 'early', v: 6 + close * 8, side: fav, h: preview(m, ctx, po, fav, wpFav, seed) };
       return Object.assign(base, { kind: e.kind, side: e.side, headline: e.h, low, n, delta: d, played, sub: `${N(fav)} ${pc(wpFav)} to win · ${N(m.home)} ${lh.length} left, ${N(m.away)} ${la.length} left`, score: (e.v + sw) * weight });
