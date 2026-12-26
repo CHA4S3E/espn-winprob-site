@@ -1568,6 +1568,8 @@
   // set, the picture changing while it's covered
   async function stinger(color, swap) {
     const el = $('stgr'); if (!el || reduceMotion()) return swap();
+    // (with the stadium up, the picture itself is about to change: a wipe on top of that was two cuts at once)
+    if (setOn()) { busy = true; document.body.classList.add('away'); M.sting('bump'); await sleep(330); busy = false; try { swap(); } finally { setTimeout(() => { if (!busy) document.body.classList.remove('away'); }, 400); } return; }
     busy = true; el.style.setProperty('--c', color); el.querySelector('img').src = leagueCrest(cur); el.classList.remove('go'); void el.offsetWidth; el.classList.add('go'); M.sting('bump');
     await sleep(430); busy = false; swap(); setTimeout(() => el.classList.remove('go'), 700);
   }
@@ -3756,14 +3758,17 @@
     if (!m && !tid) return; const moved = !setAir || setAir.L !== L.id || (m ? setAir.m !== m.id : setAir.t !== tid); setAir = { L: L.id, m: m ? m.id : null, t: tid };
     const beg = m && (m.done || begun(L, m)); sceneReady = DeskSet.game({ title: m ? titleOf(L, m.home, m.away) : '', final: !!(m && m.done), home: setTeam(L, m ? m.home : tid), away: m ? setTeam(L, m.away) : null, wp: m ? m.wp : 100, hs: beg ? m.hs : null, as: beg ? m.as : null, sky: skyNow().sky, am: skyNow().am, wx: wxAt(L, m ? m.home : tid), warm: L.studio !== 'pro', arrive: seg.key === 'house' && m && !DeskSet.calm() ? 'arL' : undefined });
     DeskSet.tense(!!seg.hold); sceneSeg = seg; if (seg.key === 'house' && m) { const at = seg; document.body.classList.toggle('ar', !!DeskSet.graphics && !DeskSet.calm()); DeskSet.emblems(false); Promise.resolve(sceneReady).then(() => (sceneSeg === at && !filming ? DeskSet.graphics(notesFor(L, m)) : null)).then((ok) => { if (ok === false && sceneSeg === at) { document.body.classList.remove('ar'); DeskSet.emblems(true); } }); } else { DeskSet.graphics(null); DeskSet.emblems(false); }
-    if (!animate || Date.now() - filmEnd < 3000) return; // (straight out of the film, the camera's already where it should be)
+    if (moved) { const r = endRest(); if (r && r.after) Promise.resolve(sceneReady).then(r.after, r.after); }
+    if (!animate || (!moved && Date.now() - filmEnd < 3000)) return; // (straight out of the film, the camera's already where it should be)
+    const rest = endRest();
     // The camera is mostly still. It goes somewhere for a story or a look at the house, and otherwise only every third
     // screen, so what you're reading isn't competing with it.
     // (the painted end zones and the scoreboard only when nothing's in front of them: half a name behind a card is clutter)
     const inn = () => (seg.key === 'house' ? (document.body.classList.contains('ar') ? ['arL', 'arR'][houseTurn++ % 2] : HOUSE[houseTurn++ % HOUSE.length]) : SHOT_FOR[seg.key] || INSIDE[shotTurn++ % INSIDE.length]);
-    if (moved || DeskSet.isOut(DeskSet.at())) setTimeout(() => { if (setOn() && (currentSeg === seg || scenePlaced === seg) && DeskSet.isOut(DeskSet.at()) && !/^(standings|bracket|nfl)$/.test(seg.key)) DeskSet.shot(inn(), { mix: seg.key === 'house' }); }, moved ? (seg.key === 'house' ? 1500 : 6000) : 0); // (a new venue: a few seconds of it from outside, then in)
+    if (moved || DeskSet.isOut(DeskSet.at())) Promise.resolve(moved ? sceneReady : 0).then(() => setTimeout(() => { if (moved && currentSeg === seg && segDur - (Date.now() - segStarted) < 3500) return; /* (nearly over: the next screen goes in instead) */ if (setOn() && (currentSeg === seg || scenePlaced === seg) && DeskSet.isOut(DeskSet.at()) && !/^(standings|bracket|nfl)$/.test(seg.key)) DeskSet.shot(inn(), { mix: seg.key === 'house' }); }, moved ? (seg.key === 'house' ? 2500 : 5500) : 0)); // (a new venue: a few seconds of it from outside, counted from when it's up, then in)
     else if (seg.key === 'house') DeskSet.shot(inn(), { mix: true });
-    else if (SHOT_FOR[seg.key] || HERO.has(seg.key) || ++stillFor >= 3) { stillFor = 0; DeskSet.shot(inn()); }
+    else if (rest || SHOT_FOR[seg.key] || HERO.has(seg.key) || ++stillFor >= 3) { stillFor = 0; DeskSet.shot(inn(), { mix: !!(rest && rest.after) }); }
+    if (rest && rest.after) rest.after();
   }
   // How much the stadium shows: all of it when it's the picture (the house, the open, a break), a little soft behind a
   // story's big cards, and right out of focus behind anything with numbers to read.
@@ -3781,6 +3786,11 @@
     try { await sleep(330); setScene(seg, true); await sleep(seg.key === 'house' ? 450 : 600); scenePlaced = seg; swap(); } finally { scenePlaced = null; document.body.classList.remove('away'); busy = false; }
   }
   let scenePlaced = null;
+  // After a moment that had the whole picture, the camera goes back to a resting view -- but only if the show stays where it
+  // is: the next screen is usually a second away, and it moves the camera itself. (Both was two cuts in a second.)
+  // (after: what to clear away once the camera has left it.)
+  let resting = null; const restCamera = (name, after) => { endRest(); const r = resting = { after }; r.t = setTimeout(() => { if (resting !== r) return; resting = null; if (setOn() && !filming) DeskSet.shot(name, { mix: !!after }); if (after) after(); }, 2200); };
+  function endRest() { const r = resting; resting = null; if (r) clearTimeout(r.t); return r; } // (the show's moving the camera itself)
   const houseGame = (L) => { const last = lastPick && lastPick.league === L.id && lastPick.seg.matchup ? lastPick.seg.matchup.id : currentSeg && currentSeg.matchup ? currentSeg.matchup.id : null, ok = L.matchups.filter((m) => m.id !== last && !(m.wp <= 2 || m.wp >= 98 && !m.done)); return ok.sort((a, b) => (isPlayoffM(L, b) - isPlayoffM(L, a)) || (houseSeen.get(L.id + a.id) || 0) - (houseSeen.get(L.id + b.id) || 0) || Math.abs(a.wp - 50) - Math.abs(b.wp - 50))[0] || (isChamp(L) && L.matchups.find((m) => isPlayoffM(L, m))) || null; };
   async function startSet() {
     if (!window.DeskSet || params.get('set') === 'off' || PHONE) return; const forced = params.get('set') === 'on'; if (document.documentElement.dataset.lite && !forced) { const n = navigator.hardwareConcurrency || 8; if (n < 4 || /Mobile|iPhone|iPod/i.test(navigator.userAgent || '')) return; }
@@ -4022,13 +4032,13 @@
     if (!filmOk() || filming || tid == null || !L.teams[tid]) return false; const el = $('logo3d'), root = document.body, q = (c) => el.querySelector(c), box = q('.l3-text'), sky = skyNow(), t0 = q('.l3-t');
     const put = (k, t, s2) => { q('.l3-k').textContent = k; t0.textContent = t; q('.l3-s').textContent = s2 || ''; t0.style.fontSize = ''; for (let f = 112; f > 56 && t0.offsetWidth > 1700; f -= 6) t0.style.fontSize = f - 6 + 'px'; box.classList.remove('swap', 'gone'); void box.offsetWidth; box.classList.add('swap'); };
     const next = async (shotName, o, k, t, s2) => { box.classList.add('gone'); await sleep(220); DeskSet.shot(shotName, o); put(k, t, s2); };
-    filming = true; sceneSeg = null; DeskSet.graphics(null); root.classList.add('film', 'adfilm'); el.classList.add('show', 'live'); box.classList.add('gone'); DeskSet.quiet(0); DeskSet.emblems(false); DeskSet.tense(false);
+    filming = true; sceneSeg = null; DeskSet.graphics(null); root.classList.add('film', 'adfilm'); el.classList.add('show', 'live'); box.classList.add('gone'); DeskSet.quiet(0); DeskSet.emblems(false); DeskSet.tense(false); let up = false;
     try {
-      await DeskSet.game({ title: '', home: setTeam(L, tid), away: null, wp: 100, hs: null, as: null, sky: sky.sky, am: sky.am, wx: wxAt(L, tid), warm: L.studio !== 'pro', arrive: 'adIn' });
-      if (!await DeskSet.advert({ brand: ad.brand, tag: ad.tag })) return false; DeskSet.shot('adIn', { cut: true }); M.sting('jingle'); const k = L.studio === 'pro' ? 'Paid programming' : 'And now a word from';
+      await DeskSet.game({ title: '', home: setTeam(L, tid), away: null, wp: 100, hs: null, as: null, sky: sky.sky, am: sky.am, wx: wxAt(L, tid), warm: L.studio !== 'pro', arrive: 'adIn', prep: async () => { up = await DeskSet.advert({ brand: ad.brand, tag: ad.tag }); } });
+      if (!up) { if (!await DeskSet.advert({ brand: ad.brand, tag: ad.tag })) return false; DeskSet.shot('adIn', { cut: true }); } /* (already there: it went up before the stadium was shown) */ M.sting('jingle'); const k = L.studio === 'pro' ? 'Paid programming' : 'And now a word from';
       if (D.nfl.games.some((g) => g.state === 'in')) { await sleep(400); put(k, ad.brand, ad.tag); await sleep(3000); await next('adEnd', { mix: true }, ad.brand, ad.tag, ad.fine); await sleep(4200); setAir = { L: L.id, m: null, t: tid }; return true; } /* (games on: the short cut, so a touchdown never waits long) */ await sleep(900); put(k, ad.brand, ''); await sleep(3600); await next('adTurn', { mix: true }, ad.brand, ad.tag, ''); await sleep(4200); box.classList.add('gone'); await sleep(200); box.classList.add('adbody'); await next('adNear', { mix: true }, ad.brand, '', ad.body); await sleep(Math.max(5200, ad.body.length * 52)); box.classList.add('gone'); await sleep(200); box.classList.remove('adbody'); await next('adEnd', { mix: true }, ad.tag, ad.brand, ad.fine); await sleep(4400); setAir = { L: L.id, m: null, t: tid };
       return true;
-    } catch (e) { console.warn('ad film', e); return false; } finally { filming = false; filmEnd = Date.now(); DeskSet.advert(null); if (DeskSet.on()) DeskSet.shot('upper', { cut: true }); el.classList.remove('show', 'live'); box.classList.remove('swap', 'gone', 'adbody'); t0.textContent = q('.l3-s').textContent = q('.l3-k').textContent = ''; t0.style.fontSize = ''; root.classList.remove('film', 'adfilm'); if (currentSeg) setLayout(currentSeg); }
+    } catch (e) { console.warn('ad film', e); return false; } finally { filming = false; filmEnd = Date.now(); restCamera('upper', () => DeskSet.advert(null)); el.classList.remove('show', 'live'); box.classList.remove('swap', 'gone', 'adbody'); t0.textContent = q('.l3-s').textContent = q('.l3-k').textContent = ''; t0.style.fontSize = ''; root.classList.remove('film', 'adfilm'); if (currentSeg) setLayout(currentSeg); }
   }
   async function commercialBreak() {
     if (busy) return false;
@@ -5047,7 +5057,7 @@
   // back. Null when the stadium isn't up, or something else has the picture.
   async function sceneAt(L, m, want, cls) {
     if (L !== cur || !filmOk() || filming) return null; const sky = skyNow(), beg = m.done || begun(L, m), root = document.body, put = ['film'].concat(cls || []); let done = false;
-    const back = () => { if (done) return; done = true; filming = false; filmEnd = Date.now(); root.classList.remove(...put); if (setOn()) DeskSet.shot('crowd'); if (currentSeg) setLayout(currentSeg); };
+    const back = () => { if (done) return; done = true; filming = false; filmEnd = Date.now(); root.classList.remove(...put); restCamera('crowd'); if (currentSeg) setLayout(currentSeg); };
     filming = true; sceneSeg = null; DeskSet.graphics(null); root.classList.add(...put); DeskSet.quiet(0); DeskSet.emblems(false); DeskSet.tense(false);
     try {
       await DeskSet.game({ title: titleOf(L, m.home, m.away), final: !!m.done, home: setTeam(L, m.home), away: m.away != null ? setTeam(L, m.away) : null, wp: m.wp, hs: beg ? m.hs : null, as: beg ? m.as : null, sky: sky.sky, am: sky.am, wx: wxAt(L, m.home), warm: L.studio !== 'pro', arrive: want });
