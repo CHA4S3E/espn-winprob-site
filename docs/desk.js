@@ -3643,6 +3643,7 @@
       tailOff.set(L.id, off + TAIL);
       plan = core.concat(tail.slice(off).concat(tail.slice(0, off)).slice(0, TAIL));
     }
+    if (!plan.includes('awardsnight') && SEGMENTS.awardsnight(L)) plan.push('awardsnight'); // (through the playoffs, between games: somewhere in the block whenever it's due)
     if (!chain.length) return varied(plan);
     if (isChamp(L)) { const v = varied(plan); return [v[0]].concat(chain.filter((k) => k !== 'lead' || !['champLive', 'tale'].includes(v[0])), v.slice(1)); } // (championship week opens with the title game itself)
     return chain.concat(varied(plan));
@@ -4425,8 +4426,10 @@
   // ------------------------------------------------------------------ weekly recap video
   let recapPlayer = null; const FILMS = new Set(['recap', 'seasonfilm', 'awardsnight']);
   function playRecap(L) { const o = { leagueId: L.id, name: L.name, studio: L.studio, year: L.recapWeek.year, week: L.recapWeek.week }; return playFilm(o, () => RecapVideo.build(D.sb, { ...o, teams: L.teams })); }
-  // the season's films (season-film.js), as segments once there's a champion: each at most once in 45 minutes
-  const filmAt = new Map(), filmDue = (L, film) => !!(window.SeasonFilm && phaseOf(L) === 'champion' && Date.now() - (filmAt.get(L.id + film) || 0) > 45 * 60000);
+  // the season's films (season-film.js), as segments: awards night through the playoffs when no games are on, both once there's a champion. Each at most once in 45 minutes.
+  // (a film has the whole screen for two minutes: not with a game on, or about to start)
+  const noGames = () => !D.nfl.games.some((g) => g.state === 'in' || (g.state === 'pre' && g.date && Math.abs(g.date - Date.now()) < 6 * 60000));
+  const filmAt = new Map(), filmDue = (L, film) => !!(window.SeasonFilm && (phaseOf(L) === 'champion' || film === 'awards' && L.week > L.regEnd && noGames()) && Date.now() - (filmAt.get(L.id + film) || 0) > 45 * 60000);
   function filmSeg(L, film, title, line) {
     if (!filmDue(L, film)) return null; const o = { leagueId: L.id, name: L.name, studio: L.studio, year: L.year, film };
     return { key: film === 'awards' ? 'awardsnight' : 'seasonfilm', title, html: `<div class="recap-wait" id="recapWait"><b>${L.year}</b><span>${esc(title)}</span></div>`, dur: 120000, line, after() { filmAt.set(L.id + film, Date.now()); playFilm(o, () => SeasonFilm.build(D.sb, { ...o, teams: L.teams })); } };
