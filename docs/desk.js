@@ -3723,6 +3723,18 @@
   const HERO = new Set(['lead', 'second', 'third', 'leadnext', 'payoff', 'tdround', ...(CALM ? ['spotlight', 'champLive'] : [])]), INSIDE = CALM ? ['upper', 'crowd', 'goal', 'sky', 'field', 'upperR', 'crowdN', 'goalR', 'bowl'] : ['upper', 'crowd', 'ez', 'goal', 'sky', 'boardL', 'field', 'ezL', 'upperR', 'crowdN', 'goalR', 'board', 'bowl'], HOUSE = CALM ? ['ezL', 'bowl', 'ez', 'crowd', 'upper'] : ['bowl', 'crowd', 'upper'], OUTSIDE = ['blimp', 'gate', 'orbit', 'high'];
   const SHOT_FOR = { bigfield: 'sky', leadwp: 'crowdN', leadwho: 'field', payoff: 'crowd', tdround: 'crowd', scoreboard: 'bowl', standings: 'high', bracket: 'high', nfl: 'high', champion: 'field' };
   let shotTurn = 0, houseTurn = 0, stillFor = 0, setAir = null, houseAt = 0, sinceHouse = 0; const houseSeen = new Map();
+  // How each half of the house feels, from the matchup itself: still filling up before it starts; on its feet when it's close
+  // and late, or when one of its players is near the goal line; heading for the exits when it's as good as over.
+  function crowdOf(L, m) {
+    const done = !!m.done, all = [m.home, m.away].flatMap((id) => (L.lineups.get(id) || []).filter((p) => !p.bench)), late = all.length ? all.filter((p) => p.g === 'post').length / all.length : 0, left = all.filter((p) => p.g && p.g !== 'post').length, close = 1 - Math.abs(m.wp - 50) / 50, big = isPlayoffM(L, m), out = { stand: [], clap: [], gone: [] };
+    const drives = !done && begun(L, m) ? liveDrives().filter((d) => d.toGo != null && d.toGo <= 50) : [];
+    [m.home, m.away].forEach((id, i) => { const wp = i ? 100 - m.wp : m.wp, near = drives.filter((d) => d.offP.some((x) => x.L === L && x.teamId === id)).map((d) => d.toGo), go = near.length ? Math.min(...near) : null; let st, cl, gone;
+      if (done) [st, cl, gone] = wp >= 50 ? [0.6, 0.5, 0.06] : [0.08, 0, 0.55];
+      else if (!begun(L, m)) [st, cl, gone] = [0.14, 0.05, 0.22];
+      else { st = 0.1 + 0.5 * close * late + (left <= 3 && close > 0.3 ? 0.4 : 0); cl = 0.05 + 0.3 * late * wp / 100; gone = 0.05 + (wp < 15 ? (15 - wp) / 15 * late * 0.6 : 0); if (go != null) { st += go <= 20 ? 0.55 : 0.15; cl += go <= 20 ? 0.45 : 0.12; } if (big) st += 0.1; }
+      out.stand.push(Math.min(1, st)); out.clap.push(Math.min(0.9, cl)); out.gone.push(big ? gone * 0.5 : gone); });
+    return out;
+  }
   const setTeam = (L, id) => { const t = T(L, id), t3 = T3(L, id), cut = window.Cine && Cine.ready && Cine.clipOf ? Cine.clipOf(t3, 'cutout') : null; return { id: `${L.id}:${id}`, name: t.name, color: t.color, alt: t.alt, logo: t.logoUrl || '', cut: cut || '' }; }, wxAt = (L, id) => (window.DeskWeather ? DeskWeather.of(T(L, id).name) : null); // (the real weather in the town that team's stadium stands in)
   // The spotlight film: the visitors' stadium, the home team's stadium, then down inside it with the stands split between
   // them. It's the live stadium, so it's their own building, their colors and tonight's sky, and it ends where the matchup
@@ -3736,7 +3748,7 @@
     const sub = (id) => { const st = (L.standings || []).find((r) => r.id === id), n = m ? leftToPlay(L, id) : null, pts = m ? (id === m.home ? m.hs : m.as) : 0; return [st && st.rank ? `#${st.rank} seed` : '', beg ? `${fmt(pts)} points` : '', beg && !m.done && n ? `${n} still to play` : ''].filter(Boolean).join(' · '); };
     const wxLine = (id) => { const w = wxAt(L, id); return w ? `${w.town}${w.words ? `, ${w.words}` : ''}` : ''; };
     const say3 = (html, small) => { const t = q('.l3-t'), box = q('.l3-text'); t.innerHTML = html; q('.l3-s').textContent = small || ''; t.style.fontSize = ''; for (let f = 112; f > 56 && t.offsetWidth > 1760; f -= 6) t.style.fontSize = f - 6 + 'px'; box.classList.remove('swap'); void box.offsetWidth; box.classList.add('swap'); };
-    const name = (t) => `<b style="--c:${esc(t.color)}">${esc(t.name)}</b>`, venue = (h, a) => DeskSet.game({ title: titleOf(L, h, a), home: setTeam(L, h), away: a ? setTeam(L, a) : null, wp: a && m ? m.wp : a ? 50 : 100, hs: a && beg ? m.hs : null, as: a && beg ? m.as : null, sky: sky.sky, am: sky.am, wx: wxAt(L, h), warm: L.studio !== 'pro', arrive: a ? 'filmHigh' : 'filmGate' });
+    const name = (t) => `<b style="--c:${esc(t.color)}">${esc(t.name)}</b>`, venue = (h, a) => DeskSet.game({ title: titleOf(L, h, a), home: setTeam(L, h), away: a ? setTeam(L, a) : null, wp: a && m ? m.wp : a ? 50 : 100, crowd: a && m ? crowdOf(L, m) : null, hs: a && beg ? m.hs : null, as: a && beg ? m.as : null, sky: sky.sky, am: sky.am, wx: wxAt(L, h), warm: L.studio !== 'pro', arrive: a ? 'filmHigh' : 'filmGate' });
     const go = async (h, a, want) => { await venue(h, a); if (DeskSet.at() !== want) DeskSet.shot(want, { cut: true }); };
     filming = true; sceneSeg = null; DeskSet.graphics(null); root.classList.add('film'); el.classList.add('show', 'live'); q('.l3-k').textContent = words.k; q('.l3-t').textContent = ''; q('.l3-s').textContent = ''; DeskSet.quiet(0); DeskSet.emblems(false); DeskSet.tense(false);
     try {
@@ -3756,7 +3768,7 @@
     let m = seg.matchup && seg.matchup.home != null && L.teams[seg.matchup.home] ? L.matchups.find((x) => x.id === seg.matchup.id) || (seg.matchup.away != null ? seg.matchup : null) : null, tid = !m && seg.teamId != null && L.teams[seg.teamId] ? seg.teamId : null;
     if (!m && !tid) { if (setAir && setAir.L === L.id) { if (setAir.m) m = L.matchups.find((x) => x.id === setAir.m) || null; else tid = setAir.t; } if (!m && !tid) m = live[0] || L.matchups.find((x) => isPlayoffM(L, x)) || L.matchups[0] || null; }
     if (!m && !tid) return; const moved = !setAir || setAir.L !== L.id || (m ? setAir.m !== m.id : setAir.t !== tid); setAir = { L: L.id, m: m ? m.id : null, t: tid };
-    const beg = m && (m.done || begun(L, m)); sceneReady = DeskSet.game({ title: m ? titleOf(L, m.home, m.away) : '', final: !!(m && m.done), home: setTeam(L, m ? m.home : tid), away: m ? setTeam(L, m.away) : null, wp: m ? m.wp : 100, hs: beg ? m.hs : null, as: beg ? m.as : null, sky: skyNow().sky, am: skyNow().am, wx: wxAt(L, m ? m.home : tid), warm: L.studio !== 'pro', arrive: seg.key === 'house' && m && !DeskSet.calm() ? 'arL' : undefined });
+    const beg = m && (m.done || begun(L, m)); sceneReady = DeskSet.game({ title: m ? titleOf(L, m.home, m.away) : '', final: !!(m && m.done), home: setTeam(L, m ? m.home : tid), away: m ? setTeam(L, m.away) : null, wp: m ? m.wp : 100, crowd: m ? crowdOf(L, m) : null, hs: beg ? m.hs : null, as: beg ? m.as : null, sky: skyNow().sky, am: skyNow().am, wx: wxAt(L, m ? m.home : tid), warm: L.studio !== 'pro', arrive: seg.key === 'house' && m && !DeskSet.calm() ? 'arL' : undefined });
     DeskSet.tense(!!seg.hold); sceneSeg = seg; if (seg.key === 'house' && m) { const at = seg; document.body.classList.toggle('ar', !!DeskSet.graphics && !DeskSet.calm()); DeskSet.emblems(false); Promise.resolve(sceneReady).then(() => (sceneSeg === at && !filming ? DeskSet.graphics(notesFor(L, m)) : null)).then((ok) => { if (ok === false && sceneSeg === at) { document.body.classList.remove('ar'); DeskSet.emblems(true); } }); } else { DeskSet.graphics(null); DeskSet.emblems(false); }
     if (moved) { const r = endRest(); if (r && r.after) Promise.resolve(sceneReady).then(r.after, r.after); }
     if (!animate || (!moved && Date.now() - filmEnd < 3000)) return; // (straight out of the film, the camera's already where it should be)
@@ -5060,7 +5072,7 @@
     const back = () => { if (done) return; done = true; filming = false; filmEnd = Date.now(); root.classList.remove(...put); restCamera('crowd'); if (currentSeg) setLayout(currentSeg); };
     filming = true; sceneSeg = null; DeskSet.graphics(null); root.classList.add(...put); DeskSet.quiet(0); DeskSet.emblems(false); DeskSet.tense(false);
     try {
-      await DeskSet.game({ title: titleOf(L, m.home, m.away), final: !!m.done, home: setTeam(L, m.home), away: m.away != null ? setTeam(L, m.away) : null, wp: m.wp, hs: beg ? m.hs : null, as: beg ? m.as : null, sky: sky.sky, am: sky.am, wx: wxAt(L, m.home), warm: L.studio !== 'pro', arrive: want });
+      await DeskSet.game({ title: titleOf(L, m.home, m.away), final: !!m.done, home: setTeam(L, m.home), away: m.away != null ? setTeam(L, m.away) : null, wp: m.wp, crowd: crowdOf(L, m), hs: beg ? m.hs : null, as: beg ? m.as : null, sky: sky.sky, am: sky.am, wx: wxAt(L, m.home), warm: L.studio !== 'pro', arrive: want });
       if (DeskSet.at() !== want) DeskSet.shot(want, { mix: true }); setAir = { L: L.id, m: m.id, t: null };
     } catch (e) { console.warn('stadium', e); back(); return null; }
     return back;
@@ -5348,14 +5360,14 @@
   // live games and a run of scoring plays, a little lift for the big live shows, softer for the wrap-up.
   // the set breathes with the same energy: its light sweep speeds up and brightens, and it dims after midnight
   function setMood(e) {
-    if (setOn()) DeskSet.energy(e);
+    if (setOn()) { DeskSet.energy(e); const m = cur && setAir && setAir.L === cur.id && setAir.m != null && cur.matchups.find((x) => x.id === setAir.m); if (m) DeskSet.mood(crowdOf(cur, m)); }
     const r = document.documentElement, h = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
     r.style.setProperty('--energy', Math.max(0, Math.min(1, e + (M && M.energy != null ? (M.energy - e) : 0))).toFixed(2));
     if (h >= 0 && h < 6) r.dataset.late = '1'; else delete r.dataset.late;
   }
   // a big play: the set glows in the team's color for a moment, and the side panels flash
   function tintSet(color, flashPanels) {
-    if (setOn()) DeskSet.hype(color, null, false);
+    if (setOn()) { const m = cur && setAir && setAir.L === cur.id && setAir.m != null && cur.matchups.find((x) => x.id === setAir.m), s = m ? [m.away, m.home].findIndex((id) => T(cur, id).color === color) : -1; if (s >= 0) DeskSet.hype(color, s, false); else DeskSet.react(-1, 0.25); }
     const t = $('tintFx'); if (!t || reduceMotion()) return;
     t.style.setProperty('--tc', color || '#e11d2e'); t.classList.remove('go'); void t.offsetWidth; t.classList.add('go');
     if (flashPanels) for (const id of ['rundown', 'otherStudio', 'stage']) { const el = $(id); if (!el) continue; el.style.setProperty('--fc', color || '#e11d2e'); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
