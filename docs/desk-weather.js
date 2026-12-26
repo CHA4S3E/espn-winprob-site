@@ -72,5 +72,5 @@
   function start() { if (timer) return; try { now = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { now = {}; } load(); timer = setInterval(() => { if (!document.hidden) load(); }, 15 * 60000); }
   // where a team's town is, for its own sunrise and sunset
   const at = (name) => { const k = where.get(norm(name)); return k ? TOWNS[k].at : undefined; };
-  window.DeskWeather = { of, at, start, load, _read: read, _code: fromCode, _all: () => now, TRY };
+  window.DeskWeather = { of, at, town: (name) => where.get(norm(name)) || null, start, load, _read: read, _code: fromCode, _all: () => now, TRY };
 })();
