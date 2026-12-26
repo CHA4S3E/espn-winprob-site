@@ -126,17 +126,22 @@
   const cut = new WeakMap();
   function painted(logo, edge) { let m = cut.get(logo); if (m && m.edge === edge) return m; const key = logo; logo = trim(logo); const N = 840, P = 52, k = (N - P * 2) / Math.max(logo.width, logo.height), w = logo.width * k, h = logo.height * k, mk = () => { const c = document.createElement('canvas'); c.width = c.height = N; return c; }, sil = mk(), a = sil.getContext('2d'); a.imageSmoothingQuality = 'high'; a.drawImage(logo, (N - w) / 2, (N - h) / 2, w, h); a.globalCompositeOperation = 'source-in'; a.fillStyle = edge; a.fillRect(0, 0, N, N); const wh = mk(), b = wh.getContext('2d'); b.drawImage(sil, 0, 0); b.globalCompositeOperation = 'source-in'; b.fillStyle = '#fff'; b.fillRect(0, 0, N, N); m = mk(); m.edge = edge; const x = m.getContext('2d'); for (const [im, q] of [[sil, 34], [wh, 20]]) for (let i = 0; i < 64; i++) x.drawImage(im, Math.cos(i / 64 * TAU) * q, Math.sin(i / 64 * TAU) * q); x.imageSmoothingQuality = 'high'; x.drawImage(logo, (N - w) / 2, (N - h) / 2, w, h); cut.set(key, m); return m; }
 
-  function draw(x, team, logo, L, D) {
-    const col = team.color || '#33425e', nm = String(team.name || '').replace(/^the /i, ''), hit = TEAMS.find(([re]) => re.test(nm)), z = hit ? hit[1](col) : plain(col, nm);
-    x.save(); x.beginPath(); x.rect(-L / 2, -D / 2, L, D); x.clip(); x.scale(L / W, D / H); z.bg(x);
-    const lx = z.lx || 21.9, ls = z.ls || 8.6; for (const s of [-1, 1]) at(x, s * lx, 0, 0, 1, () => { if (z.pad) z.pad(x); if (logo) { const q = ls * 420 / 368; x.drawImage(painted(logo, z.edge), -q / 2, -q / 2, q, q); } });
-    // the name fills the room it has: tall first, then stretched wide as far as its lettering takes it
-    const s = z.name.toUpperCase(), F = 100; x.scale(1 / F, 1 / F); x.font = z.f.replace('1px', F * 6 + 'px') + ', "Arial Narrow", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.lineJoin = 'round'; x.miterLimit = 2;
-    const m = x.measureText(s), cap = x.measureText('H').actualBoundingBoxAscent || F * 4.2, ky = (z.cap || 6.5) * F / cap, kx = Math.min(z.w * F / m.width, ky * (z.sq || 1.3)), y = Math.min(ky, kx * 2.1); x.scale(kx, y); const b = cap / 2 - (z.up || 0) * F / y, U = F * 0.1, lw = (v) => v * F / Math.sqrt(kx * y);
+  const nick = (team) => String(team.name || '').replace(/^the /i, ''), look = (team) => { const nm = nick(team), col = team.color || '#33425e', hit = TEAMS.find(([re]) => re.test(nm)); return hit ? hit[1](col) : plain(col, nm); };
+  // the team's lettering, w wide at most and its capitals `cap` high: tall first, then stretched wide as far as it takes it
+  function letters(x, z, str, w, capH, rise) {
+    const s = str.toUpperCase(), F = 100; x.save(); x.scale(1 / F, 1 / F); x.font = z.f.replace('1px', F * 6 + 'px') + ', "Arial Narrow", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.lineJoin = 'round'; x.miterLimit = 2;
+    const m = x.measureText(s), cap = x.measureText('H').actualBoundingBoxAscent || F * 4.2, ky = capH * F / cap, kx = Math.min(w * F / m.width, ky * (z.sq || 1.3)), y = Math.min(ky, kx * 2.1); x.scale(kx, y); const b = cap / 2 - rise * F / y, U = F * 0.1, lw = (v) => v * F / Math.sqrt(kx * y);
     // back to front: the block shadow, the wide outline, the coloured rim, the dark edge, the fill
     x.strokeStyle = z.drop; x.lineWidth = lw(1.02); for (let i = 7; i >= 1; i--) x.strokeText(s, i * U * 0.85 / kx, b + i * U * 0.75 / y); x.strokeStyle = z.edge; x.strokeText(s, 0, b); x.strokeStyle = z.rim; x.lineWidth = lw(0.72); x.strokeText(s, 0, b); x.strokeStyle = z.edge; x.lineWidth = lw(0.3); x.strokeText(s, 0, b);
-    const g = x.createLinearGradient(0, b - cap, 0, b); g.addColorStop(0, z.ink); g.addColorStop(0.5, z.ink); g.addColorStop(0.52, z.ink2); g.addColorStop(1, z.ink2); x.fillStyle = g; x.fillText(s, 0, b);
-    x.restore();
+    const g = x.createLinearGradient(0, b - cap, 0, b); g.addColorStop(0, z.ink); g.addColorStop(0.5, z.ink); g.addColorStop(0.52, z.ink2); g.addColorStop(1, z.ink2); x.fillStyle = g; x.fillText(s, 0, b); x.restore();
   }
-  window.EndZones = { fonts, draw, has: (n) => TEAMS.some(([re]) => re.test(n)) };
+  function draw(x, team, logo, L, D) {
+    const z = look(team); x.save(); x.beginPath(); x.rect(-L / 2, -D / 2, L, D); x.clip(); x.scale(L / W, D / H); z.bg(x);
+    const lx = z.lx || 21.9, ls = z.ls || 8.6; for (const s of [-1, 1]) at(x, s * lx, 0, 0, 1, () => { if (z.pad) z.pad(x); if (logo) { const q = ls * 420 / 368; x.drawImage(painted(logo, z.edge), -q / 2, -q / 2, q, q); } });
+    letters(x, z, z.name, z.w, z.cap || 6.5, z.up || 0); x.restore();
+  }
+  // (for the stadium's screens, desk-boards.js: the art with nothing on it, and any words in the team's lettering, `h` high)
+  function art(x, team, L, D) { x.save(); x.beginPath(); x.rect(-L / 2, -D / 2, L, D); x.clip(); x.scale(L / W, D / H); look(team).bg(x); x.restore(); }
+  function word(x, team, str, w, h) { const k = h / 6.5; x.save(); x.scale(k, k); letters(x, look(team), str, w / k, 6.5, 0); x.restore(); }
+  window.EndZones = { fonts, draw, look, art, word, mark: painted, has: (n) => TEAMS.some(([re]) => re.test(n)) };
 })();
