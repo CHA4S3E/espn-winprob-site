@@ -599,11 +599,11 @@
   // Points a player is still expected to add: his projection's rate for the time left.
   const pointsLeft = (p) => (p.g === 'pre' ? p.proj : p.g === 'in' ? p.proj * remainingFor(p.tm) : 0);
   const isNight = () => { const h = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }).format(new Date())) % 24; return h >= 18 || h < 6; };
-  // The sky over Connecticut right now, from where the sun really is: dawn, day, gold (the low sun of an early morning or a
-  // late afternoon), dusk or night. In late December that's gold from about 3 PM, sunset near 4:30 and dark by 5:15.
-  const skyNow = (t = Date.now()) => {
-    const r = Math.PI / 180, lat = 41.28 * r, d = t / 86400000 - 10957.5, g = (357.529 + 0.98560028 * d) * r, q = 280.459 + 0.98564736 * d, l = (q + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * r, e = 23.439 * r;
-    const dec = Math.asin(Math.sin(e) * Math.sin(l)), ra = Math.atan2(Math.cos(e) * Math.sin(l), Math.cos(l)), ha = ((18.697374558 + 24.06570982441908 * d) * 15 - 72.81) * r - ra, am = Math.sin(ha) < 0;
+  // The sky over a place ([latitude, longitude]; Connecticut without one) right now, from where the sun really is: dawn, day, gold (the low sun of an early morning or a
+  // late afternoon), dusk or night. In Connecticut in late December that's gold from about 3 PM, sunset near 4:30 and dark by 5:15.
+  const skyNow = (t = Date.now(), at = [41.28, -72.81]) => {
+    const r = Math.PI / 180, lat = at[0] * r, d = t / 86400000 - 10957.5, g = (357.529 + 0.98560028 * d) * r, q = 280.459 + 0.98564736 * d, l = (q + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * r, e = 23.439 * r;
+    const dec = Math.asin(Math.sin(e) * Math.sin(l)), ra = Math.atan2(Math.cos(e) * Math.sin(l), Math.cos(l)), ha = ((18.697374558 + 24.06570982441908 * d) * 15 + at[1]) * r - ra, am = Math.sin(ha) < 0;
     const el = Math.asin(Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(ha)) / r;
     return { el, am, sky: el > 13 ? 'day' : el > -0.8 ? 'gold' : el > -8 ? (am ? 'dawn' : 'dusk') : 'night' };
   };

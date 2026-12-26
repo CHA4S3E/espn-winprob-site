@@ -70,5 +70,7 @@
     const w = now[k]; return w && Date.now() - w.t < FRESH + 3600000 ? w : null;
   }
   function start() { if (timer) return; try { now = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { now = {}; } load(); timer = setInterval(() => { if (!document.hidden) load(); }, 15 * 60000); }
-  window.DeskWeather = { of, start, load, _read: read, _code: fromCode, _all: () => now, TRY };
+  // where a team's town is, for its own sunrise and sunset
+  const at = (name) => { const k = where.get(norm(name)); return k ? TOWNS[k].at : undefined; };
+  window.DeskWeather = { of, at, start, load, _read: read, _code: fromCode, _all: () => now, TRY };
 })();
