@@ -1,6 +1,6 @@
 // desk-songs.js -- the News Desk's songbook: 23 written pieces, five for each studio's day and night and
 // three for championship week, and the holiday songs at the end (carols and folk tunes out of copyright, and our own),
-// which come on in that holiday's week. desk-music.js arranges and plays them; the instruments are in desk-synth.js.
+// which come on in that holiday's week. Each has the hours of the day it belongs to (WHEN, near the end). desk-music.js arranges and plays them; the instruments are in desk-synth.js.
 //
 // How a piece is written
 //   chords   bars split by |, one to four chords a bar ("G D/F#" = half a bar each)
@@ -248,6 +248,25 @@
         B: 'C6:6 A5:2 A5:4 F5 | G5:6 F5:2 G5:4 D6 | C6:6 A5:2 A5:4 C6 | D6:12 D6:4 | C6:6 A5:2 A5:4 F5 | G5:6 F5:2 G5:4 A5 | F5:6 D5:2 D5:4 C5 | F5:12 C5:4' },
       band: { mel: ['horn', 'trumpet', 'piano'], comp: ['piano', 'x.t.x.t.x.t.x.t.'], comp2: ['strings', 'X-------X-------'], pad: 'strings', bass: ['pbass', 'R-----5-R-----a-'], fill: 'glock', ctr: 'choir', timp: 1 } },
   ];
-  const api = { SONGS, GROOVES: G, FORM };
+  // ---- what's on when (Eastern hours, 24 means midnight; one that ends before it starts runs past midnight)
+  // on: the hours a piece belongs to. best: when it's the one to hear, [from, to, how much likelier, days (0 = Sunday)].
+  const WHEN = {
+    'front-page': { on: [[5, 12], [16, 21]], best: [5, 9, 2.5] }, 'gameday-parade': { on: [[7, 13]], best: [8, 12, 2.5, [0, 4, 6]] }, 'blue-chip': { on: [[5, 21]] },
+    'sunday-kickoff': { on: [[11, 21]], best: [11, 13.5, 4, [0]] }, 'two-minute-drill': { on: [[12, 21]] },
+    'under-the-lights': { on: [[16, 24]], best: [19, 21.5, 4, [0, 1, 4]] }, 'city-grid': { on: [[16, 8]] }, 'chess-match': { on: [[16, 1]] }, 'red-eye': { on: [[22, 8]], best: [0, 5, 2.5] }, 'long-road-home': { on: [[22, 8]], best: [23, 1, 2, [0, 1, 4]] },
+    'front-porch': { on: [[5, 21]] }, 'whistle-past': { on: [[6, 14]] }, 'porch-swing-waltz': { on: [[5, 11], [15, 21]] }, 'lemonade-stand': { on: [[10, 18]], best: [12, 16, 1.5] }, 'cornhole-champs': { on: [[11, 21]], best: [12, 16, 2, [0, 6]] },
+    'porchlight-bossa': { on: [[16, 23]], best: [17, 20, 2] }, 'couch-cushions': { on: [[16, 1], [5, 8]] }, 'blanket-fort': { on: [[17, 8]] }, 'midnight-snack': { on: [[21, 3]], best: [23, 2, 3] }, 'slow-drip': { on: [[22, 8]], best: [4, 8, 2] },
+    'one-trophy': { on: [[10, 24]], best: [19, 24, 2] }, confetti: { on: [[11, 24]] }, 'walk-to-midfield': { on: [[22, 14], [18, 20.5]] },
+    'jingle-bells': { on: [[7, 20]] }, 'deck-the-halls': { on: [[8, 21]] }, 'merry-christmas': { on: [[8, 22]] }, 'god-rest-ye': { on: [[16, 3]] }, 'carol-of-the-bells': { on: [[7, 10], [16, 24]] }, 'silent-night': { on: [[20, 7]], best: [22, 2, 2] }, 'sleigh-to-the-stadium': { on: [[9, 23]] },
+    'mountain-king': { on: [[10, 23]] }, 'cobweb-waltz': { on: [[6, 1]] }, 'midnight-graveyard-shift': { on: [[20, 6]], best: [23, 3, 2] }, 'simple-gifts': { on: [[5, 14], [19, 3]] }, 'long-table': { on: [[11, 23]] },
+  };
+  // how much a piece suits a moment: 1 in its hours (more at its best), then less the further off it is
+  const within = (h, a, b) => (a < b ? h >= a && h < b : h >= a || h < b), off = (h, a, b) => Math.min((a - h + 24) % 24, (h - b + 48) % 24);
+  function suits(id, date) {
+    const w = WHEN[id]; if (!w) return 1; const q = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(date || new Date()).map((x) => [x.type, x.value])), h = Number(q.hour) + Number(q.minute) / 60, day = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(q.weekday);
+    if (!w.on.some(([a, b]) => within(h, a, b))) return Math.min(...w.on.map(([a, b]) => off(h, a, b))) < 1 ? 0.2 : 0.03;
+    const b = w.best, d = b && b[0] > b[1] && h < b[1] ? (day + 6) % 7 : day; return b && within(h, b[0], b[1]) && (!b[3] || b[3].includes(d)) ? b[2] : 1; // (after midnight is still last night)
+  }
+  const api = { SONGS, GROOVES: G, FORM, WHEN, suits };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else window.DeskSongs = api;
 })();

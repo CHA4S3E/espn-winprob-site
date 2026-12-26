@@ -3,8 +3,12 @@
 // up, and the most points after the Super Bowl wins. There are no matchups: once a team's players are out, its total stands.
 //   Byes     A player whose NFL team has the first-round bye gets his season average for that week, once he plays in the
 //            Divisional round. (Someone hurt, or who never gets on the field, doesn't.)
-//   Nights   Every NFL playoff game is a night at one of our stadiums: the team with the most riding on it hosts, the next
-//            is the visitor. Close calls go to whoever has hosted least. Nobody wins or loses a night.
+//   Nights   Every NFL playoff game is a night at one of our stadiums. The two teams with the most riding on it are its
+//            featured teams, both visitors (close calls go to whoever has been featured least). Nobody wins or loses a night.
+//   Sites    The stadiums are handed out before it all starts, by where each team finished: the league champion's gets the
+//            Super Bowl, 2nd and 3rd the Conference round, 4th to 7th the Divisional, the rest a Wild Card game, and a draw
+//            among 4th to 7th fills what's left. Set by the season and the league, so it's the same everywhere and never changes. Hosting is
+//            worth nothing in points. A team can land in its own stadium (a home bowl).
 //   Awards   The best score in each of the first three rounds wins that round's bowl. (Bye points don't count for these.)
 //   Odds     The rest of the playoffs, played out a few thousand times from each player's season average.
 // The poller is off by then, so everything is scored here in the browser from ESPN's public box scores, by each league's own
@@ -75,6 +79,8 @@
           return { abbr: key(tm.abbreviation), name: tm.shortDisplayName || tm.displayName || '', color: tm.color ? '#' + tm.color : '#666', logo: tm.logo || '', score: Number(t.score || 0), winner: !!t.winner }; };
         const es = e.status || {}, state = es.type && es.type.state, g = { id: String(e.id), week: w, round: ROUND[w], date: Date.parse(e.date), state, detail: es.type && es.type.shortDetail, home: side('home'), away: side('away'), rem: state === 'post' ? 0 : state === 'in' ? Math.max(0.03, Math.min(1, ((4 - Math.min(4, es.period || 1)) * 900 + (Number(es.clock) || 0)) / 3600)) : 1 };
         for (const t of [g.home, g.away]) if (real(t.abbr)) { if (!teams.has(t.abbr)) teams.set(t.abbr, t); if (w === 2) second.add(t.abbr); } out.push(g); } } catch (e) { /* (a week not out yet) */ } }
+    // (which game of its round it is, by kickoff, counting the ones whose teams aren't known yet: that's what a stadium is given)
+    for (const w of ROUNDS) out.filter((g) => g.week === w).sort((a, b) => a.date - b.date || Number(a.id) - Number(b.id)).forEach((g, i) => { g.slot = i; });
     const ok = out.filter((g) => real(g.home.abbr) && real(g.away.abbr)), first = new Set(ok.filter((g) => g.week === 1).flatMap((g) => [g.home.abbr, g.away.abbr]));
     // (the byes: in the second round without a game in the first. ESPN lists them there as soon as they're known)
     const byes = new Set(first.size >= 12 ? [...second].filter((ab) => !first.has(ab)) : []); let games = ok;
@@ -125,15 +131,23 @@
   // our players in one game, per fantasy team, with their points in it
   function inGame(L, g) { const rows = []; for (const tid of teamIds(L)) for (const p of rosterOf(L, tid)) if (plays(p, g)) rows.push({ tid, p, pts: r1(ptsIn(L, p, g)), line: isD(p) ? '' : lineOf(statOf(p, g) || {}) }); return rows.sort((a, b) => b.pts - a.pts); }
 
-  // ---- the nights: one for each NFL game, at the stadium of the team with the most riding on it
-  function nights(L) { return memo(L, 'nights', () => { const hosted = new Map(), seen = new Map(), bd = new Map(board(L).map((r) => [r.tid, r])), n = (m, id) => m.get(id) || 0;
+  // ---- the stadiums: [{ week, slot (which game of the round), tid, place (where they finished), draw, nth (their second?) }], Wild Card first
+  const finish = (L) => { const l = ((API.finish && API.finish(L)) || []).map(String), ids = teamIds(L); return ids.slice().sort((a, b) => { const x = l.indexOf(String(a)), y = l.indexOf(String(b)); return (x < 0 ? 99 : x) - (y < 0 ? 99 : y); }); };
+  function sites(L) { return memo(L, 'sites:' + finish(L).join(), () => { const order = finish(L), N = order.length; if (N < 7) return [];
+    let s = 7; for (const c of `${st.year}|${L.id}`) s = (s * 31 + c.charCodeAt(0)) % 2147483647; const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }, mix = (l) => { l = l.slice(); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; }; for (let i = 0; i < 5; i++) rnd();
+    const at = (i, week, slot) => ({ week, slot, tid: order[i], place: i + 1, draw: false, nth: 1 }), rest = order.slice(7, 13).map((_, i) => i + 7), extra = mix([3, 4, 5, 6]).slice(0, 6 - rest.length).map((i) => ({ i, draw: true }));
+    const wild = mix(rest.map((i) => ({ i })).concat(extra)).slice(0, 6).map((q, slot) => ({ ...at(q.i, 1, slot), draw: !!q.draw })), out = wild.concat([3, 4, 5, 6].map((i, k) => at(i, 2, k)), [1, 2].map((i, k) => at(i, 3, k)), at(0, 5, 0));
+    const n = new Map(); for (const x of out) { n.set(x.tid, (n.get(x.tid) || 0) + 1); x.nth = n.get(x.tid); } return out; }); }
+
+  // ---- the nights: one for each NFL game, at the stadium it was given
+  function nights(L) { return memo(L, 'nights', () => { const where = sites(L), seen = new Map(), bd = new Map(board(L).map((r) => [r.tid, r])), n = (m, id) => m.get(id) || 0;
     return st.games.map((g) => { const c = teamIds(L).map((tid) => { const ps = rosterOf(L, tid).filter((p) => plays(p, g)); return { tid, ps, ex: ps.reduce((t, p) => t + expect(L, p), 0) }; }).sort((a, b) => b.ex - a.ex || bd.get(a.tid).rank - bd.get(b.tid).rank);
       const pick = (l, m) => { const top = l[0], near = l.filter((x) => x.ex > 0 && x.ex >= top.ex * 0.7); return (near.length ? near : l.slice(0, 1)).slice().sort((x, y) => n(m, x.tid) - n(m, y.tid) || y.ex - x.ex)[0]; };
-      const a = pick(c, hosted); hosted.set(a.tid, n(hosted, a.tid) + 1); seen.set(a.tid, n(seen, a.tid) + 1); const b = pick(c.filter((x) => x !== a), seen); seen.set(b.tid, n(seen, b.tid) + 1);
+      const site = where.find((x) => x.week === g.week && x.slot === g.slot) || null; let a = pick(c, seen); seen.set(a.tid, n(seen, a.tid) + 1); let b = pick(c.filter((x) => x !== a), seen); seen.set(b.tid, n(seen, b.tid) + 1); if (site && b.tid === site.tid) [a, b] = [b, a]; /* (in their own stadium: the home side) */
       const side = (x) => { const r = bd.get(x.tid), l = x.ps.map((p) => ({ p, pts: r1(ptsIn(L, p, g)), line: isD(p) ? '' : lineOf(statOf(p, g) || {}) })).sort((q, z) => z.pts - q.pts); return { tid: x.tid, n: x.ps.length, ex: x.ex, left: g.state === 'post' ? 0 : x.ps.length, pts: r1(x.ps.reduce((t, p) => t + ptsIn(L, p, g), 0)), tot: r.pts, rank: r.rank, best: g.state !== 'pre' && l[0] && l[0].pts > 0 ? l[0] : null }; }, A = side(a), B = side(b), ea = Math.max(0, A.pts) + A.ex * g.rem, eb = Math.max(0, B.pts) + B.ex * g.rem;
-      // (who's in the stands: every team with a player in this game, the host and the visitors first)
+      // (who's in the stands: every team with a player in this game, the two featured teams first)
       const house = c.filter((x) => x.ps.length).sort((x, y) => (y === a) - (x === a) || (y === b) - (x === b) || y.ps.length - x.ps.length).map((x) => { const r = bd.get(x.tid); return { tid: x.tid, n: x.ps.length, pts: r1(x.ps.reduce((t, p) => t + ptsIn(L, p, g), 0)), tot: r.pts, rank: r.rank }; });
-      return { id: `bowl:${g.id}`, show: true, house, week: g.week, round: g.round, g, a: A, b: B, fin: g.state === 'post' && st.scores.has(g.id), started: g.state !== 'pre', live: g.state === 'in', left: A.left + B.left, share: Math.max(20, Math.min(80, 100 * (ea + 4) / (ea + eb + 8))), end: g.date + OVER }; }); }); }
+      return { id: `bowl:${g.id}`, show: true, site, homeBowl: !!site && a.tid === site.tid, house, week: g.week, round: g.round, g, a: A, b: B, fin: g.state === 'post' && st.scores.has(g.id), started: g.state !== 'pre', live: g.state === 'in', left: A.left + B.left, share: Math.max(20, Math.min(80, 100 * (ea + 4) / (ea + eb + 8))), end: g.date + OVER }; }); }); }
   const nightOf = (L, g) => nights(L).find((b) => b.g.id === String(g.id)) || null;
   // the nights that count right now: this round's (the last one played, between rounds)
   const now = (L) => { const l = nights(L), w = l.length ? Math.max(...l.map((b) => b.week)) : 0; return l.filter((b) => b.week === w); };
@@ -193,7 +207,7 @@
 
   const API = {
     test: TEST, get games() { return st.games; }, get ready() { return st.at > 0; }, get byes() { return st.byes; }, yearFor: (L) => TEST || (L && L.year), refresh, readGame, score, scoreD, rules,
-    board, nights, now, nightOf, awards, champion, find, inGame, odds, rooting, recap, alive, news, done, avgOf,
+    board, sites, nights, now, nightOf, awards, champion, find, inGame, odds, rooting, recap, alive, news, done, avgOf,
     // bowl season runs from the end of both fantasy seasons until a week after the Super Bowl
     window: () => { const d = sbDate(); return TEST ? true : !d || Date.now() < d + 7 * 86400000; },
   };
