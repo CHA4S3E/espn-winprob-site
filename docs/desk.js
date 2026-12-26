@@ -3364,8 +3364,8 @@
     },
     recap(L) {
       if (!window.RecapVideo || !L.recapWeek || (L.recapWeek.week < L.week && L.matchups.some((m) => halfway(L, m)))) return null;
-      return { key: 'recap', title: Lines.segmentTitle('recap', voice(L)), html: `<canvas class="recap-cv" id="recapCv" width="1920" height="1080"></canvas><button class="recap-dl" id="recapDl" type="button">\u2b07 Download video</button>`,
-        dur: 1000 * 75, line: voice(L) === 'pro' ? `Let\u2019s look back at week ${L.recapWeek.week} in ${L.name}.` : `Previously, on the ${L.name}\u2026 week ${L.recapWeek.week}!`,
+      return { key: 'recap', title: Lines.segmentTitle('recap', voice(L)), html: `<div class="recap-wait" id="recapWait"><b>Week ${L.recapWeek.week}</b><span>in review</span></div>`,
+        dur: 1000 * 110, line: voice(L) === 'pro' ? `Let\u2019s look back at week ${L.recapWeek.week} in ${L.name}.` : `Previously, on the ${L.name}\u2026 week ${L.recapWeek.week}!`,
         after() { playRecap(L); } };
     },
     // ---- the lead story (desk-story.js picks it), told in a few full screens: the headline, the field if one of its
@@ -3682,7 +3682,7 @@
     return out;
   }
 
-  function stopRecap() { if (recapPlayer) { recapPlayer.stop(); recapPlayer = null; } }
+  function stopRecap() { if (!recapPlayer) return; recapPlayer.stop(); recapPlayer = null; filming = false; filmEnd = 0; setAir = null; const el = $('recapFilm'); if (el) { el.id = ''; el.className = 'recap-out'; setTimeout(() => el.remove(), 600); } if (setOn()) DeskSet.energy(0.3); } // (the stadium goes back to the show; the next screen says where)
   // Scores that changed since the last draw roll up to the new number (with a
   // quick flash in the team's color) instead of just swapping.
   const dykSeen = new Set(); // "did you know?" facts already on air this session
@@ -3796,7 +3796,7 @@
     const ok = await go(document.documentElement.dataset.lite ? 3 : undefined); if (!ok) { h.remove(); return; }
     document.documentElement.dataset.set = 'on'; setMood(0.4); if (cur) applyStudio(cur); refreshSegment(); if (currentSeg) { setLayout(currentSeg); setScene(currentSeg, true); } else setScene({ key: 'open' }, false); // (still in the open: the first matchup's stadium is behind it)
     const wx = () => { const n = window.DeskWeather && DeskSet.where && DeskSet.where(); if (n) DeskSet.weather(DeskWeather.of(n)); }; wx(); // (it can change while we're there)
-    setInterval(() => { if (setOn()) { wx(); DeskSet.hold(!!document.querySelector('#champFx.on, #kickFx.on, #kickFx.show, #champFx.show')); } }, 5000);
+    setInterval(() => { if (setOn()) { if (!recapPlayer) wx(); DeskSet.hold(!!document.querySelector('#champFx.on, #kickFx.on, #kickFx.show, #champFx.show')); } }, 5000);
   }
   function showSegment(seg, animate) {
     if (seg.key !== 'recap' || animate) stopRecap();
@@ -4411,15 +4411,16 @@
   // ------------------------------------------------------------------ weekly recap video
   let recapPlayer = null;
   async function playRecap(L) {
-    const cv = $('recapCv'); if (!cv || !window.RecapVideo) return;
+    const at = $('recapWait'); if (!at || !window.RecapVideo) return;
     try {
-      const show = await RecapVideo.build(D.sb, { leagueId: L.id, name: L.name, studio: L.studio, year: L.recapWeek.year, week: L.recapWeek.week, teams: L.teams });
-      if (!show || $('recapCv') !== cv) return;
-      if (recapPlayer) recapPlayer.stop();
-      recapPlayer = RecapVideo.play(cv, show, { onLine: (t) => say(t) });
-      const dl = $('recapDl');
-      if (dl) dl.onclick = async () => { dl.disabled = true; dl.textContent = 'Recording\u2026 (plays once)'; try { await RecapVideo.download(show); dl.textContent = '\u2b07 Downloaded'; } catch (e) { dl.textContent = 'Couldn\u2019t record here'; } };
-      clearTimeout(segTimer); segTimer = setTimeout(nextSegment, show.duration + 1500);
+      const o = { leagueId: L.id, name: L.name, studio: L.studio, year: L.recapWeek.year, week: L.recapWeek.week }, show = await RecapVideo.build(D.sb, { ...o, teams: L.teams });
+      if (!show || $('recapWait') !== at || filming) return; stopRecap();
+      // the whole screen is the film, with the stadium to itself until it's done
+      const el = document.createElement('div'); el.id = 'recapFilm'; el.innerHTML = '<canvas width="1920" height="1080"></canvas><button type="button">Save the video</button>'; $('frame').append(el);
+      el.lastChild.onclick = () => window.open(RecapVideo.url(o), '_blank', 'noopener'); // (made on its own page, so the show goes on)
+      if (setOn()) { DeskSet.graphics(null); DeskSet.tense(false); } filming = true; sceneSeg = null; const on = () => { clearTimeout(segTimer); segTimer = setTimeout(nextSegment, 250); };
+      recapPlayer = RecapVideo.play(el.firstChild, show, { onScene: (k) => { if (!k) setTimeout(() => el.classList.add('show'), 120); }, onLine: (t) => say(t), onCue: (c) => M.sting(c), onEnd: on });
+      clearTimeout(segTimer); segTimer = setTimeout(nextSegment, show.duration * 1.5 + 10000); // (only if it never says it's done)
     } catch (e) { console.warn('recap unavailable', e); }
   }
 
