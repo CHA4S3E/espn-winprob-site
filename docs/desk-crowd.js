@@ -35,7 +35,8 @@
   }
 
   const VS = `attribute float kind, bt; attribute vec3 iPos; attribute vec4 iD, iE; attribute float iY;
-    uniform float uT, uWp, uWave, uTense, uEnergy, uLeave, uOut, uWipe, uCards, uFrom, uAct; uniform vec4 uEv; uniform vec2 uOrg, uStand, uClap, uGone;
+    uniform float uT, uWp, uWave, uTense, uEnergy, uLeave, uOut, uWipe, uCards, uFrom, uAct; uniform vec4 uEv; uniform vec2 uOrg, uStand, uClap, uGone, uWind;
+    varying vec2 vXZ;
     varying vec3 vN, vL; varying vec4 vI; varying float vK, vR, vB, vUp, vSh, vFar;
     float rnd(float n) { return fract(sin(dot(iD.yz, vec2(12.9898 + n * 3.17, 78.233 + n * 1.31))) * 43758.5453); }
     void main() {
@@ -68,17 +69,18 @@
       float hide = 0.;
       if ((kind > 1.5 && kind < 3.5) || (kind > 4.5 && kind < 6.5)) { float u = bt * 2.; vec3 ax = u < 1. ? mix(S0, E0, u) : mix(E0, H0, u - 1.), dr = normalize(mix(E0 - S0, H0 - E0, smoothstep(.8, 1.2, u)) + 1e-4), q1 = normalize(cross(dr, vec3(1., .02, .03))), q2 = cross(q1, dr); p = ax + q2 * position.x + q1 * position.z; n = normalize(q2 * normal.x + q1 * normal.z + dr * normal.y * (bt > .5 ? 1. : -1.) * .5); }
       else if (kind == 4.) { hide = step(fract(iD.y * 13.7), .6) + step(up, .3); float w = sin(t * 11. + position.y * 5.); p = H0 + vec3(position.x * .55 + w * .16 * (.6 - position.y), position.y + .2, position.x * .6 + cos(t * 11.) * .1); n = vec3(0., .3, 1.); }
-      else if (kind == 8.) { hide = step(.018, c) + step(st, .4) + uAct; float w = (position.x + .75); p = vec3(.25 + w * .95 * cos(sin(t * 1.7) * .8), 2.25 + position.y + sin(w * 4. - t * 6.) * .1 * w + .12 * sin(t * 1.7), .1 + w * .7 * sin(sin(t * 1.7) * .8) + sin(w * 5. - t * 7.) * .12 * w); n = normalize(vec3(cos(w * 5. - t * 7.) * .5, .4, 1.)); }
+      else if (kind == 8.) { hide = step(.018, c) + step(st, .4) + uAct; float w = (position.x + .75) * (1. + .25 * min(1., length(uWind) / 20.) * sin(t * 9. - position.x * 5.) * .4); p = vec3(.25 + w * .95 * cos(sin(t * 1.7) * .8), 2.25 + position.y + sin(w * 4. - t * 6.) * .1 * w + .12 * sin(t * 1.7), .1 + w * .7 * sin(sin(t * 1.7) * .8) + sin(w * 5. - t * 7.) * .12 * w); n = normalize(vec3(cos(w * 5. - t * 7.) * .5, .4, 1.)); }
       else if (kind == 11.) { hide = step(b, .84) + step(.15, max(max(up, down), max(card, max(cl, uAct)))); p = H0 + vec3(position.x, position.y + .06, position.z + .05); }
       else if (kind == 10.) { hide = step(card, .4); p = vec3(position.x, 1.98 + position.y * cos(turn * 3.), .18 + position.y * sin(turn * 3.) * .5); n = vec3(0., .35, .9); }
       if (kind == 1. || kind == 7.) { float yw = sin(t * .21 + b * 9.) * .5 * (1. - up), nd = down * .5 + (b > .62 && b < .8 ? .3 * (1. - st) : 0.); vec3 q = p - vec3(0., 1.47, 0.); q.yz = mat2(cos(nd), sin(nd), -sin(nd), cos(nd)) * q.yz; q.xz = mat2(cos(yw), -sin(yw), sin(yw), cos(yw)) * q.xz; n.xz = mat2(cos(yw), -sin(yw), sin(yw), cos(yw)) * n.xz; if (kind == 7. && bt > .5) hide = step(fract(a * 13.1), .52); p = q + vec3(0., 1.47, 0.); }
       if (kind == 9.) { hide = uAct; } else { if (kind < 4.5 || kind > 6.5) { float yy = max(0., p.y - .85); p.z += lean * yy; p.x += sway * yy * 2.; } p.y += hop; if (LOW_ > .5 && kind == 0. && p.y < .8) p.y += h; p.y -= h; p.x *= (.94 + .14 * b) * (LOW_ > .5 ? 1.16 : 1.); hide += step(.999, k2); }
       p *= (.96 + iD.y * .13) * (1. - step(.5, hide)); if (kind == 9.) p = position * 1.02;
       vec2 f = normalize(-at.xz); if (uAct > .5) f = vec2(sin(c * 6.28), cos(c * 6.28)); vec3 fw = vec3(f.x, 0., f.y), rt = vec3(f.y, 0., -f.x);
-      vec3 q = at + rt * p.x + vec3(0., p.y, 0.) + fw * p.z; vN = normalize(rt * n.x + vec3(0., n.y, 0.) + fw * n.z); vI = vec4(home, iD.yz, a); vK = kind; vB = bt; vUp = max(up, card); vSh = uAct > .5 ? 1. : mix(1., .74, smoothstep(.9, .985, iE.y)) * mix(LOW_ > .5 ? .72 : .4, LOW_ > .5 ? 1.12 : 1., smoothstep(.1, 1.15, p.y + h * .5));
+      vec3 q = at + rt * p.x + vec3(0., p.y, 0.) + fw * p.z; vN = normalize(rt * n.x + vec3(0., n.y, 0.) + fw * n.z); vXZ = q.xz; vI = vec4(home, iD.yz, a); vK = kind; vB = bt; vUp = max(up, card); vSh = uAct > .5 ? 1. : mix(1., .74, smoothstep(.9, .985, iE.y)) * mix(LOW_ > .5 ? .72 : .4, LOW_ > .5 ? 1.12 : 1., smoothstep(.1, 1.15, p.y + h * .5));
       vec4 mv = viewMatrix * vec4(q, 1.); vFar = -mv.z; gl_Position = projectionMatrix * mv; }`;
 
-  const FS = `precision highp float; uniform vec3 uA, uB, uSky, uSun, uOld, uNew; uniform float uTense, uAway, uWipe, uCards, uSnowF, uHats, uAct;
+  const FS = `precision highp float; uniform vec3 uA, uB, uSky, uSun, uOld, uNew; uniform vec4 uCs; uniform vec3 uFogC; uniform vec2 uFogN; varying vec2 vXZ; uniform float uTense, uAway, uWipe, uCards, uSnowF, uHats, uAct, uRain, uCold;
+    float chh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); } float chn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(chh(i), chh(i + vec2(1, 0)), f.x), mix(chh(i + vec2(0, 1)), chh(i + vec2(1, 1)), f.x), f.y); }
     varying vec3 vN, vL; varying vec4 vI; varying float vK, vR, vB, vUp, vSh, vFar;
     float bit(float d, vec2 q) { // a block digit, three by five
       if (q.x < 0. || q.y < 0. || q.x >= 3. || q.y >= 5.) return 0.; int m[10] = int[10](31599, 29850, 29671, 31207, 18925, 31183, 31695, 9511, 31727, 31215); int k = int(floor(q.x)) + 3 * (4 - int(floor(q.y))); return float((m[int(d)] >> k) & 1); }
@@ -88,7 +90,7 @@
       if (LOW_ > .5) w = mix(w, team, .35); vec3 plain = c < .3 ? vec3(.17, .19, .24) : c < .55 ? vec3(.42, .44, .48) : c < .75 ? vec3(.3, .22, .16) : vec3(.55, .5, .42); float kit = b < .62 ? 0. : b < .77 ? 1. : b < .89 ? 2. : 3.; if (uAway < .5 && kit > 1.5 && c > .5) kit = 1.;
       vec3 shirt = kit < .5 ? team * (.86 + .3 * c) : kit < 1.5 ? w : kit < 2.5 ? dk : plain, trim = kit < .5 ? w : kit < 1.5 ? team : kit < 2.5 ? team : plain * .7;
       float sk = fract(vI.y * 11.3 + vI.z); vec3 skin = sk < .5 ? mix(vec3(.92, .7, .56), vec3(.8, .55, .4), sk * 2.) : mix(vec3(.62, .4, .27), vec3(.27, .16, .11), sk * 2. - 1.), hair = c < .4 ? vec3(.07, .05, .045) : c < .68 ? vec3(.22, .13, .075) : c < .84 ? vec3(.55, .38, .17) : vec3(.5, .49, .48);
-      float cold = max(step(.05, uSnowF), step(.5, uHats) * step(uHats, 1.5)), coat = step(.45, fract(vI.y * 5.9)) * cold; vec3 col = shirt; float gloss = 0.;
+      float cold = max(max(step(.05, uSnowF), step(fract(vI.z * 13.7), uCold)), step(.5, uHats) * step(uHats, 1.5)), coat = step(.45, fract(vI.y * 5.9)) * cold, wetC = uRain * step(fract(vI.z * 63.), .35 + .4 * uRain) * step(uAct, .5); vec3 col = shirt; float gloss = 0.;
       if (vK < .5) { col = mix(col, shirt * .72, coat * step(abs(vL.x), .018) * step(0., vL.z)); if (vL.y > 1.41) col = coat > .5 ? trim : skin; else if (kit < 2.5 && coat < .5 && far < 1.) { vec2 q = (vL.xy - vec2(-.115, 1.0)) / vec2(.0329, .041); float d1 = floor(a * 9.) + 1., d2 = floor(fract(a * 37.) * 10.), hit = max(bit(d1, q), bit(d2, q - vec2(4., 0.))) * step(.02, abs(vL.z)); if (vL.z < 0.) hit = 0.; col = mix(col, trim, hit * (1. - far) * .92); col = mix(col, trim, step(1.365, vL.y) * .8); } if (vL.y < .8) col = c < .6 ? vec3(.1, .13, .22) : vec3(.2, .19, .18); }
       else if (vK < 1.5) { vec3 e = normalize((vL - vec3(0., 1.585, .012)) / vec3(.108, .135, .12)); col = skin; if (LOW_ > .5) col = e.y > .3 || e.z < -.15 ? (fract(c * 9.) > .52 ? (fract(c * 23.) > .5 ? team * .85 : dk) : hair) : skin; else if (e.z > .3) { float ey = smoothstep(.13, .09, length((vec2(abs(e.x), e.y) - vec2(.36, .12)) * vec2(1., .9))), mo = smoothstep(1., .75, length((e.xy - vec2(0., -.46)) / vec2(.26, .05 + .2 * vUp))); col = mix(col, vec3(.05, .035, .03), max(ey, mo * .8) * (1. - far)); col *= 1. - .1 * smoothstep(.12, 0., abs(e.x)) * step(-.25, e.y) * step(e.y, .1); if (fract(vI.z * 91.) > .9) col = mix(col, team, smoothstep(.3, .24, abs(e.y + .12)) * step(.25, abs(e.x)) * .85); } }
       else if (vK < 3.5) { float cut = coat > .5 || (kit > 2.5 && c > .4) ? .9 : .3; col = vB < cut ? shirt : skin; if (vB > cut - .05 && vB < cut) col = trim; if (cold > .5 && vB > .9 && a > .4) col = dk; }
@@ -100,9 +102,10 @@
       if (vK > 10.5) col = vL.y > .055 ? w : fract(vI.y * 19.) > .5 ? vec3(.75, .08, .07) : team;
       else if (vK > 9.5) col = mix(uNew, uOld, step(uWipe, vR)) * (.9 + .2 * c);
       else if (LOW_ > .5) col = mix(col, mix(uNew, uOld, step(uWipe, vR)) * (.86 + .28 * c), step(.5, uCards) * step(1., vL.y) * .85);
+      if (wetC > .2 && (vK < .5 || (vK > 1.5 && vK < 3.5) || (vK > 6.5 && vK < 7.5) || (vK > .5 && vK < 1.5 && normalize((vL - vec3(0., 1.585, .012)) / vec3(.108, .135, .12)).z < .15))) { float pk = fract(vI.y * 23.); vec3 pc = pk < .4 ? mix(w, team, .12) : pk < .75 ? team * .92 : mix(dk, team, .3); if (vK < .5 && vL.y < .8) pc = col; col = mix(col, pc * (.93 + .07 * sin(vL.x * 26. + vL.y * 7. + a * 9.)), pk < .4 ? .6 : .92); gloss = .4; } /* (ponchos) */
       if (vN.y > .45 && vK != 9.) col = mix(col, vec3(.9, .93, .97), uSnowF * step(.35, fract(vI.z * 31.)) * .8);
       vec3 N = gl_FrontFacing ? normalize(vN) : -normalize(vN); float l = .5 + .5 * N.y, sun = max(0., dot(N, normalize(vec3(.35, .8, .45))));
-      if (LOW_ > .5 && uCards < .5 && vK < 3.5) col = mix(col, team * (.9 + .25 * c), .22); vec3 o = col * (uSky * (.42 + .62 * l) + uSun * (.3 + sun * .95)) * vSh * (1. - uTense * .55) + gloss * sun * sun * .06; gl_FragColor = vec4(o, 1.);
+      if (LOW_ > .5 && uCards < .5 && vK < 3.5) col = mix(col, team * (.9 + .25 * c), .22); vec3 o = col * (uSky * (.42 + .62 * l) + uSun * (.3 + sun * .95)) * vSh * (1. - uTense * .55) + gloss * sun * sun * .06; if (uCs.z > .002 && uAct < .5) { vec2 cp = vXZ * .0105 + uCs.xy; o *= 1. - uCs.z * smoothstep(uCs.w, uCs.w + .2, chn(cp) * .68 + chn(cp * 2.7 + 5.) * .32); } o = mix(o, uFogC, smoothstep(uFogN.x, uFogN.y, vFar)); gl_FragColor = vec4(o, 1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`;
