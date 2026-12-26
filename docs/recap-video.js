@@ -188,7 +188,7 @@
     function tag(x, label, ms) {
       const u = out((ms - 120) / 520); if (u <= 0) return; label = pro ? label.toUpperCase() : label; x.save(); x.font = font('head', 50); const w = x.measureText(label).width + 84; x.beginPath(); x.rect(0, 0, 70 + (w + 60) * u, 200); x.clip(); const g = x.createLinearGradient(70, 0, 70 + w, 0); g.addColorStop(0, K.a); g.addColorStop(1, K.b); x.fillStyle = g; x.beginPath();
       if (pro) { x.moveTo(70, 58); x.lineTo(70 + w + 20, 58); x.lineTo(70 + w - 2, 136); x.lineTo(70, 136); x.closePath(); } else x.roundRect(70, 58, w, 78, 26); x.fill(); text(x, label, 70 + 36, 99, 50, { base: 'middle', c: pro ? '#fff' : '#fff' }); x.restore();
-      text(x, `${S.o.name}  ·  Week ${S.o.week}`, W - 70, 99, 30, { f: 'body', al: 'right', base: 'middle', a: u, c: 'rgba(255,255,255,.88)' });
+      text(x, `${S.o.name}  ·  ${S.sub || 'Week ' + S.o.week}`, W - 70, 99, 30, { f: 'body', al: 'right', base: 'middle', a: u, c: 'rgba(255,255,255,.88)' });
     }
     return { K, pro, N, C, Ct, raw, font, text, rise, logo, face, panel, scrim, dim, tag };
   }
@@ -321,7 +321,7 @@
   function wipe(x, show, u) { // u 0..1 closing, 1..2 opening
     if (u <= 0 || u >= 2) return; const K = LOOK[show.o.studio] || LOOK.pro, sk = K.skew * 5, span = W + sk * 2 + 260, a = u <= 1 ? 0 : inOut(u - 1), b = u >= 1 ? 1 : inOut(u), L = -sk - 130 + a * span, R = -sk - 130 + b * span, slab = (l, r, c) => { if (r <= l) return; x.fillStyle = c; x.beginPath(); x.moveTo(l + sk, 0); x.lineTo(r + sk, 0); x.lineTo(r - sk, H); x.lineTo(l - sk, H); x.closePath(); x.fill(); };
     const g = x.createLinearGradient(0, 0, W, 0); g.addColorStop(0, K.a); g.addColorStop(1, K.b); slab(L - 90 * (u > 1 ? 1 : 0), R + 90 * (u < 1 ? 1 : 0), g); const g2 = x.createLinearGradient(0, 0, W, H); g2.addColorStop(0, K.bg[0]); g2.addColorStop(1, K.bg[1]); slab(L, R, g2);
-    x.save(); x.beginPath(); x.moveTo(L + sk, 0); x.lineTo(R + sk, 0); x.lineTo(R - sk, H); x.lineTo(L - sk, H); x.closePath(); x.clip(); const k = show.scenes.kit; k.text(x, k.pro ? show.o.name.toUpperCase() : show.o.name, W / 2, H / 2 + 20, 110, { al: 'center', max: 1500 }); k.text(x, `Week ${show.o.week}`, W / 2, H / 2 + 84, 40, { f: 'body', al: 'center' }); x.restore();
+    x.save(); x.beginPath(); x.moveTo(L + sk, 0); x.lineTo(R + sk, 0); x.lineTo(R - sk, H); x.lineTo(L - sk, H); x.closePath(); x.clip(); const k = show.scenes.kit; k.text(x, k.pro ? show.o.name.toUpperCase() : show.o.name, W / 2, H / 2 + 20, 110, { al: 'center', max: 1500 }); k.text(x, show.sub || `Week ${show.o.week}`, W / 2, H / 2 + 84, 40, { f: 'body', al: 'center' }); x.restore();
   }
 
   // The film's own clock. step(d, ms) draws the next frame, d seconds on; it waits (behind a wipe) while a stadium is made
@@ -358,7 +358,7 @@
     thanksgiving: { pro: ['long-table'], casual: ['simple-gifts'] }, halloween: { pro: ['mountain-king'], casual: ['cobweb-waltz'] },
     any: { pro: ['sunday-kickoff', 'front-page', 'two-minute-drill', 'gameday-parade', 'blue-chip'], casual: ['front-porch', 'cornhole-champs', 'lemonade-stand', 'whistle-past', 'porch-swing-waltz'] },
   };
-  const songFor = (show) => { if (show.champion) return 'confetti'; const set = TUNES[(show.holiday || {}).kind] || TUNES.any, L = set[show.o.studio === 'casual' ? 'casual' : 'pro']; return L[show.o.week % L.length]; };
+  const songFor = (show) => { if (show.song) return show.song; if (show.champion) return 'confetti'; const set = TUNES[(show.holiday || {}).kind] || TUNES.any, L = set[show.o.studio === 'casual' ? 'casual' : 'pro']; return L[show.o.week % L.length]; };
   // the sound, mixed ahead of time: a song from the desk's songbook, dipped under each sting
   async function mix(show, cues, sec) {
     if (!window.DeskMusic || !DeskMusic._render) return null; if (!window.DeskSynth) await script('desk-synth.js?v=2'); const song = await DeskMusic._render({ song: songFor(show), seconds: Math.ceil(sec), energy: 0.7 }), names = [...new Set(cues.map((c) => c.n))], fx = {};
@@ -385,14 +385,16 @@
     const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 9e6 }), chunks = []; rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); }; const done = new Promise((r) => { rec.onstop = r; }); rec.start(1000);
     await new Promise((r) => { play(cv, show, { ...o, onCue: (c) => { if (M && M.running) M.sting(c); }, onTime: (a, b) => o.onProgress && o.onProgress(a / b, `Recording as it plays: ${Math.round((b - a) / 1000)} seconds left`), onEnd: r }); }); await new Promise((r) => setTimeout(r, 300)); rec.stop(); await done; if (mine) M.stop(); return give(show, new Blob(chunks, { type: mime.split(';')[0] }), mime.startsWith('video/mp4') ? 'mp4' : 'webm', o);
   }
-  function give(show, blob, ext, o) { const name = `${show.o.name.replace(/[^\w]+/g, '-')}-week-${show.o.week}-recap.${ext}`; if (!o.keep) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 8000); } return { blob, name }; }
+  function give(show, blob, ext, o) { const name = `${show.o.name.replace(/[^\w]+/g, '-')}-${show.file || `week-${show.o.week}-recap`}.${ext}`; if (!o.keep) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 8000); } return { blob, name }; }
 
   // ================================================================ from other pages: the player page, over this one
-  const url = (o) => `recap.html?league=${encodeURIComponent(o.leagueId)}&year=${o.year}&week=${o.week}`;
+  const url = (o) => `recap.html?league=${encodeURIComponent(o.leagueId)}&year=${o.year}${o.film ? `&show=${o.film}` : `&week=${o.week}`}`;
   function openModal(sb, o) {
-    const old = document.getElementById('rvModal'); if (old) old.remove(); const el = document.createElement('div'); el.id = 'rvModal'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Weekly recap'); el.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#000'; const f = document.createElement('iframe'); f.src = url(o) + '&in=1'; f.title = 'Weekly recap'; f.allow = 'autoplay; fullscreen'; f.style.cssText = 'width:100%;height:100%;border:0;display:block'; el.appendChild(f); document.body.appendChild(el); const was = document.body.style.overflow; document.body.style.overflow = 'hidden';
+    const old = document.getElementById('rvModal'); if (old) old.remove(); const el = document.createElement('div'); el.id = 'rvModal'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', o.film ? 'Season film' : 'Weekly recap'); el.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#000'; const f = document.createElement('iframe'); f.src = url(o) + '&in=1'; f.title = o.film ? 'Season film' : 'Weekly recap'; f.allow = 'autoplay; fullscreen'; f.style.cssText = 'width:100%;height:100%;border:0;display:block'; el.appendChild(f); document.body.appendChild(el); const was = document.body.style.overflow; document.body.style.overflow = 'hidden';
     const shut = () => { removeEventListener('message', msg); removeEventListener('keydown', key); el.remove(); document.body.style.overflow = was; }, msg = (e) => { if (e.source === f.contentWindow && e.data === 'recap-close') shut(); }, key = (e) => { if (e.key === 'Escape') shut(); }; addEventListener('message', msg); addEventListener('keydown', key); f.onload = () => f.focus();
   }
 
-  window.RecapVideo = { songFor, build, play, save, openModal, url, _reel: reel, _stage: stageOf, _mix: mix };
+  // (season-film.js makes its films with the same kit)
+  const lib = { W, H, LOOK, TD, kit, fetchAll, optional, loadImage, photoOf, by, lineOf, turnsOf, clamp, lerp, out, inOut, fmt, pct, rgba, lastName, clock };
+  window.RecapVideo = { lib, songFor, build, play, save, openModal, url, _reel: reel, _stage: stageOf, _mix: mix };
 })();

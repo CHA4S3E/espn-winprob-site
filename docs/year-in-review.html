@@ -97,6 +97,8 @@
 
   .award-grid { display: flex; flex-direction: column; gap: 14px; margin-bottom: 10px; }
   .award-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 18px 20px; position: relative; overflow: hidden; }
+.films { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin: 0 0 28px; } .films[hidden] { display: none; }
+  .films button { font: inherit; font-weight: 700; color: #fff; background: linear-gradient(100deg, #0a4bd6, #0077c8); border: 0; border-radius: 999px; min-height: 48px; padding: 0 24px; cursor: pointer; } .films button:focus-visible { outline: 3px solid #2fd6ff; outline-offset: 2px; }
   .award-card::before { content: ""; position: absolute; top: 0; left: 0; width: 4px; height: 100%; background: var(--accent-color, var(--border)); }
   .award-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
   .award-headline { font-family: var(--font-display); font-weight: 400; font-size: 19px; margin-bottom: 4px; }
@@ -158,6 +160,7 @@
 
   <div class="page">
     <div id="liteNote" style="display:none"></div>
+    <div id="films" class="films" hidden><button type="button" data-film="champion">The champion’s film</button><button type="button" data-film="season">Season in review</button><button type="button" data-film="awards">Awards night</button></div>
     <div id="podium"></div>
     <div class="award-grid" id="peoplesChampionAward"></div>
 
@@ -213,8 +216,9 @@
 </div>
 
 <script src="config.js"></script>
+<script src="recap-video.js?v=10"></script>
 <script src="page-state.js?v=1"></script>
 <script src="year-cinema.js?v=3"></script>
-<script src="year-in-review.js?v=8"></script>
+<script src="year-in-review.js?v=9"></script>
 </body>
 </html>
