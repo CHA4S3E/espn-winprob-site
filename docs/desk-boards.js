@@ -6,6 +6,8 @@
 //   S.screen, S.ribbon                     the boards' material; the ribbon, ready to add
 //   S.frame(kit, color, night)             what a board stands in, for that stadium
 //   S.set({ m, ca, cb, split, ad, wx })    what there is to show. m: the matchup, m.info: { tag, stars, others } or nothing
+//     house, race     bowl season: every team in the stands ({ name, color, n players, pts here, from, w: its block }) and the
+//                     season's race. The board lists them, and the ribbon holds still, each team's piece over its own fans
 //   S.moment({ kind, side, dur })          td | lead | final, for one side (1 home, 0 visitors)
 //   S.tick(d, now, still), S.holding()     holding: the board is busy, no live picture on it just now
 (function () {
@@ -18,7 +20,7 @@
     const cvs = (w, h, k) => { const c = document.createElement('canvas'); c.width = w * k; c.height = h * k; c.getContext('2d').setTransform(k, 0, 0, k, 0, 0); return c; };
     const tex = (c, wrap) => { const t = keep(new THREE.CanvasTexture(c)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; if (wrap) t.wrapS = THREE.RepeatWrapping; return t; };
     const bd = [0, 1].map(() => cvs(BW, BH, 2)), bT = bd.map((c) => tex(c)), rb = [0, 1].map(() => cvs(RW, RH, 1)), rT = rb.map((c) => tex(c, true)), cap = cvs(BW, 112, 2), capT = tex(cap); o.feed.cap.value = capT;
-    const U = { bB: { value: bT[1] }, bK: { value: 0 }, bA: { value: new THREE.Color('#fff') }, bS: { value: -1 }, rB: { value: rT[1] }, rK: { value: 0 }, rO: { value: 0 } };
+    const U = { bB: { value: bT[1] }, bK: { value: 0 }, bA: { value: new THREE.Color('#fff') }, bS: { value: -1 }, rB: { value: rT[1] }, rK: { value: 0 }, rO: { value: 0 }, rM: { value: 0 }, rH: { value: null } };
 
     // ---- the glass: two pages with a wipe between them, the live picture over both, and the lamps themselves from close by
     const LED = 'float led(vec2 uv, vec2 n) { vec2 g = fract(uv * n) - .5; return 1.07 - .62 * dot(g, g) * smoothstep(.55, .12, fwidth(uv.y) * n.y); }\n';
@@ -26,8 +28,10 @@
       vec2 q = vMapUv; float e = bK * 1.34 - (q.x * .82 + q.y * .18), w = smoothstep(0., .1, e); vec3 col = mix(texture2D(map, q).rgb, texture2D(bB, q).rgb, w); col += bA * .55 * smoothstep(0., .05, e) * smoothstep(.13, .05, e) * step(.001, bK) * step(bK, .999);
       if (fdK > .001) { vec3 f = q.y < .2545 ? texture2D(fdC, vec2(q.x, q.y / .2545)).rgb : min(texture2D(fdF, q).rgb, vec3(1.6)) * 1.12; col = mix(col, f, fdK); }
       float sh = (q.x + q.y * .35) - bS; col *= 1. + .16 * exp(-sh * sh * 60.); diffuseColor.rgb = col * led(q, vec2(512., 220.));`); };
-    const ribM = keep(new THREE.MeshBasicMaterial({ map: rT[0], side: THREE.DoubleSide, toneMapped: false })); ribM.onBeforeCompile = (s) => { Object.assign(s.uniforms, { rB: U.rB, rK: U.rK, rO: U.rO }); s.fragmentShader = 'uniform float rK, rO; uniform sampler2D rB;\n' + LED + s.fragmentShader.replace('#include <map_fragment>', `
-      vec2 q = vec2(vMapUv.x + rO, vMapUv.y); diffuseColor.rgb = mix(texture2D(map, q).rgb, texture2D(rB, q).rgb, rK) * led(q, vec2(1680., 32.));`); };
+    const ribM = keep(new THREE.MeshBasicMaterial({ map: rT[0], side: THREE.DoubleSide, toneMapped: false })); ribM.onBeforeCompile = (s) => { Object.assign(s.uniforms, { rB: U.rB, rK: U.rK, rO: U.rO, rM: U.rM, rH: U.rH }); s.fragmentShader = 'uniform float rK, rO, rM; uniform sampler2D rB, rH;\n' + LED + s.fragmentShader.replace('#include <map_fragment>', `
+      vec2 q = vec2(vMapUv.x + rO, vMapUv.y); diffuseColor.rgb = mix(texture2D(map, q).rgb, texture2D(rB, q).rgb, rK);
+      if (rM > .001) { vec2 u = vMapUv, k = vec2(1., 1. / 3.); float n = min(2., floor(u.x)); diffuseColor.rgb = mix(diffuseColor.rgb, textureGrad(rH, vec2(u.x - n, (2. - n + clamp(u.y, .03, .97)) / 3.), dFdx(u) * k, dFdy(u) * k).rgb, rM); }
+      diffuseColor.rgb *= led(vec2(vMapUv.x + rO * (1. - rM), vMapUv.y), vec2(1680., 32.));`); };
     // the ribbon, measured along its length: the deck is an oval, and by angle the lettering came out squeezed at the ends
     const N = 288, y0 = 0.1875 * R, y1 = 0.2165 * R, rr = 0.8462 * R, pt = (i) => [Math.cos(i / N * TAU) * rr, Math.sin(i / N * TAU) * rr * OV], S = [0]; for (let i = 1; i <= N; i++) { const a = pt(i - 1), b = pt(i); S.push(S[i - 1] + Math.hypot(a[0] - b[0], a[1] - b[1])); }
     const REP = 3, len = S[N] / REP, pos = [], uv = [], ix = []; for (let i = 0; i <= N; i++) { const [x, z] = pt(i); pos.push(x, y0, z, x, y1, z); uv.push(S[i] / S[N] * REP, 0, S[i] / S[N] * REP, 1); if (i) { const q = i * 2; ix.push(q - 2, q - 1, q, q, q - 1, q + 1); } }
@@ -39,6 +43,8 @@
     const short = (t) => (EZ ? up(EZ.look(t).name) : nick(t)); // (what's painted in its end zone)
     const rim = (t) => (EZ ? EZ.look(t).rim : '#ffffff'), word = (x, t, s, X, Y, w, h) => { if (!EZ) return say(x, s, X, Y, h * 1.4, w, 'center', '#fff', 0.14); x.save(); x.translate(X, Y); EZ.word(x, t, s, w, h); x.restore(); };
     const art = (x, t, X, Y, L, D) => { if (!EZ) { x.fillStyle = t.color || '#334'; x.fillRect(X - L / 2, Y - D / 2, L, D); return; } x.save(); x.translate(X, Y); EZ.art(x, t, L, D); x.restore(); };
+    // where a point of the way round (0..1, as the seats are counted) comes on the ribbon, in its pixels
+    const along = (a) => { const u = ((a % 1) + 1) % 1 * N, i = Math.floor(u); return (S[i] + (S[Math.min(N, i + 1)] - S[i]) * (u - i)) / S[N] * REP * RW; };
     const mark = (x, t, X, Y, s) => { if (!t.im) return false; if (EZ) x.drawImage(EZ.mark(t.im, EZ.look(t).edge), X - s / 2, Y - s / 2, s, s); else { const k = s / Math.max(t.im.width, t.im.height); x.drawImage(t.im, X - t.im.width * k / 2, Y - t.im.height * k / 2, t.im.width * k, t.im.height * k); } return true; };
     const shade = (x, X, Y, w, h, a, b) => { const g = x.createLinearGradient(0, Y, 0, Y + h); g.addColorStop(0, `rgba(4,6,12,${a})`); g.addColorStop(1, `rgba(4,6,12,${b})`); x.fillStyle = g; x.fillRect(X, Y, w, h); };
     const LEAN = 26, half = (x, i, h) => { x.beginPath(); if (i) { x.moveTo(BW / 2 + LEAN, 0); x.lineTo(BW, 0); x.lineTo(BW, h); x.lineTo(BW / 2 - LEAN, h); } else { x.moveTo(0, 0); x.lineTo(BW / 2 + LEAN, 0); x.lineTo(BW / 2 - LEAN, h); x.lineTo(0, h); } x.closePath(); };
@@ -81,6 +87,18 @@
       const L = st.info.others.slice(0, 5), t = st.m.home, y0 = 88, two = !!st.m.away, end = two ? 356 : BH, rh = Math.min(104, (end - y0 - 6) / L.length); art(x, t, BW / 2, end / 2, end * 5.33, end); shade(x, 0, 0, BW, end, 0.62, 0.86); x.fillStyle = st.ca; x.fillRect(0, 0, BW, 76); shade(x, 0, 0, BW, 76, 0, 0.35); x.fillStyle = '#fff'; x.fillRect(0, 76, BW, 5); say(x, 'AROUND THE LEAGUE', BW / 2, 38, 60, BW - 60, 'center', '#fff', 0.1);
       const oy = y0 + (end - y0 - rh * L.length) / 2; L.forEach((g, k) => { const y = oy + k * rh, h = rh - 8; [g.a, g.b].forEach((q, i) => { const X = i ? BW / 2 + 5 : 22, w = BW / 2 - 27; x.fillStyle = q.color; x.fillRect(X, y, w, h); shade(x, X, y, w, h, 0.12, 0.5); const low = g.done && q.s < (i ? g.a : g.b).s; if (low) { x.fillStyle = 'rgba(4,6,12,.55)'; x.fillRect(X, y, w, h); } const p = Math.min(66, h * 0.72), s = f1(q.s); x.font = HEAD(p); const sw = x.measureText(s).width; say(x, nick(q), i ? X + w - 16 : X + 16, y + h / 2, p * 0.84, w - sw - 60, i ? 'right' : 'left', low ? '#c3c8d4' : '#fff', 0.1); say(x, s, i ? X + 16 : X + w - 16, y + h / 2, p, 170, i ? 'left' : 'right', low ? '#c3c8d4' : '#fff', 0.1); }); }); if (two) foot(x, 356);
     }
+    // bowl season: everyone in the building, biggest following first, with what their players have here; and the season's race
+    const many = (n) => `${n} PLAYER${n === 1 ? '' : 'S'}`;
+    function listPage(x, head, rows, cells) {
+      const two = rows.length > 5, L = rows.slice(0, two ? 12 : 5), per = two ? Math.ceil(L.length / 2) : L.length, y0 = 86, rh = Math.min(two ? 100 : L.length < 4 ? 124 : 78, (BH - y0 - 6) / per), w = two ? BW / 2 - 21 : BW - 32; art(x, st.m.home, BW / 2, BH / 2, BH * 5.33, BH); shade(x, 0, 0, BW, BH, 0.66, 0.88); x.fillStyle = st.ca; x.fillRect(0, 0, BW, 74); shade(x, 0, 0, BW, 74, 0, 0.4); x.fillStyle = '#ffd76a'; x.fillRect(0, 74, BW, 5); say(x, head, BW / 2, 38, 60, BW - 60, 'center', '#fff', 0.1);
+      const oy = y0 + (BH - y0 - rh * per) / 2; L.forEach((q, k) => { const X = two && k >= per ? BW / 2 + 5 : 16, y = oy + (k % per) * rh, h = rh - 7, [big, small] = cells(q, k), p = Math.min(L.length < 4 ? 80 : 60, h * 0.78); x.save(); x.beginPath(); x.rect(X, y, w, h); x.clip(); x.fillStyle = q.lit || q.color; x.fillRect(X, y, w, h); shade(x, X, y, w, h, 0.1, 0.52); mark(x, q, X + h * 0.62, y + h / 2, h * 1.02); x.restore();
+        x.font = HEAD(p); const bw = x.measureText(big).width, sp = p * (two ? 0.5 : 0.6); x.font = HEAD(sp); const sw = small ? x.measureText(small).width + 14 : 0; say(x, big, X + w - 14, y + h / 2, p, 300, 'right', '#fff', 0.1); if (small) say(x, small, X + w - 14 - bw - 12, y + h / 2, sp, 300, 'right', '#ffe08a', 0.12); say(x, two ? short(q) : nick(q), X + h * 1.26, y + h / 2, p * 0.86, w - h * 1.26 - bw - sw - 30, 'left', '#fff', 0.1); });
+    }
+    const begun = () => !!st.m.bowl.started;
+    const housePage = (x) => listPage(x, up(st.m.bowl.name), st.house.slice().sort((a, b) => (begun() ? b.pts - a.pts : 0) || b.n - a.n), (q) => (begun() ? [f1(q.pts), many(q.n)] : [many(q.n)]));
+    const racePage = (x) => listPage(x, 'BOWL SEASON POINTS', st.race.slice(0, 5), (q, k) => [f1(q.tot), `#${k + 1}`]);
+    // (under the live picture: the four best here, or the four biggest followings)
+    function houseFoot(x, y) { const h = BH - y, L = st.house.slice().sort((a, b) => (begun() ? b.pts - a.pts : 0) || b.n - a.n).slice(0, 4), w = BW / L.length; L.forEach((q, i) => { x.fillStyle = q.lit || q.color; x.fillRect(i * w, y, w, h); shade(x, i * w, y, w, h, 0.05, 0.5); mark(x, q, i * w + 12 + h * 0.45, y + h / 2, h * 0.9); say(x, begun() ? f1(q.pts) : many(q.n), i * w + 22 + h * 0.9 + (w - h * 0.9 - 34) / 2, y + h / 2 + 2, 66, w - h * 0.9 - 40, 'center', '#fff', 0.1); if (i) { x.fillStyle = '#04060c'; x.fillRect(i * w - 3, y, 6, h); } }); x.fillStyle = '#04060c'; x.fillRect(0, y, BW, 5); }
     function teamPage(x) { const t = st.m.home; art(x, t, BW / 2, BH / 2, BH * 5.33, BH); shade(x, 0, 0, BW, BH, 0.2, 0.72); const L = mark(x, t, BW / 2, 180, 258); word(x, t, nick(t), BW / 2, L ? 372 : 220, 900, L ? 78 : 130); if (st.wx && st.wx.words) chip(x, up(`${st.wx.town}  ${st.wx.words}`), BW / 2, 24, 30); }
     const burst = (x, w, h, c, n = 28) => { x.save(); x.fillStyle = c; x.globalAlpha = 0.2; for (let i = 0; i < n; i += 2) { x.beginPath(); x.moveTo(w / 2, h / 2); x.arc(w / 2, h / 2, w, i / n * TAU, (i + 1) / n * TAU); x.fill(); } x.restore(); };
     const LINES = { td: () => 'TOUCHDOWN', lead: () => 'NEW LEADER', final: () => 'WINNER' };
@@ -90,8 +108,8 @@
       x.fillStyle = 'rgba(4,6,12,.86)'; x.fillRect(0, 372, BW, 68); const own2 = mo.side ? m.hs : m.as, their = mo.side ? m.as : m.hs; say(x, mo.kind === 'td' || own2 == null || (m.bowl && m.bowl.big) ? nick(t) : `${f1(own2)}  TO  ${f1(their)}`, BW / 2, 407, 58, BW - 60);
     }
     function adPage(x) { const [a, b] = st.ad.c, s = up(st.ad.brand); x.fillStyle = a; x.fillRect(0, 0, BW, BH); burst(x, BW, BH, b); say(x, s, BW / 2, 180, 170, BW - 90, 'center', '#fff', 0.1); x.fillStyle = 'rgba(5,7,13,.78)'; x.fillRect(0, BH - 104, BW, 104); say(x, st.ad.tag, BW / 2, BH - 52, 54, BW - 80); }
-    const PAGES = { score: scorePage, stars: starsPage, others: othersPage, team: teamPage, moment: momentPage, ad: adPage };
-    const order = () => { const m = st.m, L = []; if (!m.away) { L.push('team'); if (st.info.others.length) L.push('others'); return L; } L.push('score'); if (st.info.stars.some(Boolean) && !(m.bowl && m.bowl.big)) L.push('stars'); if (st.info.others.length) { if (L.length > 1) L.push('score'); L.push('others'); } return L; };
+    const PAGES = { score: scorePage, stars: starsPage, others: othersPage, team: teamPage, house: housePage, race: racePage, moment: momentPage, ad: adPage };
+    const order = () => { const m = st.m, L = []; if (st.house) return st.race.length > 1 ? ['house', 'race'] : ['house']; if (!m.away) { L.push('team'); if (st.info.others.length) L.push('others'); return L; } L.push('score'); if (st.info.stars.some(Boolean) && !(m.bowl && m.bowl.big)) L.push('stars'); if (st.info.others.length) { if (L.length > 1) L.push('score'); L.push('others'); } return L; };
     const paint = (i) => { const x = bd[i].getContext('2d'); x.save(); x.fillStyle = '#04060c'; x.fillRect(0, 0, BW, BH); PAGES[st.ad ? 'ad' : mo ? 'moment' : page](x); x.restore(); bT[i].needsUpdate = true; };
     const show = (p, quick) => { if (p) page = p; cur ^= 1; paint(cur); if (quick) U.bK.value = cur; };
 
@@ -113,18 +131,31 @@
       const gap = (RW - items.reduce((q, z) => q + z[0], 0)) / items.length, bar = mo ? col(mo.side ? 0 : 1) : st.ad ? st.ad.c[1] : st.ca; let X = 0; for (const [w, fn] of items) { x.save(); fn(X); x.restore(); X += w; x.save(); x.beginPath(); x.rect(X, 0, gap, RH); x.clip(); x.fillStyle = '#04060c'; x.fillRect(X, 0, gap, RH); x.fillStyle = bar; const nb = Math.max(1, Math.round(gap / 44)), s = gap / nb; for (let k = 0; k < nb; k++) { const a = X + k * s + s * 0.2; x.beginPath(); x.moveTo(a, RH); x.lineTo(a + s * 0.36, RH); x.lineTo(a + s * 0.62, 0); x.lineTo(a + s * 0.26, 0); x.fill(); } x.restore(); X += gap; }
       const e = mo ? rim(side(mo.side ? 0 : 1)) : rim(m.home); x.fillStyle = '#04060c'; x.fillRect(0, 0, RW, 7); x.fillRect(0, RH - 7, RW, 7); x.fillStyle = e; x.fillRect(0, 0, RW, 4); x.fillRect(0, RH - 4, RW, 4); rT[i].needsUpdate = true;
     }
+    // ...and in bowl season, the whole way round at once: each team's piece above its own block. Three lengths, one under another.
+    let hC = null, hT = null, hkey = '';
+    function holdRibbon() {
+      if (!hC) { hC = cvs(RW, RH * REP, 1); hT = tex(hC, true); U.rH.value = hT; } const x = hC.getContext('2d'), all = RW * REP; x.fillStyle = '#04060c'; x.fillRect(0, 0, RW, RH * REP);
+      const tw = (s, p) => { x.font = HEAD(p); return x.measureText(s).width; }, on = (X, w, fn) => { for (let q = 0; q < REP; q++) for (const d of [0, all]) { const a = X - q * RW - d; if (a > RW || a + w < 0) continue; x.save(); x.translate(0, q * RH); x.beginPath(); x.rect(0, 0, RW, RH); x.clip(); x.translate(a, 0); x.beginPath(); x.rect(0, 0, w, RH); x.clip(); fn(w); x.restore(); } };
+      for (const q of st.house) { const X = along(q.from); let w = along(q.from + q.w) - X; if (w <= 0) w += all; const E = RH * 5.33;
+        on(X, w, (W) => { for (let a = W / 2 % E - E; a < W + E; a += E) art(x, q, a, RH / 2, E, RH); shade(x, 0, 0, W, RH, 0.32, 0.6); x.save(); x.globalAlpha = 0.4; x.fillStyle = q.lit || q.color; x.fillRect(0, 0, W, RH); x.restore();
+          const big = begun() ? f1(q.pts) : many(q.n), sm = begun() ? many(q.n) : '', nm = short(q), p = 96, nw = Math.min(560, tw(nm, 100)), bw = tw(big, p), sw = sm ? tw(sm, 60) + 30 : 0, L = q.im ? 134 : 0, full = L + nw + 44 + bw + sw, room = W - 70, k = Math.min(1, room / full), fits = Math.max(1, Math.floor(room / (full + 150))), step = room / fits;
+          for (let i = 0; i < fits; i++) { x.save(); x.translate(35 + step * (i + 0.5), RH / 2); x.scale(k, k); let a = -full / 2; if (L) mark(x, q, a + 58, 0, 116); a += L; word(x, q, nm, a + nw / 2, 2, nw, 66); a += nw + 44; say(x, big, a, 0, p, 900, 'left', '#fff', 0.1); if (sm) say(x, sm, a + bw + 30, 3, 60, 900, 'left', '#ffe08a', 0.12); x.restore(); }
+          x.fillStyle = '#04060c'; x.fillRect(0, 0, 10, RH); x.fillRect(W - 10, 0, 10, RH); x.fillRect(0, 0, W, 8); x.fillRect(0, RH - 8, W, 8); x.fillStyle = rim(q); x.fillRect(10, 0, W - 20, 5); x.fillRect(10, RH - 5, W - 20, 5); }); }
+      hT.needsUpdate = true;
+    }
     const reel = (quick) => { rcur ^= 1; ribbonOn(rcur); if (quick) U.rK.value = rcur; };
-    const caps = () => { if (!st.m.away) return; const x = cap.getContext('2d'); x.save(); x.fillStyle = '#04060c'; x.fillRect(0, 0, BW, 112); x.translate(0, 112 - BH); foot(x, BH - 112); x.restore(); capT.needsUpdate = true; };
+    const caps = () => { if (!st.m.away) return; const x = cap.getContext('2d'); x.save(); x.fillStyle = '#04060c'; x.fillRect(0, 0, BW, 112); x.translate(0, 112 - BH); (st.house ? houseFoot : foot)(x, BH - 112); x.restore(); capT.needsUpdate = true; };
 
     function set(s) {
-      const was = st, info = Object.assign({ tag: '', stars: [], others: [] }, s.m.info || {}); st = Object.assign({}, s, { info: { tag: info.tag || '', stars: info.stars || [], others: info.others || [] } }); const m = st.m, who = (q) => (q ? `${q.id || ''} ${q.name}` : ''), same = was && who(was.m.home) === who(m.home) && who(was.m.away) === who(m.away), to = [m.hs || 0, m.as || 0];
-      U.bA.value.set(rim(m.home)); if (!same) { mo = null; roll = null; shown = to; page = order()[0]; turn = -1; show(null, true); reel(true); caps(); rkey = ''; return; }
-      if (!order().includes(page)) page = order()[0]; if (shown[0] !== to[0] || shown[1] !== to[1]) roll = { from: shown.slice(), to, t: 0, at: -1 }; if (roll && !m.away) roll = null; if (!roll) shown = to;
+      const was = st, info = Object.assign({ tag: '', stars: [], others: [] }, s.m.info || {}); st = Object.assign({}, s, { info: { tag: info.tag || '', stars: info.stars || [], others: info.others || [] } }); if (!st.house || !st.house.length) st.house = null; st.race = st.race || []; const m = st.m, who = (q) => (q ? `${q.id || ''} ${q.name}` : ''), same = was && who(was.m.home) === who(m.home) && who(was.m.away) === who(m.away), to = [m.hs || 0, m.as || 0];
+      U.bA.value.set(rim(m.home)); if (st.house) { const k = JSON.stringify([begun(), st.house.map((q) => [q.name, q.pts, q.n, q.from, q.w, !!q.im])]); if (k !== hkey) { hkey = k; holdRibbon(); } } else hkey = ''; if (!same) { mo = null; roll = null; shown = to; page = order()[0]; turn = -1; U.rM.value = st.house ? 1 : 0; show(null, true); reel(true); caps(); rkey = ''; return; }
+      if (!order().includes(page)) page = order()[0]; if (shown[0] !== to[0] || shown[1] !== to[1]) roll = { from: shown.slice(), to, t: 0, at: -1 }; if (roll && (!m.away || st.house)) roll = null; if (!roll) shown = to;
       if (!!was.ad !== !!st.ad) { show(); reel(); return; } if (!mo || st.ad) paint(cur); const real = shown; if (roll) shown = to; const k = JSON.stringify([to, Math.round(m.wp), over(), st.info.stars.map((p) => p && [p.n, p.pts, !!p.im]), st.info.others.map((g) => [g.a.s, g.b.s, g.done]), m.bowl, !!m.home.im]); if (k !== rkey && !mo) { rkey = k; reel(); } caps(); shown = real; // (the ribbon says the new score as the board counts up to it)
     }
     function moment(q) { if (!st || !st.m.away || st.ad) return; mo = Object.assign({ dur: 9, t: 0 }, q); show(); reel(); }
     function tick(d, now, still) {
       T += d; if (!st) return; U.bK.value += Math.sign(cur - U.bK.value) * Math.min(Math.abs(cur - U.bK.value), still ? 1 : d / 0.9); U.rK.value += Math.sign(rcur - U.rK.value) * Math.min(Math.abs(rcur - U.rK.value), still ? 1 : d / 0.7); if (!still) { U.rO.value = (U.rO.value + d * (mo ? 5 : 2.1) / len) % 1; U.bS.value = (T % 15) / 15 * 7 - 0.6; }
+      { const g = (st.house && !mo && !st.ad ? 1 : 0) - U.rM.value; U.rM.value += Math.sign(g) * Math.min(Math.abs(g), still ? 1 : d / 0.7); }
       if (mo) { mo.t += d; if (mo.t > mo.dur) { mo = null; show(); reel(); } }
       if (roll) { roll.t += d; const u = clamp(roll.t / 0.9), k = Math.floor(roll.t / 0.1); if (k !== roll.at || u >= 1) { roll.at = k; shown = roll.from.map((a, i) => a + (roll.to[i] - a) * smooth(u)); if (u >= 1) { shown = roll.to; roll = null; } if (!mo && !st.ad && page === 'score' && Math.abs(U.bK.value - cur) < 0.01) paint(cur); else if (!roll && !mo) { paint(cur); } } }
       // the next page goes up while the live picture has the board, so the change is hardly ever seen
