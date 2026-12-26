@@ -3843,7 +3843,7 @@
     };
     const ok = await go(document.documentElement.dataset.lite ? 3 : undefined); if (!ok) { h.remove(); return; }
     document.documentElement.dataset.set = 'on'; setMood(0.4); if (cur) applyStudio(cur); refreshSegment(); if (currentSeg) { setLayout(currentSeg); setScene(currentSeg, true); } else setScene({ key: 'open' }, false); // (still in the open: the first matchup's stadium is behind it)
-    const wx = () => { const n = window.DeskWeather && DeskSet.where && DeskSet.where(); if (n) DeskSet.weather(DeskWeather.of(n)); }; wx(); // (it can change while we're there)
+    const wx = () => { const n = window.DeskWeather && DeskSet.where && DeskSet.where(); if (n) DeskSet.weather(DeskWeather.of(n)); }; if (M.weather) setInterval(() => { M.weather(document.hidden || !DeskSet.sound ? {} : DeskSet.sound()); }, 1500); /* (rain and wind, quietly, while the stadium's in the picture) */ wx(); // (it can change while we're there)
     setInterval(() => { if (setOn()) { if (!recapPlayer) wx(); DeskSet.hold(!!document.querySelector('#champFx.on, #kickFx.on, #kickFx.show, #champFx.show')); } }, 5000);
   }
   function showSegment(seg, animate) {
