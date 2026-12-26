@@ -427,7 +427,9 @@
     adIn: { p: [-46, 40, 66], q: [-17, 25, 52], l: [0, 9, 0], fov: 46, sec: 5 }, adTurn: { p: [-42, 14, 38], q: [8, 18, 53], l: [0, 9, 0], fov: 46, sec: 6, dof: 0.7 }, adNear: { p: [14, 16, 41], q: [-8, 17, 39], l: [0, 7.5, 0], fov: 48, sec: 6.5, dof: 0.85 }, adEnd: { p: [3, 16, 48], q: [0, 17, 53], l: [0, 8.5, 0], fov: 46, sec: 7, dof: 0.75 },
     // (round the graphics on the field)
     arL: { p: [-36, 14, 47], q: [-12, 16, 53], l: [0, 8.6, 0], fov: 44, sec: 13, dof: 0.42 }, arR: { p: [36, 14, 47], q: [12, 16, 53], l: [0, 8.6, 0], fov: 44, sec: 13, dof: 0.42 },
-    trophy: { p: [-20, 13, 19], q: [4, 11, 25], l: [0, 15, 0], fov: 50, sec: 9, dof: 0.8 } };
+    trophy: { p: [-20, 13, 19], q: [4, 11, 25], l: [0, 15, 0], fov: 50, sec: 9, dof: 0.8 },
+    prize: { p: [-26, 13, 27], q: [-17, 12, 33], l: [-10, 7.6, -6], fov: 55, sec: 12, dof: 0.6 }, /* (the trophy, off to the right with room beside it) */
+    decks: { p: [-9, 21, 14], q: [9, 22, 10], l: [0, 17, -80], fov: 34, sec: 12 } }; /* (the wall between the decks) */
   let shotName = 'blimp', shotAt = 0, fly = null, now = 0, last = 0, hypeV = 0, energyV = 0.35, tenseV = 0, tenseT = 0, waveT = -1, wpV = 0.5, emb = [], embOn = 0, embT = 0, quietV = 0, quietT = 0, inV = 0, fw = null, fwAt = -99;
   const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
   function pose(name, t) { const s = SHOTS[name], k = s.sec ? 1 - Math.pow(1 - clamp(t / s.sec), 1.7) : 1 - Math.exp(-t * t / (t + 4) / 45), u = still ? 0 : k, p = v3(s.p).lerp(v3(s.q), u), l = v3(s.l); if (!still && quietV < 1) { const a = 1 - quietV; p.x += Math.sin(t * 0.08) * 0.7 * a; p.y += Math.sin(t * 0.1) * 0.3 * a; } return { p, l, fov: s.fov }; }
@@ -495,12 +497,12 @@
   const same = (a, b) => (!a && !b) || (a && b && a.id === b.id && a.name === b.name && a.color === b.color);
   let going = null, goingP = null; // (the change under way: news about the same matchup updates it, and never starts it over)
   async function game(o) {
-    if (going && o && same(o.home, going.home) && same(o.away, going.away) && o.sky === going.sky && (o.title || '') === (going.title || '') && !!o.warm === !!going.warm) { going.wp = o.wp; going.hs = o.hs; going.as = o.as; going.crowd = o.crowd; return goingP.then(() => false, () => false); } // (and it's ready when that is)
+    if (going && o && same(o.home, going.home) && same(o.away, going.away) && o.sky === going.sky && (o.title || '') === (going.title || '') && o.stage === going.stage && !!o.warm === !!going.warm) { going.wp = o.wp; going.hs = o.hs; going.as = o.as; going.crowd = o.crowd; return goingP.then(() => false, () => false); } // (and it's ready when that is)
     if (!running || !o || !o.home) return false; const mine = (going = o); try { return await (goingP = change(o)); } finally { if (going === mine) going = null; }
   }
   async function change(o) {
     if (match && same(o.home, home) && same(o.away, away)) { game.tk = (game.tk || 0) + 1; canvas.classList.remove('dip'); } // (back to where it is: whatever was coming is off, and the picture comes back up)
-    if (!running || !o || !o.home) return false; const sk = SKY[o.sky] ? o.sky : 'night', nt = !/day|gold/.test(sk), wm = !!o.warm, moved = !same(o.home, home) || sk !== sky || wm !== warm, dress = moved || !same(o.away, away) || (o.title || '') !== (match && match.title || '') || (o.bowl && o.bowl.name || '') !== (match && match.bowl && match.bowl.name || '');
+    if (!running || !o || !o.home) return false; const sk = SKY[o.sky] ? o.sky : 'night', nt = !/day|gold/.test(sk), wm = !!o.warm, moved = !same(o.home, home) || sk !== sky || wm !== warm, dress = moved || !same(o.away, away) || (o.title || '') !== (match && match.title || '') || (o.stage || 0) !== (match && match.stage || 0) || (o.bowl && o.bowl.name || '') !== (match && match.bowl && match.bowl.name || '');
     const first = !match; if (dress) { const tk = (game.tk = (game.tk || 0) + 1), [a, b, c1, c2] = await Promise.all([img(o.home.logo), img(o.away && o.away.logo), img(o.home.cut), img(o.away && o.away.cut)]); if (tk !== game.tk || !running) return false; o.home.im = a; o.home.cutIm = c1; if (o.away) o.away.im = b;
       const go = () => { if (sk !== sky || wm !== warm) { sky = sk; am = !!o.am; night = nt; warm = wm; vibes.forEach((v) => scene.remove(v.g)); vibes.clear(); wx = o.wx || null; light(); } else weather(o.wx); clearEvent(); endCele(); home = o.home; away = o.away; match = o; dressTitle(o); seatHouse(o); if (moved) dressHome(o.home); dressParty(); drawField(o.home, o.away, a); U.uA.value.copy(lit(o.home.color)); U.uB.value.copy(lit((o.away || o.home).color)); U.uAway.value = o.away ? 1 : 0; { const h1 = {}, h2 = {}; U.uA.value.getHSL(h1); U.uB.value.getHSL(h2); if (o.away && Math.abs(h1.h - h2.h) < 0.05 && Math.abs(h1.l - h2.l) < 0.16) { if (o.away.alt) U.uB.value.copy(lit(o.away.alt)); else U.uB.value.lerp(new THREE.Color(1, 1, 1), 0.6); } } drawBoards();
         [c1, c2].forEach((im, i) => { const s = emb[i]; if (s.material.map) s.material.map.dispose(); s.material.map = im ? tex(im) : null; s.material.needsUpdate = true; if (im) s.userData.ar = im.width / im.height; }); mood(moodFor(o), true); if (moved) { wpV = o.away ? o.wp / 100 : 1; } gl.shadowMap.needsUpdate = true; };
@@ -547,10 +549,12 @@
   }
 
   // The championship: this building, dressed for it (desk-title.js). It comes down again when the show goes anywhere else.
-  let title = null, party = null;
+  let title = null, party = null, workBy = 0;
+  // (the newest piece of the title game's dressing goes in while it's watched; still on its way up: as soon as it's there)
+  const titleWork = () => { if (title && !going) title.work(); else workBy = Date.now() + 20000; };
   async function dressTitle(o) {
     if (title) { scene.remove(title.g); title.free(); title = null; } if (!o.title || !window.DeskProps) return;
-    try { if (!window.DeskTitle) await script('desk-title.js?v=4'); if (!running || match !== o && (!match || match.title !== o.title || !same(match.home, o.home)) || title) return; title = DeskTitle.build(THREE, { night, sky, label: o.title, home: lit(o.home.color), away: lit((o.away || o.home).color), R, OV, FY, LOW, UP, AISLES }); scene.add(title.g); wasHidden = true; } catch (e) { console.warn('title', e); }
+    try { if (!window.DeskTitle) await script('desk-title.js?v=5'); if (!running || match !== o && (!match || match.title !== o.title || !same(match.home, o.home)) || title) return; title = DeskTitle.build(THREE, { night, sky, label: o.title, home: lit(o.home.color), away: lit((o.away || o.home).color), R, OV, FY, LOW, UP, AISLES, stage: o.stage }); if (Date.now() < workBy) title.work(); workBy = 0; scene.add(title.g); wasHidden = true; } catch (e) { console.warn('title', e); }
   }
 
   // The matchup's graphics on the field (desk-ar.js), for a segment that's all picture
@@ -609,7 +613,7 @@
     dropArQuiet(); if (ad) ad.free(); ad = adOn = null; if (party) party.free(); party = null; partyKey = ''; piles = null; lying = 0; if (cele) cele.free(); cele = null; if (title) title.free(); title = null; split = null; flipT = leaveT = -1; match = home = away = curVibe = arch = fly = fw = post = frames = blocks = null; blocksKey = ''; faces.clear(); vibes.clear(); archs.clear(); embOn = embT = 0; game.tk = (game.tk || 0) + 1; slow = seen = 0; for (const k of Object.keys(surf)) delete surf[k]; if (airB) airB.free(); airB = null; fwAt = -99; if (gone && API.onstop) API.onstop(gone); }
 
   const API = { start, stop, drive, advance, game, shot, hype, celebrate, introduce, flip, finale, size, energy: (e) => { energyV = clamp(e); }, tense: (b) => { tenseT = b ? 1 : 0; }, emblems: (b) => { embT = b ? 1 : 0; }, quiet: (k) => { quietT = clamp(k); }, wave: () => { if (running) waveT = 0; }, hold: (b) => { held = !!b; }, sound: () => (running && airB && quietV < 0.5 ? airB.sound() : { rain: 0, wind: 0 }), eventT: () => (cele ? Math.max(0, now - cele.t0) : null), on: () => running, dressed: () => (!match || !match.title || !!title) && (!partyKey || !!party), where: () => (home ? home.name : ''), venue: () => (home ? home.name + ' ' + Math.round(match.wp) : ''), at: () => shotName, isOut: (n) => !!(SHOTS[n] && SHOTS[n].out),
-    mood, react, weather, festive, advert, graphics, stats: () => ({ tier, fans: fansMesh && fansMesh.count, tris: gl && gl.info.render.triangles, calls: gl && gl.info.render.calls }),
+    mood, react, weather, festive, advert, graphics, titleWork, stats: () => ({ tier, fans: fansMesh && fansMesh.count, tris: gl && gl.info.render.triangles, calls: gl && gl.info.render.calls }),
     // (tests: jump the clock and draw one frame)
     peek: () => ({ THREE, scene, cam, SHOTS, R, OV, vibe: curVibe, screens: base.screens, parts: () => ({ base: base.g, env: env.g, vibe: curVibe && curVibe.g, arch: arch && arch.g, dress: base.dress, party: party && party.g }), now: () => now, fly: () => fly }),
     strain: () => { frameMs = 400; slow = 400; seen = 141; tier = TIERS.length - 1; forced = false; still = false; }, calm: () => still, lose: () => gl.forceContextLoss(), step: (t) => { for (let k = 0; k < 24; k++) { now += t / 24; tick(t / 24); } feedAt = -9; feed(t); feedAt = -9; feed(0.01); post.render(); } };

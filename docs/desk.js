@@ -121,7 +121,7 @@
   // A matchup is live only once it has actually started: points on the board, or a starter whose game has kicked off.
   // Before kickoff every matchup is undecided at ~50%, which isn't the same as being in progress.
   // (in the second week of a two-week round the first week's points are on the board before it starts: only the players say)
-  const begun = (L, m) => (m.bowl ? m.bowl.started : !(m.leg && m.leg.n > 1) && (m.hs || 0) + (m.as || 0) > 0) || (!m.bowl && [m.home, m.away].some((id) => (L.lineups.get(id) || []).some((p) => !p.bench && p.g && p.g !== 'pre')));
+  const begun = (L, m) => !m.ahead && ((m.bowl ? m.bowl.started : !(m.leg && m.leg.n > 1) && (m.hs || 0) + (m.as || 0) > 0) || (!m.bowl && [m.home, m.away].some((id) => (L.lineups.get(id) || []).some((p) => !p.bench && p.g && p.g !== 'pre'))));
   // The first week of a two-week round (m.leg.left weeks still to come): the matchup goes on, but once this week's
   // starters are all through it's at half time -- not live, not final. And nothing in that week decides it, so the
   // segments about what decides a game (what they need, the last players standing) wait for its last week.
@@ -209,7 +209,7 @@
     $('brandMark').textContent = shortName(L).toUpperCase();
     const tag = window.DeskFx ? DeskFx.holidayTag(L.studio) : '';
     const pro = L.studio === 'pro';
-    const champName = ph === 'championship' ? (pro ? 'Championship Sunday' : 'The Big Game')
+    const champName = ph === 'championship' ? (pro ? 'Championship Week' : 'The Big Game')
       : ph === 'champion' && br && br.champion ? `${L.year} Champions: ${T(L, br.champion).name}`
       : ph === 'playoffs' && br.curRound ? (pro ? `Playoffs \u00b7 ${br.curRound.name}` : `Playoff Time! \u00b7 ${br.curRound.name}`) : '';
     const mn = champName || modeName(L.studio);
@@ -3470,7 +3470,10 @@
   };
   // In a playoff round the matchup segments are about the playoff games: anything that picks matchups only sees this
   // round's, while the league-wide ones (scoreboards, report cards, records, leaders...) still cover everyone.
-  const ALL_GAMES = new Set(['bowlodds', 'bowlroot', 'bowlrecap', 'seasonfilm', 'awardsnight', 'lead', 'second', 'third', 'leadwp', 'leadwho', 'leadnext', 'bigfield', 'crewflight', 'bowlslate', 'bowlboard', 'bowlresults', 'bowlchamp', 'bowlwin', 'bowlalive', 'scoreboard', 'preview', 'reportcards', 'recap', 'records', 'leaders', 'benchwatch', 'lineupiq', 'drama', 'comebacks', 'moves', 'power',
+  // The week of the title game (desk-champ.js): the build-up to it, while nothing's being played
+  const CHAMP = window.DeskChamp ? DeskChamp.make({ T, icon, esc, fmt, headshot, bracketOf, begun, halfway, proKey, voice, book: (L) => window.DeskRecords && DeskRecords.book(L), lineupsPast: (L) => (window.DeskAnalytics && DeskAnalytics.lineups ? DeskAnalytics.lineups(L) : []), seated: (L) => storyTurn.get(L.id) || 0, stadium: (work) => { if (!setOn()) return false; if (work && DeskSet.titleWork) DeskSet.titleWork(); return true; }, changed: (L) => { if (L === cur) replanRest(); } }) : null;
+  const finalOf = (L) => (CHAMP && !bowlOn() ? CHAMP.title(L) : null); if (CHAMP) Object.assign(SEGMENTS, CHAMP.segments);
+  const ALL_GAMES = new Set(['twclock', 'twset', 'twroad', 'twmet', 'twkeys', 'bowlodds', 'bowlroot', 'bowlrecap', 'seasonfilm', 'awardsnight', 'lead', 'second', 'third', 'leadwp', 'leadwho', 'leadnext', 'bigfield', 'crewflight', 'bowlslate', 'bowlboard', 'bowlresults', 'bowlchamp', 'bowlwin', 'bowlalive', 'scoreboard', 'preview', 'reportcards', 'recap', 'records', 'leaders', 'benchwatch', 'lineupiq', 'drama', 'comebacks', 'moves', 'power',
     'standings', 'bracket', 'tale', 'champLive', 'champion', 'mvps', 'positions', 'form', 'swap', 'history', 'hall', 'dyk', 'transactions', 'news', 'nfl', 'countdown',
     'timing', 'rundown', 'projections', 'benchwatch', 'tendencies', 'flashback', 'arcs', 'pickups', 'since', 'race',
     // (the whole-week views show every game -- consolation included; only the spotlights narrow to the playoffs)
@@ -3657,6 +3660,8 @@
     plan = plan.filter((k) => { const n = (seen.get(k) || 0) + 1; seen.set(k, n); return n === 1 || (liveNow && n === 2 && TWICE_LIVE.has(k)); });
     // the stories open the block, in order; everything else supports them. While games are on, the season-long and
     // history segments go to the back of the line (they still come round, a few a block).
+    // the title game's coming (or between its days): the show builds up to it, after the stories of the week that decided who's in it
+    if (finalOf(L) && !bowlOn() && !D.nfl.games.some((g) => g.state === 'in')) { const own = CHAMP.plan(L, plan, (k) => !!(SEGMENTS[k] && SEGMENTS[k](L))); if (own) return isChamp(L) ? own : storyChain(L).slice(0, 2).concat(own); }
     const chain = storyChain(L), CORE = chain.length ? 5 : BLOCK_CORE, TAIL = chain.length ? 4 : BLOCK_TAIL;
     if (chain.length) { plan = plan.filter((k) => !chain.includes(k) && k !== 'story'); if (liveNow) plan = plan.filter((k) => !SLOW.has(k)).concat(plan.filter((k) => SLOW.has(k))); }
     if (plan.length > CORE + TAIL) {
@@ -3738,13 +3743,14 @@
   // moves on every cut. Without WebGL (or on a phone) none of this happens and the desk looks as it did.
   let setBack = false; // (the stadium on its way back up: the show stays laid out for it)
   const setOn = () => !!(window.DeskSet && (DeskSet.on() || setBack));
-  const HERO = new Set(['lead', 'second', 'third', 'leadnext', 'bowlwin', 'bowlchamp', 'payoff', 'tdround', ...(CALM ? ['spotlight', 'champLive'] : [])]), INSIDE = CALM ? ['upper', 'crowd', 'goal', 'sky', 'field', 'upperR', 'crowdN', 'goalR', 'bowl'] : ['upper', 'crowd', 'ez', 'goal', 'sky', 'boardL', 'field', 'ezL', 'upperR', 'crowdN', 'goalR', 'board', 'bowl'], HOUSE = CALM ? ['ezL', 'bowl', 'ez', 'crowd', 'upper'] : ['bowl', 'crowd', 'upper'], OUTSIDE = ['blimp', 'gate', 'orbit', 'high'];
+  const HERO = new Set(['twclock', 'twset', 'lead', 'second', 'third', 'leadnext', 'bowlwin', 'bowlchamp', 'payoff', 'tdround', ...(CALM ? ['spotlight', 'champLive'] : [])]), INSIDE = CALM ? ['upper', 'crowd', 'goal', 'sky', 'field', 'upperR', 'crowdN', 'goalR', 'bowl'] : ['upper', 'crowd', 'ez', 'goal', 'sky', 'boardL', 'field', 'ezL', 'upperR', 'crowdN', 'goalR', 'board', 'bowl'], HOUSE = CALM ? ['ezL', 'bowl', 'ez', 'crowd', 'upper'] : ['bowl', 'crowd', 'upper'], OUTSIDE = ['blimp', 'gate', 'orbit', 'high'];
   const SHOT_FOR = { bigfield: 'sky', bowlwin: 'trophy', bowlchamp: 'trophy', leadwp: 'crowdN', leadwho: 'field', payoff: 'crowd', tdround: 'crowd', scoreboard: 'bowl', standings: 'high', bracket: 'high', nfl: 'high', champion: 'field' };
   let shotTurn = 0, houseTurn = 0, stillFor = 0, setAir = null, houseAt = 0, sinceHouse = 0; const houseSeen = new Map();
   // How each half of the house feels, from the matchup itself: still filling up before it starts; on its feet when it's close
   // and late, or when one of its players is near the goal line; heading for the exits when it's as good as over.
   function crowdOf(L, m) {
     const done = !!m.done, all = [m.home, m.away].flatMap((id) => (L.lineups.get(id) || []).filter((p) => !p.bench)), late = m.bowl ? (m.bowl.g ? 1 - (m.bowl.g.rem || 0) : 1) : all.length ? all.filter((p) => p.g === 'post').length / all.length : 0, left = m.bowl ? m.bowl.left : all.filter((p) => p.g && p.g !== 'post').length, close = 1 - Math.abs(m.wp - 50) / 50, big = isPlayoffM(L, m), out = { stand: [], clap: [], gone: [] };
+    { const f = !m.bowl && finalOf(L); if (f && f.id === m.id && f.stage < 5) return { stand: [0, 0], clap: [0, 0], gone: [1, 1] }; } // (the title game's stadium while it's still being dressed: nobody's in yet)
     const drives = !done && begun(L, m) ? liveDrives().filter((d) => d.toGo != null && d.toGo <= 50) : [];
     const near2 = (id) => { const n = drives.filter((d) => d.offP.some((x) => x.L === L && x.teamId === id)).map((d) => d.toGo); return n.length ? Math.min(...n) : null; }; /* bowl season: each team's own block, up when its players are doing well or near the goal line */
     if (m.bowl && m.bowl.house && m.bowl.house.length) { const top = Math.max(12, ...m.bowl.house.map((q) => q.pts)); out.house = {}; for (const q of m.bowl.house) { const go = near2(q.tid), k = Math.max(0, q.pts) / top; out.house[`${L.id}:${q.tid}`] = done ? { stand: 0.1 + 0.5 * k, clap: 0.45 * k, gone: 0.3 * (1 - k) } : !m.bowl.started ? { stand: 0.14, clap: 0.05, gone: 0.2 } : { stand: Math.min(1, 0.06 + 0.4 * k * (0.5 + 0.5 * late) + (go != null ? (go <= 20 ? 0.5 : 0.14) : 0)), clap: Math.min(0.9, 0.03 + 0.3 * k + (go != null && go <= 20 ? 0.35 : 0)), gone: 0.04 + 0.1 * late * (1 - k) }; } }
@@ -3761,7 +3767,7 @@
   // them. It's the live stadium, so it's their own building, their colors and tonight's sky, and it ends where the matchup
   // screen begins. (Without the stadium, the clips made earlier.)
   // (the game the league's title is decided in: its stadium is dressed for it)
-  const titleOf = (L, h, a) => { if (!isChamp(L) || h == null || a == null) return ''; const f = (bracketOf(L) || {}).final; return f && f.a != null && f.b != null && [f.a, f.b].map(String).sort().join() === [h, a].map(String).sort().join() ? 'Championship' : ''; };
+  const titleOf = (L, h, a) => { if (h == null || a == null) return ''; const t = !isChamp(L) && finalOf(L); if (t) return [t.a, t.b].map(String).sort().join() === [h, a].map(String).sort().join() ? 'Championship' : ''; if (!isChamp(L)) return ''; const f = (bracketOf(L) || {}).final; return f && f.a != null && f.b != null && [f.a, f.b].map(String).sort().join() === [h, a].map(String).sort().join() ? 'Championship' : ''; };
   // How a stadium is dressed for a matchup. A night has its own mark at midfield, its name on the boards and each side's season
   // total under its score; the last four and the Super Bowl get the lights too, and the season's champion gets the trophy.
   // What else the screens in there show (desk-boards.js): what the game is, each side's best player so far, the other games.
@@ -3772,7 +3778,7 @@
   };
   // (bowl season: the crowd is every team with a player in the game, as big as the number of players it has there)
   const fan = (L, id) => { const t = T(L, id); return { id: `${L.id}:${id}`, name: t.name, color: t.color, logo: t.logoUrl || '' }; }, inHouse = (L, m) => (m.bowl.house || []).map((q) => ({ ...fan(L, q.tid), n: q.n, pts: q.pts, tot: q.tot })).sort((x, y) => (y.id === `${L.id}:${m.home}`) - (x.id === `${L.id}:${m.home}`));
-  const dressOf = (L, m) => { const b = m && m.bowl; if (!b) return { title: m ? titleOf(L, m.home, m.away) : '', info: boardInfo(L, m) }; const tot = (x) => `${fmt(x.tot)} total`;
+  const dressOf = (L, m) => { const b = m && m.bowl; if (!b) { const title = m ? titleOf(L, m.home, m.away) : '', f = title && finalOf(L); return { title, stage: f ? f.stage : title ? 5 : 0, info: boardInfo(L, m) }; } const tot = (x) => `${fmt(x.tot)} total`;
     return { title: b.champ ? 'Bowl champions' : b.award ? '' : b.week === 5 ? 'Super Bowl' : b.week === 3 ? 'Final four' : '', bowl: { name: b.champ ? `${shortName(L)} bowl season` : bowlName(L, b), round: b.g ? `${b.g.away.abbr} at ${b.g.home.abbr}` : 'Best score', level: { 1: 1, 2: 2, 3: 3, 5: 4 }[b.week], show: !!b.show, big: b.show ? [b.a, b.b].map((x) => (x.n === 1 ? '1 player' : `${x.n} players`)) : null, sub: b.show ? [tot(b.a), tot(b.b)] : null, started: !!b.started,
       house: b.show ? inHouse(L, m) : null, race: b.show ? DeskBowl.board(L).slice(0, 5).map((r) => ({ ...fan(L, r.tid), tot: r.pts })) : null } }; };
   // (which part of the stands a team's fans are in: 1 home, 0 visitors, its own block in bowl season, null if it isn't there)
@@ -3802,9 +3808,9 @@
     if (!setOn() || !cur || filming) return; const L = cur, all = gamesOf(L), live = all.filter((m) => inPlay(L, m)), root = document.documentElement;
     // the venue: the matchup on air's; a screen about one team, at theirs; anything else stays where it is
     let m = seg.matchup && seg.matchup.home != null && L.teams[seg.matchup.home] ? findGame(L, seg.matchup.id) || (seg.matchup.away != null ? seg.matchup : null) : null, tid = !m && seg.teamId != null && L.teams[seg.teamId] ? seg.teamId : null;
-    if (!m && !tid) { if (setAir && setAir.L === L.id) { if (setAir.m) m = all.find((x) => x.id === setAir.m) || null; else tid = setAir.t; } if (!m && !tid) m = live[0] || all.find((x) => isPlayoffM(L, x)) || all[0] || null; }
+    if (!m && !tid) { if (setAir && setAir.L === L.id) { if (setAir.m) m = all.find((x) => x.id === setAir.m) || (/^title:/.test(setAir.m) && (finalOf(L) || {}).m) || null; else tid = setAir.t; } if (!m && !tid) m = live[0] || all.find((x) => isPlayoffM(L, x)) || all[0] || null; }
     if (!m && !tid) return; const moved = !setAir || setAir.L !== L.id || (m ? setAir.m !== m.id : setAir.t !== tid); setAir = { L: L.id, m: m ? m.id : null, t: tid };
-    const beg = m && (m.done || begun(L, m)); sceneReady = DeskSet.game({ ...dressOf(L, m), final: !!(m && m.done && !(m.bowl && m.bowl.show)), home: setTeam(L, m ? m.home : tid), away: m ? setTeam(L, m.away) : null, wp: m ? m.wp : 100, crowd: m ? crowdOf(L, m) : null, hs: beg ? m.hs : null, as: beg ? m.as : null, sky: skyNow().sky, am: skyNow().am, wx: wxAt(L, m ? m.home : tid), warm: L.studio !== 'pro', arrive: seg.key === 'house' && m && !DeskSet.calm() ? 'arL' : undefined });
+    const beg = m && (m.done || begun(L, m)); sceneReady = DeskSet.game({ ...dressOf(L, m), final: !!(m && m.done && !(m.bowl && m.bowl.show)), home: setTeam(L, m ? m.home : tid), away: m ? setTeam(L, m.away) : null, wp: m ? m.wp : 100, crowd: m ? crowdOf(L, m) : null, hs: beg ? m.hs : null, as: beg ? m.as : null, sky: skyNow().sky, am: skyNow().am, wx: wxAt(L, m ? m.home : tid), warm: L.studio !== 'pro', arrive: seg.key === 'twset' ? seg.shot : seg.key === 'house' && m && !DeskSet.calm() ? 'arL' : undefined });
     DeskSet.tense(!!seg.hold); sceneSeg = seg; if (seg.key === 'house' && m) { const at = seg; document.body.classList.toggle('ar', !!DeskSet.graphics && !DeskSet.calm()); DeskSet.emblems(false); Promise.resolve(sceneReady).then(() => (sceneSeg === at && !filming ? DeskSet.graphics(notesFor(L, m)) : null)).then((ok) => { if (ok === false && sceneSeg === at) { document.body.classList.remove('ar'); DeskSet.emblems(true); } }); } else { DeskSet.graphics(null); DeskSet.emblems(false); }
     if (moved) { const r = endRest(); if (r && r.after) Promise.resolve(sceneReady).then(r.after, r.after); }
     if (!animate || (!moved && Date.now() - filmEnd < 3000)) return; // (straight out of the film, the camera's already where it should be)
@@ -3812,15 +3818,15 @@
     // The camera is mostly still. It goes somewhere for a story or a look at the house, and otherwise only every third
     // screen, so what you're reading isn't competing with it.
     // (the painted end zones and the scoreboard only when nothing's in front of them: half a name behind a card is clutter)
-    const inn = () => (seg.key === 'house' ? (document.body.classList.contains('ar') ? ['arL', 'arR'][houseTurn++ % 2] : HOUSE[houseTurn++ % HOUSE.length]) : SHOT_FOR[seg.key] || INSIDE[shotTurn++ % INSIDE.length]);
+    const inn = () => (seg.key === 'house' ? (document.body.classList.contains('ar') ? ['arL', 'arR'][houseTurn++ % 2] : HOUSE[houseTurn++ % HOUSE.length]) : seg.shot || SHOT_FOR[seg.key] || INSIDE[shotTurn++ % INSIDE.length]);
     if (moved || DeskSet.isOut(DeskSet.at())) Promise.resolve(moved ? sceneReady : 0).then(() => setTimeout(() => { if (moved && currentSeg === seg && segDur - (Date.now() - segStarted) < 3500) return; /* (nearly over: the next screen goes in instead) */ if (setOn() && (currentSeg === seg || scenePlaced === seg) && DeskSet.isOut(DeskSet.at()) && !/^(standings|bracket|nfl)$/.test(seg.key)) DeskSet.shot(inn(), { mix: seg.key === 'house' }); }, moved ? (seg.key === 'house' ? 2500 : 5500) : 0)); // (a new venue: a few seconds of it from outside, counted from when it's up, then in)
     else if (seg.key === 'house') DeskSet.shot(inn(), { mix: true });
-    else if (rest || SHOT_FOR[seg.key] || HERO.has(seg.key) || ++stillFor >= 3) { stillFor = 0; DeskSet.shot(inn(), { mix: !!(rest && rest.after) }); }
+    else if (rest || seg.shot || SHOT_FOR[seg.key] || HERO.has(seg.key) || ++stillFor >= 3) { stillFor = 0; DeskSet.shot(inn(), { mix: !!(rest && rest.after) }); }
     if (rest && rest.after) rest.after();
   }
   // How much the stadium shows: all of it when it's the picture (the house, the open, a break), a little soft behind a
   // story's big cards, and right out of focus behind anything with numbers to read.
-  const quietFor = (seg) => (seg.key === 'house' || seg.key === 'champion' ? 0 : HERO.has(seg.key) ? (/^(lead|second|third)$/.test(seg.key) ? 0.2 : 0.42) : 1);
+  const quietFor = (seg) => (seg.key === 'house' || seg.key === 'twset' || seg.key === 'champion' ? 0 : HERO.has(seg.key) ? (/^(lead|second|third)$/.test(seg.key) ? 0.2 : 0.42) : 1);
   // The room it takes: a story or the house has the whole picture; everything else is a pane of glass on the left with the
   // rundown beside it, every time, so a panel only ever comes or goes with the kind of screen it belongs to.
   function setLayout(seg) {
@@ -3934,7 +3940,7 @@
 
   // ...and nothing sits small at the top of an empty screen: content that leaves a fifth of the stage blank is scaled up
   // as far as it fits (no name cut short, nothing past the edge), and what's left over is shared above and below
-  const NO_FILL = new Set(['seasonfilm', 'awardsnight', 'house', 'payoff', 'tdround', 'lead', 'second', 'third', 'leadwp', 'leadwho', 'leadnext', 'bigfield', 'recap', 'crewflight', 'bracket', 'champion', 'champLive']);
+  const NO_FILL = new Set(['twclock', 'twset', 'twroad', 'twmet', 'twkeys', 'seasonfilm', 'awardsnight', 'house', 'payoff', 'tdround', 'lead', 'second', 'third', 'leadwp', 'leadwho', 'leadnext', 'bigfield', 'recap', 'crewflight', 'bracket', 'champion', 'champLive']);
   function fillSegment(body) {
     body.style.paddingTop = ''; if (!currentSeg || NO_FILL.has(currentSeg.key) || !body.children.length) return;
     const pad = 26, used = () => Math.max(...[...body.children].map((c) => c.offsetTop + c.offsetHeight)) - pad, room = () => body.clientHeight - pad - 28;
@@ -5506,7 +5512,7 @@
   // rebuilt mid-segment -- some pick their content at random, and one is tied to a matchup, so a rebuild
   // would swap what's on screen halfway through.
   const REPLAYS = new Set(['story', 'lapse', 'curvelapse', 'race']); // (animated from the start every time they're shown)
-  const NO_REFRESH = new Set(['seasonfilm', 'awardsnight', 'garbage', 'chase', 'tendencies', 'flashback', 'arcs', 'pickups', 'whatif', 'cbmath', 'watching', 'halftime', 'pastodds', 'since', 'movers', 'momentum', 'drift', 'story', 'lapse', 'curvelapse', 'oddsday', 'race', 'recap', 'records', 'power', 'swap', 'form', 'mvps', 'positions', 'history', 'hall', 'dyk', 'breakdown', 'stakes', 'leaders', 'drama', 'comebacks', 'timing', 'lineupiq', 'projections', 'moves', 'reportcards', 'transactions', 'news']);
+  const NO_REFRESH = new Set(['twclock', 'twset', 'twroad', 'twmet', 'twkeys', 'seasonfilm', 'awardsnight', 'garbage', 'chase', 'tendencies', 'flashback', 'arcs', 'pickups', 'whatif', 'cbmath', 'watching', 'halftime', 'pastodds', 'since', 'movers', 'momentum', 'drift', 'story', 'lapse', 'curvelapse', 'oddsday', 'race', 'recap', 'records', 'power', 'swap', 'form', 'mvps', 'positions', 'history', 'hall', 'dyk', 'breakdown', 'stakes', 'leaders', 'drama', 'comebacks', 'timing', 'lineupiq', 'projections', 'moves', 'reportcards', 'transactions', 'news']);
   function refreshSegment() {
     const c = currentSeg;
     if (!c || busy || c.leagueId !== cur.id || NO_REFRESH.has(c.key) || !SEGMENTS[c.key]) return;
