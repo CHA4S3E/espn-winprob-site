@@ -133,9 +133,9 @@
 
     const imgs = {}, faces = {}; await Promise.all([...Object.values(teams).map(async (t) => { imgs[t.id] = await loadImage(t.logoUrl); }), ...[...top, ...(swap ? [swap.sat, swap.started] : [])].map(async (p) => { faces[p.id] = await loadImage(photoOf(p)); })]);
     const champion = br && br.champion && last.weeks.includes(o.week) ? br.champion : null; if (champion) await Promise.all(started.filter((p) => p.team === champion).slice(0, 5).map(async (p) => { if (!faces[p.id]) faces[p.id] = await loadImage(photoOf(p)); }));
-    // the season it was: the same dressing the stadiums had that week
-    const days = finals.map((m) => new Date(Date.parse(m.ts))), et = (d, k) => Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', [k]: 'numeric' }).format(d)), mon = et(days[0], 'month'), day = et(days[0], 'day');
-    const holiday = o.holiday !== undefined ? o.holiday : mon === 12 ? { kind: 'christmas', big: day >= 22 && day <= 29 } : mon === 11 && day >= 23 && day <= 30 ? { kind: 'thanksgiving', big: true } : mon === 11 && day <= 4 ? { kind: 'halloween', big: true } : mon === 10 || mon === 11 ? { kind: 'autumn', big: false } : null;
+    // the season it was, going by that week's Sunday (a day and a half before the last game's last play): the same dressing the stadiums had
+    const sunday = new Date(Math.max(...finals.map((m) => Date.parse(m.line[m.line.length - 1].ts))) - 36 * 3600000), et = (d, k) => Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', [k]: 'numeric' }).format(d)), mon = et(sunday, 'month'), day = et(sunday, 'day');
+    const holiday = o.holiday !== undefined ? o.holiday : mon === 12 ? { kind: 'christmas', big: day >= 22 && day <= 29 } : mon === 11 && day >= 23 && day <= 30 ? { kind: 'thanksgiving', big: true } : mon === 11 && day <= 4 || mon === 10 && day >= 26 ? { kind: 'halloween', big: true } : mon === 10 || mon === 11 ? { kind: 'autumn', big: false } : null;
     const show = { o: { ...o, name: L.name, studio: o.studio || (/family/i.test(L.name) ? 'casual' : 'pro') }, L, teams, finals, gotw, upset, sup, top, started, swap, standings, br, round, leg, next, champion, holiday, imgs, faces, winner, loser, margin };
     show.scenes = scenes(show); show.duration = show.scenes.reduce((s, x) => s + x.dur, 0);
     return show;
@@ -351,10 +351,17 @@
 
   // ================================================================ the file
   const script = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('could not load ' + src)); document.head.appendChild(s); });
-  const SONG = (show) => (show.champion ? 'confetti' : show.holiday && show.holiday.big && show.holiday.kind === 'christmas' ? 'deck-the-halls' : show.o.studio === 'casual' ? 'front-porch' : 'sunday-kickoff');
+  // Every week's recap has a song of its own: a different carol each week of December (and never the same one in both leagues
+  // that week), the holiday's own songs in theirs, and a turn through the studio's songs the rest of the year.
+  const TUNES = {
+    christmas: { pro: ['sleigh-to-the-stadium', 'jingle-bells', 'deck-the-halls', 'carol-of-the-bells', 'god-rest-ye', 'merry-christmas'], casual: ['god-rest-ye', 'deck-the-halls', 'merry-christmas', 'jingle-bells', 'sleigh-to-the-stadium', 'carol-of-the-bells'] },
+    thanksgiving: { pro: ['long-table'], casual: ['simple-gifts'] }, halloween: { pro: ['mountain-king'], casual: ['cobweb-waltz'] },
+    any: { pro: ['sunday-kickoff', 'front-page', 'two-minute-drill', 'gameday-parade', 'blue-chip'], casual: ['front-porch', 'cornhole-champs', 'lemonade-stand', 'whistle-past', 'porch-swing-waltz'] },
+  };
+  const songFor = (show) => { if (show.champion) return 'confetti'; const set = TUNES[(show.holiday || {}).kind] || TUNES.any, L = set[show.o.studio === 'casual' ? 'casual' : 'pro']; return L[show.o.week % L.length]; };
   // the sound, mixed ahead of time: a song from the desk's songbook, dipped under each sting
   async function mix(show, cues, sec) {
-    if (!window.DeskMusic || !DeskMusic._render) return null; if (!window.DeskSynth) await script('desk-synth.js?v=2'); const song = await DeskMusic._render({ song: SONG(show), seconds: Math.ceil(sec), energy: 0.7 }), names = [...new Set(cues.map((c) => c.n))], fx = {};
+    if (!window.DeskMusic || !DeskMusic._render) return null; if (!window.DeskSynth) await script('desk-synth.js?v=2'); const song = await DeskMusic._render({ song: songFor(show), seconds: Math.ceil(sec), energy: 0.7 }), names = [...new Set(cues.map((c) => c.n))], fx = {};
     for (const n of names) { try { fx[n] = await DeskMusic._render({ sting: n, style: show.o.studio === 'casual' ? 'casual-day' : 'pro-night', seconds: 5 }); } catch (e) { /* that one's left out */ } await new Promise((r) => setTimeout(r)); }
     const oc = new OfflineAudioContext(2, Math.ceil(48000 * sec), 48000), g = oc.createGain(); g.connect(oc.destination); const s = oc.createBufferSource(); s.buffer = song; s.connect(g); s.start(0); g.gain.setValueAtTime(0.0001, 0); g.gain.linearRampToValueAtTime(0.85, 0.4);
     for (const c of cues) { const b = fx[c.n]; if (!b) continue; const q = oc.createBufferSource(), k = oc.createGain(); q.buffer = b; k.gain.value = 0.8; q.connect(k); k.connect(oc.destination); q.start(c.t); if (c.n !== 'tick') { g.gain.setTargetAtTime(0.4, Math.max(0.45, c.t), 0.06); g.gain.setTargetAtTime(0.85, Math.max(0.45, c.t) + 1.5, 0.5); } } g.gain.setTargetAtTime(0.0001, sec - 1.6, 0.45); return oc.startRendering();
@@ -374,7 +381,7 @@
   // Without the frame-by-frame encoder: record it as it plays.
   async function record(show, o = {}) {
     const types = ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'], mime = types.find((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t)); if (!mime) throw new Error('This browser can’t make a video');
-    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const stream = cv.captureStream(30), M = window.DeskMusic; let mine = false; if (M) { if (!M.running) { M.setStyle(show.o.studio, 'night', !!show.champion); M.start(); mine = true; for (let i = 0; i < 80 && !M.playing; i++) await new Promise((r) => setTimeout(r, 100)); } try { for (const tr of M.tap().getAudioTracks()) stream.addTrack(tr); } catch (e) { /* no sound, then */ } }
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const stream = cv.captureStream(30), M = window.DeskMusic; let mine = false; if (M) { if (!M.running) { M.setStyle(show.o.studio, 'night', !!show.champion); if (M.play) M.play(songFor(show)); M.start(); mine = true; for (let i = 0; i < 80 && !M.playing; i++) await new Promise((r) => setTimeout(r, 100)); } try { for (const tr of M.tap().getAudioTracks()) stream.addTrack(tr); } catch (e) { /* no sound, then */ } }
     const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 9e6 }), chunks = []; rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); }; const done = new Promise((r) => { rec.onstop = r; }); rec.start(1000);
     await new Promise((r) => { play(cv, show, { ...o, onCue: (c) => { if (M && M.running) M.sting(c); }, onTime: (a, b) => o.onProgress && o.onProgress(a / b, `Recording as it plays: ${Math.round((b - a) / 1000)} seconds left`), onEnd: r }); }); await new Promise((r) => setTimeout(r, 300)); rec.stop(); await done; if (mine) M.stop(); return give(show, new Blob(chunks, { type: mime.split(';')[0] }), mime.startsWith('video/mp4') ? 'mp4' : 'webm', o);
   }
@@ -387,5 +394,5 @@
     const shut = () => { removeEventListener('message', msg); removeEventListener('keydown', key); el.remove(); document.body.style.overflow = was; }, msg = (e) => { if (e.source === f.contentWindow && e.data === 'recap-close') shut(); }, key = (e) => { if (e.key === 'Escape') shut(); }; addEventListener('message', msg); addEventListener('keydown', key); f.onload = () => f.focus();
   }
 
-  window.RecapVideo = { build, play, save, openModal, url, _reel: reel, _stage: stageOf, _mix: mix };
+  window.RecapVideo = { songFor, build, play, save, openModal, url, _reel: reel, _stage: stageOf, _mix: mix };
 })();

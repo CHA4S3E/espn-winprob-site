@@ -4419,6 +4419,7 @@
       const el = document.createElement('div'); el.id = 'recapFilm'; el.innerHTML = '<canvas width="1920" height="1080"></canvas><button type="button">Save the video</button>'; $('frame').append(el);
       el.lastChild.onclick = () => window.open(RecapVideo.url(o), '_blank', 'noopener'); // (made on its own page, so the show goes on)
       if (setOn()) { DeskSet.graphics(null); DeskSet.tense(false); } filming = true; sceneSeg = null; const on = () => { clearTimeout(segTimer); segTimer = setTimeout(nextSegment, 250); };
+      if (M.play && RecapVideo.songFor) M.play(RecapVideo.songFor(show));
       recapPlayer = RecapVideo.play(el.firstChild, show, { onScene: (k) => { if (!k) setTimeout(() => el.classList.add('show'), 120); }, onLine: (t) => say(t), onCue: (c) => M.sting(c), onEnd: on });
       clearTimeout(segTimer); segTimer = setTimeout(nextSegment, show.duration * 1.5 + 10000); // (only if it never says it's done)
     } catch (e) { console.warn('recap unavailable', e); }

@@ -333,9 +333,17 @@
   }
 
   // ---------------------------------------------------------------- public
+  // One song by name (the recap's): it's what start() begins with, or it comes in on the next bar line if the band's already
+  // playing. The usual rotation carries on after it.
+  let wish = null;
+  function play(id) {
+    const def = BOOK.SONGS.find((s) => s.id === id); if (!def) return false; const s = arrange(def, { shift: 0 }); s.style = pending || styleKey;
+    if (!running) { wish = s; return true; }
+    if (waiting) { song = s; waitFrom = ctx.currentTime; } else { next = s; pending = s.style; } ask(needs(s)); return true;
+  }
   function start() {
     ensureCtx(); if (ctx.state === 'suspended') ctx.resume(); if (running) return;
-    running = true; pending = null; next = null; song = choose(styleKey); step = 0; waiting = true; waitFrom = ctx.currentTime; ask(needs(song)); ask(CORE); if (!held) { duckGain.gain.cancelScheduledValues(ctx.currentTime); duckGain.gain.setValueAtTime(1, ctx.currentTime); }
+    running = true; pending = null; next = null; song = wish || choose(styleKey); wish = null; song.style = styleKey; step = 0; waiting = true; waitFrom = ctx.currentTime; ask(needs(song)); ask(CORE); if (!held) { duckGain.gain.cancelScheduledValues(ctx.currentTime); duckGain.gain.setValueAtTime(1, ctx.currentTime); }
     master.gain.setTargetAtTime(volume, ctx.currentTime, 0.3); timer = setInterval(tick, 100); tick();
   }
   function stop() { running = false; clearInterval(timer); if (ctx) master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.2); }
@@ -398,5 +406,5 @@
       return await oc.startRendering();
     } finally { ({ ctx, master, comp, limiter, toneLP, musicBus, duckGain, sfxBus, revSend, dlySend, dlyNode, strips, song, next, step, running, waiting, styleKey, energy, held } = keepAll); }
   }
-  window.DeskMusic = { setEnergy, pulse, get energy() { return +mood().toFixed(2); }, start, stop, setStyle, setHoliday, sting, bed, hold, release, media, setVolume, nowPlaying, tap, _arrange: arrange, _tuneOf: tuneOf, _chordOf: chordOf, _render, _drums: DRUMS, _pending: () => ({ asked: asked.size, stored: store.size, waiting, pending, missing: song ? needs(song).filter((k) => !store.has(k)).length : null }), get _late() { return late; }, get running() { return running; }, get playing() { return running && !waiting; } };
+  window.DeskMusic = { play, setEnergy, pulse, get energy() { return +mood().toFixed(2); }, start, stop, setStyle, setHoliday, sting, bed, hold, release, media, setVolume, nowPlaying, tap, _arrange: arrange, _tuneOf: tuneOf, _chordOf: chordOf, _render, _drums: DRUMS, _pending: () => ({ asked: asked.size, stored: store.size, waiting, pending, missing: song ? needs(song).filter((k) => !store.has(k)).length : null }), get _late() { return late; }, get running() { return running; }, get playing() { return running && !waiting; } };
 })();
