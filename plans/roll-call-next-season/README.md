@@ -1,0 +1,104 @@
+# Kickoff roll call: changes for next season
+
+The running list of what we decided. Read this before touching the roll call, and add to it as plans change.
+Nothing here is built yet. This year's video stays as it is.
+
+Last updated: December 26, 2026.
+
+## What stays the same
+
+- It is a pre-rendered video, in the highest quality we can make, with a day version and a night version.
+- One smooth flight. No new kinds of moments, just an updated version of this year's.
+- The Big Ten "Maps" commercial is the style to match: a detailed miniature, mostly nature, with stadiums and landmarks far bigger than real life.
+- Branford part: same flight as this year past the same 12 stadiums, up to about 0:30.
+- Family League part: same as this year for now.
+- Team names and logos are laid over the video by the site, not baked in.
+- Fall colors up north.
+
+## What changes everywhere
+
+- [ ] Use the detailed News Desk stadiums, without their outer parking lots.
+- [ ] Leave out the made-up surroundings the News Desk gives each stadium.
+- [ ] Trees and land match each real area (list below). This year's woods, pines and farm patches are scattered at random.
+- [ ] Mostly nature. No neighborhoods. Thin out Branford's little street grids of houses and let trees fill in, but keep its landmarks.
+- [ ] Cities are one small group of towers or one landmark.
+- [ ] Fall color is strongest in Dover and fades to green going south. Orlando is fully green.
+- [ ] Add the new teams, and update any team whose town changed.
+- [ ] Extend the song to fit (see Timing).
+
+### Land for each area
+
+| Area | Land |
+|---|---|
+| Branford | Oaks and maples, salt marsh, rocky shore, the Thimble Islands |
+| Smithfield | Oak and pine woods, ponds |
+| Boston | Harbor, river, one group of towers |
+| Dover | Pines and birches, rivers, low hills, brightest fall color |
+| Springfield | River valley and woods |
+| State College | Long wooded ridges with farm valleys between |
+| Orlando | Flat, real lakes with sandy shores, palms by the water, wide live oaks, pines, cypress in low wet spots, open grass, a few orange groves |
+
+## New: Orlando
+
+Orlando closes the Branford League part.
+
+![Day sketch and flight map](orlando-day-and-map.jpg)
+
+- [ ] **Turn south:** after The Oscar Dynasty, curve over the Thimble Islands and out over the water, climbing. Do not go into the clouds here anymore.
+- [ ] **Down the coast:** high and just offshore, past New York City, Chesapeake Bay, the Outer Banks, the Carolinas and Georgia. Fall color fades to green. Use a quick blur like the Big Ten video does between regions. Test the speed in the rough version, since this is the part most likely to feel too fast.
+- [ ] **Arrive facing west:** in from the coast and over Lake Barton. No U-turn.
+- [ ] **The main shot:** stadium in front, castle behind it on the left, downtown on the right.
+- [ ] **Leave:** climb past the stadium, between the castle and downtown, into the clouds with the Family League title.
+- [ ] **Real lakes and ground height.** The ground is nearly flat, so no Branford-style hills.
+- [ ] **No** neighborhoods or highways.
+- [ ] A clearing around the stadium so nothing crowds it.
+
+### The castle
+
+- [ ] A white castle with blue roofs in the background. Moved closer and drawn much larger than real life. The real one is about 18 miles from the stand-in stadium spot.
+- [ ] Just the castle: no Disney name, logo or characters.
+
+### Night version
+
+![Night sketch](orlando-night.jpg)
+
+- [ ] Castle softly lit, lights on in the towers, stadium glowing.
+- [ ] Fireworks over the castle, only in the night version: two or three bursts at a time, opening slowly and fading out. No flashing, no strobing, and the sky never lights up all at once.
+- [ ] Fireworks stay behind the castle and never cross the stadium, team name or logo.
+
+## Timing
+
+Eleven and a half seconds longer, which is exactly five bars of the song at 104 beats a minute. This year is about 1:15, next year about 1:26.
+
+| Time | Part |
+|---|---|
+| 0:00 to 0:30 | Branford, 12 teams |
+| 0:30 to 0:33 | Turn south |
+| 0:33 to 0:39 | Down the coast |
+| 0:39 to 0:43 | Orlando |
+| 0:43 to 0:47 | Clouds and Family League title |
+| 0:47 to 1:26 | Family League and the finish |
+
+## Still to decide
+
+- [ ] Final list of teams, leagues and towns. Ask before starting: some may change before then.
+- [ ] Which league the Orlando team is in. The plan assumes the Branford League.
+- [ ] The Orlando team's name, colors and stadium design. Orange in the sketches is a placeholder.
+- [ ] The Orlando stadium's spot. The current one is a stand-in.
+- [ ] How big the castle should be.
+
+## Order of work
+
+1. Spring: confirm teams and towns, then still pictures of each area to approve.
+2. Summer: a rough, low-quality version of the whole flight to check the path and speed.
+3. Mid to late August: one final render, day and night, done in sections. Only once teams and towns are final, because rendering is slow and costly.
+
+## Notes for building it
+
+- This year's version: `docs/desk-world.js`, `docs/cinematics/world-geo.json`, `scripts/world-spots.json`, `docs/cinematics/manifest.json`.
+- Orlando stand-ins (latitude, longitude): stadium 28.5425, -81.3275. Downtown 28.5415, -81.379. Castle as drawn 28.479, -81.430. Real castle 28.4195, -81.5812.
+- Orlando camera in the sketch: from 28.557, -81.288 at 2.3 km up, aimed at 28.5345, -81.352. In along 28.602, -81.225 and 28.573, -81.264. Out along 28.529, -81.352 and 28.507, -81.405.
+- Coast route: 41.15, -72.75; 39.7, -73.35; 37.0, -74.95; 35.4, -75.0; 33.9, -76.2; 32.4, -78.4; 30.9, -79.9; 28.72, -80.75. Come in north of Orlando's latitude so the last leg faces west-southwest.
+- Real lakes: U.S. Census TIGER 2024 area water, counties 12095, 12117, 12097, 12069.
+- Ground height: USGS 1 arc-second, tile n29w082. The free AWS "terrarium" tiles had bad spikes here, so do not use them.
+- Land cover, for reference only: ESA WorldCover 2021, tile N27W084. Taken literally it is almost all neighborhoods, which is not the look we want.
