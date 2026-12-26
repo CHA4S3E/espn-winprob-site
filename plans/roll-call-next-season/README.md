@@ -40,51 +40,51 @@ Last updated: December 26, 2026.
 
 ## New: Orlando
 
-Orlando closes the Branford League part.
+Two new stadiums, both in Orlando, close the Branford League part.
 
 ![Day sketch and flight map](orlando-day-and-map.jpg)
 
 - [ ] **Turn south:** after The Oscar Dynasty, curve over the Thimble Islands and out over the water, climbing. Do not go into the clouds here anymore.
 - [ ] **Down the coast:** high and just offshore, past New York City, Chesapeake Bay, the Outer Banks, the Carolinas and Georgia. Fall color fades to green. Use a quick blur like the Big Ten video does between regions. Test the speed in the rough version, since this is the part most likely to feel too fast.
 - [ ] **Arrive facing west:** in from the coast and over Lake Barton. No U-turn.
-- [ ] **The main shot:** stadium in front, castle behind it on the left, downtown on the right.
-- [ ] **Leave:** climb past the stadium, between the castle and downtown, into the clouds with the Family League title.
+- [ ] **The main shot:** both stadiums side by side at about the same size, with one landmark each: the castle behind the left one, downtown behind the right one. Land the left team's name and logo first, then the right one's.
+- [ ] **Leave:** fly between the two stadiums, then between the castle and downtown, into the clouds with the Family League title.
 - [ ] **Real lakes and ground height.** The ground is nearly flat, so no Branford-style hills.
 - [ ] **No** neighborhoods or highways.
-- [ ] A clearing around the stadium so nothing crowds it.
+- [ ] A clearing around each stadium, so nothing crowds or covers it.
 
 ### The castle
 
-- [ ] A white castle with blue roofs in the background. Moved closer and drawn much larger than real life. The real one is about 18 miles from the stand-in stadium spot.
+- [ ] A white castle with blue roofs in the background. Moved closer and drawn much larger than real life. The real one is about 18 miles from the stand-in stadium spots.
 - [ ] Just the castle: no Disney name, logo or characters.
 
 ### Night version
 
 ![Night sketch](orlando-night.jpg)
 
-- [ ] Castle softly lit, lights on in the towers, stadium glowing.
+- [ ] Castle softly lit, lights on in the towers, both stadiums glowing.
 - [ ] Fireworks over the castle, only in the night version: two or three bursts at a time, opening slowly and fading out. No flashing, no strobing, and the sky never lights up all at once.
-- [ ] Fireworks stay behind the castle and never cross the stadium, team name or logo.
+- [ ] Fireworks stay behind the castle and never cross a stadium, team name or logo.
 
 ## Timing
 
-Eleven and a half seconds longer, which is exactly five bars of the song at 104 beats a minute. This year is about 1:15, next year about 1:26.
+About 14 seconds longer, which is exactly six bars of the song at 104 beats a minute. This year is about 1:15, next year about 1:29.
 
 | Time | Part |
 |---|---|
 | 0:00 to 0:30 | Branford, 12 teams |
 | 0:30 to 0:33 | Turn south |
 | 0:33 to 0:39 | Down the coast |
-| 0:39 to 0:43 | Orlando |
-| 0:43 to 0:47 | Clouds and Family League title |
-| 0:47 to 1:26 | Family League and the finish |
+| 0:39 to 0:46 | Orlando, 2 teams |
+| 0:46 to 0:49 | Clouds and Family League title |
+| 0:49 to 1:29 | Family League and the finish |
 
 ## Still to decide
 
 - [ ] Final list of teams, leagues and towns. Ask before starting: some may change before then.
-- [ ] Which league the Orlando team is in. The plan assumes the Branford League.
-- [ ] The Orlando team's name, colors and stadium design. Orange in the sketches is a placeholder.
-- [ ] The Orlando stadium's spot. The current one is a stand-in.
+- [ ] Which league each Orlando team is in. The plan assumes both are in the Branford League, making 14 teams there and 10 in the Family League, so nobody sits out a week.
+- [ ] The Orlando teams' names, colors and stadium designs. Orange and teal in the sketches are placeholders.
+- [ ] The two stadium spots. The current ones are stand-ins.
 - [ ] How big the castle should be.
 
 ## Order of work
@@ -96,8 +96,8 @@ Eleven and a half seconds longer, which is exactly five bars of the song at 104 
 ## Notes for building it
 
 - This year's version: `docs/desk-world.js`, `docs/cinematics/world-geo.json`, `scripts/world-spots.json`, `docs/cinematics/manifest.json`.
-- Orlando stand-ins (latitude, longitude): stadium 28.5425, -81.3275. Downtown 28.5415, -81.379. Castle as drawn 28.479, -81.430. Real castle 28.4195, -81.5812.
-- Orlando camera in the sketch: from 28.557, -81.288 at 2.3 km up, aimed at 28.5345, -81.352. In along 28.602, -81.225 and 28.573, -81.264. Out along 28.529, -81.352 and 28.507, -81.405.
+- Orlando stand-ins (latitude, longitude): left stadium 28.5305, -81.3229. Right stadium 28.5540, -81.3390. Downtown 28.5415, -81.379. Castle as drawn 28.479, -81.430. Real castle 28.4195, -81.5812.
+- Orlando camera in the sketch: from 28.557, -81.288 at 2.3 km up, aimed at 28.5345, -81.352. In along 28.602, -81.225 and 28.573, -81.264. Out along 28.5425, -81.331, then 28.532, -81.355 and 28.510, -81.405.
 - Coast route: 41.15, -72.75; 39.7, -73.35; 37.0, -74.95; 35.4, -75.0; 33.9, -76.2; 32.4, -78.4; 30.9, -79.9; 28.72, -80.75. Come in north of Orlando's latitude so the last leg faces west-southwest.
 - Real lakes: U.S. Census TIGER 2024 area water, counties 12095, 12117, 12097, 12069.
 - Ground height: USGS 1 arc-second, tile n29w082. The free AWS "terrarium" tiles had bad spikes here, so do not use them.
