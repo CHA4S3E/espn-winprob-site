@@ -52,12 +52,13 @@
     const chip = (x, s, X, Y, p, bg = '#04060c', c = '#fff', line) => { x.font = HEAD(p); const w = x.measureText(s).width + p * 1.3, h = p * 1.32; x.fillStyle = bg; x.beginPath(); x.moveTo(X - w / 2 + 9, Y - h / 2); x.lineTo(X + w / 2 + 9, Y - h / 2); x.lineTo(X + w / 2 - 9, Y + h / 2); x.lineTo(X - w / 2 - 9, Y + h / 2); x.closePath(); x.fill(); if (line) { x.strokeStyle = line; x.lineWidth = 3; x.stroke(); } say(x, s, X, Y, p, w, 'center', c); };
 
     let st = null, shown = [0, 0], roll = null, page = 'score', cur = 0, rcur = 0, mo = null, turn = -1, T = 0, rkey = '';
-    const num = (i) => { const m = st.m, b = m.bowl; if (b && b.big) return up(b.big[i]); return (i ? m.as : m.hs) == null ? null : f1(shown[i]); }, over = () => st.m.final || st.split != null, won = () => (st.m.hs >= st.m.as ? 0 : 1), side = (i) => (i ? st.m.away : st.m.home), col = (i) => (i ? st.cb : st.ca);
+    const num = (i) => { const m = st.m, b = m.bowl; if (b && b.big) return up(b.big[i]); return (i ? m.as : m.hs) == null ? null : f1(shown[i]); }, over = () => st.m.final || st.split != null, lvl = () => !(st.m.bowl && st.m.bowl.big) && Math.round(st.m.hs * 100) === Math.round(st.m.as * 100), /* (level at the end: whoever the win chance went to, on the better seed, or nobody) */ tied = () => over() && lvl() && Math.abs(st.m.wp - 50) < 20, won = () => (tied() ? -1 : lvl() ? (st.m.wp >= 50 ? 0 : 1) : st.m.hs >= st.m.as ? 0 : 1), side = (i) => (i ? st.m.away : st.m.home), col = (i) => (i ? st.cb : st.ca);
     // each half in that team's own art, dark enough to read over
     const halves = (x, h, a = 0.34, b = 0.78) => { for (const i of [0, 1]) { x.save(); half(x, i, h); x.clip(); art(x, side(i), i ? BW * 0.76 : BW * 0.24, h / 2, h * 5.33, h); shade(x, 0, 0, BW, h, a, b); const g = x.createLinearGradient(i ? BW : 0, 0, BW / 2, 0); g.addColorStop(0, col(i)); g.addColorStop(1, 'rgba(0,0,0,0)'); x.globalAlpha = 0.42; x.fillStyle = g; x.fillRect(0, 0, BW, h); x.restore(); } };
     // the bottom of the board: who's likely to win, a cell at a time, or who did
     function meter(x) {
       const m = st.m, y = 356, h = BH - y; x.fillStyle = '#04060c'; x.fillRect(0, y, BW, h); const sub = m.bowl && m.bowl.sub;
+      if (tied()) { x.fillStyle = '#0b1020'; x.fillRect(0, y + 5, BW, h); return say(x, 'FINAL   TIE', BW / 2, y + h / 2 + 3, 62, BW - 60, 'center', '#fff', 0.12); }
       if (over()) { const w = won(); x.fillStyle = col(w); x.fillRect(0, y + 5, BW, h); shade(x, 0, y + 5, BW, h, 0, 0.42); return say(x, m.bowl && m.bowl.big ? 'FINAL' : `FINAL   ${nick(side(w))} WIN`, BW / 2, y + h / 2 + 3, 62, BW - 60, 'center', '#fff', 0.12); }
       if (sub) { [0, 1].forEach((i) => { x.fillStyle = col(i); x.fillRect(i ? BW / 2 + 4 : 10, y + 12, BW / 2 - 14, h - 22); shade(x, i ? BW / 2 + 4 : 10, y + 12, BW / 2 - 14, h - 22, 0, 0.4); say(x, up(sub[i]), i ? BW * 0.75 : BW * 0.25, y + h / 2 + 1, 48, BW / 2 - 60, 'center', '#fff', 0.12); }); return; }
       const p = clamp(m.wp / 100), none = m.hs == null, n = 48, x0 = none ? 22 : 152, W = BW - x0 * 2, c = W / n, at = Math.max(1, Math.min(n - 1, Math.round(p * n)));
@@ -67,7 +68,7 @@
     function scorePage(x) {
       const h = 356, m = st.m; halves(x, h); for (const i of [0, 1]) { const t = side(i), s = num(i), big = m.bowl && m.bowl.big, L = mark(x, t, i ? BW - 116 : 116, 138, 204), cx = L ? (i ? BW - 352 : 352) : i ? BW * 0.755 : BW * 0.245;
         if (s != null) say(x, s, cx, 142, big ? 72 : 172, L ? 238 : 420, 'center', '#fff', 0.09); else say(x, `${Math.round(i ? 100 - m.wp : m.wp)}%`, cx, 142, 150, 240, 'center', '#fff', 0.09); word(x, t, short(t), i ? BW * 0.752 : BW * 0.242, 282, 420, 74); }
-      if (over()) { x.save(); half(x, won() ? 0 : 1, h); x.fillStyle = 'rgba(4,6,12,.6)'; x.fill(); x.restore(); } seam(x, h, '#fff'); if (m.bowl) chip(x, up(m.bowl.name), BW / 2, 27, 38, '#04060c', '#ffd76a', '#ffd76a'); else if (st.info.tag) chip(x, up(st.info.tag), BW / 2 + 22, 21, 34); meter(x);
+      if (over() && !tied()) { x.save(); half(x, won() ? 0 : 1, h); x.fillStyle = 'rgba(4,6,12,.6)'; x.fill(); x.restore(); } seam(x, h, '#fff'); if (m.bowl) chip(x, up(m.bowl.name), BW / 2, 27, 38, '#04060c', '#ffd76a', '#ffd76a'); else if (st.info.tag) chip(x, up(st.info.tag), BW / 2 + 22, 21, 34); meter(x);
     }
     // the best of each side so far
     function starsPage(x) {
@@ -122,7 +123,7 @@
       else if (mo) { const t = side(mo.side ? 0 : 1); for (let k = 0; k < 3; k++) { zone(t); big(t, mo.kind === 'td' ? 'TOUCHDOWN' : mo.kind === 'lead' ? 'NEW LEADER' : 'WINNER'); } }
       else {
         const A = m.away, B = m.bowl && m.bowl.big, n = (i) => num(i), rows = []; zone(m.home);
-        if (A) { if (n(0) != null) plate(B ? [[n(0)], [up((m.bowl.sub || [])[0]), '#ffe08a']] : [[n(0), '#fff', 108], [over() ? (won() ? '' : 'WIN') : `${Math.round(m.wp)}%`, '#ffe08a', 76]].filter((q) => q[0]), st.ca); zone(A); if (n(1) != null) plate(B ? [[n(1)], [up((m.bowl.sub || [])[1]), '#ffe08a']] : [[n(1), '#fff', 108], [over() ? (won() ? 'WIN' : '') : `${100 - Math.round(m.wp)}%`, '#ffe08a', 76]].filter((q) => q[0]), st.cb); }
+        if (A) { if (n(0) != null) plate(B ? [[n(0)], [up((m.bowl.sub || [])[0]), '#ffe08a']] : [[n(0), '#fff', 108], [over() ? (won() === 0 ? 'WIN' : tied() ? 'TIE' : '') : `${Math.round(m.wp)}%`, '#ffe08a', 76]].filter((q) => q[0]), st.ca); zone(A); if (n(1) != null) plate(B ? [[n(1)], [up((m.bowl.sub || [])[1]), '#ffe08a']] : [[n(1), '#fff', 108], [over() ? (won() === 1 ? 'WIN' : tied() ? 'TIE' : '') : `${100 - Math.round(m.wp)}%`, '#ffe08a', 76]].filter((q) => q[0]), st.cb); }
         if (m.bowl) rows.push(() => plate([[up(m.bowl.name), '#ffe08a']], '#2a1f08')); if (!B) st.info.stars.forEach((p, i) => { if (p) rows.push(() => plate([[up(p.n)], [f1(p.pts), '#ffe08a']], col(i))); }); st.info.others.forEach((g) => rows.push(() => plate([[nick(g.a), '#fff', 72], [f1(g.a.s), '#ffe08a', 80], [nick(g.b), '#fff', 72], [f1(g.b.s), '#ffe08a', 80]], '#0d1322')));
         const sum = () => items.reduce((q, z) => q + z[0], 0); for (const f of rows) { const k = items.length; f(); if (sum() > RW - items.length * 34) items.length = k; } for (let k = 0; sum() + EZL + (items.length + 1) * 34 < RW; k++) zone(A && k % 2 ? A : m.home);
       }
