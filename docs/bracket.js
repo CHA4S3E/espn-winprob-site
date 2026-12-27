@@ -308,7 +308,7 @@
         <div class="bk-tcard" id="bkTcard"><div class="k" id="bkTk"></div><div class="t" id="bkTt"></div><div class="s" id="bkTs"></div></div>
         <button class="bk-skip" id="bkSkip" type="button">Skip ›</button>
       </div></div></div>
-      <div class="bk-odds" id="bkOdds"></div>`;
+      <div class="bk-list" id="bkList"></div><div class="bk-odds" id="bkOdds"></div>`;
     $('bkReplay').addEventListener('click', () => { if (view && view.F >= 1) cinematic(view.F, true); });
     $('bkSkip').addEventListener('click', () => { runId++; endCinema(); });
     window.addEventListener('resize', fit);
@@ -415,12 +415,24 @@
     }
     const champ = v.champion;
     $('bkTrophy').classList.toggle('crowned', !!champ);
-    $('bkChamp').textContent = champ ? (teamInfo[champ].emoji || '') + ' ' + teamName(champ) : '';
+    $('bkChamp').textContent = champ ? teamName(champ) : '';
     $('bkChamp').style.color = champ ? teamColor(champ) : '';
     $('bkNote').textContent = ''; $('bkNote').innerHTML = v.note;
     $('bkBadge').textContent = v.mode === 'proj' ? 'PROJECTED' : champ ? 'FINAL' : 'LIVE BRACKET';
     $('bkReplay').hidden = !(v.mode === 'real' && v.F >= 1);
-    renderOdds(v);
+    renderList(v); renderOdds(v);
+  }
+
+  // On a phone the drawn bracket is wider than the screen, so there it's a list: each round, its games one under the other
+  // (outlook.html shows one or the other; the replay still plays on the drawn one)
+  function renderList(v) {
+    const g = geo, side = (s) => { if (!s || !s.team) return '<div class="bl-t tbd"><span class="nm">To be decided</span></div>';
+      const n = s.mode === 'proj' ? s.pct + '%' : s.score != null ? s.score.toFixed(1) : s.bye ? 'BYE' : '';
+      return `<div class="bl-t${s.out ? ' out' : ''}${s.mode === 'proj' ? ' proj' : ''}" style="--tc:${teamColor(s.team)}"><span class="seed">${s.mode === 'locked' && s.seed ? s.seed : ''}</span><span class="logo">${teamIcon(s.team)}</span><span class="nm">${esc(teamName(s.team))}</span><span class="pc">${n}</span></div>`; };
+    let html = '';
+    for (let r = 1; r <= g.R; r++) { let games = ''; for (let p = 0; p < g.nGames(r); p++) { if (r === 1 && g.isByePos(p)) continue; games += `<div class="bl-g">${side(v.slots.get(`${r}|${p}|a`))}${side(v.slots.get(`${r}|${p}|b`))}</div>`; }
+      html += `<div class="bl-r"><h4>${esc(g.roundName(r))} <small>Week ${state.regEnd + r}</small></h4>${games}</div>`; }
+    $('bkList').innerHTML = html + (v.champion ? `<div class="bl-c" style="--tc:${teamColor(v.champion)}"><small>Champion</small>${esc(teamName(v.champion))}</div>` : '');
   }
 
   function renderOdds(v) {
@@ -476,7 +488,7 @@
     cam.style.transform = `translate(${vwUnits() / 2 - x * s}px,${geo.H / 2 - y * s}px) scale(${s})`;
   }
   function endCinema(quiet) {
-    $('bkStage').classList.remove('cinema'); cinemaOn = false;
+    $('bkStage').classList.remove('cinema'); cinemaOn = false; $('bracketHero').classList.remove('cine');
     $('bkCam').classList.remove('dim');
     $('bkCine').classList.remove('show'); $('bkOdds').classList.remove('hide'); $('bkTcard').classList.remove('show');
     $('bkToken').style.display = 'none';
@@ -526,7 +538,7 @@
     try {
       const tl = await loadTimeline(rd.week, rd.games);
       if (id !== runId) return;
-      const sc = $('bkScaler'); sc.scrollLeft = 0; cinemaOn = true; fit();
+      const sc = $('bkScaler'); sc.scrollLeft = 0; cinemaOn = true; $('bracketHero').classList.add('cine'); fit();
       applyView(before);
       camera(0, 0, 1, true, true);
       $('bkStage').classList.add('cinema');

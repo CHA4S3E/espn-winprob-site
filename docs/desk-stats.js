@@ -33,7 +33,7 @@
         A.score.set(w, sa); B.score.set(w, sb); A.opp.set(w, b.team_id); B.opp.set(w, a.team_id);
         A.res.set(w, sa > sb ? 'W' : sa < sb ? 'L' : 'T'); B.res.set(w, sb > sa ? 'W' : sb < sa ? 'L' : 'T');
       }
-      return { teams, weeks: [...weeks].sort((x, y) => x - y) };
+      return { teams, weeks: [...weeks].sort((x, y) => x - y), regEnd: L.regEnd || 99 };
     });
   }
   // record, all-play and scoring through week `upTo`
@@ -43,7 +43,7 @@
       let w = 0, l = 0, ti = 0, apw = 0, apl = 0; const sc = [];
       for (const wk of ws) {
         if (!t.score.has(wk)) continue; const s = t.score.get(wk); sc.push(s);
-        const r = t.res.get(wk); if (r === 'W') w++; else if (r === 'L') l++; else ti++;
+        if (wk > S.regEnd) continue; /* (records and all-play are the regular season's; scoring and form go on) */ const r = t.res.get(wk); if (r === 'W') w++; else if (r === 'L') l++; else ti++;
         for (const [oid, o] of S.teams) if (oid !== id && o.score.has(wk)) { if (s > o.score.get(wk)) apw++; else if (s < o.score.get(wk)) apl++; }
       }
       out.set(id, { id, w, l, t: ti, apw, apl, scores: sc, avg: avg(sc), last3: avg(sc.slice(-3)), pf: sc.reduce((a, v) => a + v, 0) });
@@ -83,7 +83,7 @@
       const ids = [...S.teams.keys()].filter((id) => S.teams.get(id).score.size);
       const grid = {};
       for (const a of ids) { grid[a] = {}; for (const b of ids) { let w = 0, l = 0, t = 0;
-        for (const wk of S.weeks) { const A = S.teams.get(a), B = S.teams.get(b); if (!A.score.has(wk) || !B.opp.has(wk)) continue;
+        for (const wk of S.weeks) { if (wk > S.regEnd) continue; const A = S.teams.get(a), B = S.teams.get(b); if (!A.score.has(wk) || !B.opp.has(wk)) continue;
           let o = B.opp.get(wk); if (o === a) o = b; const os = S.teams.get(o) && S.teams.get(o).score.get(wk); if (os == null) continue;
           const s = A.score.get(wk); if (s > os) w++; else if (s < os) l++; else t++; }
         grid[a][b] = { w, l, t }; } }
@@ -231,13 +231,13 @@
     if (!yrs.length) return null;
     const ch = champions(L);
     const out = yrs.slice(0, 3).map((y) => {
-      const gs = b.games.filter((g) => g.year === y && g.week === L.week && Math.max(g.sa, g.sb) < 230);
+      const wk = b.games.filter((g) => g.year === y && g.week === L.week), one = (b.single || b.games).filter((g) => g.year === y && g.week === L.week), two = !one.length, gs = two ? wk : one; // (a round played over two weeks is stored as its total: said so, or left out)
       const sides = gs.flatMap((g) => [{ k: g.a, s: g.sa, o: g.b, os: g.sb }, { k: g.b, s: g.sb, o: g.a, os: g.sa }]);
       const high = sides.slice().sort((p, q) => q.s - p.s)[0], low = sides.slice().sort((p, q) => p.s - q.s)[0];
       const blow = gs.slice().sort((p, q) => Math.abs(q.sa - q.sb) - Math.abs(p.sa - p.sb))[0], close = gs.slice().sort((p, q) => Math.abs(p.sa - p.sb) - Math.abs(q.sa - q.sb))[0];
       const win = (g) => (g.sa >= g.sb ? { k: g.a, s: g.sa, o: g.b, os: g.sb } : { k: g.b, s: g.sb, o: g.a, os: g.sa });
       const champ = (ch.find((c) => c.year === y) || {}).podium;
-      return { year: y, games: gs.length, high, low, blow: blow && win(blow), close: close && win(close), champ: champ && champ[0] };
+      return { year: y, two, games: gs.length, high, low, blow: blow && win(blow), close: close && win(close), champ: champ && champ[0] };
     });
     return { week: L.week, years: out };
   }
@@ -247,7 +247,7 @@
     const out = [], name = (k, y) => nameOf(L, k, y), f1 = (x) => Number(x).toFixed(1);
     const b0 = book(L), S = season(L);
     // (single games only: a two-week playoff round can be stored as one combined score)
-    const b = b0 && { names: b0.names, games: b0.games.filter((g) => Math.max(g.sa, g.sb) < 230) };
+    const b = b0 && { names: b0.names, games: b0.single || b0.games };
     if (b && b.games.length) {
       // all-time series between this week's opponents
       for (const m of L.matchups || []) {
@@ -271,7 +271,7 @@
         if (w === 0 || w === gs.length) out.push({ big: `${w}-${gs.length - w}`, text: `${name(id)} are ${w}-${gs.length - w} all-time in Week ${L.week}. ${w ? 'Week ' + L.week + ' is their week.' : 'Something about Week ' + L.week + '...'}`, ids: [id] }); }
     }
     const pw = power(L); if (pw) { const mover = pw.list.slice().sort((a, c) => c.move - a.move)[0]; if (mover && mover.move >= 2) out.push({ big: `▲${mover.move}`, text: `${name(mover.id)} jumped ${mover.move} spots in the power rankings last week, up to No. ${mover.rank}.`, ids: [mover.id] }); }
-    const sw = swap(L); if (sw && sw.best && sw.best.d >= 2) out.push({ big: `${sw.best.rec.w}-${sw.best.rec.l}`, text: `With ${name(sw.best.b)}'s schedule, ${name(sw.best.a)} would be ${sw.best.rec.w}-${sw.best.rec.l} instead of ${sw.best.real.w}-${sw.best.real.l}.`, ids: [sw.best.a, sw.best.b] });
+    const rec = (r) => `${r.w}-${r.l}${r.t ? '-' + r.t : ''}`, sw = swap(L); if (sw && sw.best && sw.best.d >= 2) out.push({ big: rec(sw.best.rec), text: `With ${name(sw.best.b)}${/s$/i.test(name(sw.best.b)) ? '\u2019' : '\u2019s'} schedule, ${name(sw.best.a)} would be ${rec(sw.best.rec)} instead of ${rec(sw.best.real)}.`, ids: [sw.best.a, sw.best.b] });
     const fm = form(L); if (fm && fm.longest && fm.longest.streak && fm.longest.streak.n >= 3) out.push({ big: `${fm.longest.streak.kind}${fm.longest.streak.n}`, text: `${name(fm.longest.id)} have ${fm.longest.streak.kind === 'W' ? 'won' : 'lost'} ${fm.longest.streak.n} straight, the longest active streak in the league.`, ids: [fm.longest.id] });
     if (S && S.weeks.length >= 3) { const all = [...S.teams.values()].flatMap((t) => [...t.score.entries()].map(([w, s]) => ({ id: t.id, w, s }))); const hi = all.sort((a, c) => c.s - a.s)[0]; if (hi) out.push({ big: f1(hi.s), text: `The highest score this season is ${f1(hi.s)}, by ${name(hi.id)} in Week ${hi.w}.`, ids: [hi.id] }); }
     const mv = mvps(L); if (mv && mv.list[0] && mv.list[0].mvp) { const x = mv.list[0]; out.push({ big: `${Math.round(x.share * 100)}%`, text: `${x.mvp.n} has scored ${Math.round(x.share * 100)}% of ${name(x.id)}'s points since Week ${mv.weeks[0]}. That's a lot of eggs in one basket.`, ids: [x.id] }); }

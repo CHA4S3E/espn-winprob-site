@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Outlook — Fantasy Win Probability Tracker</title>
 <meta name="theme-color" content="#ffffff" id="themeColorMeta">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>%F0%9F%94%AE</text></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><path d='M10 78L36 50L56 64L88 22' fill='none' stroke='%230a4bd6' stroke-width='12' stroke-linecap='round' stroke-linejoin='round'/><circle cx='88' cy='22' r='11' fill='%23f0b429'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,700;1,800&family=Doppio+One&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -47,6 +47,7 @@
           filter: drop-shadow(0 0 5px var(--tc)) drop-shadow(0 0 12px color-mix(in srgb, var(--tc) 70%, transparent)); }
   .logo img { width: 100%; height: 100%; object-fit: contain; }
   .tn { min-width: 0; } .tn b { display: block; font-weight: 500; font-size: var(--text-lg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tn-rec { display: none; }
   .rec { font-size: var(--text-base) !important; } .rec.proj { color: var(--muted); }
 
   .cell { position: relative; border-left: 1px solid var(--border); overflow: hidden; }
@@ -177,6 +178,17 @@
   .bk-stage.cinema .bk-skip { display: block; }
   @media (prefers-reduced-motion: reduce) { .bk-cam { transition: none; } }
 
+  .bk-list { display: none; }
+  @media (max-width: 700px) {
+    .bk-hero:not(.cine) .bk-scaler { display: none; } .bk-hero:not(.cine) .bk-list { display: block; }
+    .bl-r + .bl-r { margin-top: 16px; } .bl-r h4 { margin: 0 0 6px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); } .bl-r h4 small { font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+    .bl-g { border: 1px solid var(--border); border-radius: 11px; overflow: hidden; background: var(--panel-bg); } .bl-g + .bl-g { margin-top: 8px; }
+    .bl-t { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 5px 12px 5px 8px; border-left: 4px solid var(--tc, transparent); } .bl-t + .bl-t { border-top: 1px solid var(--border); }
+    .bl-t .seed { width: 16px; font-size: 13px; font-weight: 700; color: var(--muted); text-align: center; } .bl-t .logo { width: 26px; height: 26px; font-size: 20px; filter: none; } .bl-t .logo img { width: 100%; height: 100%; object-fit: contain; }
+    .bl-t .nm { flex: 1; min-width: 0; font-family: var(--font-display); font-size: 15px; line-height: 1.15; } .bl-t .pc { font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; }
+    .bl-t.out { opacity: .5; } .bl-t.proj .nm { font-style: italic; } .bl-t.tbd { color: var(--muted); padding-left: 12px; } .bl-t.tbd .nm { font-style: italic; }
+    .bl-c { margin-top: 14px; text-align: center; font-family: var(--font-display); font-size: 20px; } .bl-c small { display: block; font-family: var(--font-body); font-size: 13px; font-weight: 700; color: var(--bk-gold); }
+  }
 
   .clinch { display: inline-block; margin-left: 6px; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 999px; vertical-align: 2px; }
   .clinch.x { background: color-mix(in srgb, var(--win) 22%, transparent); color: var(--win); }
@@ -230,10 +242,12 @@
   @media (max-width: 780px) { .tl-grid { grid-template-columns: 1fr; } .tl-r { grid-template-columns: 1fr auto; } .tl-rv { grid-column: 1 / -1; order: 3; } }
 
   @media (max-width: 780px) {
-    .row, .head { grid-template-columns: 28px 58px minmax(110px,1fr) 52px repeat(3, 54px) !important; }
-    .row > :nth-child(5), .head > :nth-child(5) { display: none; }
+    .row, .head { grid-template-columns: 20px 46px minmax(0,1fr) repeat(3, 48px) !important; }
+    .row > :nth-child(4), .head > :nth-child(4), .row > :nth-child(5), .head > :nth-child(5) { display: none; } /* (the record goes under the name) */
+    .tn-rec { display: block; font-size: 12px; color: var(--muted); } .team { gap: 7px; } .logo { width: 30px; height: 30px; } .head > div { padding: 12px 2px; font-size: 12px; } .row > div { font-size: var(--text-base); } .cell .d { right: 3px; }
     .row > :nth-child(n+9), .head > :nth-child(n+9) { display: none; }
     .item.open .panel { grid-template-columns: 1fr; }
+    .tn b { white-space: normal; overflow: visible; font-size: var(--text-base); line-height: 1.15; }
     .scrub input[type=range] { width: 140px; }
   }
 </style>
@@ -287,7 +301,7 @@
 <script src="config.js"></script>
 <script src="page-state.js?v=1"></script>
 <script src="standings-core.js?v=1"></script>
-<script src="outlook.js?v=14"></script>
-<script src="bracket.js?v=3"></script>
+<script src="outlook.js?v=15"></script>
+<script src="bracket.js?v=4"></script>
 </body>
 </html>

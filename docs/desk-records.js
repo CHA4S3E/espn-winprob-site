@@ -55,20 +55,24 @@
       games.push({ year: h.year, week: h.week, a: h.team_id, b: a.team_id, sa: Number(h.actual_score), sb: Number(a.actual_score) });
     }
     games.sort((x, y) => x.year - y.year || x.week - y.week);
-    const book = { games, names, legacy: legacyLook, records: compute(games, names) };
+    const book = { games, names, legacy: legacyLook, records: compute(games, names), single: oneWeek(games) };
     books.set(L.id, book);
     return book;
   }
 
-  function compute(games, names) {
-    // Leave out two-week matchups (some leagues' playoff rounds add two weeks
-    // together): any game where a score is more than 1.8x that season's median.
-    const med = new Map();
+  // Leave out two-week matchups (some leagues' playoff rounds add two weeks together): any game where a score is more
+  // than 1.8x that season's median, or where both sides are far above it, and anything else in a playoff week full of them.
+  function oneWeek(games) {
+    const med = new Map(), two = new Set();
     for (const y of new Set(games.map((g) => g.year))) {
-      const s = games.filter((g) => g.year === y).flatMap((g) => [g.sa, g.sb]).sort((a, b) => a - b);
-      med.set(y, s[Math.floor(s.length / 2)] || 0);
+      const s = games.filter((g) => g.year === y).flatMap((g) => [g.sa, g.sb]).sort((a, b) => a - b), m = s[Math.floor(s.length / 2)] || 0; med.set(y, m); if (!m) continue;
+      const wk = new Map(); for (const g of games) if (g.year === y) { if (!wk.has(g.week)) wk.set(g.week, []); wk.get(g.week).push(g.sa, g.sb); }
+      for (const [w, v] of wk) if (v.reduce((a, b) => a + b, 0) / v.length > m * 1.5) two.add(y + '|' + w); // (the whole week is totals)
     }
-    games = games.filter((g) => !med.get(g.year) || Math.max(g.sa, g.sb) <= med.get(g.year) * 1.8);
+    return games.filter((g) => !med.get(g.year) || (!two.has(g.year + '|' + g.week) && Math.max(g.sa, g.sb) <= med.get(g.year) * 1.8));
+  }
+  function compute(games, names) {
+    games = oneWeek(games);
     if (!games.length) return [];
     const nm = (id) => names[id] || 'A former team';
     const rows = [];

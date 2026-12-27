@@ -384,7 +384,7 @@ async function loadLeagues() {
   leaguesById = Object.fromEntries(data.map((l) => [l.id, l]));
   leagueSelect.innerHTML = data.map((l) => `<option value="${l.id}">${l.name}</option>`).join('');
   if (window.PageState) PageState.pickLeague(leagueSelect, data);
-  await loadLeagueData(data[0].id);
+  await loadLeagueData(leagueSelect.value || data[0].id); // (the league that's picked, not the first in the list)
 }
 
 async function loadLeagueData(leagueId) {
@@ -887,7 +887,7 @@ function render(animate) {
     return `<div class="item ${openTeams.has(x.id) ? 'open' : ''}" data-id="${x.id}" style="--tc:${team.color}">
       <div class="row" style="grid-template-columns:${gridCols}"><div class="chev">▶</div>
         <div class="rating">${x.power.toFixed(1)}${Math.abs(dPow) >= 0.05 ? `<small class="${dPow > 0 ? 'up' : 'down'}">${dPow > 0 ? '▲' : '▼'}${Math.abs(dPow).toFixed(1)}</small>` : ''}</div>
-        <div class="team"><div class="logo">${team.logoUrl ? `<img src="${team.logoUrl}" alt="">` : (team.emoji || '')}</div><div class="tn"><b>${team.name}</b>${x.status ? `<span class="clinch ${x.status}" title="${x.status === 'x' ? 'Clinched a playoff spot' : 'Eliminated from playoff contention'}">${x.status}</span>` : ''}</div></div>
+        <div class="team"><div class="logo">${team.logoUrl ? `<img src="${team.logoUrl}" alt="">` : (team.emoji || '')}</div><div class="tn"><b>${team.name}</b><small class="tn-rec">${x.cur.w}-${x.cur.l}${x.cur.t ? '-' + x.cur.t : ''}</small>${x.status ? `<span class="clinch ${x.status}" title="${x.status === 'x' ? 'Clinched a playoff spot' : 'Eliminated from playoff contention'}">${x.status}</span>` : ''}</div></div>
         <div class="rec">${x.cur.w}-${x.cur.l}${x.cur.t ? '-' + x.cur.t : ''}</div><div class="rec proj">${projW}-${Math.max(0, totalG - projW)}</div>${cells}</div>
       <div class="panel" data-panel></div></div>`;
   }).join('');

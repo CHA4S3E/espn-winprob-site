@@ -137,7 +137,7 @@ async function loadLeagues() {
   leagueSelect.innerHTML = data.map((l) => `<option value="${l.id}">${l.name}</option>`).join('');
   if (window.PageState) PageState.pickLeague(leagueSelect, data);
   leagueSelect.onchange = () => loadYearsForLeague(leagueSelect.value);
-  await loadYearsForLeague(data[0].id);
+  await loadYearsForLeague(leagueSelect.value || data[0].id); // (the league that's picked, not the first in the list)
 }
 
 async function loadYearsForLeague(leagueId) {

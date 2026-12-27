@@ -273,7 +273,7 @@ async function loadLeagues() {
   if (!data.length) { showError('No leagues found', 'The leagues table returned zero rows for this Supabase project.'); return; }
   leagueSelect.innerHTML = data.map((l) => `<option value="${l.id}">${l.name}</option>`).join('');
   if (window.PageState) PageState.pickLeague(leagueSelect, data);
-  await loadLeagueData(data[0].id);
+  await loadLeagueData(leagueSelect.value || data[0].id); // (the league that's picked, not the first in the list)
 }
 
 async function loadLeagueData(leagueId, { quiet = false } = {}) {
