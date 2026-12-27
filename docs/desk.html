@@ -871,7 +871,7 @@ html[data-daypart="day"]:not([data-set]) #tintFx { mix-blend-mode: multiply; } h
 .cm-from { font: 600 18px var(--font-body); min-width: 0; } .cm-from small { color: var(--muted); margin-right: 6px; } .cm-from em { font-style: normal; color: var(--muted); font-size: 18px; } .cm-h { display: block; margin-top: 3px; }
 .cm-pct { display: grid; justify-items: end; text-align: right; } .cm-pct b { font: 800 40px/1 var(--font-head); color: var(--c); filter: brightness(1.15); }
 /* what we're watching */
-.ww-sub { font: 600 18px var(--font-body); color: var(--muted); margin: -6px 0 16px; } .ww-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.ww-sub { font: 600 18px var(--font-body); color: var(--muted); margin: -6px 0 16px; } .ww-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; } .ww-cards:has(> :nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ww-cards:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
 .ww-c { display: grid; align-content: start; gap: 10px; padding: 22px; min-height: 300px; border-radius: 16px; background: var(--panel-2); border-top: 6px solid var(--c); animation: coUp .6s calc(var(--k) * .25s) ease-out both; }
 .ww-c small { font: 800 18px var(--font-body); letter-spacing: .14em; color: var(--c); filter: brightness(1.15); } .ww-c b { font: 800 40px/1.05 var(--font-head); } .ww-c span { font: 600 18px/1.4 var(--font-body); color: var(--muted); }
 /* halftime */

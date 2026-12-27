@@ -3287,7 +3287,7 @@
       const pro = voice(L) === 'pro', cards = [];
       // 1: the game this window decides (most of its projected points still to come, and close)
       const big = ms.slice().sort((a, b) => (b.proj - Math.abs(b.p - 50) * 1.5) - (a.proj - Math.abs(a.p - 50) * 1.5))[0];
-      if (big) { const h = T(L, big.m.home), a = T(L, big.m.away); cards.push({ k: pro ? 'THE GAME TO WATCH' : 'MUST-SEE', c: h.color, b: `${esc(h.name)} vs ${esc(a.name)}`, s: `${big.hp.length + big.ap.length} starters play in this window, ${fmt(big.proj)} projected points between them · ${Math.round(Math.max(big.p, 100 - big.p))}% for ${esc(big.p >= 50 ? h.name : a.name)}` }); }
+      if (big) { const h = T(L, big.m.home), a = T(L, big.m.away); cards.push({ k: pro ? 'THE GAME TO WATCH' : 'MUST-SEE', c: h.color, b: `${esc(h.name)} vs ${esc(a.name)}`, s: `${big.hp.length + big.ap.length === 1 ? 'One starter plays in this window, ' + fmt(big.proj) + ' projected points' : big.hp.length + big.ap.length + ' starters play in this window, ' + fmt(big.proj) + ' projected points between them'} · ${Math.round(Math.max(big.p, 100 - big.p))}% for ${esc(big.p >= 50 ? h.name : a.name)}` }); }
       // 2: the player to watch (the biggest projection in a game still in doubt)
       const pl = ms.filter((x) => Math.abs(x.p - 50) < 35).flatMap((x) => x.hp.map((p) => ({ p, id: x.m.home, x })).concat(x.ap.map((p) => ({ p, id: x.m.away, x })))).sort((a, b) => (Number(b.p.proj) || 0) - (Number(a.p.proj) || 0))[0];
       if (pl) { const t = T(L, pl.id); cards.push({ k: pro ? 'PLAYER TO WATCH' : 'WATCH THIS GUY', c: t.color, b: esc(pl.p.n), s: `${esc(pl.p.pos || '')} · ${esc(pl.p.tm || '')} · projected ${fmt(pl.p.proj)} for ${esc(t.name)}` }); }
