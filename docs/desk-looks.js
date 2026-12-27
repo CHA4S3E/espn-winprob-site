@@ -20,7 +20,7 @@
     aaa1390b: "Erika's Valkyrie Vanguard", '75f817e1': 'The Hotchkiss Hoplites', '6e10e5a9': 'Kenny GollaGoats', '263ecd34': 'The Team', a524fdd9: "Erika's Elite Enforcers",
   };
   const ERAS = {
-    dc7c7d80: { 2024: { logo: 'hurricanes-2024' }, 2025: { name: 'The Blizzard Blitzkriegs', logo: 'hurricanes-2025', color: '#3f8fd0', design: 'The Blizzard Blitzkriegs' }, 2026: { name: 'The Howling Hurricanes', logo: 'hurricanes-2026', color: '#007ec8' } },
+    dc7c7d80: { 2024: { logo: 'hurricanes-2024', old: "'24" }, 2025: { name: 'The Blizzard Blitzkriegs', logo: 'hurricanes-2025', color: '#3f8fd0', design: 'The Blizzard Blitzkriegs' }, 2026: { name: 'The Howling Hurricanes', logo: 'hurricanes-2026', color: '#007ec8' } },
     fbde0d2f: { 2024: { logo: 'raiderz-2024', old: "'24", color: '#f2b90f' }, 2026: { name: 'Raiderz', logo: 'raiderz-2026', color: '#804747' } },
     '55c0d10f': { 2025: { logo: 'aces-2024', old: "'24", color: '#a34557' }, 2026: { name: 'The All-Star Aces', logo: 'aces-2026', color: '#a5141e' } },
     db198b3c: { 2024: { logo: 'crabs-2024', old: "'24", color: '#3f93ad' }, 2026: { name: 'Branford Crabs', logo: 'crabs-2026', color: '#00695c' } },
