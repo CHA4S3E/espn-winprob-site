@@ -32,9 +32,11 @@ Keep the highways and every rule already built for them in `docs/desk-world.js`,
 
 - [ ] I-95 ties the flight together: through Branford, down the whole coast, then I-4 branches off to Orlando. Route 1 stays in Branford. The Family League highways stay as they are.
 - [ ] Bend smoothly around stadiums, skylines and the castle, never through them.
-- [ ] Never over a lake: the road curves around the shore, with a strip of land between. This year's rules only kept highways off the coast, so this one is new. I-95 and Route 1 in Branford go around Lake Saltonstall.
-- [ ] Stay inland of the beach. A bridge is only for a river or bay that can't be gone around, and it must look like a real bridge.
-- [ ] Check it with numbers before the final render: no point on any road over a lake.
+- [ ] Highways curve around lakes, with a strip of land between. This year's rules only kept highways off the coast, so this one is new.
+- [ ] The one exception: **I-95 crosses the narrow south end of Lake Saltonstall on a bridge**, close to where the real one crosses. Route 1 goes around the end of the lake.
+- [ ] The bridge has a deck with side walls, evenly spaced piers standing in the water, and solid ends on both shores. Cars drive over it, boats and trees stay clear, and it has soft lights at night that reflect in the lake.
+- [ ] Stay inland of the beach. Any other bridge is only for a river or bay that can't be gone around, built the same way.
+- [ ] Check it with numbers before the final render: no point on any road over a lake, except on the I-95 bridge.
 - [ ] Join cleanly where two highways meet: no stubs, no doubled-up roads.
 - [ ] Easy grades, with the land cut and filled to suit, and tunnels through tall ridges.
 - [ ] Rounded curves, no sharp corners.
