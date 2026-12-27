@@ -1,7 +1,7 @@
 // desk-set.js -- the News Desk's set: each team's home stadium from the kickoff cinematic (desk-world.js), built full
 // size and live behind the whole show. Same building (arched walls, glass band, LED ribbon, two tiers, a roof on steel
 // trusses, two video boards, four light banks) and the same landmarks round it, with real rows, suites, tunnels, a
-// sideline and a town. The crowd is the scoreboard: the stands split into the two teams' colors at their win chance.
+// sideline and a town. The crowd is the scoreboard: the stands split into the two teams' colors at their win chance, down to three in ten: from there on a losing side's seats empty instead.
 //
 //   DeskSet.start(host, { force })  -> promise of true (running) or false (no WebGL, or too slow: the flat look stays)
 //   DeskSet.game({ home, away, wp, hs, as, tag, warm, sky, am })   home/away: { id, name, color, alt, logo, cut }; away may be null
@@ -530,7 +530,7 @@
   }
   function tick(d) { U_R = U_R || new THREE.Vector3();
     const ease = 1 - Math.exp(-d * 1.6); quietV += (quietT - quietV) * (still ? 1 : 1 - Math.exp(-d * 2.4)); if (Math.abs(quietT - quietV) < 0.004) quietV = quietT; crowdT += d * (1 - quietV * 0.4); U.uT.value = crowdT; fansMesh.tick(d); fansMesh.look(cam, quietV > SOFT); if (!fly) shotAt += d * quietV * 0.85; // (the crowd and the drift settle down with the focus)
-    wpV += ((split != null ? split : match ? (match.away ? match.wp / 100 : 1) : 0.5) - wpV) * ease; event(d); U.uWp.value = wpV; hypeV *= Math.exp(-d * 0.38); if (hypeV < 0.03) { hypeV = 0; U.uSide.value = -1; } U.uHype.value = hypeV; U.uEnergy.value += (energyV * (1 - quietV * 0.6) - U.uEnergy.value) * ease; tenseV += (tenseT - tenseV) * ease; U.uTense.value = tenseV;
+    wpV += ((split != null ? split : match ? (match.away ? clamp(match.wp / 100, 0.3, 0.7) : 1) : 0.5) - wpV) * ease; event(d); U.uWp.value = wpV; hypeV *= Math.exp(-d * 0.38); if (hypeV < 0.03) { hypeV = 0; U.uSide.value = -1; } U.uHype.value = hypeV; U.uEnergy.value += (energyV * (1 - quietV * 0.6) - U.uEnergy.value) * ease; tenseV += (tenseT - tenseV) * ease; U.uTense.value = tenseV;
     if (waveT >= 0) { waveT += d / 9; if (waveT > 2) waveT = -1; } else if (energyV > 0.4 && !still && quietV < 0.5 && Math.random() < d / 170) waveT = 0; U.uWave.value = waveT < 0 ? -1 : waveT % 1;
     if (wx && wx.kind === 'snow' && wx.ground > 0 && lying < Math.min(1, wx.ground + 0.35)) { const k = lying + d * 0.0012 * (0.4 + wx.hard); if (Math.floor(k * 60) !== Math.floor(lying * 60)) setLying(k); else lying = k; }
     storm(d); camera(); env.wxU.cam.value.copy(cam.position); { const v = Math.min(35, wx ? wx.wind || 0 : 3), a = ((wx && wx.from != null ? wx.from : 270) + 180) * Math.PI / 180, q = d * (1 - quietV * 0.5) * (0.004 + v * 0.0022); const rn = wx && wx.kind === 'rain' ? 3.4 : 1; env.wxU.w.value.x += Math.sin(a) * q * rn; env.wxU.w.value.y -= Math.cos(a) * q * rn; { const e = cam.matrixWorld.elements; env.wxU.sl.value = clamp((Math.sin(a) * e[0] - Math.cos(a) * e[2]) * (0.004 + v * 0.0022) * rn * 150 / 99, -0.5, 0.5); } U.uWind.value.set(Math.sin(a) * v, -Math.cos(a) * v); SNOW.cs.value.x -= Math.sin(a) * d * (0.008 + v * 0.0012); SNOW.cs.value.y += Math.cos(a) * d * (0.008 + v * 0.0012); U.uCs.value.copy(SNOW.cs.value); if (airB) airB.tick(d, crowdT, cam, quietV, [Math.sin(a) * v, -Math.cos(a) * v]); if (sky === 'day' && !LOOK && !fly && now - sunAt > 600) { light(); gl.shadowMap.needsUpdate = true; } env.skyU.wx.value.w += d * (0.004 + v * 0.0004); } if (surf.water) { surf.water.offset.x = now * 0.006 % 1; surf.water.offset.y = now * 0.004 % 1; } base.screens.tick(d, now, still); if (curVibe) curVibe.tick(now * 0.5); env.cf.visible = now - env.cfU.t0.value < 13; const br = night ? 1 : wx && wx.thunder ? 0.7 : 0.12, pulse = 1 + hypeV * 0.15; for (const q of base.glows) {
@@ -573,7 +573,7 @@
   // How each half of the house feels about it: { stand, clap, gone }, each [home, visitors] 0..1 (the crowd eases into it; a
   // new stadium starts there), and a few points for one side.
   function mood(m, fresh) { if (running && fansMesh) fansMesh.mood(m, !!fresh); }
-  const moodFor = (o) => o.crowd || (!o.away ? { stand: [0.12, 0.12], clap: [0.06, 0.06], gone: [0.02, 0.02] } : o.final ? { stand: o.wp >= 50 ? [0.6, 0.08] : [0.08, 0.6], clap: o.wp >= 50 ? [0.5, 0] : [0, 0.5], gone: o.wp >= 50 ? [0.02, 0.18] : [0.18, 0.02] } : { stand: [0.16, 0.16], clap: [0.08, 0.08], gone: [0.02, 0.02] });
+  const moodFor = (o) => o.crowd || (!o.away ? { stand: [0.12, 0.12], clap: [0.06, 0.06], gone: [0.02, 0.02] } : o.final ? { stand: o.wp >= 50 ? [0.6, 0.08] : [0.08, 0.6], clap: o.wp >= 50 ? [0.5, 0] : [0, 0.5], gone: o.wp >= 50 ? [0.22, 0.7] : [0.7, 0.22] } : { stand: [0.16, 0.16], clap: [0.08, 0.08], gone: [0.02, 0.02] });
   // (side: 1 home, 0 visitors, -1 everyone, or in bowl season the id of any team in the stands)
   function react(side, how) { if (running && !still && fansMesh) fansMesh.react(side, how); }
   // (how much happens is up to what happened: a tint is the crowd on its feet, a touchdown a little confetti, a win all of
