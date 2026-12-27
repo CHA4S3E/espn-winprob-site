@@ -337,6 +337,7 @@
     if (lock === 'auto' || Ls.some((x) => x.id === lock)) alertQ.push({ ev: { league: Ls.length === 1 ? Ls[0] : null, kind: 'live_' + kind, pid: p0 && p0.p.id, pro: p0 && p0.p.tm, developing: true, ts: Date.now() }, w: { head, body, line: body } });
     renderSide();
   }
+  const wxLast = new Map(); // (league -> when it last had a weather screen of any kind)
   const wxShown = new Map(); // (league -> the town its last weather screen was from)
   const liveSeen = new Map(); // NFL game id -> where its drive stood at the last refresh
   function wxKind(w) {
@@ -346,6 +347,11 @@
     return null;
   }
   let liveWx = [];
+  // an NFL game's weather, put the way our own stadiums' is, so it gets the same drawn icon (dark: it's night there, near enough)
+  function nflSky(g) {
+    const t = `${g.weather.text} ${g.weather.cond}`.toLowerCase(), h = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(new Date(g.state === 'in' ? Date.now() : g.date)));
+    return { kind: wxKind(g.weather), thunder: /thunder|t-storm/.test(t), fog: /fog|haze|mist/.test(t) ? 1 : 0, cloud: /partly|intermittent|mostly (sunny|clear)|some clouds/.test(t) ? 0.45 : /cloud|overcast|dreary/.test(t) ? 0.85 : 0.1, dark: h >= 18 || h < 6 };
+  }
   async function liveTick() {
     if (!D.nfl.games.length) return;
     // the scoreboard sometimes leaves the spot out: for our drives that need it (no spot, or near the red zone),
@@ -1849,7 +1855,7 @@
       const tile = (x) => `<div class="wx-t">${wxIcon(x.w, darkAt(L, x.id))}<b>${x.w.temp}\u00b0</b><span><strong>${esc(townOf(x.w))}</strong><em>${esc(x.w.say || '')}</em></span></div>`, rest = all.filter((x) => x !== q).slice(0, 4);
       const html = `<div class="wxs"><div class="wx-main" style="--c:${esc(t.color)}">${wxIcon(w, darkAt(L, q.id))}<b>${w.temp}\u00b0</b><div><strong>${esc(Say)}</strong><em>${esc(w.town)} · home of ${esc(t.name)}</em>${more ? `<em>${esc(more[0].toUpperCase() + more.slice(1))}</em>` : ''}</div></div>${rest.map(tile).join('')}</div>`;
       const line = w.thunder ? (pro ? `There’s a thunderstorm over ${townOf(w)}, home of ${t.name}.` : `Thunder and lightning at the home of ${t.name}!`) : w.kind === 'snow' ? (pro ? `Snow falling at the home of ${t.name}. ${w.temp} degrees in ${townOf(w)}.` : `It’s snowing at the home of ${t.name}!`) : pro ? `A look at the weather around the league: ${w.temp} degrees in ${townOf(w)}, ${w.say || 'clear'}.` : `How’s it look outside? ${w.temp} degrees in ${townOf(w)}, ${w.say || 'clear'}.`;
-      return { key: 'weather', matchup: m, shot: w.thunder ? 'filmGate' : 'filmHigh', title: pro ? 'Around the stadiums' : 'What’s it like out there?', html, dur: w.thunder ? 20000 : 13000, line, rim: null, after(first) { if (first) wxShown.set(L.id, q.k); } };
+      return { key: 'weather', matchup: m, shot: w.thunder ? 'filmGate' : 'filmHigh', title: pro ? 'Around the stadiums' : 'What’s it like out there?', html, dur: w.thunder ? 20000 : 13000, line, rim: null, after(first) { if (first) { wxShown.set(L.id, q.k); wxLast.set(L.id, Date.now()); } } };
     },
     // it's snowing at one of our stadiums
     snowfall(L, town) {
@@ -1857,7 +1863,7 @@
       const head = pro ? (w.hard > 0.8 ? `Heavy snow in ${where}` : `Snow is falling in ${where}`) : `It’s snowing in ${where}!`, sub = `${w.temp != null ? `${w.temp}\u00b0, ` : ''}${w.say}${mph(w) ? `, ${mph(w)}` : ''}`;
       const also = all.filter((x) => x !== q && x.w && x.w.kind === 'snow').map((x) => townOf(x.w));
       const html = `<div class="wxs snow"><div class="wx-snow"><i style="--c:${esc(T(L, m.home).color)}">${icon(T(L, m.home))}</i><div><small>${live ? 'Snow game' : 'Snow at the stadium'} · ${esc(sub)}</small><h2>${esc(head)}</h2>${also.length ? `<em>Also snowing in ${esc(listTxt(also))}</em>` : `<em>${esc(T(L, m.home).name)} vs ${esc(T(L, m.away).name)}</em>`}</div><i style="--c:${esc(T(L, m.away).color)}">${icon(T(L, m.away))}</i></div></div>`;
-      return { key: 'snowfall', matchup: m, shot: 'filmHigh', title: 'Snow', html, dur: 15000, rim: null, line: pro ? `Snow is falling in ${where}, where ${h.name} play at home. It doesn’t happen often.` : `Look at this, it’s snowing at the home of ${h.name}!`, after(first) { if (first) wxShown.set(L.id, q.k); } };
+      return { key: 'snowfall', matchup: m, shot: 'filmHigh', title: 'Snow', html, dur: 15000, rim: null, line: pro ? `Snow is falling in ${where}, where ${h.name} play at home. It doesn’t happen often.` : `Look at this, it’s snowing at the home of ${h.name}!`, after(first) { if (first) { wxShown.set(L.id, q.k); wxLast.set(L.id, Date.now()); } } };
     },
     // the forecast for the week's games: every town with a home game, each day there's football
     forecast(L) {
@@ -1873,7 +1879,7 @@
       const nfl = D.nfl.games.filter((g) => g.state === 'pre' && g.weather && (g.weather.text || g.weather.temp != null)).map((g) => ({ g, s: nx(g), n: ours(g) })).filter((x) => x.s > 0 || x.n).sort((a, b) => b.s - a.s || b.n - a.n).slice(0, 3);
       const strip = nfl.length ? `<div class="wf-nfl"><b>NFL games to watch</b>${nfl.map(({ g, n }) => `<span><strong>${esc(g.away.abbr)} at ${esc(g.home.abbr)}</strong> ${g.weather.temp != null ? `${g.weather.temp}\u00b0` : ''} ${esc(g.weather.text.toLowerCase())}${n ? `<em>${n} of our starters</em>` : ''}</span>`).join('')}</div>` : '';
       const html = `<div class="wf-w"><div class="wf-h">${esc(top)}</div>${grid}${strip}</div>`;
-      return { key: 'forecast', title: pro ? 'Game day forecast' : 'Pack a coat? The forecast', html, dur: 18000, line: pro ? `The forecast for this week’s games. ${top}.` : `Here’s the weather for this week! ${top}.` };
+      return { key: 'forecast', title: pro ? 'Game day forecast' : 'Pack a coat? The forecast', html, dur: 18000, line: pro ? `The forecast for this week’s games. ${top}.` : `Here’s the weather for this week! ${top}.`, after(first) { if (first) wxLast.set(L.id, Date.now()); } };
     },
     // the grounds crew in the air, on a flight tracker: where they left from, where they're going, when they land
     crewflight(L) {
@@ -3712,15 +3718,14 @@
   const LIVE_ONLY = new Set(['since', 'movers', 'momentum', 'pastodds', 'gamecast', 'leverage', 'outcomes', 'need', 'whip', 'swing']);
   const QUIET_EXTRA = ['history', 'hall', 'race', 'records', 'power', 'dyk', 'arcs', 'tendencies', 'flashback', 'chase', 'pickups', 'whatif', 'garbage'];
   const quietNow = (L) => !D.nfl.games.some((g) => g.state === 'in') && !L.matchups.some((m) => inPlay(L, m));
-  // The weather's in every block: the forecast near the top while the week's games are still ahead, and a look at the stadiums
-  // further down (sooner when there's something falling), never next to each other.
+  // The weather is a small thing here: the forecast once in a while before the week's games, and a look at the stadiums only when
+  // there's really something going on out there (a storm, snow, real cold), at most every hour and a half, and late in the block.
   function planFor(L) {
     const plan = planBase(L); if (bowlOn() || phaseOf(L) === 'champion' || plan.length < 4) return plan; const has = (k) => { try { return SEGMENTS[k](L) !== null; } catch (e) { return false; } }, put = (at, k) => { let i = Math.min(at, plan.length); while (i < plan.length && STORY_NEXT.has(plan[i])) i++; plan.splice(i, 0, k); };
     const live = D.nfl.games.some((g) => g.state === 'in'), loud = Math.max(-1, ...wxTowns(L).map((q) => wxLoud(q.w)));
-    if (!live && has('forecast')) put(2, 'forecast'); const f = plan.indexOf('forecast');
-    if (has('weather') && (!live || loud >= 3 || (wxTurn = !wxTurn))) put(Math.max(loud >= 3 ? 4 : live ? 9 : 7, f + 4), 'weather'); return plan;
+    const due = Date.now() - (wxLast.get(L.id) || 0) > 90 * 60000; if (!due) return plan;
+    if (!live && has('forecast')) put(8, 'forecast'); else if (loud >= 4 && has('weather')) put(9, 'weather'); return plan;
   }
-  let wxTurn = false;
   function planBase(L) {
     const live = L.matchups.some((m) => inPlay(L, m));
     const PLANS = {
@@ -3855,6 +3860,7 @@
   // everything (desk-set.js). The show is laid out in it: stories sit right in the picture, data on glass, and the camera
   // moves on every cut. Without WebGL (or on a phone) none of this happens and the desk looks as it did.
   let setBack = false; // (the stadium on its way back up: the show stays laid out for it)
+  let setComing = false; // (the stadium's on its way: nothing from before there was one goes on in the meantime)
   const setOn = () => !!(window.DeskSet && (DeskSet.on() || setBack));
   const HERO = new Set(['weather', 'snowfall', 'twclock', 'twset', 'lead', 'second', 'third', 'leadnext', 'bowlwin', 'bowlchamp', 'payoff', 'tdround', ...(CALM ? ['spotlight', 'champLive'] : [])]), INSIDE = CALM ? ['upper', 'crowd', 'goal', 'sky', 'field', 'upperR', 'crowdN', 'goalR', 'bowl'] : ['upper', 'crowd', 'ez', 'goal', 'sky', 'boardL', 'field', 'ezL', 'upperR', 'crowdN', 'goalR', 'board', 'bowl'], HOUSE = CALM ? ['ezL', 'bowl', 'ez', 'crowd', 'upper'] : ['bowl', 'crowd', 'upper'], OUTSIDE = ['blimp', 'gate', 'orbit', 'high'];
   const SHOT_FOR = { bigfield: 'sky', bowlwin: 'trophy', bowlchamp: 'trophy', leadwp: 'crowdN', leadwho: 'field', payoff: 'crowd', tdround: 'crowd', scoreboard: 'bowl', standings: 'high', bracket: 'high', nfl: 'high', champion: 'field' };
@@ -3866,12 +3872,12 @@
     { const f = !m.bowl && finalOf(L); if (f && f.id === m.id && f.stage < 5) return { stand: [0, 0], clap: [0, 0], gone: [1, 1] }; } // (the title game's stadium while it's still being dressed: nobody's in yet)
     const drives = !done && begun(L, m) ? liveDrives().filter((d) => d.toGo != null && d.toGo <= 50) : [];
     const near2 = (id) => { const n = drives.filter((d) => d.offP.some((x) => x.L === L && x.teamId === id)).map((d) => d.toGo); return n.length ? Math.min(...n) : null; }; /* bowl season: each team's own block, up when its players are doing well or near the goal line */
-    if (m.bowl && m.bowl.house && m.bowl.house.length) { const top = Math.max(12, ...m.bowl.house.map((q) => q.pts)); out.house = {}; for (const q of m.bowl.house) { const go = near2(q.tid), k = Math.max(0, q.pts) / top; out.house[`${L.id}:${q.tid}`] = done ? { stand: 0.1 + 0.5 * k, clap: 0.45 * k, gone: 0.3 * (1 - k) } : !m.bowl.started ? { stand: 0.14, clap: 0.05, gone: 0.2 } : { stand: Math.min(1, 0.06 + 0.4 * k * (0.5 + 0.5 * late) + (go != null ? (go <= 20 ? 0.5 : 0.14) : 0)), clap: Math.min(0.9, 0.03 + 0.3 * k + (go != null && go <= 20 ? 0.35 : 0)), gone: 0.04 + 0.1 * late * (1 - k) }; } }
+    if (m.bowl && m.bowl.house && m.bowl.house.length) { const top = Math.max(12, ...m.bowl.house.map((q) => q.pts)); out.house = {}; for (const q of m.bowl.house) { const go = near2(q.tid), k = Math.max(0, q.pts) / top; out.house[`${L.id}:${q.tid}`] = done ? { stand: 0.1 + 0.5 * k, clap: 0.45 * k, gone: 0.15 * (1 - k) } : !m.bowl.started ? { stand: 0.14, clap: 0.05, gone: 0.03 } : { stand: Math.min(1, 0.06 + 0.4 * k * (0.5 + 0.5 * late) + (go != null ? (go <= 20 ? 0.5 : 0.14) : 0)), clap: Math.min(0.9, 0.03 + 0.3 * k + (go != null && go <= 20 ? 0.35 : 0)), gone: 0.02 + 0.06 * late * (1 - k) }; } }
     [m.home, m.away].forEach((id, i) => { const wp = i ? 100 - m.wp : m.wp, go = near2(id); let st, cl, gone;
-      if (done && m.bowl && m.bowl.show) [st, cl, gone] = [0.3, 0.3, 0.2];
-      else if (done) [st, cl, gone] = wp >= 50 ? [0.6, 0.5, 0.06] : [0.08, 0, 0.55];
-      else if (!begun(L, m)) [st, cl, gone] = [0.14, 0.05, 0.22];
-      else { st = 0.1 + 0.5 * close * late + (left <= 3 && close > 0.3 ? 0.4 : 0); cl = 0.05 + 0.3 * late * wp / 100; gone = 0.05 + (wp < 15 ? (15 - wp) / 15 * late * 0.6 : 0); if (go != null) { st += go <= 20 ? 0.55 : 0.15; cl += go <= 20 ? 0.45 : 0.12; } if (big) st += 0.1; }
+      if (done && m.bowl && m.bowl.show) [st, cl, gone] = [0.3, 0.3, 0.04];
+      else if (done) [st, cl, gone] = wp >= 50 ? [0.6, 0.5, 0.02] : [0.08, 0, 0.22];
+      else if (!begun(L, m)) [st, cl, gone] = [0.14, 0.05, 0.03];
+      else { st = 0.1 + 0.5 * close * late + (left <= 3 && close > 0.3 ? 0.4 : 0); cl = 0.05 + 0.3 * late * wp / 100; gone = 0.02 + (wp < 15 ? (15 - wp) / 15 * late * 0.25 : 0); if (go != null) { st += go <= 20 ? 0.55 : 0.15; cl += go <= 20 ? 0.45 : 0.12; } if (big) st += 0.1; }
       out.stand.push(Math.min(1, st)); out.clap.push(Math.min(0.9, cl)); out.gone.push(big ? gone * 0.5 : gone); });
     return out;
   }
@@ -3901,7 +3907,7 @@
   async function film(L, g, words) {
     if (!filmOk() || filming) return false; const el = $('logo3d'), root = document.body, q = (c) => el.querySelector(c), H = T(L, g.home), A = T(L, g.away), m = g.m, beg = m && (m.done || begun(L, m));
     const sub = (id) => { const st = (L.standings || []).find((r) => r.id === id), bs = m && m.bowl ? [m.bowl.a, m.bowl.b].find((x) => x.tid === id) : null, n = bs ? bs.left : m ? leftToPlay(L, id) : null, pts = m ? (id === m.home ? m.hs : m.as) : 0; return [bs ? `${bs.n} player${bs.n === 1 ? '' : 's'} in it · ${fmt(bs.tot)} total, #${bs.rank}` : st && st.rank ? `#${st.rank} seed` : '', beg ? `${fmt(pts)} points` : '', beg && !m.done && n && !bs ? `${n} still to play` : ''].filter(Boolean).join(' · '); };
-    const wxLine = (id) => { const w = wxAt(L, id); return w ? `${w.town}${w.words ? `, ${w.words}` : ''}` : ''; };
+    const wxLine = (id) => { const w = wxAt(L, id); return w ? w.town : ''; }; // (where it is. The weather's there to be seen)
     const say3 = (id, small, k = words.k) => { const t = q('.l3-t'), box = q('.l3-text'), pair = Array.isArray(id); box.classList.toggle('pair', pair); q('.l3-i').innerHTML = pair ? '' : icon(T(L, id)); box.style.setProperty('--c', pair ? '#1b2a4d' : T(L, id).color); t.innerHTML = pair ? id.map((x, i) => `<span class="${i ? 'r' : 'l'}" style="--c:${esc(T(L, x).color)}">${icon(T(L, x))}<b>${esc(T(L, x).name)}</b></span>`).join('') : esc(T(L, id).name); q('.l3-k').textContent = pair ? [k, small].filter(Boolean).join(' · ') : k; q('.l3-s').textContent = pair ? '' : small || ''; box.classList.remove('swap'); void box.offsetWidth; box.classList.add('swap'); };
     const at = m ? homeOf(m) : g.home, neutral = at !== g.home, S0 = T(L, at), venue = (h, a, sky = skyNow(L, a ? at : h)) => DeskSet.game({ ...(a && m && m.bowl ? dressOf(L, m) : { title: titleOf(L, h, a), info: a && m ? boardInfo(L, m) : null }), home: setTeam(L, h), away: a ? setTeam(L, a) : null, wp: a && m ? m.wp : a ? 50 : 100, crowd: a && m ? crowdOf(L, m) : null, hs: a && beg ? m.hs : null, as: a && beg ? m.as : null, sky: sky.sky, am: sky.am, venue: a && at !== h ? setTeam(L, at) : undefined, wx: wxAt(L, a ? at : h), warm: L.studio !== 'pro', arrive: a ? 'filmHigh' : 'filmGate' });
     const go = async (h, a, want) => { await venue(h, a); if (DeskSet.at() !== want) DeskSet.shot(want, { cut: true }); };
@@ -3986,7 +3992,7 @@
     const h = document.createElement('div'); h.id = 'setHost'; h.setAttribute('aria-hidden', 'true'); $('tv').prepend(h); const off = () => { delete document.documentElement.dataset.set; document.body.classList.remove('hero', 'house', 'rdoff', 'away'); h.remove(); if (cur) applyStudio(cur); if (currentSeg) refreshSegment(); };
     if (window.DeskWeather) DeskWeather.start();
     if (window.DeskFx && DeskFx.party) DeskSet.festive(partyNow());
-    const go = (tier) => DeskSet.start(h, { force: forced, still: reduceMotion(), tier }), lost = [];
+    setComing = true; const go = (tier) => DeskSet.start(h, { force: forced, still: reduceMotion(), tier }), lost = [];
     // The browser can take a page's 3D canvas away (too many open, the graphics card resetting, a laptop waking up). The
     // stadium goes straight back up, dark for a moment, with the show laid out as it was; only a browser that keeps losing
     // it gets the flat look.
@@ -3995,7 +4001,7 @@
       for (const wait of [700, 3000, 10000]) { await sleep(wait); let ok = false; try { ok = await go(lost.length > 1 ? 3 : undefined); } catch (e) { /* (not yet) */ } if (ok) { setBack = false; setScene(currentSeg || { key: 'open' }, !!currentSeg); return; } }
       setBack = false; off();
     };
-    const ok = await go(document.documentElement.dataset.lite ? 3 : undefined); if (!ok) { h.remove(); return; }
+    let ok = false; try { ok = await go(document.documentElement.dataset.lite ? 2 : undefined); } finally { setComing = false; } if (!ok) { h.remove(); return; }
     document.documentElement.dataset.set = 'on'; setMood(0.4); if (cur) applyStudio(cur); refreshSegment(); if (currentSeg) { setLayout(currentSeg); setScene(currentSeg, true); } else setScene({ key: 'open' }, false); // (still in the open: the first matchup's stadium is behind it)
     const wx = () => { const n = window.DeskWeather && DeskSet.where && DeskSet.where(); if (n) DeskSet.weather(DeskWeather.of(n)); }; setInterval(snowCheck, 60000); setTimeout(snowCheck, 20000); if (M.weather) setInterval(() => { M.weather(document.hidden || !DeskSet.sound ? {} : DeskSet.sound()); }, 1500); /* (rain and wind, quietly, while the stadium's in the picture) */ wx(); // (it can change while we're there)
     setInterval(() => { if (setOn()) { if (!recapPlayer) wx(); DeskSet.hold(!!document.querySelector('#champFx.on, #kickFx.on, #kickFx.show, #champFx.show')); } }, 5000);
@@ -4331,6 +4337,7 @@
   }
   async function logoBumper(L, m, title) {
     if (!busy && filmOk()) { busy = true; M.sting('handoff'); const pro = L.studio === 'pro', up = m.wp >= 50 ? m.home : m.away; try { return void await film(L, { home: m.home, away: m.away, m }, { k: title ? (pro ? 'The Championship' : 'The Big Game') : (pro ? 'Spotlight game' : 'The big one'), end: m.done ? 'Final' : `${T(L, up).name} ${pctText(Math.max(m.wp, 100 - m.wp))} to win` }); } finally { busy = false; } }
+    if (setOn() || setComing) return; // (the films made before there were stadiums are only for where there aren't any)
     const pairT = [T3(L, m.home), T3(L, m.away)];
     const cine = window.Cine && Cine.has('versus', pairT); // the pre-rendered set cinematics
     if (busy || (!cine && !(window.Logo3D && Logo3D.supported()))) return;
@@ -4368,7 +4375,7 @@
       <div class="cf-sub">${br.final.weeks.length > 1 ? `Weeks ${br.final.weeks.join(' + ')} · scores combined` : `Week ${br.final.weeks[0]}`} · ${pro ? 'one trophy' : 'winner takes all'}</div>`;
     fx.className = 'show intro';
     { const ft = [T3(L, br.final.a), T3(L, br.final.b)];
-      if (window.Cine && Cine.has('versus', ft)) { fx.classList.add('has3d'); Cine.play(fx, { mode: 'versus', teams: ft }).then((ok) => { if (!ok) fx.classList.remove('has3d'); }); }
+      if (setOn() || setComing) { /* (the stadium's there: no old film over it) */ } else if (window.Cine && Cine.has('versus', ft)) { fx.classList.add('has3d'); Cine.play(fx, { mode: 'versus', teams: ft }).then((ok) => { if (!ok) fx.classList.remove('has3d'); }); }
       else if (window.Logo3D && Logo3D.supported()) { fx.classList.add('has3d'); Logo3D.play(fx, { mode: 'versus', teams: ft, ms: 10200 }).then((ok) => { if (!ok) fx.classList.remove('has3d'); }); } }
     M.sting('champIntro');
     say(pro ? `This is it. ${a.name} and ${b.name}, for the ${L.year} ${L.name} championship.` : `It all comes down to this: ${a.name} vs ${b.name} for the title!`);
@@ -5481,8 +5488,8 @@
     // the weather at our stadiums, each town once
     if (window.DeskWeather && leagues.length) { const seen = new Set(), bits = []; for (const L of leagues) if (!sidelined(L)) for (const q of wxTowns(L)) if (q.w && q.w.temp != null && !seen.has(q.k)) { seen.add(q.k); bits.push(`<span class="tk-wx">${wxIcon(q.w, darkAt(L, q.id))}${esc(townOf(q.w))} ${esc(q.w.words)}</span>`); } if (bits.length) put('home-wx', `<span class="tk"><span class="lg">STADIUM WEATHER</span>${bits.join(' · ')}</span>`); }
     // the weather where our players are playing
-    for (const x of liveWx.slice(0, 2)) { const w = x.g.weather, ic = x.kind === 'snow' ? '✱' : x.kind === 'rain' ? '╱' : '○';
-      put('wx' + x.g.id, `<span class="tk"><span class="lg nfl">NFL</span><span class="tk-ic">${ic}</span><span class="hl">${esc(x.kind === 'snow' ? 'Snow' : x.kind === 'rain' ? 'Rain' : 'Bitter cold')} in ${esc(w.city || x.g.home.name)}${w.temp != null ? ` · ${w.temp}°` : ''} · ${esc(x.g.away.abbr)} at ${esc(x.g.home.abbr)}</span></span>`); }
+    for (const x of liveWx.slice(0, 1)) { const w = x.g.weather, ic = wxIcon(nflSky(x.g), !!nflSky(x.g).dark);
+      put('wx' + x.g.id, `<span class="tk"><span class="lg nfl">NFL</span><span class="tk-wx">${ic}</span><span class="hl">${esc(x.kind === 'snow' ? 'Snow' : x.kind === 'rain' ? 'Rain' : 'Bitter cold')} in ${esc(w.city || x.g.home.name)}${w.temp != null ? ` · ${w.temp}°` : ''} · ${esc(x.g.away.abbr)} at ${esc(x.g.home.abbr)}</span></span>`); }
     // NFL: games in progress, then today's finals (last 12 hours)
     const nflG = D.nfl.games.filter((x) => x.state === 'in' || (x.state === 'post' && Date.now() - x.date < 12 * 3600000)).sort((a, b) => (a.state === 'in' ? 0 : 1) - (b.state === 'in' ? 0 : 1));
     for (const g of nflG) { const w = g.state === 'post' ? (g.home.score > g.away.score ? 'h' : g.away.score > g.home.score ? 'a' : '') : ''; put('g' + g.id, `<span class="tk"><span class="lg nfl">NFL</span>${g.away.logo ? `<img class="nfl-ic" src="${esc(g.away.logo)}" alt="">` : ''}<span class="${w === 'a' ? 'nflw' : ''}">${esc(g.away.abbr)} ${g.away.score}</span> – <span class="${w === 'h' ? 'nflw' : ''}">${g.home.score} ${esc(g.home.abbr)}</span>${g.home.logo ? `<img class="nfl-ic" src="${esc(g.home.logo)}" alt="">` : ''} <span class="pct">${esc(g.state === 'post' ? 'FINAL' : g.detail)}</span>${g.situation && g.situation.dd && Date.now() - D.nfl.at < 150000 ? ` <span class="pct${g.situation.red ? ' rz' : ''}">${g.situation.poss ? '● ' + esc((g.situation.poss === 'home' ? g.home : g.away).abbr) + ' · ' : ''}${esc(g.situation.dd)}${g.situation.red ? ' · RED ZONE' : ''}</span>` : ''}</span>`); }
