@@ -26,6 +26,19 @@ Last updated: December 26, 2026.
 - [ ] Add the new teams, and update any team whose town changed.
 - [ ] Extend the song to fit (see Timing).
 
+### Highways
+
+Keep the highways and every rule already built for them in `docs/desk-world.js`, and use them for the new parts too.
+
+- [ ] I-95 ties the flight together: through Branford, down the whole coast, then I-4 branches off to Orlando. Route 1 stays in Branford. The Family League highways stay as they are.
+- [ ] Bend smoothly around stadiums, skylines and the castle, never through them.
+- [ ] Stay inland of the beach and out of the water. Cross water only on a bridge.
+- [ ] Join cleanly where two highways meet: no stubs, no doubled-up roads.
+- [ ] Easy grades, with the land cut and filled to suit, and tunnels through tall ridges.
+- [ ] Rounded curves, no sharp corners.
+- [ ] Moving cars in both directions that stay on the road and drop out of sight in tunnels. Lit at night.
+- [ ] No trees, houses, towers or lighthouses on the road.
+
 ### Land for each area
 
 | Area | Land |
@@ -48,10 +61,27 @@ Two new stadiums, both in Orlando, close the Branford League part.
 - [ ] **Down the coast:** high and just offshore, past New York City, Chesapeake Bay, the Outer Banks, the Carolinas and Georgia. Fall color fades to green. Use a quick blur like the Big Ten video does between regions. Test the speed in the rough version, since this is the part most likely to feel too fast.
 - [ ] **Arrive facing west:** in from the coast and over Lake Barton. No U-turn.
 - [ ] **The main shot:** both stadiums side by side at about the same size, with one landmark each: the castle behind the left one, downtown behind the right one. Land the left team's name and logo first, then the right one's.
-- [ ] **Leave:** fly between the two stadiums, then between the castle and downtown, into the clouds with the Family League title.
+- [ ] **Leave:** fly between the two stadiums, following the 408, then between the castle and downtown, into the clouds with the Family League title.
 - [ ] **Real lakes and ground height.** The ground is nearly flat, so no Branford-style hills.
-- [ ] **No** neighborhoods or highways.
+- [ ] Highways: I-4, the Turnpike, 408, 417 and 528. The 408 runs between the two stadiums toward downtown, over Lake Underhill on a low bridge.
+- [ ] **No** neighborhoods.
 - [ ] A clearing around each stadium, so nothing crowds or covers it.
+
+### What the coast run shows (proposed)
+
+About one landmark a second, each on the land side while the camera stays over the water. No name labels.
+
+| Second | Place | What stands out |
+|---|---|---|
+| 1 | New York City | Skyline and the Statue of Liberty |
+| 2 | Chesapeake Bay | Winding inlets, a long low bridge, sailboats |
+| 3 | Outer Banks | Thin sand islands and a black-and-white striped lighthouse |
+| 4 | Carolinas and Georgia | Wide beaches, a pier, marsh creeks, the first palms |
+| 5 | Florida's Space Coast | A rocket standing on its launch pad, then the turn inland to Orlando |
+
+- [ ] Fall color fades to green underneath, and I-95 runs alongside the whole way.
+- [ ] Soft blur between landmarks, clear for a moment at each one.
+- [ ] Night: cities glow, I-95 is a string of lights, the lighthouse turns slowly, moonlight on the water.
 
 ### The castle
 
