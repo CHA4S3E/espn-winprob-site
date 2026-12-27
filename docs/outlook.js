@@ -401,7 +401,7 @@ async function loadLeagueData(leagueId) {
   // moments a visit costs one tiny check (a dozen rows) plus the team list.
   const CACHE_KEY = `winProbOutlookCache:v1:${leagueId}`;
   const CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // self-heal: never trust a cache older than a week
-  const SUMMARY_COLS = 'year, week, matchup_id, team_id, is_home, actual_score, all_starters_done, ts, pregame_win_prob, pregame_expected_score';
+  const SUMMARY_COLS = 'year, week, matchup_id, team_id, is_home, actual_score, all_starters_done, ts, win_prob, pregame_win_prob, pregame_expected_score';
   let cache = null;
   try { cache = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); } catch { cache = null; }
   if (cache && !(cache.rows && cache.rows.length && cache.year && cache.cw != null && Date.now() - cache.savedAt < CACHE_MAX_AGE_MS)) cache = null;
@@ -415,23 +415,24 @@ async function loadLeagueData(leagueId) {
   let usedCache = false;
   try {
     if (cache) {
-      // Has the NEXT week finished since we cached? Only that week's rows (~12) are looked at.
+      // Has a later week finished since we cached? Only the weeks after the cached one are looked at (one, or two during a
+      // two-week final, whose first week never counts as finished), and they're kept fresh for the bracket's live round.
       const { data: nextRows, error: nextErr } = await sb.from('snapshot_summary')
-        .select('matchup_id, team_id, all_starters_done, ts')
-        .eq('league_id', leagueId).eq('year', cache.year).eq('week', cache.cw + 1);
+        .select(SUMMARY_COLS)
+        .eq('league_id', leagueId).eq('year', cache.year).gt('week', cache.cw);
       if (!nextErr) {
         const latest = new Map();
         for (const r of nextRows || []) {
-          const k = `${r.matchup_id}|${r.team_id}`;
+          const k = `${r.week}|${r.matchup_id}|${r.team_id}`;
           if (!latest.has(k) || r.ts > latest.get(k).ts) latest.set(k, r);
         }
-        const nextWeekFinal = latest.size > 0 && [...latest.values()].every((r) => r.all_starters_done);
+        const nextWeekFinal = [...new Set([...latest.values()].map((r) => r.week))].some((w) => [...latest.values()].every((r) => r.week !== w || r.all_starters_done));
         // Also catches a brand-new season (cache.year no longer the newest).
         const { data: newest } = await sb.from('snapshot_summary').select('year').eq('league_id', leagueId).order('year', { ascending: false }).limit(1);
         const newerYear = newest && newest[0] && newest[0].year > cache.year;
         if (!nextWeekFinal && !newerYear) {
           teams = await teamsPromise;
-          snapshots = cache.rows;
+          snapshots = cache.rows.filter((r) => r.week <= cache.cw).concat(nextRows || []);
           schedule = cache.schedule;
           usedCache = true;
         }
@@ -558,7 +559,7 @@ const winProbFromMu = (mi, mj) => normalCdf((mi - mj) / (SCORE_SD * Math.SQRT2))
 // Power Rating (point-margin scale, zero-centered) blended with recent form.
 function strengthAsOf(W) {
   const teamIds = state.teamIds;
-  const ratings = computePowerRatings(allRows, teamIds, state.pregameMap, W);
+  const ratings = computePowerRatings(StandingsCore.singleWeeks(allRows), teamIds, state.pregameMap, W);
   const standings = fillMissingTeams(computeStandings(allRows, teamInfo, W), teamIds, teamInfo);
   const totalGames = standings.reduce((s, t) => s + t.wins + t.losses + t.ties, 0);
   const lg = totalGames ? standings.reduce((s, t) => s + t.pointsFor, 0) / totalGames : 110;
@@ -833,6 +834,7 @@ function simulateOutlook(W, numSims, scen) {
   }
 
   const certain = clinchStatus(start, teamIds, regEnd - Math.min(W, regEnd), playoffSpots);
+  const real = W > regEnd && !scen && window.bracketReach ? window.bracketReach(W) : null; // (bracket.js: the playoffs as they're really going, not simulated from the start again)
   const result = new Map();
   const power = new Map(teamIds.map((id) => [id, ratings.get(id)?.score ?? 50]));
   for (const id of teamIds) {
@@ -843,6 +845,7 @@ function simulateOutlook(W, numSims, scen) {
       exp: s.winSum / numSims, gamesLeft: s.gamesLeft,
       dist: s.wins, numSims,
     });
+    if (real && real.reach.has(id)) { const q = real.reach.get(id), x = result.get(id); x.real = true; x.semis = real.R > 1 ? q[real.R - 1] : 1; x.final = q[real.R]; x.title = q[real.R + 1]; }
   }
   result.approxWeeks = [...approxWeeks].sort((a, b) => a - b);
   result.slotCounts = slotCounts;
@@ -883,7 +886,7 @@ function render(animate) {
     const cells = cols.map(([k]) => {
       const d = p ? Math.round((x[k] - p[k]) * 100) : 0;
       const heat = Math.min(0.95, 0.04 + x[k] * 0.9).toFixed(2);
-      return `<div class="cell ${k === 'title' ? 'title' : ''} ${x[k] > 0.7 ? 'hot' : ''}" style="--heat:${heat}"><span data-v="${x[k]}">${pct(x[k])}</span>${Math.abs(d) >= 3 ? `<em class="d">${d > 0 ? '▲' : '▼'}${Math.abs(d)}</em>` : ''}</div>`;
+      return `<div class="cell ${k === 'title' ? 'title' : ''} ${x[k] > 0.7 ? 'hot' : ''}" style="--heat:${heat}">${x.real && (x[k] === 0 || x[k] === 1) ? `<span>${x[k] ? '100%' : '–'}</span>` : `<span data-v="${x[k]}">${pct(x[k])}</span>`}${Math.abs(d) >= 3 ? `<em class="d">${d > 0 ? '▲' : '▼'}${Math.abs(d)}</em>` : ''}</div>`;
     }).join('');
     return `<div class="item ${openTeams.has(x.id) ? 'open' : ''}" data-id="${x.id}" style="--tc:${team.color}">
       <div class="row" style="grid-template-columns:${gridCols}"><div class="chev">▶</div>
@@ -899,7 +902,7 @@ function render(animate) {
   const left = state.regEnd - W;
   subtextEl.textContent = left > 0
     ? `Odds for the ${left} remaining regular-season ${left === 1 ? 'week' : 'weeks'} and the playoff bracket, using only what was known after week ${W}`
-    : 'Final regular-season picture';
+    : state.teamIds.some((id) => cur.get(id).title === 1) ? 'The season’s over: the final bracket, and how everyone finished' : W > state.regEnd ? 'The playoffs as they stand: real results, and the odds from here' : 'Final regular-season picture';
 
   const approx = cur.approxWeeks;
   const bits = [];

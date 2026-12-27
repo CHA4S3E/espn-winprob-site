@@ -147,6 +147,7 @@
 
   function last(arr) { return arr && arr.length ? arr[arr.length - 1] : null; }
 
+  const r2 = (v) => Math.round(Number(v) * 100) / 100;
   function buildMatchups(L) {
     const byMatchup = new Map();
     for (const [key, arr] of L.series) {
@@ -176,7 +177,7 @@
       const ph = pre.get(hl.team_id);
       out.push({
         id: mid, home: hl.team_id, away: al.team_id,
-        hs: Number(hl.actual_score), as: Number(al.actual_score),
+        hs: r2(hl.actual_score), as: r2(al.actual_score), // (to the hundredth: added-up decimals can differ in the 14th place, and level has to mean level)
         hx: Number(hl.expected_score), ax: Number(al.expected_score),
         wp: Number(hl.win_prob), // home win %
         pre: ph && ph.pregame_win_prob != null ? Number(ph.pregame_win_prob) : (pts[0] ? pts[0].wp : 50),
@@ -229,7 +230,7 @@
     const base = order([...rec.values()]);
     // Actual records: finished games only (before this week + this week's finals).
     L.actualRec = new Map(base.map((r) => [r.id, { w: r.w, l: r.l, t: r.t }]));
-    for (const m of L.matchups) if (m.done) {
+    if (L.week <= L.regEnd) for (const m of L.matchups) if (m.done) { // (a playoff game isn't part of anyone's record)
       const H = L.actualRec.get(m.home), A = L.actualRec.get(m.away); if (!H || !A) continue;
       if (m.hs > m.as) { H.w++; A.l++; } else if (m.as > m.hs) { A.w++; H.l++; } else { H.t++; A.t++; }
     }

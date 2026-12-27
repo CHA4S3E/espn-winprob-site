@@ -1189,11 +1189,21 @@
      own border treatment -- a championship-tier card that's ALSO upset-
      watching keeps the pulsing upset border (the more urgent, live signal)
      while still showing its gold ribbon text up top. */
+  /* A matchup played over two weeks: each week's points and the total, at the foot of its card. */
+  .two-week { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border, rgba(128,128,128,.25)); font-size: var(--text-sm); }
+  .two-week .tw-r { display: grid; grid-template-columns: minmax(0, 1fr) 52px 52px 60px; align-items: center; gap: 6px; padding: 3px 0; font-variant-numeric: tabular-nums; }
+  .two-week .tw-r > :not(.tw-n) { text-align: right; } .two-week .tw-r b { font-size: 1.1em; font-weight: 600; opacity: .75; } .two-week .tw-r b.up { font-weight: 800; opacity: 1; }
+  .two-week .tw-n { font-weight: 600; display: flex; align-items: center; gap: 7px; line-height: 1.25; overflow-wrap: anywhere; } .two-week .tw-n i { flex: none; width: 4px; height: 14px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(128,128,128,.35); }
+  .power-picks-card .tw-r { grid-template-columns: minmax(0, 1fr) 42px 42px 46px; gap: 4px; } #kickoffCountdown.kc-twin { display: none; }
+  .two-week .tw-h, .two-week .tw-h b { font-size: var(--text-xs); color: var(--muted); font-weight: 400; opacity: 1; } .two-week .tw-h .tw-n { font-weight: 400; }
+  .two-week .tw-say { margin-top: 5px; font-size: var(--text-xs); color: var(--muted); text-align: center; }
+  .championship-stage .hype-team-score small { display: block; font-size: 12px; font-weight: 500; opacity: .75; text-align: center; margin-top: 1px; white-space: nowrap; }
   .tier-ribbon {
     text-align: center; font-family: var(--font-display); font-weight: 400;
     font-size: var(--text-sm); letter-spacing: 0.04em; text-transform: uppercase;
     margin-bottom: 6px;
   }
+  .pp-tier { color: var(--muted); } .pp-tier[data-tier="0"] { color: var(--tier-champ); } .pp-tier[data-tier="1"] { color: var(--tier-third); }
   .espn-card.tier-champ, .needle-card.tier-champ { box-shadow: inset 0 0 0 1px var(--tier-champ); }
   .espn-card.tier-champ .tier-ribbon, .needle-card.tier-champ .tier-ribbon { color: var(--tier-champ); }
   .espn-card.tier-third .tier-ribbon, .needle-card.tier-third .tier-ribbon { color: var(--tier-third); }
@@ -1982,7 +1992,7 @@
 <button id="festMeteor" type="button" hidden aria-label="Replay the meteor strike" title="Replay the meteor strike"><span class="fm-crater"></span><span class="fm-glow"></span><i></i><i></i><i></i><span class="fm-rock"></span><span class="fm-sleigh"></span><span class="fm-label">Replay the impact</span></button>
 <script src="week-cinema.js?v=1"></script>
 <script src="upset-watch.js?v=1"></script>
-<script src="standings-core.js?v=1"></script>
-<script src="app.js?v=82"></script>
+<script src="standings-core.js?v=2"></script>
+<script src="app.js?v=83"></script>
 </body>
 </html>

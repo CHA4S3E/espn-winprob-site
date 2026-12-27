@@ -363,6 +363,7 @@ async function loadYear(leagueId, year) {
   }
 
   const standings = computeStandings(finalRows, teamInfoSource);
+  const weeklyRows = markSingleWeeks(standings, finalRows, allSnapshotRows, isLite);
   if (!standings.length) { showEmpty(`No completed matchups yet for ${year}.`); return; }
 
   // null for legacy years (no poll history was ever recorded, so there's
@@ -389,7 +390,7 @@ async function loadYear(leagueId, year) {
   const maxWeek = Math.max(...finalRows.map((r) => r.week));
 
   renderEverything({
-    year, teamInfo, standings, finalRows, matchupTimeSeries, maxWeek, isLite, pregameWinProbByKey, pregameExpectedByKey, cachedPowerHistory,
+    year, teamInfo, standings, finalRows, matchupTimeSeries, maxWeek, isLite, pregameWinProbByKey, pregameExpectedByKey, cachedPowerHistory, weeklyRows,
     // Coalesced here so renderPodium never needs to know which table a
     // given result's team id actually came from -- same pattern as the
     // legacy_matchups fix.
@@ -953,6 +954,26 @@ function computePeoplesChampion(standings, podiumResults) {
 }
 
 // ============================================================
+// Two-week matchups. A final played over two weeks is saved as one total, so it can't stand next to single weeks as a
+// "highest score" or in a team's ups and downs. Each result gets `one`: this week's own points (null when only the
+// total was ever saved, as in the hand-entered years), and `oppOne` for the opponent. Returns the season's rows with
+// single weeks in them, for the Power Score.
+// ============================================================
+function markSingleWeeks(standings, finalRows, snapshotRows, isLite) {
+  if (!isLite) {
+    const all = StandingsCore.singleWeeks(snapshotRows), bank = new Map(), firsts = new Map();
+    all.forEach((r, i) => { if (r.banked != null) bank.set(r.week + '|' + r.team_id, r.banked); else if (r !== snapshotRows[i]) { const k = r.week + '|' + r.team_id, e = firsts.get(k); if (!e || r.ts > e.ts) firsts.set(k, r); } });
+    for (const s of standings) for (const g of s.resultsByWeek) { g.one = g.ownScore - (bank.get(g.week + '|' + s.teamId) || 0); g.oppOne = g.oppScore - (bank.get(g.week + '|' + g.opponentId) || 0); }
+    return finalRows.map((r) => { const b = bank.get(r.week + '|' + r.team_id); return b == null ? r : Object.assign({}, r, { actual_score: r.actual_score - b }); }).concat([...firsts.values()]);
+  }
+  const scores = finalRows.map((r) => Number(r.actual_score)).filter((v) => v > 0).sort((a, b) => a - b), mid = scores[scores.length >> 1] || 0, wk = new Map();
+  for (const r of finalRows) { if (!wk.has(r.week)) wk.set(r.week, []); wk.get(r.week).push(Number(r.actual_score)); }
+  const totals = new Set([...wk].filter(([, v]) => v.reduce((a, b) => a + b, 0) / v.length > mid * 1.5).map(([w]) => w));
+  for (const s of standings) for (const g of s.resultsByWeek) { const two = totals.has(g.week); g.one = two ? null : g.ownScore; g.oppOne = two ? null : g.oppScore; }
+  return finalRows.map((r) => (totals.has(r.week) ? Object.assign({}, r, { actual_score: r.actual_score / 2 }) : r));
+}
+
+// ============================================================
 // Closest game / biggest blowout of the whole season, from the same
 // resultsByWeek data standings already tracks. Each result appears
 // twice (once per side), so results are deduped by (week, sorted
@@ -981,8 +1002,9 @@ function findBestWorstWeek(standings) {
   let best = null, worst = null;
   for (const s of standings) {
     for (const r of s.resultsByWeek) {
-      if (!best || r.ownScore > best.score) best = { teamId: s.teamId, week: r.week, score: r.ownScore };
-      if (!worst || r.ownScore < worst.score) worst = { teamId: s.teamId, week: r.week, score: r.ownScore };
+      if (r.one == null) continue;
+      if (!best || r.one > best.score) best = { teamId: s.teamId, week: r.week, score: r.one };
+      if (!worst || r.one < worst.score) worst = { teamId: s.teamId, week: r.week, score: r.one };
     }
   }
   return { best, worst };
@@ -1013,7 +1035,7 @@ function computeAvgMargins(standings) {
 // ============================================================
 function computeConsistency(standings) {
   const results = standings.map((s) => {
-    const scores = s.resultsByWeek.map(r => r.ownScore);
+    const scores = s.resultsByWeek.map(r => r.one).filter((v) => v != null);
     if (scores.length < 2) return null;
     const mean = scores.reduce((a, b) => a + b, 0) / scores.length;
     const variance = scores.reduce((sum, v) => sum + (v - mean) ** 2, 0) / scores.length;
@@ -1041,11 +1063,11 @@ function computeNailBiters(standings, threshold = 5) {
 // compared to the league-wide average score across all games.
 // ============================================================
 function computeScheduleLuck(standings) {
-  const allScores = standings.flatMap(s => s.resultsByWeek.map(r => r.ownScore));
+  const allScores = standings.flatMap(s => s.resultsByWeek.map(r => r.one).filter((v) => v != null));
   if (!allScores.length) return { toughest: null, luckiest: null, leagueAvg: 0 };
   const leagueAvg = allScores.reduce((a, b) => a + b, 0) / allScores.length;
   const results = standings.map((s) => {
-    const oppScores = s.resultsByWeek.map(r => r.oppScore);
+    const oppScores = s.resultsByWeek.map(r => r.oppOne).filter((v) => v != null);
     if (!oppScores.length) return null;
     const avgOpp = oppScores.reduce((a, b) => a + b, 0) / oppScores.length;
     return { teamId: s.teamId, avgOpponentScore: avgOpp, deltaFromLeagueAvg: avgOpp - leagueAvg };
@@ -1384,7 +1406,7 @@ function buildMatchupTimeSeries(allRows) {
   return series;
 }
 
-function renderEverything({ year, teamInfo, standings, finalRows, matchupTimeSeries, maxWeek, podiumResults, playoffSpots, isLite, pregameWinProbByKey, pregameExpectedByKey, cachedPowerHistory }) {
+function renderEverything({ year, teamInfo, standings, finalRows, matchupTimeSeries, maxWeek, podiumResults, playoffSpots, isLite, pregameWinProbByKey, pregameExpectedByKey, cachedPowerHistory, weeklyRows }) {
   document.getElementById('heroYear').textContent = `${year} Season`;
   renderLiteNote(isLite);
   renderFilms(year, isLite);
@@ -1413,7 +1435,7 @@ function renderEverything({ year, teamInfo, standings, finalRows, matchupTimeSer
   // being null for legacy years above, not a special case to worry about.
   const powerHistory = cachedPowerHistory && cachedPowerHistory.length
     ? buildPowerHistoryFromCache(cachedPowerHistory)
-    : computePowerRatingHistory(finalRows, Object.keys(teamInfo), pregameWinProbByKey, maxWeek);
+    : computePowerRatingHistory(weeklyRows || finalRows, Object.keys(teamInfo), pregameWinProbByKey, maxWeek);
   drawPowerRatingChart(powerHistory, teamInfo, maxWeek);
 
   // matchupTimeSeries is deliberately [] for lite years (no poll history

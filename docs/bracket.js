@@ -37,6 +37,13 @@
 
   // ---------------------------------------------------------------- geometry
   function roundCount() { return Math.max(1, Math.round(Math.log2(state.size))); }
+  // The weeks a round is played over. The Family League's final is two of them, scores added together (the second week's
+  // rows hold the running total), so it isn't over -- and nobody's crowned -- until the last one is.
+  function weeksOf(r) {
+    const o = typeof leagueSelect !== 'undefined' && leagueSelect.selectedOptions[0], w = state.regEnd + r;
+    return r === roundCount() && o && /family/i.test(o.textContent) ? [w, w + 1] : [w];
+  }
+  const weekTxt = (r) => weeksOf(r).join(' + ');
   function buildGeometry() {
     const R = roundCount(), size = state.size;
     const cols = R === 1 ? 1 : 2 * (R - 1) + 1;
@@ -159,11 +166,11 @@
       const ex = latest.get(k);
       if (!ex || new Date(r.ts) > new Date(ex.ts)) latest.set(k, r);
     }
-    const info = (week, x, y) => {
-      if (week > W) return null;
+    const info = (r, x, y) => {
+      const wks = weeksOf(r), week = wks.filter((w) => (w <= W || W === state.cw) && /* (the round being played now, too, on the newest view) */ latest.has(`${w}|${x}`) && latest.has(`${w}|${y}`)).pop(); if (week == null) return null;
       const rx = latest.get(`${week}|${x}`), ry = latest.get(`${week}|${y}`);
       if (!rx || !ry || rx.matchup_id !== ry.matchup_id) return null;
-      return { matchupId: rx.matchup_id, sa: rx.actual_score, sb: ry.actual_score, final: !!(rx.all_starters_done && ry.all_starters_done), aHome: !!rx.is_home };
+      return { matchupId: rx.matchup_id, sa: rx.actual_score, sb: ry.actual_score, final: week === wks[wks.length - 1] && !!(rx.all_starters_done && ry.all_starters_done), aHome: !!rx.is_home, week, wp: rx.win_prob == null ? null : Number(rx.win_prob) };
     };
     const byeTeams = seeds.slice(0, byes);
     const occ = treeInit(seeds);
@@ -192,10 +199,10 @@
       for (let p = 0; p < g.nGames(r); p++) {
         const a = occ.get(`${r}|${p}|a`), b = occ.get(`${r}|${p}|b`);
         if (!a || !b) continue;
-        const inf = info(week, a, b);
+        const inf = info(r, a, b);
         let winner = null;
         if (inf && inf.final) winner = inf.sa > inf.sb ? a : inf.sb > inf.sa ? b : (seedIdx(a) <= seedIdx(b) ? a : b);
-        const game = { r, week, pos: p, a, b, winner, sa: inf ? inf.sa : null, sb: inf ? inf.sb : null, final: !!(inf && inf.final), matchupId: inf ? inf.matchupId : null, aHome: inf ? inf.aHome : true, started: !!(inf && (inf.sa > 0 || inf.sb > 0)) };
+        const game = { r, week: inf ? inf.week : week, wp: inf ? inf.wp : null, pos: p, a, b, winner, sa: inf ? inf.sa : null, sb: inf ? inf.sb : null, final: !!(inf && inf.final), matchupId: inf ? inf.matchupId : null, aHome: inf ? inf.aHome : true, started: !!(inf && (inf.sa > 0 || inf.sb > 0)) };
         games.push(game); gameAt.set(`${r}|${p}`, game);
         if (winner && r < R) occ.set(g.target(r, p), winner);
       }
@@ -233,39 +240,45 @@
     let champion = null, odds = [];
     const last = gameAt.get(`${R}|0`);
     if (last && last.winner) champion = last.winner;
-    if (champion) odds = [[champion, 1]];
-    else odds = remainingOdds(seeds, seedIdx, byeTeams, firstIncomplete || 1, pairsForIncomplete, rounds, W);
+    // how likely each team is to reach each round: sure once they're there, out once they're not
+    const reach = new Map(state.teamIds.map((t) => [t, Array(R + 2).fill(0)]));
+    for (let r = 1; r <= R; r++) for (const t of teamSlot[r].keys()) if (reach.has(t)) reach.get(t)[r] = 1;
+    if (champion) { odds = [[champion, 1]]; if (reach.has(champion)) reach.get(champion)[R + 1] = 1; }
+    else odds = remainingOdds(reach, seeds, seedIdx, byeTeams, firstIncomplete || 1, pairsForIncomplete, rounds, W);
     const rn = F >= 1 ? g.roundName(F) : null;
     const note = champion ? `Champion crowned · ${esc(g.roundName(R))} final`
       : F === 0 ? `Playoff field is set · ${esc(g.roundName(1))} up next`
       : `${esc(rn)} final · ${esc(g.roundName(F + 1))} next`;
-    return { mode: 'real', slots, lines, F, champion, odds, rounds, teamSlot, note, seeds };
+    return { mode: 'real', slots, lines, F, champion, odds, rounds, teamSlot, note, seeds, reach };
   }
 
   // Title odds for the teams still alive, simulated from the real state.
-  function remainingOdds(seeds, seedIdx, byeTeams, r0, pairs, rounds, W) {
+  function remainingOdds(reach, seeds, seedIdx, byeTeams, r0, pairs, rounds, W) {
     const wk = Math.max(1, Math.min(W, state.cw));
     const { mu, ratings } = strengthAsOf(wk);
     const se = new Map(state.teamIds.map((id) => [id, (ratings.get(id) && ratings.get(id).stdErr) || 0]));
-    const fixed = new Map();
+    const fixed = new Map(), going = new Map(); // (a game that's on goes by its own win chance, the same one as on Matchups)
     const cur = rounds[r0 - 1];
-    if (cur) for (const x of cur.games) if (x.winner) fixed.set(`${x.a}|${x.b}`, x.winner);
-    const count = new Map();
+    if (cur) for (const x of cur.games) if (x.winner) fixed.set(`${x.a}|${x.b}`, x.winner); else if (x.wp != null) going.set(`${x.a}|${x.b}`, x.wp / 100);
+    if (r0 === geo.R && going.size === 1) { // (only the final left, and it's on: its own number, to the point)
+      const [[k, p]] = going, [x, y] = k.split('|'), top = geo.R + 1; for (const [t, v] of [[x, p], [y, 1 - p]]) if (reach.has(t)) reach.get(t)[top] = v; return [[x, p], [y, 1 - p]].sort((q, w) => w[1] - q[1]); }
+    const count = new Map(), got = new Map(), R = geo.R, mark = (ts, r) => { for (const t of ts) { if (!got.has(t)) got.set(t, Array(R + 2).fill(0)); got.get(t)[r]++; } };
     const N = 1500;
     seedRng(`bracket|${state.leagueId}|${state.year}|${W}`);
     const draw = () => Math.sqrt(-2 * Math.log(rand() || 1e-9)) * Math.cos(2 * Math.PI * rand());
     for (let n = 0; n < N; n++) {
       const m = new Map(state.teamIds.map((id) => [id, mu.get(id) + draw() * se.get(id)]));
       const ko = (a, b) => ((m.get(a) + draw() * SCORE_SD) >= (m.get(b) + draw() * SCORE_SD) ? a : b);
-      let ws = (pairs || []).map(([x, y]) => fixed.get(`${x}|${y}`) || fixed.get(`${y}|${x}`) || ko(x, y));
-      let alive = ws.concat(r0 === 1 ? byeTeams : []).sort((x, y) => seedIdx(x) - seedIdx(y));
+      let ws = (pairs || []).map(([x, y]) => fixed.get(`${x}|${y}`) || fixed.get(`${y}|${x}`) || (going.has(`${x}|${y}`) ? (rand() < going.get(`${x}|${y}`) ? x : y) : ko(x, y)));
+      let alive = ws.concat(r0 === 1 ? byeTeams : []).sort((x, y) => seedIdx(x) - seedIdx(y)), rn = r0 + 1; mark(alive, rn);
       while (alive.length > 1) {
         const nx = [];
         for (let i = 0, j = alive.length - 1; i < j; i++, j--) nx.push(ko(alive[i], alive[j]));
-        alive = nx.sort((x, y) => seedIdx(x) - seedIdx(y));
+        alive = nx.sort((x, y) => seedIdx(x) - seedIdx(y)); mark(alive, ++rn);
       }
       if (alive[0]) count.set(alive[0], (count.get(alive[0]) || 0) + 1);
     }
+    for (const [t, v] of got) if (reach.has(t)) for (let r = r0 + 1; r <= R + 1; r++) reach.get(t)[r] = Math.max(reach.get(t)[r], v[r] / N);
     return [...count].map(([t, c]) => [t, c / N]).sort((a, b) => b[1] - a[1]);
   }
 
@@ -411,7 +424,7 @@
     // week labels
     for (const sm of document.querySelectorAll('#bkLabels small[data-wk]')) {
       const r = Number(sm.dataset.wk);
-      sm.textContent = 'Wk ' + (state.regEnd + r);
+      sm.textContent = 'Wk ' + weekTxt(r);
     }
     const champ = v.champion;
     $('bkTrophy').classList.toggle('crowned', !!champ);
@@ -431,7 +444,7 @@
       return `<div class="bl-t${s.out ? ' out' : ''}${s.mode === 'proj' ? ' proj' : ''}" style="--tc:${teamColor(s.team)}"><span class="seed">${s.mode === 'locked' && s.seed ? s.seed : ''}</span><span class="logo">${teamIcon(s.team)}</span><span class="nm">${esc(teamName(s.team))}</span><span class="pc">${n}</span></div>`; };
     let html = '';
     for (let r = 1; r <= g.R; r++) { let games = ''; for (let p = 0; p < g.nGames(r); p++) { if (r === 1 && g.isByePos(p)) continue; games += `<div class="bl-g">${side(v.slots.get(`${r}|${p}|a`))}${side(v.slots.get(`${r}|${p}|b`))}</div>`; }
-      html += `<div class="bl-r"><h4>${esc(g.roundName(r))} <small>Week ${state.regEnd + r}</small></h4>${games}</div>`; }
+      html += `<div class="bl-r"><h4>${esc(g.roundName(r))} <small>Week ${weekTxt(r)}</small></h4>${games}</div>`; }
     $('bkList').innerHTML = html + (v.champion ? `<div class="bl-c" style="--tc:${teamColor(v.champion)}"><small>Champion</small>${esc(teamName(v.champion))}</div>` : '');
   }
 
@@ -530,7 +543,7 @@
     if (!view || view.mode !== 'real' || k < 1) return;
     const id = ++runId;
     $('bkReplay').disabled = true;
-    const afterW = state.regEnd + k;
+    const afterW = weeksOf(k).pop();
     const before = realView(state.regEnd + k - 1), after = realView(afterW);
     currentRealView = after;
     const rd = after.rounds[k - 1];
@@ -652,5 +665,7 @@
     f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
   }
 // outlook.js may have rendered before this script loaded (cached data) -- catch up.
-  if (window.__lastRender) window.renderBracket(...window.__lastRender);
+  // The table under the bracket, once the playoffs are on: what's really happened, and the bracket's own odds for the rest.
+  window.bracketReach = (W) => { if (state.size < 2 || W <= state.regEnd) return null; const keep = geo; geo = buildGeometry(); try { return { R: geo.R, reach: realView(W).reach }; } finally { geo = keep; } };
+  if (window.__lastRender) { const [, W, animate] = window.__lastRender; if (W > state.regEnd) { outlookCache.clear(); render(animate); } else window.renderBracket(...window.__lastRender); }
 })();
