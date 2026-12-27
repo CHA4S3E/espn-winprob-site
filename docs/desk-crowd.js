@@ -10,6 +10,11 @@
 //   C.house(list or null)  more than two teams in the building, each in its own block of seats (DeskCrowd.seat lays them out);
 //                          mood({ house: { id: { stand, clap, gone } } }) and react(id, how) are then for one block
 //   C.tick(dt)
+//
+// Between the big moments the house keeps itself busy: everyone has something of their own to do every few seconds (get up for
+// a look, talk to the next seat, point, check a phone, lean in), heads follow the play together, a few are always off to the
+// concourse and back, and songs drift through the stands: one part of it up and pumping a fist, another clapping along.
+// The more there is going on (uEnergy, and how that half feels), the more of them join in.
 (() => {
   const TAU = Math.PI * 2, lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 
@@ -55,35 +60,43 @@
       float down = uEv.z < 0. || !two ? 0. : (1. - mine) * smoothstep(.55, .8, uEv.y) * smoothstep(.2, .9, since) * (1. - smoothstep(hold * .75 + 1., hold * .75 + 3., since)) * step(.22, c);
       float wv = uWave < 0. ? 0. : smoothstep(.075, 0., abs(fract(iD.w - uWave + .5) - .5)); up = max(up, wv);
       float rk = uFrom > .5 ? iD.x : 1. - iD.x; vR = rk + (iD.y - .5) * .03; float card = uCards * step(.02, uCards); float turn = card * smoothstep(.07, 0., abs(vR - uWipe));
+      // --- the songs: slow patches of the stands, each fan joining in their own time. pa is a fist in the air, pb is clapping along
+      vec2 gp = iPos.xz * .056; float g1 = sin(gp.x * 1.9 + uT * .26 + iD.y * .3), g2 = sin(gp.y * 2.4 - uT * .21 + iPos.y * .05), gg = g1 * g2 + .3 * sin(gp.x * 1.1 - gp.y * 1.5 + uT * .11);
+      float keen = clamp((.42 + uEnergy * .85) * (.6 + stand * .7 + clap * .5) * (1. - gone * .7), 0., 1.) * (1. - uTense * .75) * (1. - uAct), sing = smoothstep(b * .6 + .04, b * .6 + .18, gg * (.6 + keen)) * step(b, .3 + keen), pa = sing * step(0., g1), pb = sing - pa, bar = uT * 3.5 + a * .5 + iD.w * 3.;
+      // --- and what each one's up to on their own
+      float fl = uT / (4.5 + 5.5 * c) + a * 17., fi = floor(fl), fr = fract(fl), fe = smoothstep(0., .14, fr) * smoothstep(1., .82, fr), ro = fract(sin(fi * 12.9898 + iD.y * 311.7 + iD.z * 74.7) * 43758.5453), sd = step(.5, fract(ro * 57.)) * 2. - 1.;
+      float upf = fe * step(ro, .11), cla = fe * step(.11, ro) * step(ro, .25), talk = fe * step(.25, ro) * step(ro, .47), lnf = fe * step(.47, ro) * step(ro, .61), pnt = fe * step(.61, ro) * step(ro, .71), phn = fe * step(.71, ro) * step(ro, .8);
       float own = step(.965, fract(iD.y * 7.3 + floor(uT * .2 + iD.z * 9.) * .37)) * uEnergy * smoothstep(0., .15, fract(uT * .2 + iD.z * 9.)) * smoothstep(1., .85, fract(uT * .2 + iD.z * 9.)); // (someone's always up for something)
-      float st = max(smoothstep(b - .05, b + .05, stand * 1.1 - .05), max(max(up, own), card)); st = max(st * (1. - down * .85), uAct);
-      float cl = smoothstep(c - .08, c + .08, clap * 1.16 - .08) * (1. - up) * (1. - down);
+      float st = max(smoothstep(b - .05, b + .05, stand * 1.1 - .05), max(max(max(up, own), max(pa, upf)), card)); st = max(st * (1. - down * .85), uAct);
+      pa *= (1. - up) * (1. - down) * (1. - card); pb *= (1. - up) * (1. - down) * (1. - card); float cl = max(max(smoothstep(c - .08, c + .08, clap * 1.16 - .08), pb), cla) * (1. - up) * (1. - down) * (1. - pa), idle = (1. - max(max(up, down), max(max(pa, cl), card))); talk *= idle; lnf *= idle; pnt *= idle; phn *= idle;
       // --- walking out: along the row, then down the steps to the doorway
-      float left = max(0., gone - a * .985 - .012) * 330., wk = max(left, two && uLeave > 0. && uOut >= 0. ? (1. - abs(home - uOut)) * step(.14, fract(iD.y * 5.7)) * max(0., uLeave - iD.z * 5.) * (2.6 + 1.8 * fract(iD.z * 9.1)) : 0.) * (1. - uAct);
-      float d1 = max(.01, abs(iE.z - iE.x) * iE.y * RR), d2 = max(.01, abs(iE.w - iE.y) * RR * 1.1), k1 = min(1., wk / d1), k2 = clamp((wk - d1) / d2, 0., 1.), go = min(1., wk * 2.); up *= 1. - go; down *= 1. - go; cl *= 1. - go; st = max(st, go);
+      float left = max(0., gone - a * .985 - .012) * 330., wk = max(left, two && uLeave > 0. && uOut >= 0. ? (1. - abs(home - uOut)) * step(.14, fract(iD.y * 5.7)) * max(0., uLeave - iD.z * 5.) * (2.6 + 1.8 * fract(iD.z * 9.1)) : 0.) * (1. - uAct); { float sp = fract(uT / 95. + iD.z * 7.); wk = max(wk, step(.972, fract(iD.y * 23.3)) * (1. - uAct) * max(0., min(sp, 1. - sp) - .16) * 95. * 1.7); } /* (somebody's always off for a drink, and back) */
+      float d1 = max(.01, abs(iE.z - iE.x) * iE.y * RR), d2 = max(.01, abs(iE.w - iE.y) * RR * 1.1), k1 = min(1., wk / d1), k2 = clamp((wk - d1) / d2, 0., 1.), go = min(1., wk * 2.); up *= 1. - go; down *= 1. - go; cl *= 1. - go; pa *= 1. - go; talk *= 1. - go; lnf *= 1. - go; pnt *= 1. - go; phn *= 1. - go; st = max(st, go);
       vec3 at = iPos; float step_ = 0.; if (wk > 0. && kind != 9.) { float aa = mix(iE.x, iE.z, k1), rr = mix(iE.y, iE.w, k2) * RR; at = vec3(cos(aa) * rr, iPos.y + iY * k2, sin(aa) * rr * OVV); step_ = (1. - step(.999, k2)) * sin(wk * 4.6); }
       // --- the body: h, how far the hips drop to sit down
-      float h = (1. - st) * .4, beat = up * abs(sin(t * 5.2)), hop = beat * .2 * step(.3, c), lean = down * .22 + (1. - st) * .06 * sin(t * .3) + stand * .05, sway = sin(t * (.7 + a * .5)) * .02 + up * sin(t * 5.2 + 1.) * .03;
+      float h = (1. - st) * .4, beat = up * abs(sin(t * 5.2)), hop = beat * .2 * step(.3, c) + pa * .11 * abs(sin(bar)) * step(.25, c), lean = down * .22 + (1. - st) * (.1 * sin(t * .37) + .3 * lnf + .16 * phn) + stand * .05 + cl * .04, sway = sin(t * (.6 + a * .5)) * .05 + up * sin(t * 5.2 + 1.) * .03 + pa * sin(bar) * .06 + pb * sin(uT * 2.2 + iD.w * 40.) * .07 + talk * sd * .12;
       vec3 p = position, n = normal; vL = position; vec3 S0, E0, H0; float s;
       if ((kind > 1.5 && kind < 4.5) || kind == 11.) { // arms: where the hand wants to be, and the elbow follows
         s = kind < 2.5 ? -1. : 1.; float lead = step(.5, fract(c * 7.)) * 2. - 1.;
         vec3 rest = mix(vec3(s * .12, .98, .34), vec3(s * .29, .8, .08 + s * step_ * .16), st); if (b > .84 && kind != 2.) rest = vec3(s * .17, 1.12 + .14 * smoothstep(.93, 1., sin(t * .6)), .36); /* (a drink) */ if (b < .16) rest = vec3(-s * .13, 1.12, .2);
         vec3 pump = vec3(s * (.2 + .16 * c), 1.93 + .1 * sin(t * 10.4) - .14 * a, .1 + .08 * sin(t * 5.2 + s)); if (a < .3 && s != lead) pump = mix(rest, vec3(s * .16, 1.2, .3), .5); /* (one fist) */ if (a > .82) pump = vec3(s * (.05 + .1 * abs(sin(t * 8.))), 1.42, .3); /* (clapping it) */
-        vec3 clp = vec3(s * (.02 + .13 * abs(sin(uT * 4.4 + a * .7))), 1.2 + .05 * b, .33), hd = c > .6 ? vec3(s * .1, 1.46, .13) : vec3(s * .1, 1.68, -.02);
-        H0 = mix(mix(mix(rest, clp, cl), pump, up), hd, down); H0 = mix(H0, vec3(s * .24, 1.86, .16), card); S0 = vec3(s * .215, 1.315, 0.);
-        vec3 pole = normalize(mix(vec3(s * .55, -.7, -.35), vec3(s, .05, .25), max(up * .6, max(down, card * .6)))); vec3 dd = H0 - S0; float l = length(dd); if (l > .57) { H0 = S0 + dd / l * .57; l = .57; } E0 = (S0 + H0) * .5 + pole * sqrt(max(0., .0835 - l * l * .25)); }
+        vec3 clp = vec3(s * (.02 + .13 * abs(sin(uT * 4.4 + a * .7 * (1. - pb * .7)))), 1.2 + .05 * b, .33), hd = c > .6 ? vec3(s * .1, 1.46, .13) : vec3(s * .1, 1.68, -.02);
+        rest = mix(rest, vec3(s * .09, 1.18, .3), phn); if (s == lead) { rest = mix(rest, vec3(s * .16, 1.62, .5), pnt); rest = mix(rest, vec3(s * (.2 + .06 * sin(t * 2.3)), 1.2 + .1 * sin(t * 3.1), .36), talk); } else rest = mix(rest, vec3(s * .12, 1.0, .36), lnf);
+        vec3 fist = s == lead || c > .72 ? vec3(s * (.24 + .06 * a), 1.42 + .5 * abs(sin(bar)), .24 - .1 * abs(sin(bar))) : vec3(s * .16, 1.12, .3); /* (up on the beat) */
+        H0 = mix(mix(mix(mix(rest, clp, cl), fist, pa), pump, up), hd, down); H0 = mix(H0, vec3(s * .24, 1.86, .16), card); S0 = vec3(s * .215, 1.315, 0.);
+        vec3 pole = normalize(mix(vec3(s * .55, -.7, -.35), vec3(s, .05, .25), max(max(up, pa) * .6, max(down, card * .6)))); vec3 dd = H0 - S0; float l = length(dd); if (l > .57) { H0 = S0 + dd / l * .57; l = .57; } E0 = (S0 + H0) * .5 + pole * sqrt(max(0., .0835 - l * l * .25)); }
       if (kind > 4.5 && kind < 6.5) { s = kind < 5.5 ? -1. : 1.; float w = s * step_; S0 = vec3(s * .095, .83, 0.); E0 = mix(vec3(s * .12, .85, .4), vec3(s * .1, .44 + max(0., w) * .06, .03 + w * .16), st); H0 = mix(vec3(s * .12, .43, .42), vec3(s * .11, .03 + max(0., -w) * .1, w * .22), st); }
       float hide = 0.;
       if ((kind > 1.5 && kind < 3.5) || (kind > 4.5 && kind < 6.5)) { float u = bt * 2.; vec3 ax = u < 1. ? mix(S0, E0, u) : mix(E0, H0, u - 1.), dr = normalize(mix(E0 - S0, H0 - E0, smoothstep(.8, 1.2, u)) + 1e-4), q1 = normalize(cross(dr, vec3(1., .02, .03))), q2 = cross(q1, dr); p = ax + q2 * position.x + q1 * position.z; n = normalize(q2 * normal.x + q1 * normal.z + dr * normal.y * (bt > .5 ? 1. : -1.) * .5); }
-      else if (kind == 4.) { hide = step(fract(iD.y * 13.7), .6) + step(up, .3); float w = sin(t * 11. + position.y * 5.); p = H0 + vec3(position.x * .55 + w * .16 * (.6 - position.y), position.y + .2, position.x * .6 + cos(t * 11.) * .1); n = vec3(0., .3, 1.); }
+      else if (kind == 4.) { hide = step(fract(iD.y * 13.7), .6) + step(max(up, pa), .3); float w = sin(t * 11. + position.y * 5.); p = H0 + vec3(position.x * .55 + w * .16 * (.6 - position.y), position.y + .2, position.x * .6 + cos(t * 11.) * .1); n = vec3(0., .3, 1.); }
       else if (kind == 8.) { hide = step(.018, c) + step(st, .4) + uAct; float w = (position.x + .75) * (1. + .25 * min(1., length(uWind) / 20.) * sin(t * 9. - position.x * 5.) * .4); p = vec3(.25 + w * .95 * cos(sin(t * 1.7) * .8), 2.25 + position.y + sin(w * 4. - t * 6.) * .1 * w + .12 * sin(t * 1.7), .1 + w * .7 * sin(sin(t * 1.7) * .8) + sin(w * 5. - t * 7.) * .12 * w); n = normalize(vec3(cos(w * 5. - t * 7.) * .5, .4, 1.)); }
-      else if (kind == 11.) { hide = step(b, .84) + step(.15, max(max(up, down), max(card, max(cl, uAct)))); p = H0 + vec3(position.x, position.y + .06, position.z + .05); }
+      else if (kind == 11.) { hide = step(b, .84) + step(.15, max(max(max(up, pa), down), max(card, max(max(cl, phn), max(uAct, talk))))); p = H0 + vec3(position.x, position.y + .06, position.z + .05); }
       else if (kind == 10.) { hide = step(card, .4); p = vec3(position.x, 1.98 + position.y * cos(turn * 3.), .18 + position.y * sin(turn * 3.) * .5); n = vec3(0., .35, .9); }
-      if (kind == 1. || kind == 7.) { float yw = sin(t * .21 + b * 9.) * .5 * (1. - up), nd = down * .5 + (b > .62 && b < .8 ? .3 * (1. - st) : 0.); vec3 q = p - vec3(0., 1.47, 0.); q.yz = mat2(cos(nd), sin(nd), -sin(nd), cos(nd)) * q.yz; q.xz = mat2(cos(yw), -sin(yw), sin(yw), cos(yw)) * q.xz; n.xz = mat2(cos(yw), -sin(yw), sin(yw), cos(yw)) * n.xz; if (kind == 7. && bt > .5) hide = step(fract(a * 13.1), .52); p = q + vec3(0., 1.47, 0.); }
+      if (kind == 1. || kind == 7.) { vec2 fc = normalize(-at.xz), lk = normalize(vec2(34. * sin(uT * .17 + 1.6 * sin(uT * .071)), 0.) - at.xz); /* (watching the play go up and down the field) */ float yw = (atan(dot(lk, vec2(fc.y, -fc.x)), dot(lk, fc)) * (1. - uAct) + sin(t * .21 + b * 9.) * .3 * (.4 + .6 * step(.5, c))) * (1. - up) * (1. - talk) + talk * sd * 1.05, nd = down * .5 + phn * .55 + talk * .1 * sin(t * 2.6) + (b > .62 && b < .8 ? .3 * (1. - st) : 0.); vec3 q = p - vec3(0., 1.47, 0.); q.yz = mat2(cos(nd), sin(nd), -sin(nd), cos(nd)) * q.yz; q.xz = mat2(cos(yw), -sin(yw), sin(yw), cos(yw)) * q.xz; n.xz = mat2(cos(yw), -sin(yw), sin(yw), cos(yw)) * n.xz; if (kind == 7. && bt > .5) hide = step(fract(a * 13.1), .52); p = q + vec3(0., 1.47, 0.); }
       if (kind == 9.) { hide = uAct; } else { if (kind < 4.5 || kind > 6.5) { float yy = max(0., p.y - .85); p.z += lean * yy; p.x += sway * yy * 2.; } p.y += hop; if (LOW_ > .5 && kind == 0. && p.y < .8) p.y += h; p.y -= h; p.x *= (.94 + .14 * b) * (LOW_ > .5 ? 1.16 : 1.); hide += step(.999, k2); }
       p *= (.96 + iD.y * .13) * (1. - step(.5, hide)); if (kind == 9.) p = position * 1.02;
       vec2 f = normalize(-at.xz); if (uAct > .5) f = vec2(sin(c * 6.28), cos(c * 6.28)); vec3 fw = vec3(f.x, 0., f.y), rt = vec3(f.y, 0., -f.x);
-      vec3 q = at + rt * p.x + vec3(0., p.y, 0.) + fw * p.z; vN = normalize(rt * n.x + vec3(0., n.y, 0.) + fw * n.z); vXZ = q.xz; vI = vec4(home, iD.yz, a); vK = kind; vB = bt; vUp = max(up, card); vSh = uAct > .5 ? 1. : mix(1., .74, smoothstep(.9, .985, iE.y)) * mix(LOW_ > .5 ? .72 : .4, LOW_ > .5 ? 1.12 : 1., smoothstep(.1, 1.15, p.y + h * .5));
+      vec3 q = at + rt * p.x + vec3(0., p.y, 0.) + fw * p.z; vN = normalize(rt * n.x + vec3(0., n.y, 0.) + fw * n.z); vXZ = q.xz; vI = vec4(home, iD.yz, a); vK = kind; vB = bt; vUp = max(max(up, card), max(pa * .7, talk * .3 * abs(sin(t * 4.)))); vSh = uAct > .5 ? 1. : mix(1., .74, smoothstep(.9, .985, iE.y)) * mix(LOW_ > .5 ? .72 : .4, LOW_ > .5 ? 1.12 : 1., smoothstep(.1, 1.15, p.y + h * .5));
       vec4 mv = viewMatrix * vec4(q, 1.); vFar = -mv.z; gl_Position = projectionMatrix * mv; }`;
 
   const FS = `precision highp float; uniform vec3 uA, uB, uSky, uSun, uOld, uNew; uniform vec4 uCs; uniform vec3 uFogC; uniform vec2 uFogN; varying vec2 vXZ; varying vec3 vT; uniform float uHn, uTense, uAway, uWipe, uCards, uSnowF, uHats, uAct, uRain, uCold;
