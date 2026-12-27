@@ -69,11 +69,12 @@
         if (kind === 'gable') { post((d, x) => { A.push(box(4.4, 42, 4.4, x, 21, 0)); B.push(tube([x - d * 0.4, 25, 0], [x - d * 8, 32.6, 0], 1, 1, 4)); }); for (const d of [-1, 1]) B.push(at(box(41, 1.6, 9), 0, 0, 0, 0, 0, -d * 0.33).translate(d * 18.6, 47.6, 0)); const S = new THREE.Shape(); S.moveTo(-32, 0); S.lineTo(0, 11); S.lineTo(32, 0); S.closePath(); A.push(solid(S, { depth: 3, bevelEnabled: false }).translate(0, 41.5, -1.5)); }
         if (kind === 'shard') { post((d, x) => { A.push(front((S) => { S.moveTo(x - d * 3, 0); S.lineTo(x + d * 6, 0); S.lineTo(x + d * 3.4, 30); S.lineTo(x + d * 7, 52); S.lineTo(x - d * 2.6, 40); S.closePath(); }, 5, 0.3).translate(0, 0, -2.5)); B.push(front((S) => { S.moveTo(x + d * 0.6, 4); S.lineTo(x + d * 1.5, 4); S.lineTo(x + d * 1, 38); S.lineTo(x + d * 0.3, 38); S.closePath(); }, 0.4, 0).translate(0, 0, 2.7)); }); A.push(front((S) => { S.moveTo(-30, 41); S.lineTo(-20, 45.6); S.lineTo(20, 45.6); S.lineTo(30, 41); S.closePath(); }, 3, 0.2).translate(0, 0, -1.5)); }
         const p = new THREE.Mesh(join(A), m), t = B.length && new THREE.Mesh(join(B), trim), k = new THREE.Mesh(new THREE.BoxGeometry(59.4, 8.4, 0.3).translate(0, 37, 1.3), E); p.castShadow = p.receiveShadow = true; q.add(p, k); if (t) { t.castShadow = !trim.isMeshBasicMaterial; q.add(t); } if (more) more(q); q.name = 'gate'; q.position.z = s * (R * 1.1 * OV + out); if (s < 0) q.rotation.y = Math.PI; g.add(q); } }; // (out: how far clear of the wall it stands, for a building whose roof comes out as far as this)
-    const look = DESIGNS[kit]({ THREE, R, OV, night, col: c.col.clone(), hex, X, K: X.K, g, rnd, xz, canvas, mat, lamp, skin, uplight, speck, T, join, at, tube, box, fin, front, add, angles, gateX, offGate, offBoard, stamp, round, on, turn, hoop, patches, porch, gate }) || {};
+    const A = { THREE, R, OV, night, col: c.col.clone(), hex, X, K: X.K, g, rnd, xz, canvas, mat, lamp, skin, uplight, speck, T, join, at, tube, box, fin, front, add, angles, gateX, offGate, offBoard, stamp, round, on, turn, hoop, patches, porch, gate }, look = DESIGNS[kit](A) || {}; if (DRESS[c.decor]) DRESS[c.decor](A);
     const free = () => { g.traverse((q) => { if (!q.isMesh) return; q.geometry.dispose(); q.material.dispose(); if (q.dispose) q.dispose(); }); texes.forEach((t) => t.dispose()); };
     return { g, look, free };
   }
 
+  const DRESS = {}; // (hung on a building for a season it looked different: desk-past.js)
   // Every roof starts at the opening, r 0.84 and y 0.44, and comes down on or over the outside wall at about r 1.06, y 0.4.
   // Between the two it stays under y 0.5, where the video boards begin.
   const DESIGNS = {
@@ -326,5 +327,5 @@
       { const L = [], B = [], G = []; for (let k = 0; k < 30; k++) { const a = (k + 0.5) / 30 * TAU; if (Math.abs(Math.sin(a)) < 0.42 || gateX(a) < 30) continue; const big = k % 3 === 0, h = (big ? 21 : 12) * (0.85 + rnd() * 0.35), w = big ? 6.4 : 4.4, y0 = (big ? 0.43 : 0.41) * R, b = big ? 9 : 3, [x, z] = xz(a, big ? 1.045 : 1.065), ry = Math.atan2(Math.cos(a), Math.sin(a) / A.OV), le = (rnd() - 0.5) * 9, put = (s) => s.rotateY(ry).translate(x, y0, z); L.push(put(X.turned([[w * 1.35, b - 0.6], [w * 1.25, b], [w * 0.8, b + 1.6], [0, b + 1.7]], 18).toNonIndexed()), put(X.limb([[0, b, 0, w * 0.86], [le * 0.15, b + h * 0.35, 0, w * 0.52], [le * 0.5, b + h * 0.68, 0.6, w * 0.25], [le * 1.1, b + h * 0.92, 1, 0.35]], { s: 16, n: 26 }).toNonIndexed())); B.push(put(new THREE.CylinderGeometry(w * 0.82, w * (big ? 0.78 : 0.72), b + (big ? 3.3 : 6), 14).translate(0, (b - (big ? 3.3 : 6)) / 2, 0))); if (big) for (const e of [-0.6, 0.6]) G.push(put(box(1.4, 3.4, 0.5).translate(0, b / 2 + 1.2, w * 0.82).rotateY(e))); } add(join(L), rf); add(join(B), dk); add(join(G), gl); }
       porch(dk, ir, { kind: 'point', lit: ['#ffc46a', '#d8641a'], frame: '#0f0b14' }); gate('gable', dk, ir); return { soffit: 0x4d4459, rib: 0x2f2938, steel: 0x5a5566 }; },
   };
-  window.DeskArch = { build, kits: () => Object.keys(DESIGNS), DESIGNS };
+  window.DeskArch = { build, kits: () => Object.keys(DESIGNS), DESIGNS, DRESS };
 })();

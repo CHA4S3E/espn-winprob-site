@@ -89,7 +89,7 @@
   // Any team the record book knows: a current one, or one no longer in the league, with the colors and
   // logo saved for it on the Settings page (made readable on this look like everyone else's)
   // (with a year: under the name, colors and logo it had that season, desk-looks.js)
-  const anyTeam = (L, key, year) => { const b = nowTeam(L, key), w = window.DeskLooks ? DeskLooks.was(key, year, L.year) : null; return w ? Object.assign({}, b, { name: w.name || b.name, color: w.color ? vis(w.color) : b.color, logoUrl: w.logo || b.logoUrl, design: w.design, frozen: w.frozen, then: true }) : b; };
+  const anyTeam = (L, key, year) => { const b = nowTeam(L, key), w = window.DeskLooks ? DeskLooks.was(key, year, L.year) : null; return w ? Object.assign({}, b, { name: w.name || b.name, color: w.color ? vis(w.color) : b.color, logoUrl: w.logo || b.logoUrl, design: w.design, then: true }) : b; };
   const nowTeam = (L, key) => { if (L.teams[key]) return T(L, key); const b = window.DeskRecords && DeskRecords.book(L), x = b && b.legacy && b.legacy[key];
     return { id: key, name: (x && x.name) || (window.DeskStats ? DeskStats.nameOf(L, key) : 'A former team'), color: x && x.color ? vis(x.color) : 'var(--muted)', logoUrl: x && x.logoUrl, emoji: x && x.emoji, former: true }; };
   const nameSize = (s) => (String(s).length > 22 ? 34 : String(s).length > 16 ? 40 : 50);
@@ -3022,12 +3022,13 @@
       // (where it was played: the home team's, whoever won)
       const bk = window.DeskRecords && DeskRecords.book(L), g = bk && bk.games.find((x) => x.year === main.y && x.week === TW.week && ((x.a === main.a && x.b === main.b) || (x.a === main.b && x.b === main.a))), past = g ? { year: main.y, week: TW.week, home: g.a, away: g.b, hs: g.sa, as: g.sb } : { year: main.y, week: TW.week, home: main.a, away: main.b, hs: main.s, as: main.os };
       const renamed = [main.a, main.b].map((k) => (L.teams[k] && anyTeam(L, k, main.y).name !== T(L, k).name ? T(L, k) : null)).find(Boolean);
+      const home0 = anyTeam(L, past.home, main.y), wx = window.DeskWeather && DeskWeather.past ? DeskWeather.past(home0.design || home0.name, main.y, TW.week) : null;
       const agoTxt = (n) => (n === 1 ? 'ONE YEAR AGO' : n === 2 ? 'TWO YEARS AGO' : `${n} YEARS AGO`) + ' THIS WEEK';
-      const html = `<div class="fb-main" style="--c:${esc(anyTeam(L, main.a, main.y).color)}"><small>${agoTxt(main.ago)} · WEEK ${TW.week}</small><div class="fb-who">${[main.a, main.b].map((k, i) => `${i ? '<i>vs</i>' : ''}${icon(anyTeam(L, k, main.y))}`).join('')}<span class="yr">${main.y}</span></div><div class="fb-t">${main.text(nm(main.a, main.y), nm(main.b, main.y))}</div>${renamed ? `<div class="fb-now">${icon(renamed)}<span>Known today as <b>${esc(renamed.name)}</b></span></div>` : ''}</div>
+      const html = `<div class="fb-main" style="--c:${esc(anyTeam(L, main.a, main.y).color)}"><small>${agoTxt(main.ago)} · WEEK ${TW.week}</small><div class="fb-who">${[main.a, main.b].map((k, i) => `${i ? '<i>vs</i>' : ''}${icon(anyTeam(L, k, main.y))}`).join('')}<span class="yr">${main.y}</span></div><div class="fb-t">${main.text(nm(main.a, main.y), nm(main.b, main.y))}</div>${renamed ? `<div class="fb-now">${icon(renamed)}<span>Known today as <b>${esc(renamed.name)}</b></span></div>` : ''}${wx ? `<div class="fb-wx">${esc(wx.town)}, that Sunday: <b>${esc(wx.words)}</b>${wx.ground > 0.3 && wx.kind !== 'snow' ? ', snow on the ground' : ''}</div>` : ''}</div>
         <div class="fb-side">${side.map((x) => `<div class="fb-s"><small>${x.y} · Week ${TW.week}</small><div>${x.text(nm(x.a, x.y), nm(x.b, x.y))}</div></div>`).join('')}</div>`;
       const A = anyTeam(L, main.a, main.y).name, B = anyTeam(L, main.b, main.y).name;
       const line = voice(L) === 'pro' ? `${main.ago === 1 ? 'One year' : main.ago + ' years'} ago this week: ${main.text(A, B).replace(/<[^>]+>/g, '')}.` : `Flashback! ${main.text(A, B).replace(/<[^>]+>/g, '')}. Remember that?`;
-      return { key: 'flashback', title: Lines.segmentTitle('flashback', voice(L)), html, dur: 15000, line, past, after() { flashSeen.add(L.id + main.y + main.k); } };
+      return { key: 'flashback', title: Lines.segmentTitle('flashback', voice(L)), html, dur: past && setOn() ? 19000 : 15000, line, past, after() { flashSeen.add(L.id + main.y + main.k); } };
     },
     // Season arcs: the stretches that turned a season around -- "6-1 since Week 8" -- with each week as a dot.
     arcs(L) {
@@ -3816,20 +3817,21 @@
     try { await run(() => !filmOk()); } catch (e) { console.warn('selection show', e); } finally { el.remove(); root.classList.remove('film'); filming = false; busy = false; filmEnd = Date.now(); setAir = null; restCamera('crowd'); if (currentSeg) setLayout(currentSeg); }
   }
   // A team as it was in a past season, for the set: its own id for that year, so today's stadium is left alone
-  const pastTeam = (L, key, year) => { const t = anyTeam(L, key, year), w = window.DeskLooks ? DeskLooks.was(key, year, L.year) : null; return { id: `${L.id}:${key}@${year}`, name: t.name, design: t.design, color: /^#/.test(t.color) ? t.color : '#7b8699', logo: t.logoUrl || '', cut: '', frozen: !!(w && w.frozen) }; };
+  const pastTeam = (L, key, year) => { const t = anyTeam(L, key, year), w = window.DeskLooks ? DeskLooks.was(key, year, L.year) : null; return { id: `${L.id}:${key}@${year}`, name: t.name, design: t.design, color: /^#/.test(t.color) ? t.color : '#7b8699', logo: t.logoUrl || '', cut: '' }; };
   function pastScene(L, seg, animate) {
     const P = seg.past, id = `past:${P.year}:${P.home}:${P.away}`, moved = !setAir || setAir.m !== id; if (moved) setAir = { L: L.id, m: id, t: null, was: setAir && setAir.was !== undefined ? setAir.was : setAir };
-    const h = pastTeam(L, P.home, P.year), a = pastTeam(L, P.away, P.year), at = L.teams[P.home] ? skyNow(L, P.home) : skyNow(L, Object.keys(L.teams)[0]);
+    const h = pastTeam(L, P.home, P.year), a = pastTeam(L, P.away, P.year), wx = window.DeskWeather && DeskWeather.past ? DeskWeather.past(h.design || h.name, P.year, P.week) : null; // (kickoff was at 1 that Sunday, and this is the weather there was)
     sceneSeg = seg; DeskSet.graphics(null); DeskSet.emblems(false); DeskSet.tense(false);
-    sceneReady = DeskSet.game({ title: '', past: P.year, home: h, away: a, final: true, wp: P.hs >= P.as ? 100 : 0, crowd: null, hs: P.hs, as: P.as, sky: at.sky, am: at.am, warm: L.studio !== 'pro', arrive: 'gate', wx: h.frozen ? { sky: true, cloud: 0.8, fog: 0, kind: 'snow', hard: 0.35, ground: 0.95, temp: 24, wind: 6, from: 300, words: '' } : null });
-    if (animate && moved) { const r = endRest(); Promise.resolve(sceneReady).then(() => { if (r && r.after) r.after(); setTimeout(() => { if (setOn() && (currentSeg === seg || scenePlaced === seg) && DeskSet.isOut(DeskSet.at())) DeskSet.shot('upper', { mix: false }); }, 5500); }); }
+    sceneReady = DeskSet.game({ title: '', past: P.year, home: h, away: a, final: true, wp: P.hs >= P.as ? 100 : 0, crowd: null, hs: P.hs, as: P.as, sky: 'day', am: false, day: wx ? wx.day : null, warm: L.studio !== 'pro', arrive: 'gate', wx });
+    if (animate && moved) { const r = endRest(); Promise.resolve(sceneReady).then(() => { if (r && r.after) r.after(); const still = () => setOn() && (currentSeg === seg || scenePlaced === seg) && setAir && setAir.m === id, won = P.hs >= P.as;
+      /* (in through the gate, the winners' own celebration, and up into the stands; tape cuts from one to the next, no flying about) */ setTimeout(() => { if (!still()) return; DeskSet.shot(won ? 'tdL' : 'tdR', { mix: true }); DeskSet.celebrate(won ? h : a, won); }, 4600); setTimeout(() => { if (still()) DeskSet.shot('upper', { mix: true }); }, 14900); }); }
   }
   let sceneSeg = null; // (the segment the picture was last set for: anything slow to load checks it's still wanted)
   const notesFor = (L, m) => (m.done && !(m.bowl && m.bowl.show) ? ['Final', 'Final'] : m.bowl ? [m.bowl.a, m.bowl.b].map((x) => `${fmt(x.tot)} total · #${x.rank || ''}`) : [m.home, m.away].map((id) => { const n = leftToPlay(L, id); return n == null ? '' : n ? `${n} left to play` : 'All done'; }));
   function setScene(seg, animate) {
     if (!setOn() || !cur || filming) return; const L = cur, all = gamesOf(L), live = all.filter((m) => inPlay(L, m)), root = document.documentElement;
     // a look back: that season's stadium behind it, then home again with whatever's next (never while games are on)
-    const back = setAir && setAir.was !== undefined; if (seg.past && !D.nfl.games.some((g) => g.state === 'in')) return pastScene(L, seg, animate); if (back) setAir = setAir.was;
+    const back = setAir && setAir.was !== undefined; if (lookBack(seg)) return pastScene(L, seg, animate); if (back) setAir = setAir.was;
     // the venue: the matchup on air's; a screen about one team, at theirs; anything else stays where it is
     let m = seg.matchup && seg.matchup.home != null && L.teams[seg.matchup.home] ? findGame(L, seg.matchup.id) || (seg.matchup.away != null ? seg.matchup : null) : null, tid = !m && seg.teamId != null && L.teams[seg.teamId] ? seg.teamId : null;
     if (!m && !tid) { if (setAir && setAir.L === L.id) { if (setAir.m) m = all.find((x) => x.id === setAir.m) || (/^title:/.test(setAir.m) && (finalOf(L) || {}).m) || null; else tid = setAir.t; } if (!m && !tid) m = live[0] || all.find((x) => isPlayoffM(L, x)) || all[0] || null; }
@@ -3850,11 +3852,18 @@
   }
   // How much the stadium shows: all of it when it's the picture (the house, the open, a break), a little soft behind a
   // story's big cards, and right out of focus behind anything with numbers to read.
-  const quietFor = (seg) => (seg.key === 'house' || seg.key === 'twset' || seg.key === 'champion' ? 0 : seg.past && setAir && /^past:/.test(setAir.m || '') ? 0.42 : HERO.has(seg.key) ? (/^(lead|second|third)$/.test(seg.key) ? 0.2 : 0.42) : 1);
+  // (a look back is a full picture too: that season's stadium is the point of it)
+  const lookBack = (seg) => !!seg.past && !D.nfl.games.some((g) => g.state === 'in'), big = (seg) => HERO.has(seg.key) || lookBack(seg);
+  // what the camcorder's finder says over it: the tape counter, and that game's date (kickoff was 1 PM that Sunday)
+  const camcorder = (() => { let el, t, of; const two = (n) => String(n).padStart(2, '0'); return (P) => { const id = P ? `${P.year}|${P.week}|${P.home}` : null; if (id === of) return; of = id; clearInterval(t); const host = document.getElementById('setHost'); if (!P || !host) return;
+    if (!el || !el.isConnected) { el = document.createElement('div'); el.id = 'cam'; el.innerHTML = '<i></i><i></i><i></i><i></i><div class="rec">REC</div><div class="bat"><span></span></div><div class="dt"></div>'; host.appendChild(el); }
+    const d = window.DeskWeather && DeskWeather.sunday ? DeskWeather.sunday(P.year, P.week) : null; el.querySelector('.dt').textContent = d ? `${['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'][d.getUTCMonth()]}. ${d.getUTCDate()} ${d.getUTCFullYear()}  1:00 PM` : `${P.year}`;
+    let n = P.week * 97; const c = el.querySelector('.bat span'), tick = () => { c.textContent = `0:${two(Math.floor(n / 60) % 60)}:${two(n % 60)}`; n++; }; tick(); t = setInterval(tick, 1000); }; })();
+  const quietFor = (seg) => (seg.key === 'house' || seg.key === 'twset' || seg.key === 'champion' || lookBack(seg) ? 0 : HERO.has(seg.key) ? (/^(lead|second|third)$/.test(seg.key) ? 0.2 : 0.42) : 1);
   // The room it takes: a story or the house has the whole picture; everything else is a pane of glass on the left with the
   // rundown beside it, every time, so a panel only ever comes or goes with the kind of screen it belongs to.
   function setLayout(seg) {
-    const b = document.body, on = setOn(); b.classList.toggle('hero', on && HERO.has(seg.key)); b.classList.toggle('house', on && seg.key === 'house'); b.classList.toggle('rdoff', on && (HERO.has(seg.key) || seg.key === 'house'));
+    const b = document.body, on = setOn(); b.classList.toggle('hero', on && big(seg)); b.classList.toggle('back', on && lookBack(seg)); camcorder(on && lookBack(seg) ? seg.past : null); b.classList.toggle('house', on && seg.key === 'house'); b.classList.toggle('rdoff', on && (big(seg) || seg.key === 'house'));
     if (seg.key !== 'house') b.classList.remove('ar'); if (on) DeskSet.quiet(CALM ? quietFor(seg) : 0);
   }
   // From one screen to the next: what's on lifts away, the camera's already moving, and the next one lands

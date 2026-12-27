@@ -41,8 +41,15 @@
     megatron: { cold: -1, trees: 380, pine: 0.1, houses: 520, paint: BRICK, hill: 0.5, city: [230, 18, 32] },
     'steal': { cold: 0, trees: 360, pine: 0.05, houses: 600, paint: BRICK, hill: 0.35, size: 1.15, river: [[-760, -260], [-520, -330], [-300, -390], [-60, -370], [200, -410], [430, -360], [760, -430]], riverW: 40, city: [285, 34, 74], boats: 0 },
   };
+  Object.assign(L, { // (teams no longer in the league)
+    valkyrie: { cold: 1, trees: 1000, pine: 0.45, clump: 0.3, houses: 150, paint: OLD, hill: 1.5, ridge: 0.6, ponds: [[230, -430, 80, 36]], fall: BIRCH },
+    hoplite: { cold: -2, trees: 480, pine: 0.35, clump: 0.5, houses: 320, paint: WHITE, hill: 0.7, meadow: 1, ponds: [[-240, -400, 90, 40]], fall: OAK },
+    gollagoat: { cold: 0, sea: { at: 265, near: 360, wide: 1.2 }, trees: 640, pine: 0.85, houses: 300, paint: WHITE, hill: 0.3, boats: 9 },
+    '^the team$': { cold: 0, trees: 620, pine: 0.2, houses: 520, paint: OLD, hill: 0.6, church: 1, fall: MAPLE },
+    enforcer: { cold: 0, river: [[-760, -300], [-500, -350], [-240, -330], [60, -400], [340, -380], [760, -460]], riverW: 46, trees: 1500, pine: 0.85, clump: 0.2, houses: 160, paint: BRICK, hill: 1.2, church: 1, fall: BIRCH },
+  });
   // (the town's own weather on top of the land's)
-  const TOWN = { smithfield: 2, boston: 0, dover: 7, springfield: 5, statecollege: 8 }, known = new Map();
+  const TOWN = { smithfield: 2, boston: 0, dover: 7, springfield: 5, statecollege: 8, wilmington: -14, bangor: 10 }, known = new Map();
   const hash = (s) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 2147483647; return h; };
   function of(name) { const n = String(name || ''); if (known.has(n)) return known.get(n); const k = Object.keys(L).find((q) => new RegExp(q, 'i').test(n)) || (/blizzard/i.test(n) ? 'hurricane' : undefined), o = Object.assign({ id: k || 'plain:' + n, seed: hash(k || n) }, D, L[k]), t = window.DeskWeather && DeskWeather.town ? DeskWeather.town(n) : null; o.cold += TOWN[t] || 0; known.set(n, o); return o; }
   const day = (land, d) => clamp(d < 182 ? d - land.cold : d + land.cold, 1, 366);

@@ -5,7 +5,7 @@
 //   EndZones.fonts()                          -> promise: the letterings are loaded (or given up on)
 //   EndZones.draw(ctx, team, logo, L, D)      -> paints L x D pixels centred on 0,0; the goal line is along the bottom
 (function () {
-  const TAU = Math.PI * 2, FONTS = ['Pirata One', 'Cinzel:wght@900', 'Black Ops One', 'Bangers', 'Orbitron:wght@900', 'Rye', 'Creepster', 'Graduate', 'Limelight'];
+  const TAU = Math.PI * 2, FONTS = ['Pirata One', 'Cinzel:wght@900', 'Black Ops One', 'Bangers', 'Orbitron:wght@900', 'Rye', 'Creepster', 'Graduate', 'Limelight', 'Righteous'];
   let loading = null;
   function fonts() {
     if (loading) return loading; const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?' + FONTS.map((f) => 'family=' + f.replace(/ /g, '+')).join('&') + '&display=swap';
@@ -130,7 +130,7 @@
   const cut = new WeakMap();
   function painted(logo, edge) { let m = cut.get(logo); if (m && m.edge === edge) return m; const key = logo; logo = trim(logo); const N = 840, P = 52, k = (N - P * 2) / Math.max(logo.width, logo.height), w = logo.width * k, h = logo.height * k, mk = () => { const c = document.createElement('canvas'); c.width = c.height = N; return c; }, sil = mk(), a = sil.getContext('2d'); a.imageSmoothingQuality = 'high'; a.drawImage(logo, (N - w) / 2, (N - h) / 2, w, h); a.globalCompositeOperation = 'source-in'; a.fillStyle = edge; a.fillRect(0, 0, N, N); const wh = mk(), b = wh.getContext('2d'); b.drawImage(sil, 0, 0); b.globalCompositeOperation = 'source-in'; b.fillStyle = '#fff'; b.fillRect(0, 0, N, N); m = mk(); m.edge = edge; const x = m.getContext('2d'); for (const [im, q] of [[sil, 34], [wh, 20]]) for (let i = 0; i < 64; i++) x.drawImage(im, Math.cos(i / 64 * TAU) * q, Math.sin(i / 64 * TAU) * q); x.imageSmoothingQuality = 'high'; x.drawImage(logo, (N - w) / 2, (N - h) / 2, w, h); cut.set(key, m); return m; }
 
-  const nick = (team) => String(team.name || '').replace(/^the /i, ''), look = (team) => { const nm = nick(team), dn = team.design || nm, col = team.color || '#33425e', hit = TEAMS.find(([re]) => re.test(dn)); if (!hit) return plain(col, nm); const z = hit[1](col); if (!hit[0].test(nm)) z.name = nm; /* (a team that took a new name keeps its art and paints the new name on it) */ return z; };
+  const nick = (team) => String(team.name || '').replace(/^the /i, ''), look = (team) => { const nm = nick(team), dn = nick({ name: team.design || nm }), col = team.color || '#33425e', hit = TEAMS.find(([re]) => re.test(dn)); if (!hit) return plain(col, nm); const z = hit[1](col); if (!hit[0].test(nm) && dn.replace(/ '\d\d$/, '') !== nm) z.name = nm; /* (a team that took a new name keeps its art and paints the new name on it) */ return z; };
   // the team's lettering, w wide at most and its capitals `cap` high: tall first, then stretched wide as far as it takes it
   function letters(x, z, str, w, capH, rise) {
     const s = str.toUpperCase(), F = 100; x.save(); x.scale(1 / F, 1 / F); x.font = z.f.replace('1px', F * 6 + 'px') + ', "Arial Narrow", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.lineJoin = 'round'; x.miterLimit = 2;
@@ -147,5 +147,5 @@
   // (for the stadium's screens, desk-boards.js: the art with nothing on it, and any words in the team's lettering, `h` high)
   function art(x, team, L, D) { x.save(); x.beginPath(); x.rect(-L / 2, -D / 2, L, D); x.clip(); x.scale(L / W, D / H); look(team).bg(x); x.restore(); }
   function word(x, team, str, w, h) { const k = h / 6.5; x.save(); x.scale(k, k); letters(x, look(team), str, w / k, 6.5, 0); x.restore(); }
-  window.EndZones = { fonts, draw, look, art, word, mark: painted, has: (n) => TEAMS.some(([re]) => re.test(n)) };
+  window.EndZones = { more: (l) => { TEAMS.unshift(...l); }, kit: { W, X0, Y0, fill, poly, line, disc, ring, at, ends, star, rays, vgrad, glow, each, curve, dots, leafy, rng }, fonts, draw, look, art, word, mark: painted, has: (n) => TEAMS.some(([re]) => re.test(n)) };
 })();

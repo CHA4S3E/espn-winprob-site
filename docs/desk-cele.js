@@ -161,7 +161,7 @@
       dog() {
         hero((p) => X.dog(p, K, 0, 0, 1), (t, g, tk) => { const u = clamp((t - 0.1) / 2), k = out3(u) * 0.35 + sm(u) * 0.65, hp = u < 1 ? Math.abs(Math.sin(u * Math.PI * 4)) * 3.2 * (1 - u * 0.4) : Math.pow(Math.max(0, Math.sin((t - 2.5) * 3.4)), 1.4) * 2.4 * (t > 2.5 ? 1 : 0); g.position.set(1.5 + Math.sin(u * Math.PI) * 5, hp, lerp(-38, 0, k)); tk.forEach((f) => f(t * 2)); g.children[0].children.forEach((q) => { q.rotation.y = 0; }); g.rotation.order = 'YZX'; g.rotation.set(0, lerp(-1.35, 0.12 * Math.sin(t * 1.3), sm((u - 0.72) / 0.28)), u < 1 ? 0.16 * Math.cos(u * Math.PI * 8) : hp * 0.06); g.scale.setScalar(0.92); }, 6);
         const D = [...toss(18, { t: 2.1, over: 1, w: 9, vz: 11, lo: 13, hi: 22 }), ...toss(16, { t: 3.6, over: 1.8, w: 21, vz: 5, lo: 11, hi: 19 })], go = bake(D, { rad: 1.62, rest: 0.42, long: 1.7, solids: [{ x: 2.5, z: 0, rx: 9.4, rz: 5, h: 17 }, ...[-19, 19].map((z) => ({ x: 0.4, z, rx: 3, rz: 3, h: 11 }))] }); swarm((p) => X.bone(p, K.gold, 0, 0, 0, 0, 0.36), D.length, (i, t, e) => { const q = go(i, t, e, 3); e.rotation.set(0, D[i].a + q.k * 2, q.tilt || 0); }, 1); wave(2.3, 25, 0xffd98a);
-        for (const s of [-1, 1]) hero((p) => { p.add(turned([[0, 0], [2.6, 0], [2.6, 0.8], [1.9, 1.2], [1.8, 6.4], [2.3, 6.6], [2.3, 7.2], [1.7, 8.4], [0.7, 9.2], [0.7, 9.8], [0, 10]], 48), M(0xd1261f, { r: 0.35 })); for (const a of [0, H, -H]) { p.add(drum(0.95, 1.5), M(0xd1261f, { r: 0.35 }), Math.cos(a) * 2.1, 4.9, Math.sin(a) * 2.1, 0, -a, H); p.add(drum(0.62, 0.7), K.gold, Math.cos(a) * 2.9, 4.9, Math.sin(a) * 2.9, 0, -a, H); } }, (t, g) => { rise(g, t, 0.5, 10); g.position.z = s * 19; }, 3); turf(0, -19, 0.5, 3, 26); turf(0, 19, 0.5, 3, 26); puffs(560, (i) => { const s = i % 2 ? 1 : -1; return { p: [2.4, 5, s * 19], v: [rnd(5, 9), rnd(6, 11), -s * rnd(0, 5)], t0: 1.6 + i / 560 * 5, life: 1.4, s: 0.32, s1: 0.95, c: 0xd9f1ff }; }, { g: 15, op: 0.5 });
+        for (const s of [-1, 1]) hero((p) => { p.add(turned([[0, 0], [2.6, 0], [2.6, 0.8], [1.9, 1.2], [1.8, 6.4], [2.3, 6.6], [2.3, 7.2], [1.7, 8.4], [0.7, 9.2], [0.7, 9.8], [0, 10]], 48), M(0xd1261f, { r: 0.35 })); for (const a of [0, H, -H]) { p.add(drum(0.95, 1.5), M(0xd1261f, { r: 0.35 }), Math.cos(a) * 2.1, 4.9, Math.sin(a) * 2.1, 0, -a, H); p.add(drum(0.62, 0.7), K.gold, Math.cos(a) * 2.9, 4.9, Math.sin(a) * 2.9, 0, -a, H); } }, (t, g) => { /* (the near one once the dog's gone by) */ rise(g, t, s < 0 ? 1.6 : 0.5, 10); g.position.z = s * 19; }, 3); turf(0, -19, 1.6, 3, 26); turf(0, 19, 0.5, 3, 26); puffs(560, (i) => { const s = i % 2 ? 1 : -1; return { p: [2.4, 5, s * 19], v: [rnd(5, 9), rnd(6, 11), -s * rnd(0, 5)], t0: 2.3 + i / 560 * 4.3, life: 1.4, s: 0.32, s1: 0.95, c: 0xd9f1ff }; }, { g: 15, op: 0.5 });
       },
       // Chase's Crusaders: the sword in the stone, and the guard
       crusade() {
@@ -245,14 +245,15 @@
       at.forEach((a) => { for (const s of [-1, 1]) gerb(a - 0.1, 0.9, -7.5, s * 6.4, 240); }); const fin = DUR - IN.end; for (const z of [-13, -6.4, 6.4, 13]) gerb(fin, 2.2, -7.5, z, 420); paper(fin, [hx, wh], 170);
       wave(fin, 26);
     }
-    if (o.intro) intro(o.intro); else (ACTS[kit] || ACTS.classic)();
+    if (o.intro) intro(o.intro); else if (MORE[kit]) MORE[kit]({ THREE, X, K, M, box, cyl, sph, hero, swarm, puffs, wave, beam, turf, paper, toss, fly, bake, rise, pop, out3, hop, drop, sm, lerp, clamp, rnd, r, col, hx, pale, own }); else (ACTS[kit] || ACTS.classic)();
     // (a little light of their own: under the floodlights the metals and the darker ones went nearly black)
     new Set([...X.mats.values(), ...own]).forEach((m) => { if (!m.isMeshStandardMaterial) return; m.envMapIntensity = m.metalness > 0.5 && o.night ? 1.9 : 1; if (m.emissive.getHex()) return; m.emissive.copy(m.color); m.emissiveMap = m.map; m.emissiveIntensity = (m.metalness > 0.5 ? 0.2 : 0.13) * (o.night ? 1 : 0.5); m.needsUpdate = true; });
     return { g: root, dur: DUR, at, tick(t) { uT.value = t; acts.forEach((f) => f(t)); },
       free() { root.traverse((m) => { if (m.geometry) m.geometry.dispose(); if (m.isInstancedMesh) m.dispose(); if (m.material && !m.material.map) m.material.dispose(); }); X.mats.forEach((m) => m.dispose()); own.forEach((x) => x.dispose()); } };
   }
   // which celebration a team has, by the same names its stadium goes by
+  const MORE = {}; // (past seasons' looks have their own: desk-past.js)
   const KITS = [[/gunner/i, 'fortress'], [/conquer/i, 'castle'], [/crusader/i, 'crusade'], [/raider/i, 'viking'], [/crab/i, 'crab'], [/aqua/i, 'fountains'], [/hurricane|blizzard/i, 'storm'], [/champ/i, 'trophy'], [/oscar/i, 'dog'], [/aces/i, 'tennis'], [/joe buck/i, 'broadcast'], [/bababooey/i, 'radio'], [/end the season/i, 'jets'], [/finest/i, 'dome'], [/blast/i, 'fireworks'], [/touchdown/i, 'goalposts'], [/sax/i, 'sax'], [/megatron/i, 'mech'], [/stormtrooper/i, 'scifi'], [/scary|jason/i, 'spooky'], [/steal/i, 'heist'], [/jackass|jommy/i, 'barn']];
-  const kitOf = (name) => (KITS.find(([re]) => re.test(name || '')) || [0, 'classic'])[1];
-  window.DeskCele = { build, kitOf, DUR: CELE };
+  const kitOf = (name) => { const p = window.DeskPast && DeskPast.of(name); return p && MORE[p.decor] ? p.decor : (KITS.find(([re]) => re.test(name || '')) || [0, 'classic'])[1]; };
+  window.DeskCele = { MORE, build, kitOf, DUR: CELE };
 })();
