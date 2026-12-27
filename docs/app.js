@@ -388,6 +388,45 @@ function firstOfTwoWeeks(week) {
   const lg = leagueSelect.selectedOptions[0];
   return !!lg && /family/i.test(lg.textContent) && Number(week != null ? week : weekSelect.value) === 16;
 }
+function secondOfTwoWeeks(week) { return firstOfTwoWeeks(Number(week != null ? week : weekSelect.value) - 1); }
+// The second week's saved scores are the running total. `twoWeek` holds what each team brought in from the first week
+// (its score just before this week's first kickoff, so a stat correction in between is in it; else the first week's own).
+let twoWeek = null;
+const bankOf = (teamId) => (twoWeek && twoWeek.leg === 2 && twoWeek.bank.get(teamId)) || 0;
+async function loadTwoWeek(leagueId, year, week, byMatchup) {
+  const first = firstOfTwoWeeks(week);
+  if (!first && !secondOfTwoWeeks(week)) { twoWeek = null; return; }
+  const key = `${leagueId}|${year}|${week}`, w1 = first ? week : week - 1;
+  if (first) { twoWeek = { key, leg: 1, w1, bank: new Map() }; return; }
+  if (twoWeek && twoWeek.key === key && twoWeek.sure && Date.now() - twoWeek.at < 10 * 60000) return;
+  const bank = new Map(); let sure = true;
+  try {
+    const { data, error } = await sb.from('snapshot_summary').select('team_id, actual_score, ts').eq('league_id', leagueId).eq('year', year).eq('week', w1).order('ts');
+    if (error) throw error; for (const r of data || []) bank.set(r.team_id, Number(r.actual_score) || 0);
+  } catch { sure = false; }
+  const start = await fetchWeekStart(year, week);
+  if (start) for (const rows of Object.values(byMatchup)) for (const home of [true, false]) {
+    let pre = null; for (const r of rows) if (r.is_home === home && new Date(r.ts) < start && (!pre || r.ts > pre.ts)) pre = r;
+    if (pre) bank.set(pre.team_id, Number(pre.actual_score) || 0);
+  }
+  if (!bank.size && twoWeek && twoWeek.key === key) return; // (keep what we had)
+  twoWeek = bank.size ? { key, leg: 2, w1, bank, sure, at: Date.now() } : null;
+}
+// The scores under a card in a two-week matchup: each week's, and the two together.
+function twoWeekHtml(rows, home, away, done) {
+  const h = latestRow(rows, true), a = latestRow(rows, false); if (!twoWeek || !h || !a) return '';
+  const { leg, w1 } = twoWeek, sides = [[home, h], [away, a]].map(([t, r]) => { const tot = Number(r.actual_score) || 0, b = bankOf(r.team_id); return { t, tot, one: leg === 1 ? tot : b, two: leg === 1 ? null : tot - b }; });
+  const f = (v) => (v == null ? '\u2013' : (Math.abs(v) < 0.05 ? 0 : v).toFixed(1)), gap = sides[0].tot - sides[1].tot, up = gap >= 0 ? home : away, by = Math.abs(gap).toFixed(1);
+  const say = done ? (Math.abs(gap) < 0.005 ? 'Finished level' : `${up.name} won by ${by}`) : Math.abs(gap) < 0.005 ? 'All level' : `${up.name} ahead by ${by}`;
+  const row = (s, o) => `<div class="tw-r"><span class="tw-n"><i style="background:${s.t.color}"></i>${s.t.name}</span><span>${f(s.one)}</span><span>${f(s.two)}</span><b class="${s.tot > o.tot ? 'up' : ''}">${f(s.tot)}</b></div>`;
+  return `<div class="tw-r tw-h"><span class="tw-n">Both weeks count</span><span>Wk ${w1}</span><span>Wk ${w1 + 1}</span><b>Total</b></div>${row(sides[0], sides[1])}${row(sides[1], sides[0])}<div class="tw-say">${say}${leg === 1 ? `, with week ${w1 + 1} still to add` : ''}</div>`;
+}
+function applyTwoWeek(card, rows, home, away, done) {
+  if (!card) return; let el = card.querySelector('.two-week'); const html = twoWeek ? twoWeekHtml(rows, home, away, done) : '';
+  if (!html) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.className = 'two-week'; card.appendChild(el); }
+  if (el._html !== html) { el._html = html; el.innerHTML = html; }
+}
 function statusLabel(rows, done) {
   if (done) return 'Final';
   if (isRecentlyActive(rows)) return '\u25CF Live';
@@ -786,6 +825,11 @@ function scoredLately(byMatchup, now = Date.now()) {
     const base = before || first; return !!last && !!base && Math.abs(last.s - base.s) > 0.001;
   }));
 }
+// (the final's second week: the total, and under it the two weeks it's made of)
+function hypeScore(el, row) {
+  const tot = Number(row.actual_score) || 0, b = bankOf(row.team_id);
+  el.innerHTML = tot.toFixed(1) + (twoWeek && twoWeek.leg === 2 ? `<small>${b.toFixed(1)} + ${Math.max(0, tot - b).toFixed(1)}</small>` : '');
+}
 function updateChampionshipStage(active, byMatchup, championshipTeams, weekText) {
   document.documentElement.setAttribute('data-championship-active', active ? 'true' : 'false');
   if (!active) {
@@ -810,7 +854,7 @@ function updateChampionshipStage(active, byMatchup, championshipTeams, weekText)
   renderHypeTeam('Away', championshipTeams ? championshipTeams.away : null);
 
   const champRows = championshipTeams ? byMatchup[championshipTeams.matchupId] : null;
-  const hasStarted = Object.values(byMatchup).some((rows) => rows.some((r) => Number(r.actual_score) > 0));
+  const hasStarted = Object.values(byMatchup).some((rows) => rows.some((r) => Number(r.actual_score) - bankOf(r.team_id) > 0.05)); // (points of this week's own: a final's second week starts with the first's)
   championshipStageEl.setAttribute('data-mode', hasStarted ? 'live' : 'pregame');
   championshipStageEl.toggleAttribute('data-on-air', hasStarted && scoredLately(byMatchup));
 
@@ -829,8 +873,10 @@ function updateChampionshipStage(active, byMatchup, championshipTeams, weekText)
     // hyping is never just a generic title once it's actually underway.
     if (champRows) {
       const homeRow = latestRow(champRows, true), awayRow = latestRow(champRows, false); // (the newest of the week's many snapshots)
-      if (homeScoreEl) { homeScoreEl.hidden = !homeRow; if (homeRow) homeScoreEl.textContent = Number(homeRow.actual_score || 0).toFixed(1); }
-      if (awayScoreEl) { awayScoreEl.hidden = !awayRow; if (awayRow) awayScoreEl.textContent = Number(awayRow.actual_score || 0).toFixed(1); }
+      if (homeScoreEl) { homeScoreEl.hidden = !homeRow; if (homeRow) hypeScore(homeScoreEl, homeRow); }
+      const over = homeRow && awayRow && homeRow.all_starters_done && awayRow.all_starters_done, gap = over ? homeRow.actual_score - awayRow.actual_score : 0, won = gap > 0 ? championshipTeams.home : championshipTeams.away;
+      if (hypeLiveNoteEl) hypeLiveNoteEl.textContent = !over ? 'Championship is underway' : Math.abs(gap) < 0.005 ? 'Finished level' : `Champions: ${won.name}`;
+      if (awayScoreEl) { awayScoreEl.hidden = !awayRow; if (awayRow) hypeScore(awayScoreEl, awayRow); }
     }
     return;
   }
@@ -3272,7 +3318,7 @@ function computeWeeklyRecap(byMatchup, teamInfo) {
     // high/low score above -- a matchup where BOTH teams went off (or
     // both had a rough week) is its own notable story, distinct from
     // either team's own individual number.
-    const combined = homeScore + awayScore;
+    const hOwn = homeScore - bankOf(homeRow.team_id), aOwn = awayScore - bankOf(awayRow.team_id), combined = hOwn + aOwn; // (this week's own points, in the second week of a two-week matchup)
     totalPointsScored += combined;
     if (!highestScoringMatchup || combined > highestScoringMatchup.combined) {
       highestScoringMatchup = { home, away, homeScore, awayScore, combined };
@@ -3300,18 +3346,18 @@ function computeWeeklyRecap(byMatchup, teamInfo) {
     // than the live win-probability stuff above: this is purely about
     // "who scored the most/least" and "whose final score aged best or
     // worst against what the model expected before anyone had played."
-    for (const [team, finalScore, sortedRows] of [[home, homeScore, homeRowsSorted], [away, awayScore, awayRowsSorted]]) {
+    for (const [team, finalScore, sortedRows, bank] of [[home, hOwn, homeRowsSorted, bankOf(homeRow.team_id)], [away, aOwn, awayRowsSorted, bankOf(awayRow.team_id)]]) {
       if (!highScore || finalScore > highScore.score) highScore = { team, score: finalScore };
       if (!lowScore || finalScore < lowScore.score) lowScore = { team, score: finalScore };
 
       const pregameRow = sortedRows[0];
       if (pregameRow && pregameRow.expected_score != null) {
-        const delta = finalScore - pregameRow.expected_score;
+        const pre = pregameRow.expected_score - bank, delta = finalScore - pre;
         if (!biggestOverperformer || delta > biggestOverperformer.delta) {
-          biggestOverperformer = { team, delta, pregame: pregameRow.expected_score, final: finalScore };
+          biggestOverperformer = { team, delta, pregame: pre, final: finalScore };
         }
         if (!biggestUnderperformer || delta < biggestUnderperformer.delta) {
-          biggestUnderperformer = { team, delta, pregame: pregameRow.expected_score, final: finalScore };
+          biggestUnderperformer = { team, delta, pregame: pre, final: finalScore };
         }
       }
     }
@@ -3527,7 +3573,7 @@ function renderRecapBanner(byMatchup, teamInfo, theme, weekLabel) {
 
   banner.innerHTML = `
     <div class="recap-title">${L('title', 'Week Recap')}</div>
-    <div class="recap-scores">${scoreLines}</div>
+    <div class="recap-scores">${scoreLines}</div>${twoWeek && twoWeek.leg === 2 ? `<div class="recap-margin" style="margin:6px 0 0">Results are weeks ${twoWeek.w1} and ${twoWeek.w1 + 1} added together. The rest is week ${twoWeek.w1 + 1} on its own.</div>` : ''}
     <div class="recap-highlights">${highlights.join('')}</div>
     <button type="button" class="recap-play" id="recapPlay">\u25b6&nbsp; Play the week</button>
     <button type="button" class="recap-play recap-video-btn" id="recapVideo">\u25B6&nbsp; Recap video (watch or download)</button>
@@ -3885,6 +3931,9 @@ function tickKickoffCountdown() {
     renderHypeCountdownBig(remaining);
   }
 
+  // (the banner's big countdown is up: no second one under it)
+  el.classList.toggle('kc-twin', !!championshipStageEl && !championshipStageEl.hidden && !!hypeCountdownEl && !hypeCountdownEl.hidden && kcHintTheme === 'none');
+
   // Seasonal hint -- kcHintTheme is set by updateKickoffCountdown based on
   // whether the week THIS countdown counts down to is itself a
   // Thanksgiving/Christmas week (see realSeasonalTheme). Purely cosmetic
@@ -3912,6 +3961,7 @@ function tickKickoffCountdown() {
 // kickoff that (relative to "now") may already be long past. selectedIndex
 // 0 is always the most recent option in both dropdowns, since they're
 // populated in descending order (see loadYearsWeeks).
+const LAST_FANTASY_WEEK = 17;
 async function updateKickoffCountdown(byMatchup, year, week) {
   if (yearSelect.selectedIndex !== 0 || weekSelect.selectedIndex !== 0) {
     kickoffCountdownTarget = null;
@@ -3924,7 +3974,7 @@ async function updateKickoffCountdown(byMatchup, year, week) {
   // (the first week of a two-week matchup never goes final: from the Tuesday on, count down to the second)
   if (!weekDone && firstOfTwoWeeks(week)) { const next = await fetchWeekStart(year, week + 1); weekDone = !!next && next.getTime() - Date.now() < 2.6 * 86400000; }
   const targetWeek = weekDone ? week + 1 : week;
-  const weekStart = await fetchWeekStart(year, targetWeek);
+  const weekStart = targetWeek > LAST_FANTASY_WEEK ? null : await fetchWeekStart(year, targetWeek); // (nothing to count down to once the title is won)
 
   if (!weekStart || Date.now() >= weekStart.getTime()) {
     kickoffCountdownTarget = null;
@@ -4008,6 +4058,7 @@ function explainMatchup(rows, home, away, allDone) {
       }
     }
     if (firstOfTwoWeeks()) sentence += ' This matchup runs two weeks with the scores added together, so the win chance counts week 17 too.';
+    else if (secondOfTwoWeeks()) sentence += ' The scores are weeks 16 and 17 added together.';
   }
 
   return sentence;
@@ -5741,6 +5792,7 @@ async function fetchPowerPicksHistory(leagueId, year) {
       .select('year, week, matchup_id, team_id, actual_score, expected_score, win_prob, all_starters_done, ts, pregame_win_prob, pregame_expected_score')
       .eq('league_id', leagueId).eq('year', year).order('ts').range(from, to)
   ).then((rows) => {
+    rows = window.StandingsCore ? StandingsCore.singleWeeks(rows) : rows; // (a two-week final: each week's own points)
     powerPicksHistoryCache[cacheKey] = { at: Date.now(), rows };
     return rows;
   }).catch((err) => { delete powerPicksHistoryCache[cacheKey]; throw err; });
@@ -5888,7 +5940,7 @@ function computePowerRatings(rows, teamIds, pregameWinProbByKey, throughWeek, op
 // relative to the model all season shouldn't look like a lock. Combines
 // both teams' independent uncertainty (stdErr) the same way two
 // independent normal estimates combine: variances add.
-function powerPickWinProbability(ratingA, ratingB) {
+function powerPickWinProbability(ratingA, ratingB, lead = 0, weeks = 1) { // (lead: points A already has on B; weeks: how many are still to play)
   // Power Rating v2's rating is "points per game better than the average
   // team", so a single game's margin is that gap plus a LOT of week-to-week
   // scoring noise (each team's weekly score has stddev ~21, so the margin
@@ -5896,8 +5948,8 @@ function powerPickWinProbability(ratingA, ratingB) {
   // adds on top. The previous version only used the estimation part, which
   // made a modest rating gap read like a near-lock.
   const POWER_GAME_SD = 21;
-  const combinedVar = 2 * POWER_GAME_SD ** 2 + ratingA.stdErr ** 2 + ratingB.stdErr ** 2;
-  const z = (ratingA.rating - ratingB.rating) / Math.sqrt(combinedVar);
+  const combinedVar = 2 * POWER_GAME_SD ** 2 * weeks + (ratingA.stdErr ** 2 + ratingB.stdErr ** 2) * weeks ** 2;
+  const z = ((ratingA.rating - ratingB.rating) * weeks + lead) / Math.sqrt(combinedVar);
   return 100 * normalCdf(z);
 }
 
@@ -5955,7 +6007,7 @@ async function computePowerProjection(leagueId, year, week, byMatchup, teamInfo)
     for (const row of [homeRow, awayRow]) {
       projectedRows.push({
         year, week, matchup_id: row.matchup_id, team_id: row.team_id,
-        actual_score: row.expected_score, expected_score: row.expected_score,
+        actual_score: row.expected_score - bankOf(row.team_id), expected_score: row.expected_score - bankOf(row.team_id),
         pregame_expected_score: pregameExpByKey.get(`${year}|${week}|${row.matchup_id}|${row.team_id}`) ?? null, all_starters_done: true, ts: bumpedTs,
       });
     }
@@ -5993,7 +6045,7 @@ function buildFcPowerRow(teamId) {
   `;
 }
 
-async function renderPowerPicksView(leagueId, year, week, byMatchup, teamInfo, { forcedPreview = false } = {}) {
+async function renderPowerPicksView(leagueId, year, week, byMatchup, teamInfo, { forcedPreview = false, tierInfo = null } = {}) {
   matchupsEl.classList.remove('view-timeline', 'view-postcard', 'view-needle', 'view-espn', 'view-whatif', 'view-models');
   matchupsEl.classList.add('view-power-picks');
   Object.values(charts).forEach(destroyEntry);
@@ -6026,7 +6078,9 @@ async function renderPowerPicksView(leagueId, year, week, byMatchup, teamInfo, {
       `<div class="pp-sub">Predictions before kickoff, from the site's Power Rankings model -- live graphs take over once games start.</div>`;
   matchupsEl.appendChild(banner);
 
-  for (const [matchupId, rows] of Object.entries(byMatchup)) {
+  const order = tierInfo && tierInfo.playoff ? tierInfo.order.filter((id) => byMatchup[id]) : Object.keys(byMatchup); // (playoffs: the biggest game first, and each one named)
+  for (const matchupId of order) {
+    const rows = byMatchup[matchupId];
     const homeRow = rows.find((r) => r.is_home);
     const awayRow = rows.find((r) => !r.is_home);
     if (!homeRow || !awayRow) continue;
@@ -6037,30 +6091,32 @@ async function renderPowerPicksView(leagueId, year, week, byMatchup, teamInfo, {
     const homeRating = ratings?.get(homeRow.team_id);
     const awayRating = ratings?.get(awayRow.team_id);
     const havePicks = !!(homeRating && awayRating);
-    const homePickPct = havePicks ? powerPickWinProbability(homeRating, awayRating) : null;
+    const homePickPct = havePicks ? powerPickWinProbability(homeRating, awayRating, bankOf(homeRow.team_id) - bankOf(awayRow.team_id), twoWeek && twoWeek.leg === 1 ? 2 : 1) : null;
     const favorsHome = homePickPct != null && homePickPct >= 50;
 
     const card = document.createElement('div');
     card.className = 'power-picks-card';
     card.style.setProperty('--home-color', favorsHome ? home.color : away.color);
-    card.innerHTML = `
+    const tier = tierInfo && tierInfo.playoff && tierInfo.tierByMatchup[matchupId];
+    card.innerHTML = `${tier ? `<div class="tier-ribbon pp-tier" data-tier="${tier.tier}">${tier.label}</div>` : ''}
       <div class="pp-row">
         <span class="pp-icon">${renderTeamIcon(home)}</span>
         <span class="pp-name" style="color:${home.color}">${home.name}</span>
-        <span class="pp-score">${homeRow.expected_score != null ? Number(homeRow.expected_score).toFixed(1) + ' proj' : ''}</span>
+        <span class="pp-score">${homeRow.expected_score != null ? (Number(homeRow.expected_score) - bankOf(homeRow.team_id)).toFixed(1) + ' proj' : ''}</span>
         ${havePicks ? `<span class="pp-pick" style="color:${home.color}">${Math.round(homePickPct)}%</span>` : ''}
       </div>
       <div class="pp-vs">vs</div>
       <div class="pp-row">
         <span class="pp-icon">${renderTeamIcon(away)}</span>
         <span class="pp-name" style="color:${away.color}">${away.name}</span>
-        <span class="pp-score">${awayRow.expected_score != null ? Number(awayRow.expected_score).toFixed(1) + ' proj' : ''}</span>
+        <span class="pp-score">${awayRow.expected_score != null ? (Number(awayRow.expected_score) - bankOf(awayRow.team_id)).toFixed(1) + ' proj' : ''}</span>
         ${havePicks ? `<span class="pp-pick" style="color:${away.color}">${Math.round(100 - homePickPct)}%</span>` : ''}
       </div>
       ${havePicks
         ? `<div class="pp-footer">Power Pick: <b style="color:${favorsHome ? home.color : away.color}">${favorsHome ? home.name : away.name}</b></div>`
         : ''}
     `;
+    applyTwoWeek(card, rows, home, away, false);
     matchupsEl.appendChild(card);
   }
 }
@@ -6560,6 +6616,8 @@ async function loadMatchupsInner({ preserveCharts = false, skel = false } = {}) 
     return; // don't wipe an existing view over a transient refresh error
   }
 
+  await loadTwoWeek(leagueId, year, week, byMatchup);
+
   // The theme is looked up here (cached, and awaited again below) so the
   // recap's holiday names are right on the very first render of a week.
   const recapTheme = await determineSeasonalTheme(year, week);
@@ -6701,14 +6759,15 @@ async function loadMatchupsInner({ preserveCharts = false, skel = false } = {}) 
   const viewToggleEl = document.getElementById('viewToggle');
   if (viewToggleEl) viewToggleEl.hidden = isPowerPicksWeek;
   if (isPowerPicksWeek) {
-    updateChampionshipStage(false, {});
+    // (title week before kickoff: the banner with the two finalists and the big countdown)
+    updateChampionshipStage(reallyPregame && championshipWeekActive && !!championshipTeams, byMatchup, championshipTeams, championshipWeekText(week, tierInfo));
     // debugForcePowerPicks can force this view on over a week that's
     // ALREADY live -- purely a display swap (see the flag's own comment
     // above): the real poll behind the scenes, and everything it writes,
     // keeps going exactly as normal the whole time, so this never risks
     // losing or corrupting any live data. Only the label below changes to
     // make that clear while it's happening.
-    await renderPowerPicksView(leagueId, year, week, byMatchup, teamInfo, { forcedPreview: debugForcePowerPicks && !reallyPregame });
+    await renderPowerPicksView(leagueId, year, week, byMatchup, teamInfo, { forcedPreview: debugForcePowerPicks && !reallyPregame, tierInfo });
     return;
   }
 
@@ -6792,6 +6851,7 @@ async function loadMatchupsInner({ preserveCharts = false, skel = false } = {}) 
       // Ribbon markup only exists on the ESPN and Needle templates
       // (applyTierRibbon no-ops safely if .tier-ribbon isn't present).
       if (tierInfo) applyTierRibbon(card, tierInfo.tierByMatchup[matchupId]);
+      applyTwoWeek(card, rows, home, away, allDone);
       matchupsEl.appendChild(card);
       if (entry) charts[matchupId] = entry;
     }
@@ -6815,6 +6875,7 @@ async function loadMatchupsInner({ preserveCharts = false, skel = false } = {}) 
     const away = teamInfo[awayRow.team_id] || { name: 'Away', color: '#c0392b', emoji: '' , logoUrl: '' };
     const allDone = !!(latestRow(rows, true)?.all_starters_done && latestRow(rows, false)?.all_starters_done);
     update(entry, rows, home, away, allDone);
+    applyTwoWeek(entry.el || (entry.chart && entry.chart.canvas && entry.chart.canvas.closest('.espn-card, .needle-card, .postcard, .matchup-card')), rows, home, away, allDone);
   }
 }
 

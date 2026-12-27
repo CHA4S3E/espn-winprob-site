@@ -13,7 +13,7 @@
 
 const { createClient } = require('@supabase/supabase-js');
 const { fetchLeagueWeek, fetchNflGameStatusMap, fetchTransactions, fetchAthlete, fetchMatchupPeriods } = require('./lib/espnClient');
-const { periodForWeek, carryIn, rostersPresent } = require('./lib/multiweek');
+const { periodForWeek, carryIn, rostersPresent, singleWeeks } = require('./lib/multiweek');
 const { parseTransactions } = require('./lib/transactions');
 const { teamExpected, computeDynamicStddev, matchupWinProbability, legacyMatchupWinProbability, weeksAhead, DEFAULT_STDDEV } = require('./lib/winProb');
 const PRO_TEAM_MAP = require('./lib/proTeamMap');
@@ -218,10 +218,10 @@ async function refreshPowerRatingCache(league, year, teamIds) {
     pregameWinProbByKey.set(`${r.year}|${r.week}|${r.matchup_id}|${r.team_id}`, r.pregame_win_prob);
   }
 
-  const maxWeek = rows.reduce((m, r) => Math.max(m, r.week), 0);
+  const maxWeek = rows.reduce((m, r) => Math.max(m, r.week), 0), weekly = singleWeeks(rows); // (a two-week final counts as two weeks' scores, not one huge one)
   const records = [];
   for (let w = 1; w <= maxWeek; w++) {
-    const ratings = computePowerRatings(rows, teamIds, pregameWinProbByKey, w);
+    const ratings = computePowerRatings(weekly, teamIds, pregameWinProbByKey, w);
     for (const teamId of teamIds) {
       const r = ratings.get(teamId);
       if (!r || !r.gamesPlayed) continue; // not yet played this far -- no bare-prior row, same rule the client-side chart uses

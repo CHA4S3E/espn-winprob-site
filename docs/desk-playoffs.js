@@ -96,7 +96,7 @@
     const so = seedOrder(size), slots = so.map((s) => (s <= P ? seeds[s - 1].id : null));
     const finals = projected ? new Map() : finalsByWeek(L);
     const scoreIn = (teamId, weeks) => { // a team's score in a round: the last recorded week (two-week rounds carry the total)
-      for (const w of weeks.slice().reverse()) { const r = finals.get(w + '|' + teamId); if (r) return { s: Number(r.actual_score), done: !!r.all_starters_done && w === weeks[weeks.length - 1], live: !!r.live, week: w, wp: r.wp, leg: weeks.indexOf(w) + 1, matchupId: r.matchup_id }; }
+      for (const w of weeks.slice().reverse()) { const r = finals.get(w + '|' + teamId); if (r) return { s: Math.round(Number(r.actual_score) * 100) / 100, done: !!r.all_starters_done && w === weeks[weeks.length - 1], live: !!r.live, week: w, wp: r.wp, leg: weeks.indexOf(w) + 1, matchupId: r.matchup_id }; }
       return null;
     };
     const out = [];
