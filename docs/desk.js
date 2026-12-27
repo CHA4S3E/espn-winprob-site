@@ -3856,7 +3856,7 @@
   const lookBack = (seg) => !!seg.past && !D.nfl.games.some((g) => g.state === 'in'), big = (seg) => HERO.has(seg.key) || lookBack(seg);
   // ...off an old tape, with that game's date on it the way a camcorder put it there (kickoff was 1 PM that Sunday)
   const camcorder = (() => { let of = null; return (P) => { const id = P ? `${P.year}|${P.week}|${P.home}` : null; if (id === of || !window.DeskSet || !DeskSet.tape) return; of = id; if (!P) return DeskSet.tape(null);
-    const d = window.DeskWeather && DeskWeather.sunday ? DeskWeather.sunday(P.year, P.week) : null; DeskSet.tape(d ? [['PM 1:00', 44, 262], [`${['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'][d.getUTCMonth()]}. ${String(d.getUTCDate()).padStart(2, ' ')} ${d.getUTCFullYear()}`, 44, 298]] : [[String(P.year), 44, 298]]); }; })();
+    const d = window.DeskWeather && DeskWeather.sunday ? DeskWeather.sunday(P.year, P.week) : null; DeskSet.tape(d ? [['PM 1:00', 30, 196], [`${['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'][d.getUTCMonth()]}. ${String(d.getUTCDate()).padStart(2, ' ')} ${d.getUTCFullYear()}`, 30, 230]] : [[String(P.year), 30, 230]]); }; })();
   const quietFor = (seg) => (seg.key === 'house' || seg.key === 'twset' || seg.key === 'champion' || lookBack(seg) ? 0 : HERO.has(seg.key) ? (/^(lead|second|third)$/.test(seg.key) ? 0.2 : 0.42) : 1);
   // The room it takes: a story or the house has the whole picture; everything else is a pane of glass on the left with the
   // rundown beside it, every time, so a panel only ever comes or goes with the kind of screen it belongs to.
