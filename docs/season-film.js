@@ -76,6 +76,7 @@
     const studio = o.studio || (/family/i.test(D.L.name) ? 'casual' : 'pro'), pro = studio === 'pro', show = { film, o: { ...o, name: D.L.name, studio }, L: D.L, teams: D.teams, D, champion: film === 'awards' ? null : D.champion, imgs: {}, faces: {}, holiday: null, ...META[film](D, pro) }; // (no holiday lights: these are about the year)
     if (film === 'awards') { show.awards = awardsOf(D, pro); if (show.awards.length < 3) return null; }
     const want = new Map(), add = (l) => l.filter(Boolean).forEach((p) => want.set(p.id, p)); add(D.top); add([D.single[0]]); if (D.swap) add([D.swap.sat, D.swap.started]); if (film === 'awards') show.awards.forEach((a) => add(a.list.map((n) => n.p))); if (film === 'champion') add(D.players.filter((p) => p.team === D.champion).slice(0, 5));
+    if (RecapVideo.air) await RecapVideo.air(o.year, D.L.week);
     await Promise.all([...Object.values(D.teams).map(async (t) => { show.imgs[t.id] = await loadImage(t.logoUrl); }), ...[...want.values()].map(async (p) => { show.faces[p.id] = await loadImage(photoOf(p)); })]);
     show.scenes = FILMS[film](show); show.duration = sum(show.scenes, (s) => s.dur); return show;
   }
@@ -106,7 +107,7 @@
     const Q = kit(S), D = S.D, list = [], add = (s) => list.push(Object.assign({ wipe: true, line: '' }, s)), { K, pro, N, C, Ct, raw, text, rise, logo, face, panel, scrim, dim, tag } = Q, up = (s) => (pro ? String(s).toUpperCase() : String(s));
     const T = (id) => ({ id: `${S.L.id}:${id}`, name: N(id), design: window.DeskLooks ? DeskLooks.design(id) : '', color: raw(id), alt: S.teams[id].alt, logo: S.teams[id].logoUrl || '', cut: S.teams[id].cut || S.teams[id].logoUrl || '' });
     // (nobody across from them unless it's a game that was really played: the place is all theirs)
-    const at = (id, opp, q = {}) => ({ home: T(id), away: opp ? T(opp) : null, wp: 50, hs: null, as: null, final: false, title: '', ...q }), atG = (g, q = {}) => at(g.home, g.away, { wp: g.w === g.home ? 88 : 12, hs: g.hs, as: g.as, final: true, title: g.title ? 'Championship' : '', ...q });
+    const at = (id, opp, q = {}) => ({ home: T(id), away: opp ? T(opp) : null, wp: 50, hs: null, as: null, final: false, title: '', ...q }), atG = (g, q = {}) => at(g.home, g.away, { wp: g.w === g.home ? 88 : 12, hs: g.hs, as: g.as, final: true, title: g.title ? 'Championship' : '', week: g.week, ...q });
     const bar = (x, X, Y, w, u, c) => { const g = x.createLinearGradient(X, 0, X + w, 0); g.addColorStop(0, c || K.a); g.addColorStop(1, c || K.b); x.fillStyle = g; x.fillRect(X + w / 2 * (1 - u), Y, w * u, 8); };
     // three numbers, one after another, cut on the beat
     const hooks = (m, hk, line) => { const HK = 2900; add({ dur: HK * hk.length, wipe: false, cue: 'cut', line, set: (st) => st.go(m, 'crowd', { quiet: 0.62, energy: 0.7 }), at: hk.slice(1).map((_, i) => [HK * (i + 1), (st) => { st.shot(i % 2 ? 'field' : 'crowdN'); st.cue('tick'); }]),
@@ -126,8 +127,8 @@
   function crown(F, S, q = {}) {
     const { D, N, up, text, rise, logo, scrim } = F, c = D.champion, f = D.br.final, home = f.a === c ? 1 : 0, opp = home ? f.b : f.a, ws = Math.max(f.sa, f.sb), ls = Math.min(f.sa, f.sb), m = F.at(f.a, f.b, { wp: home ? 95 : 5, hs: f.sa, as: f.sb, final: true, title: 'Championship' }), was = D.past.filter((p) => p.live_team_id === c).map((p) => p.year).sort();
     const again = was.includes(S.L.year - 1) ? 'Back-to-back champions' : was.length ? `Champions again, for the first time since ${was[was.length - 1]}` : '';
-    F.add({ dur: q.dur || 11000, cue: 'champion', line: `${N(c)} are your ${S.L.year} ${S.L.name} champions!`, set: async (st) => { await st.go(m, 'trophy', { quiet: 0, energy: 1 }); st.finale(F.T(c), home); }, at: [[5200, (st) => { st.shot(home ? 'finL' : 'finR'); st.hype(F.T(c), home); }]],
-      draw(x, ms) { scrim(x, 'bottom', 0.94); text(x, up(`${S.L.year} champions`), W / 2, 756, 62, { al: 'center', c: '#ffd76a', a: out((ms - 700) / 900) }); rise(x, up(N(c)), W / 2, 896, 156, (ms - 900) / 800, { al: 'center', max: 1760 }); logo(x, c, W / 2, 330, 190 * (0.9 + 0.1 * out(ms / 3000)), out((ms - 5300) / 500)); text(x, `${fmt(ws)} to ${fmt(ls)} over ${N(opp)}${again ? '.  ' + again : ''}`, W / 2, 972, 38, { f: 'body', al: 'center', a: out((ms - 1900) / 600), max: 1700 }); } });
+    F.add({ dur: q.dur || 15500, cue: 'champion', line: `${N(c)} are your ${S.L.year} ${S.L.name} champions!`, set: async (st) => { await st.go(m, 'trophy', { quiet: 0, energy: 1 }); st.finale(F.T(c), home); }, at: [[4600, (st) => { st.shot(home ? 'finL' : 'finR'); st.hype(F.T(c), home); }], ...(q.dur && q.dur < 12000 ? [] : [[8000, (st) => st.shot('works')]])],
+      draw(x, ms) { scrim(x, 'bottom', 0.94); text(x, up(`${S.L.year} champions`), W / 2, 756, 62, { al: 'center', c: '#ffd76a', a: out((ms - 700) / 900) }); rise(x, up(N(c)), W / 2, 896, 156, (ms - 900) / 800, { al: 'center', max: 1760 }); logo(x, c, W / 2, 330, 190 * (0.9 + 0.1 * out(ms / 3000)), out((ms - 5300) / 500) * (q.dur && q.dur < 12000 ? 1 : 1 - out((ms - 7700) / 500))); text(x, `${fmt(ws)} to ${fmt(ls)} over ${N(opp)}${again ? '.  ' + again : ''}`, W / 2, 972, 38, { f: 'body', al: 'center', a: out((ms - 1900) / 600), max: 1700 }); } });
     return { c, m, home, opp };
   }
 
