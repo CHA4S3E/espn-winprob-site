@@ -130,7 +130,10 @@
   const halfway = (L, m) => { if (m.done || !m.leg || !m.leg.left || !begun(L, m)) return false; const st = [m.home, m.away].flatMap((id) => (L.lineups.get(id) || []).filter((p) => !p.bench)); return st.length > 0 && !st.some((p) => p.g !== 'post' && (p.g === 'in' || D.pointsLeft(p) > 0.05)); };
   const settled = (L, m) => m.done || halfway(L, m);
   const inPlay = (L, m) => !m.done && begun(L, m) && !halfway(L, m);
+  // (LIVE only while one of its starters is on the field: a matchup sits half played overnight and between games)
+  const onAir = (L, m) => inPlay(L, m) && [m.home, m.away].some((id) => (L.lineups.get(id) || []).some((p) => !p.bench && p.g === 'in'));
   const decides = (L, m) => inPlay(L, m) && !(m.leg && m.leg.left);
+  const recTxt = (r) => `${r.w}-${r.l}${r.t ? '-' + r.t : ''}`, possOf = (s) => s + (/s$/i.test(s) ? '\u2019' : '\u2019s');
   // How far into the week a league is: the share of its starters whose games have started or finished.
   // "What they need" and scenarios only mean something once a real share of the week is decided.
   const playedShare = (L) => { let n = 0, k = 0; for (const ps of L.lineups.values()) for (const p of ps) if (!p.bench) { n++; if (p.g && p.g !== 'pre') k++; } return n ? k / n : 0; };
@@ -177,6 +180,11 @@
   }
   const isPlayoffM = (L, m) => { if (m.bowl) return true; const s = playoffPairs(L); return !s || s.has([m.home, m.away].map(String).sort().join('|')); };
   const isConsolation = (L, m) => !!m && !!playoffPairs(L) && !isPlayoffM(L, m);
+  // (the two who lost the semifinals play for third; the rest are consolation games)
+  function consName(L, m) {
+    const br = bracketOf(L), i = br ? br.rounds.indexOf(br.curRound) : -1, pv = i > 0 && i === br.rounds.length - 1 ? br.rounds[i - 1].games.filter((g) => !g.bye && g.winner != null).map((g) => String(g.winner === g.a ? g.b : g.a)) : [];
+    return m && pv.length === 2 && pv.includes(String(m.home)) && pv.includes(String(m.away)) ? '3rd place game' : 'Consolation';
+  }
   // the teams still alive in the playoffs (this round's games and anyone on a bye into the next): null outside the playoffs
   function poTeams(L) {
     if (!playoffPairs(L)) return null; const br = bracketOf(L), set = new Set(), from = br.rounds.indexOf(br.curRound);
@@ -226,9 +234,9 @@
   }
   function renderTop() {
     if (!cur) return;
-    const live = cur.matchups.filter((m) => inPlay(cur, m)).length, waiting = cur.matchups.filter((m) => !m.done && !begun(cur, m)).length, half = cur.matchups.some((m) => halfway(cur, m));
-    if (bowlOn()) { const nx = DeskBowl.games.filter((g) => g.state !== 'post').sort((a, b) => a.date - b.date)[0]; $('brandSub').textContent = `Bowl season · ${nx ? nx.round + (nx.week === 5 ? '' : ' round') : 'complete'}`; }
-    else $('brandSub').textContent = `Week ${cur.week || '–'} · ${cur.year || ''}` + (live ? ` · ${live} matchup${live === 1 ? '' : 's'} live` : waiting ? ' · games not started yet' : half ? ` · halfway, Week ${cur.matchups.find((m) => m.leg).leg.last} to play` : ' · all games final');
+    const live = cur.matchups.filter((m) => onAir(cur, m)).length, going = cur.matchups.filter((m) => inPlay(cur, m)).length, waiting = cur.matchups.filter((m) => !m.done && !begun(cur, m)).length, half = cur.matchups.some((m) => halfway(cur, m));
+    if (bowlOn()) { const nx = DeskBowl.games.filter((g) => g.state !== 'post').sort((a, b) => a.date - b.date)[0]; $('brandSub').textContent = `Bowl season · ${nx ? nx.round + (nx.week === 5 ? '' : ' round') : DeskBowl.done() ? 'complete' : cur.year || ''}`; }
+    else $('brandSub').textContent = `Week ${cur.week || '–'} · ${cur.year || ''}` + (live ? ` · ${live} matchup${live === 1 ? '' : 's'} live` : going ? ` · ${going} matchup${going === 1 ? '' : 's'} in progress` : waiting ? ' · games not started yet' : half ? ` · halfway, Week ${cur.matchups.find((m) => m.leg).leg.last} to play` : ' · all games final');
     $('live').classList.toggle('off', !D.anyLive());
     // TONIGHT only in the evening (it's dark at 6 AM in December too): from 4 PM to 4 AM Eastern
     const etH = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }).format(new Date())) % 24;
@@ -1494,14 +1502,14 @@
     const lock = storyLock.get(L.id); if (!fresh && lock && Date.now() - lock.at < 4 * 60000) { const i = list.findIndex((x) => x.m.id === lock.id); if (i > 0) list = [list[i]].concat(list.slice(0, i), list.slice(i + 1)); }
     return list[n] || null;
   }
-  const roundName = (L, st) => { const br = bracketOf(L); return st.po && br && br.curRound ? br.curRound.name : st.po === false ? 'Consolation' : `Week ${L.week}`; };
+  const roundName = (L, st) => { const br = bracketOf(L); return st.po && br && br.curRound ? br.curRound.name : st.po === false ? consName(L, st.m) : `Week ${L.week}`; };
   function storyCard(L, st, key, back) { // (back: the matchup the desk said it would return to, and who's just kicked off)
     if (!st) return null; const m = st.m, h = T(L, m.home), a = T(L, m.away), live = st.state === 'live', done = st.state === 'done' && !st.half, wp = m.wp, hw = done ? m.hs > m.as : null;
     const team = (t, sc, won, cls) => `<div class="lede-t ${cls}${done && !won ? ' lost' : ''}" style="--c:${esc(t.color)}">${icon(t)}<b>${esc(t.name)}</b><strong data-roll="st${m.id}${cls}">${st.state === 'ahead' ? fmt(cls === 'l' ? m.hx : m.ax) : fmt(sc)}</strong></div>`;
     const arc = live ? arcOf(L, m) : null, up = live ? nextUp(L, m) : null, quiet = ['tight', 'lead', 'chase', 'early', 'lock'].includes(st.kind); // (a comeback is the headline unless something sharper is going on)
     const headline = back ? (back.on.length === 1 ? `${shortName1(back.on[0].n)} is on now` : back.on.length === 2 ? `${back.on.map((p) => shortName1(p.n)).join(' and ')} are on now` : `${back.on.length} players just kicked off`) : arc && quiet ? arc.headline : st.headline, side = arc && quiet && !back ? arc.side : st.side;
     const dayRow = !live ? '' : [arc && (back || !quiet) ? `<span style="--c:${esc(T(L, arc.side).color)}"><em>At ${esc(shortClock(arc.t))}</em>${esc(T(L, arc.side).name)} were down ${fmt(Math.abs(arc.was))}</span>` : '', up && !back ? `<span><em>Next</em>${esc(nextTxt(up))}</span>` : ''].filter(Boolean).join('');
-    const tag = st.half ? 'Halfway' : live ? '<i class="lede-live">LIVE</i>' : done ? 'Final' : 'Coming up · projected';
+    const tag = st.half ? 'Halfway' : live ? (onAir(L, m) ? '<i class="lede-live">LIVE</i>' : 'In progress') : done ? 'Final' : 'Coming up · projected';
     const html = `<div class="lede lede-hook k-${esc(st.kind)}"><div class="lede-hd" style="--c:${esc(T(L, side).color)}"><div class="lede-eye">${esc(roundName(L, st))} · ${tag}</div><h2>${headline.split(' ').map((w, i) => `<span style="--k:${i}">${esc(w)}</span>`).join(' ')}</h2></div>
       <div class="lede-teams">${team(h, m.hs, hw, 'l')}${team(a, m.as, hw === false, 'r')}</div>${done || st.half ? '' : `<div class="lede-bar"><i style="width:${wp}%;background:${esc(h.color)}"><b>${pctText(wp)}</b></i><i style="width:${100 - wp}%;background:${esc(a.color)}"><b>${pctText(100 - wp)}</b></i></div>`}${dayRow ? `<div class="lede-day">${dayRow}</div>` : ''}</div>`;
     return { key, matchup: m, back, rim: [h.color, a.color], title: back ? 'Back to this one' : key === 'lead' ? (live ? 'The big story now' : 'The big story') : live ? 'Also happening' : 'Also this week', html, dur: key === 'lead' ? 12000 : 10500, line: arc && quiet && !back ? `${arc.line} ${st.sub}.` : `${st.sub}.`, story: st,
@@ -1765,7 +1773,7 @@
           <div class="mid-wp"><div class="p" style="color:${esc(leadH ? h.color : a.color)}">${pctText(Math.max(m.wp, 100 - m.wp))}</div><div class="l">${m.done ? 'Final' : notYet ? 'Pregame odds' : 'Win probability'}</div></div>
           <div class="tm-big r" style="--c:${esc(a.color)}">${icon(a)}<div style="min-width:0"><div class="nm" style="font-size:${nameSize(a.name)}px">${esc(a.name)}</div><div class="sc" data-roll="${esc(m.id)}a">${fmt(m.as)}</div><div class="px">Projected ${fmt(m.ax)}${m.leg && m.leg.left ? ' this week' : ''}</div></div></div>
         </div>
-        ${(() => { const hh = h2h(L, m.home, m.away); return hh ? `<div class="h2h">${esc(hh)}</div>` : ''; })()}
+        ${(() => { const hh = sit && sit.cls === 'rematch' ? '' : h2h(L, m.home, m.away); return hh ? `<div class="h2h">${esc(hh)}</div>` : ''; })()}
         <canvas class="chart" id="spotChart" style="height:${hasPlayers ? 168 : 310}px;margin-top:10px"></canvas>
         ${hasPlayers ? `<div class="onfield"><div><h4>${esc(h.name)}</h4>${playersOn(m.home)}</div><div><h4 style="text-align:right">${esc(a.name)}</h4>${playersOn(m.away)}</div></div>` : ''}`;
       const ldr = leadH ? h : a, trl = leadH ? a : h;
@@ -1777,12 +1785,12 @@
         `${h.name} vs ${a.name} hasn’t started yet. ${ldr.name} are ${pctText(Math.max(m.wp, 100 - m.wp))} favorites on paper.`,
         `No points yet! Projections say ${h.name} ${fmt(m.hx)}, ${a.name} ${fmt(m.ax)}. We’ll see.`,
       ]) : voice(L) === 'pro' ? [
-        `${ldr.name} ${m.done ? 'won it' : 'lead the way'} against ${trl.name} — ${pctText(Math.max(m.wp, 100 - m.wp))} ${m.done ? '' : 'to win'}, a ${gap}-point margin on the board.`,
+        aheadLine(m, ldr, trl, true),
         `Our featured game: ${h.name} ${fmt(m.hs)}, ${a.name} ${fmt(m.as)}. The model likes ${ldr.name} at ${pctText(Math.max(m.wp, 100 - m.wp))}.`,
         `Started at ${Math.round(m.pre >= 50 ? m.pre : 100 - m.pre)}% for ${m.pre >= 50 ? h.name : a.name}. Right now it’s ${ldr.name}, ${pctText(Math.max(m.wp, 100 - m.wp))}.`,
         `${gap} points separate ${h.name} and ${a.name}. Projections: ${fmt(m.hx)} to ${fmt(m.ax)}.`,
       ] : [
-        `${ldr.name} are ${m.done ? 'the winners' : 'up'} on ${trl.name}! ${pctText(Math.max(m.wp, 100 - m.wp))} ${m.done ? 'final' : 'and feeling good'}.`,
+        aheadLine(m, ldr, trl, false),
         `${h.name} ${fmt(m.hs)}, ${a.name} ${fmt(m.as)}. ${m.done ? 'All done!' : 'Still anybody’s game? Kinda.'}`,
         `This one started ${Math.round(m.pre >= 50 ? m.pre : 100 - m.pre)}% ${m.pre >= 50 ? h.name : a.name}. Now it’s ${ldr.name} at ${pctText(Math.max(m.wp, 100 - m.wp))}. Drama!`,
         `Only ${gap} points between ${h.name} and ${a.name}. Somebody pass the chips.`,
@@ -1808,14 +1816,16 @@
   }
   // how much there is to say about it: a storm or snow, then rain, fog, real cold or heat, a big wind, snow lying
   const wxLoud = (w) => (!w ? -1 : (w.thunder ? 6 : 0) + (w.kind === 'snow' ? 5 : w.kind === 'rain' ? 3 : 0) + (w.kind ? w.hard : 0) + (w.fog > 0.4 ? 2 : 0) + (w.ground > 0.3 ? 1.5 : 0) + (w.temp != null && w.temp <= 20 ? 1.5 : 0) + (w.temp != null && w.temp >= 92 ? 1.5 : 0) + (w.wind >= 22 ? 1.5 : 0));
-  // Snow at one of our stadiums is rare, so it's news: once per snowfall in that town for each league (it has to have stopped
-  // for eight hours before the next one counts), and the show goes there.
-  const snowQ = []; let snowAt = 0;
+  // Snow at one of our stadiums is rare, so it's news, and the show goes there: when it starts, and again every so often for as
+  // long as it keeps falling (50 minutes apart in each town, and never two towns inside a quarter of an hour).
+  const snowQ = [], snowTold = new Map(); let snowAt = 0;
   function snowCheck() {
     if (!window.DeskWeather || bowlOn()) return; for (const L of leagues) { if (seasonOver(L)) continue; for (const q of wxTowns(L)) {
-      const k = `deskSnow${params.get('wx') ? 'Try' : ''}|${L.id}|${q.k}`; if (!q.w || q.w.kind !== 'snow') continue; let was = 0; try { was = Number(localStorage.getItem(k)) || 0; localStorage.setItem(k, String(Date.now())); } catch (e) { continue; } if (Date.now() - was < 8 * 3600000) continue;
-      const H = q.ms.map((m) => T(L, homeOf(m)).name), head = `Snow in ${townOf(q.w)}`, body = `${q.w.say[0].toUpperCase() + q.w.say.slice(1)}${q.w.temp != null ? ` and ${q.w.temp}\u00b0` : ''} at the home of ${listTxt(H, 3)}.`, it = { head, body, line: body, ts: Date.now(), priority: 1, fresh: true, color: T(L, q.id).color, mk: 'wx|' + k };
-      rundown.set(L.id, [it].concat((rundown.get(L.id) || []).filter((x) => x.mk !== it.mk)).slice(0, 30)); tickerHeads.unshift({ lg: shortName(L).toUpperCase(), text: `${head}: ${q.w.words}`, color: teamColorIn(L, q.id, true), kind: 'wx_snow', key: it.mk, t: Date.now() }); snowQ.push({ L, k: q.k, at: Date.now() }); renderSide(); } }
+      const k = `deskSnow${params.get('wx') ? 'Try' : ''}|${L.id}|${q.k}`; if (!q.w || q.w.kind !== 'snow') continue; let was = 0, seen = 0; const now = Date.now(); try { was = Number(localStorage.getItem(k + '|told')) || 0; seen = Number(localStorage.getItem(k)) || 0; localStorage.setItem(k, String(now)); } catch (e) { continue; }
+      const last = snowTold.get(L.id) || 0; if (now - was < 50 * 60000 || (now - last < 15 * 60000)) continue; snowTold.set(L.id, now); try { localStorage.setItem(k + '|told', String(now)); } catch (e) { /* (private window) */ }
+      const still = was && now - seen < 3 * 3600000 && now - was < 6 * 3600000;
+      const H = q.ms.map((m) => T(L, homeOf(m)).name), head = `${still ? 'Still snowing' : 'Snow'} in ${townOf(q.w)}`, body = `${q.w.say[0].toUpperCase() + q.w.say.slice(1)}${q.w.temp != null ? ` and ${q.w.temp}\u00b0` : ''} at the home of ${listTxt(H, 3)}.`, it = { head, body, line: body, ts: Date.now(), priority: 1, fresh: true, color: T(L, q.id).color, mk: 'wx|' + k };
+      rundown.set(L.id, [it].concat((rundown.get(L.id) || []).filter((x) => x.mk !== it.mk)).slice(0, 30)); for (let i = tickerHeads.length - 1; i >= 0; i--) if (tickerHeads[i].key === it.mk) tickerHeads.splice(i, 1); tickerHeads.unshift({ lg: shortName(L).toUpperCase(), text: `${head}: ${q.w.words}`, color: teamColorIn(L, q.id, true), kind: 'wx_snow', key: it.mk, t: Date.now() }); snowQ.push({ L, k: q.k, at: Date.now() }); renderSide(); } }
   }
   function snowNow() {
     if (!snowQ.length || !currentSeg || currentSeg.cutin || currentSeg.hold || REPLAYS.has(currentSeg.key) || /^(lead|second|third|champ|bigfield|payoff)/.test(currentSeg.key) || Date.now() - segStarted < 6000 || Date.now() - snowAt < 3 * 60000 || endgameOf(cur)) return false;
@@ -1884,6 +1894,7 @@
       const C = [(A[0] + B[0]) / 2 + nx * dist * 0.22, (A[1] + B[1]) / 2 + ny * dist * 0.22]; // (a route bowed upward, like a flight path)
       const path = `M${A[0].toFixed(1)},${A[1].toFixed(1)} Q${C[0].toFixed(1)},${C[1].toFixed(1)} ${B[0].toFixed(1)},${B[1].toFixed(1)}`, pct = Math.max(0, Math.min(1, f.p));
       const t = (ms) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(ms));
+      const tl = (ms) => { const o = (q) => new Intl.DateTimeFormat('en-US', Object.assign({ timeZone: 'America/New_York' }, q)).format(new Date(ms)); return `${o({ weekday: 'long' })} at ${o({ hour: 'numeric', minute: '2-digit' })}`; };
       const leftMs = f.land - Date.now(), hh = Math.floor(leftMs / 3600000), mm = Math.round((leftMs % 3600000) / 60000);
       const miles = Math.round(3959 * 2 * Math.asin(Math.sqrt(Math.sin(((f.to[0] - f.from[0]) * Math.PI) / 360) ** 2 + Math.cos((f.from[0] * Math.PI) / 180) * Math.cos((f.to[0] * Math.PI) / 180) * Math.sin(((f.to[1] - f.from[1]) * Math.PI) / 360) ** 2)));
       const dots = Object.entries(STADIUMS).filter(([k]) => k !== 'LAR' && k !== 'NYJ').map(([, v]) => { const [x, y] = usXY(v[0], v[1]); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.6" class="cf-dot"/>`; }).join('');
@@ -1900,8 +1911,8 @@
           <div class="cf-row"><span><em>${f.packing ? 'Wheels up' : 'Departed'}</em>${esc(t(f.depart))}</span><span><em>Lands</em>${esc(t(f.land))}</span><span><em>Time left</em>${hh ? hh + 'h ' : ''}${mm}m</span><span><em>Distance</em>${miles.toLocaleString()} mi</span></div>
           <div class="cf-next"><em>Then</em>30 minutes unloading, an hour getting the field ready, and kickoff: ${esc(bn || gameTxt)}${bn ? ` <span>${esc(gameTxt)}</span>` : ''} at ${esc(t(f.next.date))}</div></div></div>`;
       return { key: 'crewflight', title: f.packing ? (pro ? 'Grounds crew packing up' : 'The crew is packing up!') : pro ? 'Grounds crew en route' : 'The crew is flying in!', html, dur: 14000,
-        line: f.packing ? (pro ? `The grounds crew is packing up in ${f.from[2].split(',')[0]}; wheels up at ${t(f.depart)}, ${miles.toLocaleString()} miles to ${f.to[2]} for ${bn || gameTxt}.` : `Our crew is packing up! Wheels up at ${t(f.depart)}, off to ${f.to[2]} for ${bn || gameTxt}.`) : f.abroad ? (pro ? `The grounds crew is crossing the ocean: ${miles.toLocaleString()} miles to ${f.to[2]} for ${bn || gameTxt}, landing at ${t(f.land)}.` : `Passports ready! Our crew is flying ${miles.toLocaleString()} miles to ${f.to[2]} for ${bn || gameTxt}!`)
-          : pro ? `The grounds crew is in the air to ${f.to[2]}, ${miles.toLocaleString()} miles, landing at ${t(f.land)} for ${bn || gameTxt}.` : `Our crew is flying to ${f.to[2]}! They land at ${t(f.land)} and get to work on ${bn || gameTxt}.` };
+        line: f.packing ? (pro ? `The grounds crew is packing up in ${f.from[2].split(',')[0]}; wheels up ${tl(f.depart)}, ${miles.toLocaleString()} miles to ${f.to[2]} for ${bn || gameTxt}.` : `Our crew is packing up! Wheels up ${tl(f.depart)}, off to ${f.to[2]} for ${bn || gameTxt}.`) : f.abroad ? (pro ? `The grounds crew is crossing the ocean: ${miles.toLocaleString()} miles to ${f.to[2]} for ${bn || gameTxt}, landing ${tl(f.land)}.` : `Passports ready! Our crew is flying ${miles.toLocaleString()} miles to ${f.to[2]} for ${bn || gameTxt}!`)
+          : pro ? `The grounds crew is in the air to ${f.to[2]}, ${miles.toLocaleString()} miles, landing ${tl(f.land)} for ${bn || gameTxt}.` : `Our crew is flying to ${f.to[2]}! They land ${tl(f.land)} and get to work on ${bn || gameTxt}.` };
     },
     // ---- bowl season (desk-bowl.js): every roster's points through the NFL playoffs, and a stadium night for each game
     bowlslate(L) {
@@ -2020,7 +2031,7 @@
           <div class="wpbar gm-bar"><i style="width:${m.wp}%;background:${esc(h.color)}"></i><i style="width:${100 - m.wp}%;background:${esc(a.color)}"></i></div>
           <div class="gm-low"><canvas class="chart" id="spotChart" style="height:${hasPlayers ? 138 : 280}px"></canvas>
             ${hasPlayers ? `<div class="onfield"><div><h4><b style="color:${esc(h.color)}">${esc(h.name)}</b><small>${esc(leftOf(m.home))}</small></h4>${playersOn(m.home)}</div><div><h4><b style="color:${esc(a.color)}">${esc(a.name)}</b><small>${esc(leftOf(m.away))}</small></h4>${playersOn(m.away)}</div></div>` : ''}
-            <div class="h2h">${esc([extra, h2h(L, m.home, m.away)].filter(Boolean).join(' · '))}</div></div>
+            <div class="h2h">${esc([extra, sit && sit.cls === 'rematch' ? '' : h2h(L, m.home, m.away)].filter(Boolean).join(' · '))}</div></div>
         </div>`;
       const ldr = leadH ? h : a, trl = leadH ? a : h;
       const gap = gapOf(m.hs, m.as).toFixed(1);
@@ -2031,12 +2042,12 @@
         `${h.name} vs ${a.name} hasn’t started yet. ${ldr.name} are ${pctText(Math.max(m.wp, 100 - m.wp))} favorites on paper.`,
         `No points yet! Projections say ${h.name} ${fmt(m.hx)}, ${a.name} ${fmt(m.ax)}. We’ll see.`,
       ]) : voice(L) === 'pro' ? [
-        `${ldr.name} ${m.done ? 'won it' : 'lead the way'} against ${trl.name} — ${pctText(Math.max(m.wp, 100 - m.wp))} ${m.done ? '' : 'to win'}, a ${gap}-point margin on the board.`,
+        aheadLine(m, ldr, trl, true),
         `Our featured game: ${h.name} ${fmt(m.hs)}, ${a.name} ${fmt(m.as)}. The model likes ${ldr.name} at ${pctText(Math.max(m.wp, 100 - m.wp))}.`,
         `Started at ${Math.round(m.pre >= 50 ? m.pre : 100 - m.pre)}% for ${m.pre >= 50 ? h.name : a.name}. Right now it’s ${ldr.name}, ${pctText(Math.max(m.wp, 100 - m.wp))}.`,
         `${gap} points separate ${h.name} and ${a.name}. Projections: ${fmt(m.hx)} to ${fmt(m.ax)}.`,
       ] : [
-        `${ldr.name} are ${m.done ? 'the winners' : 'up'} on ${trl.name}! ${pctText(Math.max(m.wp, 100 - m.wp))} ${m.done ? 'final' : 'and feeling good'}.`,
+        aheadLine(m, ldr, trl, false),
         `${h.name} ${fmt(m.hs)}, ${a.name} ${fmt(m.as)}. ${m.done ? 'All done!' : 'Still anybody’s game? Kinda.'}`,
         `This one started ${Math.round(m.pre >= 50 ? m.pre : 100 - m.pre)}% ${m.pre >= 50 ? h.name : a.name}. Now it’s ${ldr.name} at ${pctText(Math.max(m.wp, 100 - m.wp))}. Drama!`,
         `Only ${gap} points between ${h.name} and ${a.name}. Somebody pass the chips.`,
@@ -2048,22 +2059,22 @@
       if (!L.matchups.length) return null;
       const html = `<div class="grid-sb">${poFirst(L, L.matchups).map((m) => {
         const h = T(L, m.home), a = T(L, m.away), hl = leftToPlay(L, m.home), al = leftToPlay(L, m.away);
-        const st = m.done ? '<span class="st-final">FINAL</span>' : halfway(L, m) ? '<span class="st-final">HALFWAY</span>' : begun(L, m) ? '<span class="st-live">LIVE</span>' : '<span class="st-final">UPCOMING</span>';
+        const st = m.done ? '<span class="st-final">FINAL</span>' : halfway(L, m) ? '<span class="st-final">HALFWAY</span>' : onAir(L, m) ? '<span class="st-live">LIVE</span>' : begun(L, m) ? '<span class="st-final">IN PROGRESS</span>' : '<span class="st-final">UPCOMING</span>';
         const left = halfway(L, m) ? `Week ${m.leg.last} next · ${pctText(Math.max(m.wp, 100 - m.wp))} ${m.wp >= 50 ? esc(h.name) : esc(a.name)}` : hl != null ? `${hl + al} player${hl + al === 1 ? '' : 's'} left` : `${pctText(Math.max(m.wp, 100 - m.wp))} ${m.wp >= 50 ? esc(h.name) : esc(a.name)}`;
-        return `<div class="sb${isConsolation(L, m) ? ' cons' : ''}">${isConsolation(L, m) ? '<i class="sb-cons">CONSOLATION</i>' : ''}
+        return `<div class="sb${isConsolation(L, m) ? ' cons' : ''}">${isConsolation(L, m) ? `<i class="sb-cons">${consName(L, m).toUpperCase()}</i>` : ''}
           <div class="row ${m.hs >= m.as ? 'lead' : ''}" style="--c:${esc(h.color)}">${icon(h)}<span class="n">${esc(h.name)}</span><span class="s" data-roll="${esc(m.id)}h">${fmt(m.hs)}</span></div>
           <div class="row ${m.as > m.hs ? 'lead' : ''}" style="--c:${esc(a.color)}">${icon(a)}<span class="n">${esc(a.name)}</span><span class="s" data-roll="${esc(m.id)}a">${fmt(m.as)}</span></div>
           <div class="wpbar" style="height:10px;margin-top:10px"><i style="width:${m.wp}%;background:${esc(h.color)}"></i><i style="width:${100 - m.wp}%;background:${esc(a.color)}"></i></div>
           <div class="meta">${st}<span>${left}</span></div></div>`;
       }).join('')}</div>`;
-      const live = L.matchups.filter((m) => inPlay(L, m)), hw = L.matchups.some((m) => halfway(L, m));
+      const live = L.matchups.filter((m) => inPlay(L, m)), air = live.filter((m) => onAir(L, m)).length, hw = L.matchups.some((m) => halfway(L, m));
       const top = L.matchups.reduce((b, m) => Math.max(b, m.hs, m.as), 0);
       const topTeam = L.matchups.map((m) => (m.hs >= m.as ? [m.home, m.hs] : [m.away, m.as])).sort((x, y) => y[1] - x[1])[0];
       const fin = L.matchups.filter((m) => m.done).length, wait = L.matchups.filter((m) => !m.done && !begun(L, m)).length, tally = [live.length ? `${live.length} in progress` : '', fin ? `${fin} final` : '', wait ? `${wait} yet to start` : ''].filter(Boolean).join(', ') || `${L.matchups.length} matchups`; // (one that hasn't kicked off isn't over)
       const lines = top === 0 ? (voice(L) === 'pro' ? [`No points on the board yet in ${L.name} — here’s the slate before kickoff.`, `${L.matchups.length} matchups this week in ${L.name}. Nothing has started yet.`] : [`Everybody’s at zero! Here’s the lineup of games once things kick off.`, `Nobody has scored yet — here’s who’s playing who.`])
         : hw && !live.length ? [`Halfway in ${L.name}: Week ${L.matchups[0].leg.last} still to play, scores added together. ${T(L, topTeam[0]).name} have the most so far, ${fmt(top)}.`]
         : voice(L) === 'pro'
-        ? [`${live.length === 1 ? 'One matchup' : live.length + ' matchups'} live in ${L.name}. Top score so far: ${T(L, topTeam[0]).name}, ${fmt(top)}.`, `Around ${L.name}: ${tally}.`, `The high-water mark this week belongs to ${T(L, topTeam[0]).name} at ${fmt(top)}.`]
+        ? [`${air ? `${air === 1 ? 'One matchup' : air + ' matchups'} live` : `${live.length === 1 ? 'One matchup' : live.length ? live.length + ' matchups' : 'Nothing'} still to finish`} in ${L.name}. Top score so far: ${T(L, topTeam[0]).name}, ${fmt(top)}.`, `Around ${L.name}: ${tally}.`, `The high-water mark this week belongs to ${T(L, topTeam[0]).name} at ${fmt(top)}.`]
         : [`Here’s everybody! ${T(L, topTeam[0]).name} have the high score with ${fmt(top)}.`, `The count: ${tally}.`, `Check the board — who’s gonna be texting the group chat about this one?`];
       return { key: 'scoreboard', title: Lines.segmentTitle('scoreboard', voice(L), { L: L.name }), html, dur: 16000, line: lines[Math.floor(Math.random() * lines.length)] };
     },
@@ -2362,7 +2373,7 @@
       };
       const cols = br.rounds.map((rd, ri) => `<div class="bk-col"><div class="bk-rd">${esc(rd.name)}<small>${rd.weeks.length > 1 ? `Weeks ${rd.weeks.join(' + ')}` : `Week ${rd.weeks[0]}`}</small></div>${rd.games.map((g, gi) => {
         if (g.bye) return `<div class="bk-game bye" data-r="${ri}" data-g="${gi}">${slot(g.a, null, false, false)}<div class="bk-bye">${pro ? 'First-round bye' : 'Bye week!'}</div></div>`;
-        const gm = L.matchups.find((x) => x.id === g.matchupId), hw = g.live && gm && halfway(L, gm), on = g.live && !(gm && !begun(L, gm)), live = hw ? '<span class="bk-live">HALFWAY</span>' : on ? `<span class="bk-live">${g.weeks.length > 1 && g.leg ? `LIVE · WEEK ${g.leg} OF ${g.weeks.length}` : 'LIVE'}</span>` : '';
+        const gm = L.matchups.find((x) => x.id === g.matchupId), hw = g.live && gm && halfway(L, gm), on = g.live && !(gm && !begun(L, gm)), live = hw ? '<span class="bk-live">HALFWAY</span>' : on ? `<span class="bk-live${gm && !onAir(L, gm) ? ' idle' : ''}">${gm && !onAir(L, gm) ? 'IN PROGRESS' : 'LIVE'}${g.weeks.length > 1 && g.leg ? ` · WEEK ${g.leg} OF ${g.weeks.length}` : ''}</span>` : '';
         return `<div class="bk-game ${on && !hw ? 'live' : ''}" data-r="${ri}" data-g="${gi}">${live}${slot(g.a, g.sa, g.done && g.winner === g.a, g.done && g.winner !== g.a, g)}${slot(g.b, g.sb, g.done && g.winner === g.b, g.done && g.winner !== g.b, g)}</div>`;
       }).join('')}</div>`).join('');
       const ch = br.champion ? T(L, br.champion) : null;
@@ -2417,7 +2428,7 @@
       const t = T(L, br.champion), f = br.final, opp = T(L, f.winner === f.a ? f.b : f.a), pro = voice(L) === 'pro';
       const rec = (L.actualRec && L.actualRec.get(br.champion)) || { w: 0, l: 0 };
       const path = br.rounds.map((rd) => { const g = rd.games.find((x) => x.a === br.champion || x.b === br.champion); if (!g) return ''; if (g.bye) return `<li><b>${esc(rd.name)}</b> Bye</li>`; const me = g.a === br.champion; return `<li><b>${esc(rd.name)}</b> beat ${esc(T(L, me ? g.b : g.a).name)} ${fmt(me ? g.sa : g.sb)}–${fmt(me ? g.sb : g.sa)}</li>`; }).join('');
-      const html = `<div class="ch-card" style="--c:${esc(t.color)}"><div class="ch-cup">★</div><div class="ch-logo">${icon(t)}</div><div class="ch-name">${esc(t.name)}</div><div class="ch-sub">${L.year} ${esc(L.name)} ${pro ? 'Champions' : 'Champs!'}</div><ul class="ch-path">${path}</ul><div class="ch-foot">#${br.seedOf.get(br.champion)} seed · ${rec.w}-${rec.l} regular season</div></div>`;
+      const html = `<div class="ch-card" style="--c:${esc(t.color)}"><div class="ch-cup">★</div><div class="ch-logo">${icon(t)}</div><div class="ch-name">${esc(t.name)}</div><div class="ch-sub">${L.year} ${esc(L.name)} ${pro ? 'Champions' : 'Champs!'}</div><ul class="ch-path">${path}</ul><div class="ch-foot">#${br.seedOf.get(br.champion)} seed · ${recTxt(rec)} regular season</div></div>`;
       const line = pro ? `${t.name} are the ${L.year} ${L.name} champions, beating ${opp.name} in the final.` : `All hail ${t.name}, ${L.year} champs! Sorry, ${opp.name}.`;
       return { key: 'champion', title: pro ? 'Your champions' : 'The champs', html, dur: 18000, line };
     },
@@ -2449,11 +2460,11 @@
       const ms = L.matchups.filter((m) => !settled(L, m)); if (!ms.length) return null;
       const html = `<div class="grid-sb">${poFirst(L, ms).map((m) => {
         const h = T(L, m.home), a = T(L, m.away), o = liveOdds(m), favH = o >= 50, live = started(m);
-        return `<div class="sb${isConsolation(L, m) ? ' cons' : ''}">${isConsolation(L, m) ? '<i class="sb-cons">CONSOLATION</i>' : ''}
+        return `<div class="sb${isConsolation(L, m) ? ' cons' : ''}">${isConsolation(L, m) ? `<i class="sb-cons">${consName(L, m).toUpperCase()}</i>` : ''}
           <div class="row ${favH ? 'lead' : ''}" style="--c:${esc(h.color)}">${icon(h)}<span class="n">${esc(h.name)}</span><span class="s">${fmt(m.hx)}</span></div>
           <div class="row ${!favH ? 'lead' : ''}" style="--c:${esc(a.color)}">${icon(a)}<span class="n">${esc(a.name)}</span><span class="s">${fmt(m.ax)}</span></div>
           <div class="wpbar" style="height:10px;margin-top:10px"><i style="width:${o}%;background:${esc(h.color)}"></i><i style="width:${100 - o}%;background:${esc(a.color)}"></i></div>
-          <div class="meta"><span>${live ? 'Live' : 'Projected'}</span><span>${pctText(Math.max(o, 100 - o))} ${esc(favH ? h.name : a.name)}</span></div></div>`;
+          <div class="meta"><span>${onAir(L, m) ? 'Live' : live ? 'In progress' : 'Projected'}</span><span>${pctText(Math.max(o, 100 - o))} ${esc(favH ? h.name : a.name)}</span></div></div>`;
       }).join('')}</div>`;
       const tight = ms.slice().sort((x, y) => Math.abs(liveOdds(x) - 50) - Math.abs(liveOdds(y) - 50))[0];
       const line = voice(L) === 'pro' ? `The closest matchup on paper: ${T(L, tight.home).name} and ${T(L, tight.away).name}, nearly a coin flip.` : `Keep an eye on ${T(L, tight.home).name} vs ${T(L, tight.away).name}. That one’s a toss-up!`;
@@ -2499,7 +2510,7 @@
       if (!pinned) focusTurn.set(L.id, (focusTurn.get(L.id) || 0) + 1);
       const t = T(L, id), row = st.find((r) => r.id === id), games = story(id); if (!row || games.length < 2) return null;
       const pro = voice(L) === 'pro', n = games.length;
-      const w = games.filter((g) => g.res === 'W').length, l = games.filter((g) => g.res === 'L').length;
+      const rs = games.filter((g) => g.week <= L.regEnd), w = rs.filter((g) => g.res === 'W').length, l = rs.filter((g) => g.res === 'L').length; // (the record is the regular season's; the playoffs are in the week-by-week)
       const ppg = games.reduce((a, g) => a + g.sc, 0) / n, papg = games.reduce((a, g) => a + g.os, 0) / n;
       const leagueAvg = (() => { let s2 = 0, c = 0; for (const g of byWeekMatch.values()) for (const x of g) { s2 += Number(x.actual_score); c++; } return c ? s2 / c : ppg; })();
       const pfRank = [...st].sort((a, b) => b.pf - a.pf).findIndex((r) => r.id === id) + 1;
@@ -2531,23 +2542,23 @@
       const chips = games.map((g) => `<div class="tf-wk ${g.res === 'W' ? 'w' : g.res === 'L' ? 'l' : 't'}"><small>W${g.week}</small><b>${g.res}</b><i>${Math.round(g.sc)}-${Math.round(g.os)}</i></div>`).join('');
       // points per week vs the league average, as a small line chart
       const maxS = Math.max(...games.map((g) => Math.max(g.sc, g.os)), leagueAvg) * 1.08, minS = Math.min(...games.map((g) => g.sc), leagueAvg) * 0.85;
-      const X = (i) => 20 + (i / Math.max(1, n - 1)) * 560, Y = (v) => 130 - ((v - minS) / (maxS - minS)) * 115;
-      const spark = `<svg class="tf-spark" viewBox="0 0 600 140" preserveAspectRatio="none"><line x1="20" x2="580" y1="${Y(leagueAvg)}" y2="${Y(leagueAvg)}" class="avg"/><text x="20" y="${Y(leagueAvg) + (Y(leagueAvg) > 70 ? 18 : -8)}" class="avgt">league avg</text>
+      const X = (i) => 20 + (i / Math.max(1, n - 1)) * 470, Y = (v) => 130 - ((v - minS) / (maxS - minS)) * 115;
+      const spark = `<svg class="tf-spark" viewBox="0 0 600 140" preserveAspectRatio="none"><line x1="20" x2="500" y1="${Y(leagueAvg)}" y2="${Y(leagueAvg)}" class="avg"/><text x="508" y="${Y(leagueAvg) + 5}" class="avgt">league avg</text>
         <polyline points="${games.map((g, i) => `${X(i)},${Y(g.sc)}`).join(' ')}" style="stroke:${esc(t.color)}"/>${games.map((g, i) => `<circle cx="${X(i)}" cy="${Y(g.sc)}" r="7" class="${g.res === 'W' ? 'w' : 'l'}" style="stroke:${esc(t.color)}"/>`).join('')}</svg>`;
       const html = `<div class="tf"><div class="tf-left" style="--c:${esc(t.color)}">
           <div class="tf-ic">${icon(t)}</div><div class="tf-name" style="color:${esc(t.color)}">${esc(t.name)}</div>
           <div class="tf-rec">${w}-${l}${row.t ? '-' + row.t : ''}</div><div class="tf-rank">${rank}${['th', 'st', 'nd', 'rd'][rank % 10 > 3 || [11, 12, 13].includes(rank % 100) ? 0 : rank % 10]} in ${esc(L.name)}</div>
           ${oddsNow ? `<div class="tf-odds"><b>${oddsNow}</b><small>playoff odds</small></div>` : ''}
           ${where ? `<div class="tf-where">${esc(where)}</div>` : ''}
-          ${opp ? `<div class="tf-next"><small>${m.done ? (pro ? 'This week' : 'This week') : started(m) ? (pro ? 'Right now' : 'Live') : (pro ? 'This week' : 'Up next')}</small>vs <b style="color:${esc(opp.color)}">${esc(opp.name)}</b> · ${esc(weekTxt)}</div>` : ''}
+          ${opp ? `<div class="tf-next"><small>${m.done ? (pro ? 'This week' : 'This week') : started(m) ? 'Right now' : (pro ? 'This week' : 'Up next')}</small>vs <b style="color:${esc(opp.color)}">${esc(opp.name)}</b> · ${esc(weekTxt)}</div>` : ''}
         </div><div class="tf-right">
           <h4>${pro ? 'The road here' : 'How they got here'}</h4><div class="tf-wks">${chips}</div>${spark}
           <h4>${pro ? 'Storylines' : 'The tea'}</h4><ul class="tf-pts">${pts.slice(0, 4).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
         </div></div>`;
       const stakesLine = o && o.status === 'clinched' ? (fieldSet(L) ? (pro ? `In the playoffs as the No. ${rank} seed.` : `Playoff-bound as the No. ${rank} seed!`) : pro ? 'They’ve already clinched a playoff spot.' : 'Already in the playoffs!') : o && o.status === 'eliminated' ? (pro ? 'Playing for pride now.' : 'Just playing for fun now.') : oddsNow ? (pro ? `Playoff odds sit at ${oddsNow}.` : `Playoff chances: ${oddsNow}.`) : '';
       const ord = (k) => k + ['th', 'st', 'nd', 'rd'][k % 10 > 3 || [11, 12, 13].includes(k % 100) ? 0 : k % 10];
-      const line = pro ? `${t.name}: ${w}-${l}, ${ord(rank)} in the league${oddsNow && !(o && (o.status === 'clinched' || o.status === 'eliminated')) ? `, ${oddsNow} to make the playoffs` : ''}.${opp ? (m.done ? ` This week: ${weekTxt.toLowerCase()} against ${opp.name}.` : started(m) ? ` Right now against ${opp.name}: ${weekTxt.toLowerCase()}.` : ` Next: ${opp.name}, ${myPct} to win.`) : ''}`
-        : `Let’s talk ${t.name}! ${w}-${l} so far${oddsNow ? `, ${oddsNow} playoff odds` : ''}.${opp ? ` Next up: ${opp.name}.` : ''}`;
+      const line = pro ? `${t.name}: ${w}-${l}${row.t ? '-' + row.t : ''}, ${ord(rank)} in the league${oddsNow && !(o && (o.status === 'clinched' || o.status === 'eliminated')) ? `, ${oddsNow} to make the playoffs` : ''}.${opp ? (m.done ? ` This week: ${weekTxt.toLowerCase()} against ${opp.name}.` : started(m) ? ` Right now against ${opp.name}: ${weekTxt.toLowerCase()}.` : ` Next: ${opp.name}, ${myPct} to win.`) : ''}`
+        : `Let’s talk ${t.name}! ${w}-${l}${row.t ? '-' + row.t : ''} so far${oddsNow ? `, ${oddsNow} playoff odds` : ''}.${opp ? ` Next up: ${opp.name}.` : ''}`;
       return { key: 'focus', teamId: id, title: Lines.segmentTitle('focus', voice(L), { T: t.name }), html, dur: 22000, line };
     },
     picks(L) {
@@ -2562,8 +2573,9 @@
       const lockLabel = lock.p >= 80 ? (pro ? 'Lock of the week' : 'Sure thing') : lock.p >= 68 ? (pro ? 'Best bet' : 'Feeling good about') : (pro ? 'Slight lean' : 'Gut feeling');
       const lockWord = lock.p >= 80 ? (pro ? 'Our lock' : 'We’re riding with') : lock.p >= 68 ? (pro ? 'Best bet' : 'We like') : (pro ? 'A slight lean toward' : 'Kinda leaning');
       const card = (k, x, dogPick) => { const t = T(L, dogPick ? x.dog : x.fav), o = T(L, dogPick ? x.fav : x.dog); return `<div class="pick-big" style="--c:${esc(t.color)}"><small>${esc(k)}</small><div class="pb-row">${icon(t)}<b>${esc(t.name)}</b></div><span>over ${esc(o.name)} · ${pctText(dogPick ? 100 - x.p : x.p)} per the model</span></div>`; };
-      const html = `<div class="picks"><div class="picks-top">${card(lockLabel, lock)}${upset ? card(voice(L) === 'pro' ? 'Upset special' : 'Feeling spicy', upset, true) : ''}</div>
-        <div class="picks-list">${pk.map((x) => { const t = T(L, x.fav); return `<div class="pl"><span>${icon(t)} <b style="color:${esc(t.color)}">${esc(t.name)}</b><em>over ${esc(T(L, x.dog).name)}</em></span><b>${pctText(x.p)}</b></div>`; }).join('')}</div></div>`;
+      const second = upset ? card(voice(L) === 'pro' ? 'Upset special' : 'Feeling spicy', upset, true) : pk.length === 1 ? card('The other side', lock, true) : '';
+      const html = `<div class="picks"><div class="picks-top${second ? '' : ' one'}">${card(lockLabel, lock)}${second}</div>
+        <div class="picks-list${pk.length === 1 ? ' none' : ''}">${pk.map((x) => { const t = T(L, x.fav); return `<div class="pl"><span>${icon(t)} <b style="color:${esc(t.color)}">${esc(t.name)}</b><em>over ${esc(T(L, x.dog).name)}</em></span><b>${pctText(x.p)}</b></div>`; }).join('')}</div></div>`;
       const line = pro ? `${lockWord}: ${T(L, lock.fav).name}, ${pctText(lock.p)}. ${upset ? `Upset special: ${T(L, upset.dog).name} at ${pctText(100 - upset.p)}.` : ''}` : `${lockWord} ${T(L, lock.fav).name}. ${upset ? `And don’t sleep on ${T(L, upset.dog).name}!` : ''}`;
       return { key: 'picks', title: Lines.segmentTitle('picks', voice(L)), html, dur: 16000, line };
     },
@@ -2728,13 +2740,13 @@
       // lead changes the way the desk's alerts count them: a flip only once the new leader clears 55% (wobbles around 50 don't count)
       const lc = (m) => { let n = 0, side = 0; for (const p of m.series) { const k = p.wp >= 55 ? 1 : p.wp <= 45 ? -1 : 0; if (k && side && k !== side) n++; if (k) side = k; } return n; };
       // drawn with WPChart, exactly like the Matchups page and the featured-matchup chart (one step per update)
-      const card = (m, i) => { const h = T(L, m.home), a = T(L, m.away), sr = m.series, mv = sr.reduce((s2, p, k) => (k ? s2 + Math.abs(p.wp - sr[k - 1].wp) : 0), 0);
+      const card = (m, i) => { const h = T(L, m.home), a = T(L, m.away);
         const lead = m.wp >= 50 ? h : a;
-        return `<div class="wa-c"><div class="wa-h"><span style="color:${esc(h.color)}">${esc(h.name)}</span><b>${fmt(m.hs)}–${fmt(m.as)}</b><span style="color:${esc(a.color)}">${esc(a.name)}</span></div>
+        return `<div class="wa-c"><div class="wa-h"><span style="color:${esc(h.color)}">${esc(h.name)}</span><b>${fmt(m.hs)}</b><span style="color:${esc(a.color)}">${esc(a.name)}</span><b>${fmt(m.as)}</b></div>
           <canvas class="wa-cv" data-i="${i}"></canvas>
-          <div class="wa-f"><span>${m.done ? 'Final' : `${esc(lead.name)} ${pctText(Math.max(m.wp, 100 - m.wp))}`}</span><span>${lc(m)} lead change${lc(m) === 1 ? '' : 's'} · ${Math.round(mv)} pts of swing</span></div></div>`; };
+          <div class="wa-f"><span>${m.done ? 'Final' : `${esc(lead.name)} ${pctText(Math.max(m.wp, 100 - m.wp))}`}</span><span>${lc(m)} lead change${lc(m) === 1 ? '' : 's'}</span></div></div>`; };
       const shown = ms.slice(0, 6);
-      const html = `<div class="wa-sub">Win probability through the week for every matchup · top half: the left team leads, bottom half: the right team</div><div class="wa-grid">${shown.map(card).join('')}</div>`;
+      const html = `<div class="wa-sub">Win probability through the week for every matchup · top half: the first team leads, bottom half: the second</div><div class="wa-grid n${shown.length}">${shown.map(card).join('')}</div>`;
       const wild = ms.slice().sort((a, b) => lc(b) - lc(a))[0];
       const line = pro ? `Every game on one screen. The wildest: ${T(L, wild.home).name} and ${T(L, wild.away).name}, with ${lc(wild)} lead change${lc(wild) === 1 ? '' : 's'}.` : `All the games at once! ${T(L, wild.home).name} vs ${T(L, wild.away).name} has been the rollercoaster.`;
       return { key: 'wpall', title: Lines.segmentTitle('wpall', voice(L)), html, dur: 16000, line,
@@ -2762,20 +2774,21 @@
     benchwatch(L) {
       const POSN = { QB: 1, RB: 2, WR: 2, TE: 1, K: 1, 'D/ST': 1 }, FLEX = ['RB', 'WR', 'TE'];
       const rows = [];
-      for (const [id, ps] of L.lineups) { if (!L.teams[id]) continue; const played = ps.filter((p) => p.g === 'post' || p.g === 'in'); if (played.length < 6) continue;
-        const startPts = ps.filter((p) => !p.bench).reduce((t, p) => t + (Number(p.pts) || 0), 0);
-        const pool = ps.slice().sort((x, y) => (Number(y.pts) || 0) - (Number(x.pts) || 0)), used = new Set(); let best = 0;
-        for (const [k, n] of Object.entries(POSN)) { let c = 0; for (const p of pool) { if (c >= n) break; if (p.pos === k && !used.has(p)) { used.add(p); best += Number(p.pts) || 0; c++; } } }
-        const fx = pool.find((p) => FLEX.includes(p.pos) && !used.has(p)); if (fx) best += Number(fx.pts) || 0;
-        const bench = ps.filter((p) => p.bench).sort((x, y) => (Number(y.pts) || 0) - (Number(x.pts) || 0));
-        rows.push({ id, startPts, best: Math.max(best, startPts), lost: Math.max(0, best - startPts), top: bench[0] });
+      for (const [id, ps] of L.lineups) { if (!L.teams[id]) continue; const on = (p) => p.g === 'post' || p.g === 'in'; if (!ps.some((p) => !p.bench && on(p))) continue;
+        // (a starter still to play counts for what he's projected, and only a bench player who has played can have been left out)
+        const val = (p) => (p.g === 'post' ? Number(p.pts) || 0 : (Number(p.pts) || 0) + D.pointsLeft(p)), startPts = ps.filter((p) => !p.bench).reduce((t, p) => t + (Number(p.pts) || 0), 0), startVal = ps.filter((p) => !p.bench).reduce((t, p) => t + val(p), 0);
+        const pool = ps.filter((p) => !p.bench || on(p)).sort((x, y) => val(y) - val(x)), used = new Set(); let best = 0;
+        for (const [k, n] of Object.entries(POSN)) { let c = 0; for (const p of pool) { if (c >= n) break; if (p.pos === k && !used.has(p)) { used.add(p); best += val(p); c++; } } }
+        const fx = pool.find((p) => FLEX.includes(p.pos) && !used.has(p)); if (fx) { used.add(fx); best += val(fx); }
+        const bench = ps.filter((p) => p.bench && on(p) && used.has(p)).sort((x, y) => (Number(y.pts) || 0) - (Number(x.pts) || 0)), lost = Math.max(0, best - startVal);
+        rows.push({ id, startPts, best: startPts + lost, lost, top: bench[0] });
       }
       if (rows.length < 3) return null;
       rows.sort((a, b) => b.lost - a.lost);
       const pro = voice(L) === 'pro', max = Math.max(...rows.map((r) => r.best), 1);
       const row = (r) => { const t = T(L, r.id);
         return `<div class="bn-row"><span class="bn-t">${icon(t)}<b style="color:${esc(t.color)}">${esc(t.name)}</b></span><span class="bn-bar"><i class="bn-s" style="width:${(r.startPts / max * 100).toFixed(1)}%;background:${esc(t.color)}"></i><i class="bn-x" style="width:${(r.lost / max * 100).toFixed(1)}%"></i></span><b class="bn-l">${r.lost >= 0.1 ? '−' + fmt(r.lost) : '✓'}</b><em>${r.top && Number(r.top.pts) > 0 ? `${esc(r.top.n)} ${fmt(r.top.pts)} on bench` : ''}</em></div>`; };
-      const html = `<div class="bn-sub">This week: points scored by the starters <span class="bn-k s"></span> and points left on the bench vs the best possible lineup <span class="bn-k x"></span></div>${rows.slice(0, 12).map(row).join('')}`;
+      const html = `<div class="bn-sub">This week: points scored by the starters <span class="bn-k s"></span> and points left on the bench so far, against the best possible lineup <span class="bn-k x"></span></div>${rows.slice(0, 12).map(row).join('')}`;
       const k = rows[0];
       const line = pro ? `${T(L, k.id).name} have left ${fmt(k.lost)} points on their bench this week${k.top ? `, ${k.top.n} (${fmt(k.top.pts)}) the costliest` : ''}.` : `Ouch! ${T(L, k.id).name} have ${fmt(k.lost)} points sitting on the bench${k.top ? `, thanks to ${k.top.n}` : ''}.`;
       return { key: 'benchwatch', title: Lines.segmentTitle('benchwatch', voice(L)), html, dur: 16000, line };
@@ -2850,8 +2863,8 @@
         const x = ps[0]; return x && (down ? x.d <= -4 : x.d >= 4) ? `${down ? 'Letdown' : 'Boom'}: ${esc(x.p.n)} ${fmt(x.p.pts)} (proj ${fmt(x.p.proj)})` : ''; };
       const row = (x) => { const t = T(L, x.id), d = x.to - x.from, lo = Math.min(...x.line), hi = Math.max(...x.line), W = 120, Hh = 34, X = (i) => 2 + i * (W - 4) / (x.line.length - 1), Y = (v) => 2 + (hi > lo ? (hi - v) / (hi - lo) : 0.5) * (Hh - 4);
         const sp = `<svg class="mv-spark" viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none"><polyline points="${x.line.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' ')}" fill="none" stroke="${esc(t.color)}" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
-        return `<div class="dr-row"><span class="mv-t">${icon(t)}<span><b style="color:${esc(t.color)}">${esc(t.name)}</b><em>${why(x.id, d < 0)}</em></span></span><span class="mv-l">${sp}</span><span class="dr-v">${fmt(x.from)} → <b>${fmt(x.to)}</b></span><i class="mv-d ${d >= 0 ? 'up' : 'dn'}">${d >= 0 ? '▲' : '▼'}${fmt(Math.abs(d))}</i></div>`; };
-      const html = `<div class="mv-sub">Each team's projected final: when the week started → now · the line is how it moved</div>${moved.slice(0, 9).map(row).join('')}`;
+        return `<div class="dr-row"><span class="mv-t">${icon(t)}<b style="color:${esc(t.color)}">${esc(t.name)}</b></span><em class="dr-w">${why(x.id, d < 0)}</em><span class="mv-l">${sp}</span><span class="dr-v">${fmt(x.from)} → <b>${fmt(x.to)}</b></span><i class="mv-d ${d >= 0 ? 'up' : 'dn'}">${d >= 0 ? '▲' : '▼'}${fmt(Math.abs(d))}</i></div>`; };
+      const html = `<div class="mv-sub">Each team's projected final: when the week started → now · the line is how it moved</div>${moved.slice(0, 12).map(row).join('')}`;
       const dn = moved.filter((x) => x.to < x.from)[0], up = moved.filter((x) => x.to > x.from)[0];
       const line = pro ? `${dn ? `${T(L, dn.id).name} started the week projected for ${fmt(dn.from)}; they're down to ${fmt(dn.to)}.` : ''}${up ? ` ${T(L, up.id).name} are up to ${fmt(up.to)}.` : ''}`.trim()
         : `${up ? `${T(L, up.id).name} are blowing past their projection!` : ''}${dn ? ` ${T(L, dn.id).name}'s projection is sinking.` : ''}`.trim();
@@ -2977,9 +2990,9 @@
       };
       const T1 = left(tr).map(player), T2 = left(ld).map(player);
       const bt = tr === m.home ? m.hs : m.as, bl = tr === m.home ? m.as : m.hs, N = 8000, margins = new Float64Array(N);
-      let wins = 0;
-      for (let n = 0; n < N; n++) { let a = bt, b = bl; for (const x of T1) a += x.add(); for (const x of T2) b += x.add(); margins[n] = a - b; if (a > b) wins++; else if (a === b) wins += 0.5; }
-      const pct = wins / N * 100, model = tr === m.home ? m.wp : 100 - m.wp, t = T(L, tr), l = T(L, ld);
+      for (let n = 0; n < N; n++) { let a = bt, b = bl; for (const x of T1) a += x.add(); for (const x of T2) b += x.add(); margins[n] = a - b; }
+      // (one set of odds on the desk: the replays show how the rest could go, lined up so they come out where the live model has it)
+      const pct = tr === m.home ? m.wp : 100 - m.wp, t = T(L, tr), l = T(L, ld); { const s0 = Array.from(margins).sort((a, b) => a - b), off = s0[Math.max(0, Math.min(N - 1, Math.round((1 - pct / 100) * N)))]; for (let n = 0; n < N; n++) margins[n] -= off; }
       // the chart: a histogram of the trailing team's final margin (their color: they win; the leader's: they don't)
       const sorted = Array.from(margins).sort((a, b) => a - b), q = (f) => sorted[Math.min(N - 1, Math.floor(f * N))];
       let lo = Math.floor(Math.min(q(0.01), -5) / 5) * 5, hi = Math.ceil(Math.max(q(0.99), 5) / 5) * 5;
@@ -2989,7 +3002,7 @@
       const bars = bins.map((c, i) => { const v0 = lo + i * bw, x = X(v0), w = Math.max(1, X(v0 + bw) - x - 1.5), h = c / top * (B - 16); return `<rect x="${x.toFixed(1)}" y="${(B - h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${esc(v0 + bw / 2 > 0 ? t.color : l.color)}" opacity="${v0 + bw / 2 > 0 ? 0.9 : 0.5}"/>`; }).join('');
       const step = (hi - lo) > 120 ? 40 : (hi - lo) > 60 ? 20 : 10;
       let axis = ''; for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) axis += `<text x="${X(v)}" y="${H - 10}" text-anchor="middle" class="oc-ax">${v > 0 ? '+' + v : v}</text>`;
-      const svg = `<svg class="po-svg" viewBox="0 0 ${W} ${H}">${bars}<line x1="${X(0)}" x2="${X(0)}" y1="6" y2="${B}" class="po-zero"/><text x="${X(0) + 8}" y="20" class="oc-lab" fill="${esc(t.color)}">${esc(t.name)} win ▸</text><text x="${X(0) - 8}" y="20" text-anchor="end" class="oc-lab" fill="${esc(l.color)}">◂ ${esc(l.name)} hold on</text>${axis}</svg>`;
+      const svg = `<svg class="po-svg" viewBox="0 0 ${W} ${H}">${bars}<line x1="${X(0)}" x2="${X(0)}" y1="6" y2="${B}" class="po-zero"/><text x="${W - 4}" y="22" text-anchor="end" class="oc-lab" fill="${esc(t.color)}">${esc(t.name)} win ▸</text><text x="4" y="22" class="oc-lab" fill="${esc(l.color)}">◂ ${esc(l.name)} hold on</text>${axis}</svg>`;
       // the players still to play, with their real games as dots (and this week's projection as a tick)
       const strip = (x, col) => { const v = x.real.slice(-40), S = 150, mx = 45, Xs = (a) => 3 + Math.min(mx, a) / mx * (S - 6);
         return `<svg class="po-strip" viewBox="0 0 ${S} 20">${v.map((a) => `<circle cx="${Xs(a).toFixed(1)}" cy="10" r="3.2" fill="${esc(col)}" opacity=".45"/>`).join('')}${x.proj ? `<line x1="${Xs(x.proj)}" x2="${Xs(x.proj)}" y1="2" y2="18" class="po-proj"/>` : ''}</svg>`; };
@@ -2997,12 +3010,11 @@
       const chip = (x, col) => `<div class="po-p"><span><b>${esc(x.p.n)}</b><em>${esc(x.p.pos || '')}${x.p.g === 'in' ? ` · playing, ${fmt(x.now)} so far` : ''}</em></span>${x.real.length >= 4 ? strip(x, col) : '<i class="po-few">few games on record</i>'}<small>${x.real.length >= 4 ? `${x.real.length} games · typical ${fmt(med(x.real))}` : `proj ${fmt(x.proj)}`}</small></div>`;
       const col = (xs, tm, label) => `<div class="po-col"><div class="po-ch" style="color:${esc(tm.color)}">${icon(tm)} ${esc(tm.name)} <em>${label}</em></div>${xs.slice(0, 5).map((x) => chip(x, tm.color)).join('')}${xs.length > 5 ? `<div class="po-more">+${xs.length - 5} more</div>` : ''}${!xs.length ? '<div class="po-more">Nobody left to play</div>' : ''}</div>`;
       const gap = Math.sign(bl - bt) * gapOf(bl, bt);
-      const html = `<div class="po-top"><span class="po-big" style="color:${esc(t.color)}">${icon(t)} <b>${esc(t.name)}</b> win <strong>${Math.round(pct)}%</strong> of ${N.toLocaleString()} replays</span><span class="po-vs">our live model: ${pctText(model)} · ${gap > 0 ? `down ${fmt(gap)}` : `up ${fmt(-gap)}`}, ${T1.length} left vs ${T2.length}</span></div>
-        ${svg}<div class="po-sub">The rest of the game played out ${N.toLocaleString()} times, every player still to play drawing one of his own real games: this season and the last two, in both leagues${PG.rescored ? ', older ones rescored to this year\'s scoring' : ''}${fallback ? ' (a player with few games on record uses his projection)' : ''} · the dots are those games, the tick this week's projection</div>
+      const html = `<div class="po-top"><span class="po-big" style="color:${esc(t.color)}">${icon(t)} <b>${esc(t.name)}</b> win <strong>${pctText(pct)}</strong> of ${N.toLocaleString()} replays</span><span class="po-vs">${gap > 0 ? `down ${fmt(gap)}` : `up ${fmt(-gap)}`}, ${T1.length} left vs ${T2.length}</span></div>
+        ${svg}<div class="po-sub">The rest of the game played out ${N.toLocaleString()} times, every player still to play drawing one of his own real games: this season and the last two, in both leagues${PG.rescored ? ', older ones rescored to this year\'s scoring' : ''}${fallback ? ' (a player with few games on record uses his projection)' : ''} · lined up with our live win chance · dots: those games, tick: this week's projection</div>
         <div class="po-cols">${col(T1, t, gap > 0 ? 'need a big finish' : 'ahead, but fewer left to play')}${col(T2, l, gap > 0 ? 'protecting the lead' : 'chasing, with more to play')}</div>`;
-      const diff = Math.round(pct - model);
-      const line = pro ? `We replayed the rest of ${t.name} and ${l.name} ${N.toLocaleString()} times using every remaining player's real games. ${t.name} ${gap > 0 ? 'come back' : 'hang on'} in ${Math.round(pct)}% of them${Math.abs(diff) >= 5 ? `, ${diff > 0 ? 'better' : 'worse'} than the ${Math.round(model)}% our live model gives them` : ''}.`
-        : `Can ${t.name} do it? Run the rest ${N.toLocaleString()} times with their guys' real games: they win ${Math.round(pct)}%!`;
+      const line = pro ? `We replayed the rest of ${t.name} and ${l.name} ${N.toLocaleString()} times using every remaining player's real games. ${t.name} ${gap > 0 ? 'come back' : 'hang on'} in ${pctText(pct)} of them.`
+        : `Can ${t.name} do it? Run the rest ${N.toLocaleString()} times with their guys' real games: they win ${pctText(pct)}!`;
       return { key: 'pastodds', matchup: m, rim: [t.color, l.color], pinIds: [m.id], title: Lines.segmentTitle('pastodds', voice(L)), html, dur: 19000, line };
     },
     // ---- stories the desk writes itself
@@ -3033,22 +3045,22 @@
       const rows = [];
       for (const m of L.matchups) { if (!begun(L, m) || (m.leg && m.leg.n > 1)) continue; // (a two-week running total isn't a week's score)
         for (const [id, s, x] of [[m.home, m.hs, m.hx], [m.away, m.as, m.ax]]) { if (!L.teams[id]) continue; const pace = m.done ? s : x, own = S && S.teams.get(id) ? Math.max(0, ...S.teams.get(id).score.values()) : 0;
-          const marks = [hi && { k: 'League record', v: hi.value, sub: `${hi.who}, ${hi.when}` }, sHi && { k: 'Best this season', v: sHi, sub: sWho ? T(L, sWho).name : '' }, own && { k: 'Their best this year', v: own, sub: '' }].filter(Boolean);
+          const marks = [hi && { k: 'League record', say: 'league record', v: hi.value, sub: `${hi.who}, ${hi.when}` }, sHi && { k: 'Best this season', say: 'best score this season', v: sHi, sub: sWho ? T(L, sWho).name : '' }, own && { k: 'Their best this year', say: '', v: own, sub: '' }].filter(Boolean);
           const mk = marks.filter((x2) => pace >= x2.v * 0.93).sort((a, b) => b.v - a.v)[0]; if (mk) rows.push({ t: T(L, id), s, pace, mk, done: m.done }); } }
       // a player's best single game in league history
       const AT = window.DeskStats && DeskStats.allTime(L), best = AT && AT.topGames && AT.topGames[0];
       if (best) for (const [id, ps] of L.lineups) for (const p of ps) { if (p.bench || !L.teams[id]) continue; const fin = (Number(p.pts) || 0) + D.pointsLeft(p);
-        if (fin >= best.v * 0.85 && p.g !== 'pre') rows.push({ t: T(L, id), pl: p, s: Number(p.pts) || 0, pace: fin, mk: { k: 'Best game by a player, ever', v: best.v, sub: `${best.p.n}, ${best.year} Wk ${best.week}` }, done: p.g === 'post' }); }
+        if (fin >= best.v * 0.85 && p.g !== 'pre') rows.push({ t: T(L, id), pl: p, s: Number(p.pts) || 0, pace: fin, mk: { k: 'Best game by a player, ever', say: 'best game by a player in league history', v: best.v, sub: `${best.p.n}, ${best.year} Wk ${best.week}` }, done: p.g === 'post' }); }
       if (!rows.length) return null;
       rows.sort((a, b) => b.pace / b.mk.v - a.pace / a.mk.v);
       const pro = voice(L) === 'pro';
       const row = (r) => { const top = Math.max(r.mk.v, r.pace) * 1.04, X = (v) => (v / top * 100).toFixed(1);
-        return `<div class="ch-row" style="--c:${esc(r.t.color)}"><span class="mv-t">${icon(r.t)}<span><b>${esc(r.pl ? r.pl.n : r.t.name)}</b><em>${r.pl ? esc(r.t.name) + ' · ' : ''}${esc(r.mk.k)}: ${fmt(r.mk.v)}${r.mk.sub ? ' (' + esc(r.mk.sub) + ')' : ''}</em></span></span>
+        return `<div class="ch-row${rows.length <= 4 ? ' big' : ''}" style="--c:${esc(r.t.color)}"><span class="mv-t">${icon(r.t)}<span><b>${esc(r.pl ? r.pl.n : r.t.name)}</b><em>${r.pl ? esc(r.t.name) + ' · ' : ''}${esc(r.mk.k)}: ${fmt(r.mk.v)}${r.mk.sub ? ' (' + esc(r.mk.sub) + ')' : ''}</em></span></span>
           <span class="ch-bar"><i class="now" style="width:${X(r.s)}%"></i>${r.done ? '' : `<i class="pace" style="left:${X(r.pace)}%"></i>`}<i class="mark" style="left:${X(r.mk.v)}%"></i></span>
           <span class="ch-v"><b>${fmt(r.s)}</b>${r.done ? (r.s >= r.mk.v ? ' <em class="ch-new">NEW MARK</em>' : ' final') : ` on pace for <b>${fmt(r.pace)}</b>`}</span></div>`; };
       const html = `<div class="mv-sub">Who's chasing a record this week: the bar is their score, the dot where they're on pace to finish, the line the mark to beat</div>${rows.slice(0, 7).map(row).join('')}`;
       const r0 = rows[0], who = r0.pl ? r0.pl.n : r0.t.name;
-      const line = pro ? `${who} ${r0.done ? 'finished at' : 'is on pace for'} ${fmt(r0.done ? r0.s : r0.pace)}. The ${r0.mk.k.toLowerCase()} is ${fmt(r0.mk.v)}.` : `${who} is chasing history! ${fmt(r0.mk.v)} is the number to beat.`;
+      const line = pro ? `${who} ${r0.done ? 'finished at' : r0.pl ? 'is on pace for' : 'are on pace for'} ${fmt(r0.done ? r0.s : r0.pace)}. ${r0.mk.say ? `The ${r0.mk.say} is` : 'Their best this year is'} ${fmt(r0.mk.v)}.` : `${who} ${r0.pl ? 'is' : 'are'} chasing ${r0.mk.say ? 'history' : 'their season best'}! ${fmt(r0.mk.v)} is the number to beat.`;
       return { key: 'chase', title: Lines.segmentTitle('chase', voice(L)), html, dur: 16000, line };
     },
     // Manager tendencies (by team): who sets the best lineup, who leaves the most on the bench, who streams
@@ -3087,7 +3099,7 @@
       const TW = window.DeskStats && DeskStats.thisWeek(L); if (!TW || !TW.years.length) return null;
       const moments = [];
       for (const y of TW.years) { const ago = L.year - y.year;
-        if (y.high) moments.push({ y: y.year, ago, k: 'high', a: y.high.k, b: y.high.o, s: y.high.s, os: y.high.os, text: (A, B) => `${A} dropped <b>${fmt(y.high.s)}</b> on ${B}` });
+        if (y.high) moments.push({ y: y.year, ago, k: 'high', a: y.high.k, b: y.high.o, s: y.high.s, os: y.high.os, text: (A, B) => `${A} dropped <b>${fmt(y.high.s)}</b> on ${B}${y.two ? ' over two weeks' : ''}` });
         if (y.close) moments.push({ y: y.year, ago, k: 'close', a: y.close.k, b: y.close.o, s: y.close.s, os: y.close.os, text: (A, B) => `${A} ${y.close.s - y.close.os < 5 ? 'edged' : 'beat'} ${B} by <b>${(y.close.s - y.close.os).toFixed(y.close.s - y.close.os < 1 ? 2 : 1)}</b>` });
         if (y.blow) moments.push({ y: y.year, ago, k: 'blow', a: y.blow.k, b: y.blow.o, s: y.blow.s, os: y.blow.os, text: (A, B) => `${A} crushed ${B} by <b>${fmt(y.blow.s - y.blow.os)}</b>` }); }
       if (!moments.length) return null;
@@ -3163,7 +3175,7 @@
       out.sort((a, b) => (b.gain - b.def) - (a.gain - a.def));
       const pro = voice(L) === 'pro';
       const row = (r) => { const t = T(L, r.id), o = T(L, r.id === r.m.home ? r.m.away : r.m.home), live = !r.m.done;
-        return `<div class="wi-row" style="--c:${esc(t.color)}"><span class="mv-t">${icon(t)}<span><b>${esc(t.name)}</b><em>${live ? 'trail' : 'lost to'} ${esc(o.name)} by ${fmt(r.def)}</em></span></span>
+        return `<div class="wi-row${out.length <= 3 ? ' big' : ''}" style="--c:${esc(t.color)}"><span class="mv-t">${icon(t)}<span><b>${esc(t.name)}</b><em>${live ? 'trail' : 'lost to'} ${esc(o.name)} by ${fmt(r.def)}</em></span></span>
           <span class="wi-swap"><span><b>${esc(r.b.n)}</b><em>${fmt(r.b.pts)} on the bench</em></span><i>⇄</i><span><b>${esc(r.x.n)}</b><em>${fmt(r.x.pts)} started</em></span></span>
           <span class="wi-v">${live ? 'would lead' : 'would have won'} by <b>${fmt(r.gain - r.def)}</b></span></div>`; };
       const html = `<div class="mv-sub">One lineup decision that would have flipped the game: a bench player who outscored a starter by more than the margin</div>${out.slice(0, 6).map(row).join('')}`;
@@ -3281,7 +3293,7 @@
       const rows = ids.map((id) => { const t = T(L, id); return `<div class="lp-row" data-id="${esc(id)}"><span class="lp-t">${icon(t)}<b style="color:${esc(t.color)}">${esc(t.name)}</b></span><span class="lp-bar"><i style="background:${esc(t.color)}"></i></span><b class="lp-v">0-0</b></div>`; }).join('');
       const html = `<div class="lp-top"><span class="lp-sub">The standings, week by week · bars are wins, ties broken by points for</span><span class="sy-clock"><b id="rcWeek">Week ${S.weeks[0]}</b></span></div><div class="lp-list" style="height:${ids.length * RH}px">${rows}</div>`;
       const fin = [...at(G).entries()].sort((x, y) => y[1].v - x[1].v || y[1].pf - x[1].pf);
-      const line = pro ? `The season in fast-forward. ${T(L, fin[0][0]).name} have the top spot at ${fin[0][1].w}-${fin[0][1].l}.` : `Rewind the whole season! Watch ${T(L, fin[0][0]).name} climb to the top.`;
+      const line = pro ? `The season in fast-forward. ${T(L, fin[0][0]).name} have the top spot at ${recTxt(fin[0][1])}.` : `Rewind the whole season! Watch ${T(L, fin[0][0]).name} climb to the top.`;
       return { key: 'race', title: Lines.segmentTitle('race', voice(L)), html, dur: G * 1100 + 6000, line,
         after() { const list = document.querySelector('#segBody .lp-list'); if (!list) return; const els = new Map([...list.children].map((el) => [el.dataset.id, el])), mx = Math.max(1, fin[0][1].v) * 1.08;
           const paint = (k) => { const sc = at(k), ord = [...sc.entries()].sort((x, y) => y[1].v - x[1].v || y[1].pf - x[1].pf); ord.forEach(([id, r], n) => { const el = els.get(id); if (!el) return; el.style.transform = `translateY(${n * RH}px)`; el.querySelector('i').style.width = (r.v / mx * 100).toFixed(2) + '%'; el.querySelector('.lp-v').textContent = `${r.w}-${r.l}${r.ti ? '-' + r.ti : ''}`; }); const c = $('rcWeek'); if (c) c.textContent = k ? `Week ${S.weeks[k - 1]}` : 'Week 0'; };
@@ -3305,7 +3317,7 @@
       const row = (x) => { const t = T(L, x.id), mv = x.move > 0 ? `<i class="pr-mv up">▲${x.move}</i>` : x.move < 0 ? `<i class="pr-mv dn">▼${-x.move}</i>` : '<i class="pr-mv">–</i>';
         return `<div class="pr-row"><b class="pr-rk">${x.rank}</b>${mv}<span class="pr-t">${icon(t)}<span><b style="color:${esc(t.color)}">${esc(t.name)}</b><em>${x.w}-${x.l}${x.t ? '-' + x.t : ''} · ${esc(take(x))}</em></span></span><span class="pr-h" style="color:${esc(t.color)}">${spark(x.hist)}</span></div>`; };
       const half = Math.ceil(P.list.length / 2);
-      const html = `<div class="pr-sub">Through Week ${P.week} · record, all-play, scoring and the last three weeks · <span class="pr-key">rank, last ${Math.min(6, P.list[0].hist.length)} weeks</span></div><div class="pr-cols"><div>${P.list.slice(0, half).map(row).join('')}</div><div>${P.list.slice(half).map(row).join('')}</div></div>`;
+      const html = `<div class="pr-sub">Through Week ${P.week} · regular-season record, all-play, scoring and the last three weeks · <span class="pr-key">rank, last ${Math.min(6, P.list[0].hist.length)} weeks</span></div><div class="pr-cols"><div>${P.list.slice(0, half).map(row).join('')}</div><div>${P.list.slice(half).map(row).join('')}</div></div>`;
       const top = P.list[0], up = P.list.slice().sort((a, b) => b.move - a.move)[0], dn = P.list.slice().sort((a, b) => a.move - b.move)[0];
       const line = pro ? `${T(L, top.id).name} hold the top spot in our power rankings.${up.move >= 2 ? ` Biggest riser: ${T(L, up.id).name}, up ${up.move}.` : ''}${dn.move <= -2 ? ` ${T(L, dn.id).name} slide ${-dn.move}.` : ''}`
         : `Power rankings! ${T(L, top.id).name} are No. 1.${up.move >= 2 ? ` ${T(L, up.id).name} shot up ${up.move} spots!` : ''}${dn.move <= -2 ? ` ${T(L, dn.id).name}, not so much.` : ''}`;
@@ -3316,13 +3328,13 @@
       const pro = voice(L) === 'pro', ids = X.ids.slice().sort((a, b) => X.grid[b][b].w - X.grid[a][a].w);
       const cell = (a, b) => { const g = X.grid[a][b], real = X.grid[a][a], d = g.w - real.w, me = a === b;
         const bg = me ? 'transparent' : d > 0 ? `rgba(22,163,74,${Math.min(0.85, 0.18 + d * 0.16)})` : d < 0 ? `rgba(225,29,46,${Math.min(0.85, 0.18 - d * 0.16)})` : 'var(--panel-2)';
-        return `<td class="${me ? 'me' : ''}" style="background:${bg}">${g.w}-${g.l}</td>`; };
+        return `<td class="${me ? 'me' : ''}" style="background:${bg}">${recTxt(g)}</td>`; };
       const head = ids.map((b) => `<th title="${esc(T(L, b).name)}">${icon(T(L, b))}</th>`).join('');
       const rows = ids.map((a) => { const t = T(L, a); return `<tr><th class="sw-rh">${icon(t)}<span style="color:${esc(t.color)}">${esc(t.name)}</span></th>${ids.map((b) => cell(a, b)).join('')}</tr>`; }).join('');
-      const html = `<div class="sw-sub">Each row: that team's record if it had played the schedule of the team in each column · <b class="sw-me">outlined</b> = real record · <span class="lgd-g">green</span> better, <span class="lgd-r">red</span> worse</div><table class="sw"><thead><tr><th class="sw-rh"></th>${head}</tr></thead><tbody>${rows}</tbody></table>`;
+      const html = `<div class="sw-sub">Each row: that team's regular season if it had played the schedule of the team in each column · <b class="sw-me">outlined</b> = real record · <span class="lgd-g">green</span> better, <span class="lgd-r">red</span> worse</div><table class="sw"><thead><tr><th class="sw-rh"></th>${head}</tr></thead><tbody>${rows}</tbody></table>`;
       const B = X.best, W2 = X.worst, n = (id) => T(L, id).name;
-      const line = pro ? `With ${n(B.b)}'s schedule, ${n(B.a)} would be ${B.rec.w}-${B.rec.l} instead of ${B.real.w}-${B.real.l}. ${n(X.hardest.id)} have had the toughest slate of all.`
-        : `${n(B.a)} would be ${B.rec.w}-${B.rec.l} with ${n(B.b)}'s schedule! And ${n(W2.a)} would drop to ${W2.rec.w}-${W2.rec.l} with ${n(W2.b)}'s. Schedules matter!`;
+      const line = pro ? `With ${possOf(n(B.b))} schedule, ${n(B.a)} would be ${recTxt(B.rec)} instead of ${recTxt(B.real)}. ${n(X.hardest.id)} have had the toughest slate of all.`
+        : `${n(B.a)} would be ${recTxt(B.rec)} with ${possOf(n(B.b))} schedule! And ${n(W2.a)} would drop to ${recTxt(W2.rec)} with ${possOf(n(W2.b))}. Schedules matter!`;
       return { key: 'swap', title: Lines.segmentTitle('swap', voice(L)), html, dur: 22000, line };
     },
     form(L) {
@@ -3372,15 +3384,15 @@
       const pro = voice(L) === 'pro', n = (k, y) => DeskStats.nameOf(L, k, y), f1 = (x) => Number(x).toFixed(1);
       const tn = (k, y, big) => { const t = anyTeam(L, k, y); return big ? `<b style="color:${esc(t.color)}">${icon(t)} ${esc(t.name)}</b>` : `<span style="color:${esc(t.color)}">${esc(t.name)}</span>`; }; // (former teams in their saved colors too)
       const card = (y) => `<div class="hi-card"><div class="hi-yr">${y.year}<small>Week ${H.week}</small></div>
-        ${y.high ? `<div class="hi-it"><small>Top score</small>${tn(y.high.k, y.year, true)}<span>${f1(y.high.s)}</span></div>` : ''}
+        ${y.high ? `<div class="hi-it"><small>${y.two ? 'Top two-week total' : 'Top score'}</small>${tn(y.high.k, y.year, true)}<span>${f1(y.high.s)}</span></div>` : ''}
         ${y.blow ? `<div class="hi-it"><small>Biggest blowout</small>${tn(y.blow.k, y.year, true)}<span>by ${f1(y.blow.s - y.blow.os)} over ${tn(y.blow.o, y.year)}</span></div>` : ''}
         ${y.close ? `<div class="hi-it"><small>Closest game</small>${tn(y.close.k, y.year, true)}<span>${f1(y.close.s)}–${f1(y.close.os)} over ${tn(y.close.o, y.year)}</span></div>` : ''}
-        ${y.low ? `<div class="hi-it"><small>${pro ? 'Lowest score' : 'Rough day'}</small>${tn(y.low.k, y.year, true)}<span>${f1(y.low.s)}</span></div>` : ''}
+        ${y.low ? `<div class="hi-it"><small>${y.two ? 'Lowest two-week total' : pro ? 'Lowest score' : 'Rough day'}</small>${tn(y.low.k, y.year, true)}<span>${f1(y.low.s)}</span></div>` : ''}
         ${y.champ ? `<div class="hi-ch">★ Went on to win it all: ${tn(y.champ, y.year, true)}</div>` : ''}</div>`;
       const html = `<div class="hi-grid" style="--n:${H.years.length}">${H.years.map(card).join('')}</div>`;
       const y0 = H.years[0];
-      const line = pro ? `Week ${H.week}, ${y0.year}: ${n(y0.high.k, y0.year)} put up ${f1(y0.high.s)}, the best score of the week${y0.champ ? `, and ${n(y0.champ, y0.year)} went on to win the title` : ''}.`
-        : `Flashback! Week ${H.week} of ${y0.year}: ${n(y0.high.k, y0.year)} dropped ${f1(y0.high.s)}${y0.champ ? `, and ${n(y0.champ, y0.year)} ended up champs` : ''}.`;
+      const line = pro ? `Week ${H.week}, ${y0.year}: ${n(y0.high.k, y0.year)} put up ${f1(y0.high.s)}, the best ${y0.two ? 'two-week total' : 'score of the week'}${y0.champ ? `, and ${n(y0.champ, y0.year)} went on to win the title` : ''}.`
+        : `Flashback! Week ${H.week} of ${y0.year}: ${n(y0.high.k, y0.year)} dropped ${f1(y0.high.s)}${y0.two ? ' over two weeks' : ''}${y0.champ ? `, and ${n(y0.champ, y0.year)} ended up champs` : ''}.`;
       return { key: 'history', title: Lines.segmentTitle('history', voice(L), { W: H.week }), html, dur: 18000, line };
     },
     hall(L) {
@@ -3412,8 +3424,8 @@
       const card = (k, id, big, sub) => { if (!id) return ''; const t = T(L, id); return `<div class="ld" style="--c:${esc(t.color)}"><small>${esc(k)}</small><div class="pb-row">${icon(t)}<b>${esc(t.name)}</b></div><div class="ld-big">${esc(big)}</div><span>${esc(sub)}</span></div>`; };
       const pro = voice(L) === 'pro';
       const html = `<div class="ld-grid">
-        ${card(pro ? 'Luckiest team' : 'Horseshoe award', st.lucky.id, '+' + st.lucky.luck.toFixed(1) + ' W', `${st.lucky.w}-${st.lucky.l} record, ${st.lucky.apw}-${st.lucky.apl} all-play`)}
-        ${card(pro ? 'Unluckiest team' : 'Snakebit', st.unlucky.id, st.unlucky.luck.toFixed(1) + ' W', `${st.unlucky.w}-${st.unlucky.l} record, ${st.unlucky.apw}-${st.unlucky.apl} all-play`)}
+        ${card(pro ? 'Luckiest team' : 'Horseshoe award', st.lucky.id, '+' + st.lucky.luck.toFixed(1) + ' W', `${recTxt(st.lucky)} record, ${st.lucky.apw}-${st.lucky.apl} all-play`)}
+        ${card(pro ? 'Unluckiest team' : 'Snakebit', st.unlucky.id, st.unlucky.luck.toFixed(1) + ' W', `${recTxt(st.unlucky)} record, ${st.unlucky.apw}-${st.unlucky.apl} all-play`)}
         ${card(pro ? 'Best all-play record' : 'Would beat everybody', st.allPlay.id, `${st.allPlay.apw}-${st.allPlay.apl}`, 'vs every team, every week')}
         ${card(pro ? 'Most points against' : 'Everyone shows up vs them', st.pa.id, Math.round(st.pa.pa) + ' PA', 'toughest schedule so far')}
         ${card(pro ? 'Most consistent' : 'Steady Eddie', st.steady.id, '±' + st.steady.sd.toFixed(1), `averaging ${st.steady.avg.toFixed(1)}`)}
@@ -3548,7 +3560,7 @@
     rundown(L) {
       const list = (rundown.get(L.id) || []).slice(0, 5);
       if (list.length < 2) return null;
-      const html = list.map((r) => `<div class="callout" style="margin-bottom:12px"><small>${ago(r.ts)}</small><b>${esc(r.head)}</b><span>${esc(r.body)}</span></div>`).join('');
+      const html = list.map((r) => `<div class="callout rdn"><small>${ago(r.ts)}</small><b>${esc(r.head)}</b><span>${esc(r.body)}</span></div>`).join('');
       return { key: 'rundown', title: Lines.segmentTitle('rundown', voice(L)), html, dur: 16000, line: list[0].line || list[0].body };
     },
   };
@@ -3566,7 +3578,7 @@
     if (ALL_GAMES.has(k)) continue; const f = SEGMENTS[k];
     SEGMENTS[k] = function (L, ...a) {
       if (bowlOn() || !playoffPairs(L)) return f.call(SEGMENTS, L, ...a); // (in bowl season everybody plays)
-      const all = L.matchups, only = all.filter((m) => isPlayoffM(L, m)); if (!only.length) return f.call(SEGMENTS, L, ...a);
+      const all = L.matchups, only = all.filter((m) => isPlayoffM(L, m)); if (!only.length || (a[0] && a[0].home != null && isConsolation(L, a[0]))) /* (asked for one of the others: it needs its own lineups) */ return f.call(SEGMENTS, L, ...a);
       // (and only the playoff teams' lineups: player spotlights, team focus, projections, bench watch)
       const lu = L.lineups, keep = poTeams(L), lu2 = keep ? new Map([...lu].filter(([id]) => keep.has(String(id)))) : lu;
       L.matchups = only; L.lineups = lu2; try { return f.call(SEGMENTS, L, ...a); } finally { L.matchups = all; L.lineups = lu; }
@@ -3603,6 +3615,14 @@
     WPChart.draw(x, { x: 0, y: 0, w: W, h: H }, vals, h.color, a.color, { dark: isDark(), lineWidth: (o && o.lineWidth) || 3.5, font: (o && o.font) || 15, progress: o && o.progress });
   }
 
+  // The favorite isn't always the one ahead: say which is which
+  function aheadLine(m, fav, dog, pro) {
+    const gap = gapOf(m.hs, m.as).toFixed(1), p = pctText(Math.max(m.wp, 100 - m.wp)), up = Number(gap) > 0 && (m.wp >= 50) === (m.hs > m.as), even = Number(gap) === 0;
+    if (m.done) return pro ? `${fav.name} won it against ${dog.name} by ${gap}.` : `${fav.name} beat ${dog.name} by ${gap}!`;
+    if (even) return pro ? `All square between ${fav.name} and ${dog.name}. The model leans to ${fav.name}, ${p}.` : `Tied up! ${fav.name} have the better odds against ${dog.name}, ${p}.`;
+    return up ? (pro ? `${fav.name} lead ${dog.name} by ${gap} and are ${p} to win.` : `${fav.name} are up ${gap} on ${dog.name}! ${p} and feeling good.`)
+      : pro ? `${fav.name} trail ${dog.name} by ${gap}, but with more left to play they\u2019re still ${p} to win.` : `${fav.name} are down ${gap} to ${dog.name}, but the odds still like them: ${p}!`;
+  }
   // All-time head-to-head from the record book's game list (past seasons + this one).
   function h2h(L, a, b) {
     const book = window.DeskRecords && DeskRecords.book(L); if (!book) return '';
@@ -3637,14 +3657,14 @@
       if (!byWeek.has(r.week)) byWeek.set(r.week, []); byWeek.get(r.week).push(r);
       const k = r.week + '|' + r.matchup_id; if (!pairs.has(k)) pairs.set(k, []); pairs.get(k).push(r);
     }
-    const S2 = new Map(Object.keys(L.teams).map((id) => [id, { id, w: 0, l: 0, apw: 0, apl: 0, pa: 0, scores: [] }]));
+    const S2 = new Map(Object.keys(L.teams).map((id) => [id, { id, w: 0, l: 0, t: 0, apw: 0, apl: 0, pa: 0, scores: [] }]));
     for (const g of pairs.values()) { if (g.length !== 2) continue; const [a, b] = g; const A = S2.get(a.team_id), B = S2.get(b.team_id); if (!A || !B) continue;
-      const sa = Number(a.actual_score), sb2 = Number(b.actual_score); A.pa += sb2; B.pa += sa; if (sa > sb2) { A.w++; B.l++; } else if (sb2 > sa) { B.w++; A.l++; } }
-    for (const rows of byWeek.values()) for (const r of rows) { const X = S2.get(r.team_id); if (!X) continue; const s3 = Number(r.actual_score); X.scores.push(s3); for (const o of rows) if (o !== r) { if (s3 > Number(o.actual_score)) X.apw++; else if (s3 < Number(o.actual_score)) X.apl++; } }
+      const sa = Number(a.actual_score), sb2 = Number(b.actual_score); A.pa += sb2; B.pa += sa; if (a.week > L.regEnd) continue; /* (records are the regular season's, everywhere) */ if (sa > sb2) { A.w++; B.l++; } else if (sb2 > sa) { B.w++; A.l++; } else { A.t++; B.t++; } }
+    for (const rows of byWeek.values()) for (const r of rows) { const X = S2.get(r.team_id); if (!X) continue; const s3 = Number(r.actual_score); X.scores.push(s3); if (r.week <= L.regEnd) for (const o of rows) if (o !== r) { if (s3 > Number(o.actual_score)) X.apw++; else if (s3 < Number(o.actual_score)) X.apl++; } }
     const list = [...S2.values()].filter((x) => x.scores.length >= 3);
     if (list.length < 3) return null;
     for (const x of list) {
-      const n = x.scores.length, games = x.w + x.l; x.avg = x.scores.reduce((a2, b2) => a2 + b2, 0) / n;
+      const n = x.scores.length, games = x.w + x.l + x.t; x.avg = x.scores.reduce((a2, b2) => a2 + b2, 0) / n;
       x.sd = Math.sqrt(x.scores.reduce((a2, v) => a2 + (v - x.avg) ** 2, 0) / n); x.min = Math.min(...x.scores); x.max = Math.max(...x.scores);
       x.luck = x.w - games * (x.apw / Math.max(1, x.apw + x.apl));
     }
@@ -5451,7 +5471,7 @@
         // (which way it's moving: the leader's win % now vs 15 minutes ago)
         const p15 = !m.done && m.series.length > 2 ? atT(m, Date.now() - 15 * 60000) : null, mv = p15 ? Math.round((m.wp >= 50 ? m.wp - p15.wp : p15.wp - m.wp)) : 0;
         const arrow = Math.abs(mv) >= 5 ? `<span class="tk-mv ${mv > 0 ? 'up' : 'dn'}">${mv > 0 ? '▲' : '▼'}${Math.abs(mv)}</span>` : '';
-        put('m' + L.id + '|' + m.id, `<span class="tk${isConsolation(L, m) ? ' cons' : ''}"><span class="lg">${esc(shortName(L).toUpperCase())}${isConsolation(L, m) ? ' · CONS' : ''}</span>${side(h, m.hs, m.hs >= m.as)}–${side(a, m.as, m.as > m.hs, true)}${m.done ? '<span class="pct">FINAL</span>' : `${halfway(L, m) ? '<span class="pct">HALFWAY</span>' : ''}<span class="pct" style="color:${esc(lead.color)}">${esc(lead.name)} ${pctText(Math.max(m.wp, 100 - m.wp))}</span>${arrow}`}</span>`);
+        put('m' + L.id + '|' + m.id, `<span class="tk${isConsolation(L, m) ? ' cons' : ''}"><span class="lg">${esc(shortName(L).toUpperCase())}${isConsolation(L, m) ? (consName(L, m) === 'Consolation' ? ' · CONS' : ' · 3RD PLACE') : ''}</span>${side(h, m.hs, m.hs >= m.as)}–${side(a, m.as, m.as > m.hs, true)}${m.done ? '<span class="pct">FINAL</span>' : `${halfway(L, m) ? '<span class="pct">HALFWAY</span>' : ''}<span class="pct" style="color:${esc(lead.color)}">${esc(lead.name)} ${pctText(Math.max(m.wp, 100 - m.wp))}</span>${arrow}`}</span>`);
       }
     }
     // the latest headlines, each with what kind of play it was and, while it's fresh, how long ago

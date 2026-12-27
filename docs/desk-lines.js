@@ -38,7 +38,7 @@
     pro: {
       hype: ['What a turn.', 'The momentum is real.', 'Stay with us.', 'This race just changed.', 'You can feel it.', 'That changes everything.', 'Buckle up.', 'Statement made.', 'Somebody had to step up.', 'And the building shakes.', 'Clutch.', 'That’s a season-defining sequence.', 'Remember this one.', 'Next possession matters.', 'This league never sleeps.', 'Not done yet.', 'Electric.', 'That’s winning football.', 'Pressure applied.', 'Tell your friends.'],
       calm: ['We’ll keep watching.', 'More as it develops.', 'Noted.', 'Long way to go.', 'Something to monitor.', 'Stay tuned.', 'We’ll circle back.', 'The board keeps moving.', 'Plenty of football left.', 'Watch this space.', 'That’s the latest.', 'Back to you.', 'Keep an eye on it.', 'Patience required.', 'The numbers don’t lie.'],
-      bad: ['Tough break.', 'Time to regroup.', 'They’ll need a response.', 'That hurts.', 'Not how you draw it up.', 'Clock is ticking.', 'Adversity check.', 'A long afternoon now.', 'Pressure mounts.', 'Next man up.', 'That one will linger.', 'Can they answer?'],
+      bad: ['Tough break.', 'Time to regroup.', 'They’ll need a response.', 'That hurts.', 'Not how you draw it up.', 'Adversity check.', 'They felt that one.', 'That leaves a mark.', 'Pressure mounts.', 'Next man up.', 'That one will linger.', 'Can they answer?'],
       final: ['On to next week.', 'Well played.', 'What a battle.', 'Write it in ink.', 'Standings will reflect it.', 'Congrats to the winners.', 'That’s how it’s done.', 'A deserved result.', 'History made, one week at a time.', 'Next.', 'Film session tomorrow.', 'Respect to both sides.'],
     },
     casual: {

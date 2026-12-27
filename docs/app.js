@@ -699,7 +699,7 @@ async function getPlayoffTiers(leagueId, year, week, byMatchup) {
   const C = championshipTierCache, pairs = [];
   for (const [id, rs] of Object.entries(byMatchup)) { const h = rs.find((r) => r.is_home), a = rs.find((r) => !r.is_home); if (h && a) pairs.push({ id, a: h.team_id, b: a.team_id }); }
   const real = window.StandingsCore && C.regEnd && C.spots ? StandingsCore.playoffWeekLabels(C.rows, { regEnd: C.regEnd, spots: C.spots, week, pairs }) : null;
-  if (real) return { order: real.order, tierByMatchup: real.labels, champ: real.champ, byes: real.byes, playoff: true };
+  if (real) return { order: real.order, tierByMatchup: real.labels, champ: real.champ, champFirst: C.regEnd + Math.ceil(Math.log2(C.spots)), byes: real.byes, playoff: true };
   if (!debugChampionshipWeek) return null;
   const t = computePlayoffTiers(byMatchup, C.rows.filter((r) => !C.regEnd || r.week <= C.regEnd)); // (the preview: a guess from records)
   return Object.assign(t, { champ: t.order[0] || null, byes: [], playoff: false });
@@ -767,7 +767,25 @@ function renderHypeCountdownBig(msRemaining) {
 // in-banner beams, AND the site-wide spotlights (set on <html> so both
 // pick them up through normal CSS custom-property inheritance, rather
 // than needing two separate JS writes).
-function updateChampionshipStage(active, byMatchup, championshipTeams) {
+// (the banner is black in both themes: a dark team color is lifted until its name reads on it)
+function onBlack(hex) {
+  try { const { r, g, b } = hexToRgb(hex), { h, s, l } = rgbToHsl(r, g, b); if (l >= 0.62) return hex; const c = hslToRgb(h, s, 0.68); return rgbToHex(c.r, c.g, c.b); } catch { return hex; }
+}
+// which week of the final this is: "Week 17", or for a final over two weeks "Week 16 \u00b7 1 of 2"
+function championshipWeekText(week, tierInfo) {
+  const first = tierInfo && tierInfo.champFirst;
+  return first && first < 17 && week >= first ? `Week ${week} \u00b7 ${week - first + 1} of ${17 - first + 1}` : `Week ${week || 17}`;
+}
+// Has any score in the league moved in the last half hour? (Between a week's games the banner says where the final stands, not LIVE.)
+function scoredLately(byMatchup, now = Date.now()) {
+  const from = now - 30 * 60000;
+  return Object.values(byMatchup).some((rows) => [true, false].some((home) => {
+    let before = null, last = null, first = null;
+    for (const r of rows) { if (r.is_home !== home) continue; const t = new Date(r.ts).getTime(); if (t < from) { if (!before || t > before.t) before = { t, s: +r.actual_score || 0 }; } else { if (!first || t < first.t) first = { t, s: +r.actual_score || 0 }; if (!last || t > last.t) last = { t, s: +r.actual_score || 0 }; } }
+    const base = before || first; return !!last && !!base && Math.abs(last.s - base.s) > 0.001;
+  }));
+}
+function updateChampionshipStage(active, byMatchup, championshipTeams, weekText) {
   document.documentElement.setAttribute('data-championship-active', active ? 'true' : 'false');
   if (!active) {
     document.documentElement.style.removeProperty('--champ-color-a');
@@ -776,10 +794,13 @@ function updateChampionshipStage(active, byMatchup, championshipTeams) {
   if (!championshipStageEl) return;
   championshipStageEl.hidden = !active;
   if (!active) return;
+  const eyebrow = championshipStageEl.querySelector('.hype-eyebrow'); if (eyebrow && weekText) eyebrow.textContent = weekText;
 
   if (championshipTeams) {
     document.documentElement.style.setProperty('--champ-color-a', championshipTeams.home.color);
     document.documentElement.style.setProperty('--champ-color-b', championshipTeams.away.color);
+    championshipStageEl.style.setProperty('--champ-name-a', onBlack(championshipTeams.home.color));
+    championshipStageEl.style.setProperty('--champ-name-b', onBlack(championshipTeams.away.color));
   } else {
     document.documentElement.style.removeProperty('--champ-color-a');
     document.documentElement.style.removeProperty('--champ-color-b');
@@ -790,6 +811,7 @@ function updateChampionshipStage(active, byMatchup, championshipTeams) {
   const champRows = championshipTeams ? byMatchup[championshipTeams.matchupId] : null;
   const hasStarted = Object.values(byMatchup).some((rows) => rows.some((r) => Number(r.actual_score) > 0));
   championshipStageEl.setAttribute('data-mode', hasStarted ? 'live' : 'pregame');
+  championshipStageEl.toggleAttribute('data-on-air', hasStarted && scoredLately(byMatchup));
 
   const hypeCountdownEl = document.getElementById('hypeCountdown');
   const hypeCountdownFallbackEl = document.getElementById('hypeCountdownFallback');
@@ -805,8 +827,7 @@ function updateChampionshipStage(active, byMatchup, championshipTeams) {
     // own small piece of "more representation," so the matchup it's
     // hyping is never just a generic title once it's actually underway.
     if (champRows) {
-      const homeRow = champRows.find((r) => r.is_home);
-      const awayRow = champRows.find((r) => !r.is_home);
+      const homeRow = latestRow(champRows, true), awayRow = latestRow(champRows, false); // (the newest of the week's many snapshots)
       if (homeScoreEl) { homeScoreEl.hidden = !homeRow; if (homeRow) homeScoreEl.textContent = Number(homeRow.actual_score || 0).toFixed(1); }
       if (awayScoreEl) { awayScoreEl.hidden = !awayRow; if (awayRow) awayScoreEl.textContent = Number(awayRow.actual_score || 0).toFixed(1); }
     }
@@ -6711,7 +6732,7 @@ async function loadMatchupsInner({ preserveCharts = false, skel = false } = {}) 
   // function (right after fetchMatchupData) -- see the comment there --
   // since the leader bar needed them too and that runs long before this
   // point. Just reused here for the hero banner.
-  updateChampionshipStage(championshipWeekActive, byMatchup, championshipTeams);
+  updateChampionshipStage(championshipWeekActive, byMatchup, championshipTeams, championshipWeekText(week, tierInfo));
 
   // Unlike tierInfo above, this recomputes on EVERY call (including a
   // routine 30s refresh), not just a full rebuild -- the whole point is

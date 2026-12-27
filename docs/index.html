@@ -17,7 +17,7 @@
 <!-- Inline SVG data URI rather than a hosted image file -- keeps the
      favicon self-contained in this one file, matching how the rest of
      the site avoids separate asset files. -->
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>%F0%9F%8F%88</text></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><g transform='rotate(-35 50 50)'><ellipse cx='50' cy='50' rx='46' ry='28' fill='%239a4a1f'/><path d='M32 50H68M40 42V58M50 42V58M60 42V58' stroke='%23fff' stroke-width='5' stroke-linecap='round'/></g></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,700;1,800&family=Doppio+One&family=Inter:wght@400;500;600;700&family=Creepster&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Cinzel+Decorative:wght@700&display=swap" rel="stylesheet">
@@ -1113,7 +1113,7 @@
     font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase;
     color: #f4c430; font-weight: 700; margin-bottom: 6px; opacity: 0.9;
   }
-  .championship-stage[data-mode="live"] .hype-eyebrow::after { content: ' \2014 LIVE'; color: #ff6a5a; }
+  .championship-stage[data-on-air] .hype-eyebrow::after { content: ' \2014 LIVE'; color: #ff6a5a; }
   .championship-stage .hype-title {
     font-family: var(--font-display); font-weight: 400; font-size: 24px;
     letter-spacing: 0.01em; margin: 0 0 12px; color: #fff;
@@ -1135,12 +1135,20 @@
     font-family: var(--font-display); font-size: 13px; font-weight: 400; color: #fff;
     text-align: center; max-width: 100px; line-height: 1.2;
   }
-  .championship-stage .hype-team-home .hype-team-name { color: var(--champ-color-a, #f4c430); }
-  .championship-stage .hype-team-away .hype-team-name { color: var(--champ-color-b, #e0574a); }
+  .championship-stage .hype-team-home .hype-team-name { color: var(--champ-name-a, #f4c430); }
+  .championship-stage .hype-team-away .hype-team-name { color: var(--champ-name-b, #e0574a); }
   .championship-stage .hype-team-score {
     font-variant-numeric: tabular-nums; font-weight: 800; font-size: 15px; color: #fff; margin-top: 2px;
   }
   .championship-stage .hype-center { display: flex; flex-direction: column; align-items: center; min-width: 170px; }
+  /* On a phone the two teams share the row and what's between them goes underneath: nobody's name is cut off. */
+  @media (max-width: 600px) {
+    .championship-stage .hype-matchup { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 16px; align-items: start; }
+    .championship-stage .hype-team-home { order: 1; } .championship-stage .hype-team-away { order: 2; }
+    .championship-stage .hype-center { order: 3; grid-column: 1 / -1; min-width: 0; }
+    .championship-stage .hype-team { min-width: 0; } .championship-stage .hype-team-name { max-width: 100%; font-size: 15px; overflow-wrap: break-word; }
+    .championship-stage .hype-team-score { font-size: 20px; }
+  }
 
   /* Big countdown -- the new centerpiece, replacing the old one-line
      "Kickoff in 2d 14h 37m" text. Segmented into labeled blocks the way a
@@ -1975,6 +1983,6 @@
 <script src="week-cinema.js?v=1"></script>
 <script src="upset-watch.js?v=1"></script>
 <script src="standings-core.js?v=1"></script>
-<script src="app.js?v=80"></script>
+<script src="app.js?v=81"></script>
 </body>
 </html>
