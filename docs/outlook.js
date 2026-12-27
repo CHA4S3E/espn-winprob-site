@@ -282,7 +282,8 @@ function prIsTooCloseToBlack(hex) {
   } catch { return false; }
 }
 function themedColor(hex) {
-  if (pageTheme !== 'dark' || !prIsTooCloseToBlack(hex)) return hex;
+  if (pageTheme !== 'dark') return onLight(hex);
+  if (!prIsTooCloseToBlack(hex)) return hex;
   try {
     const { r, g, b } = prHexToRgb(hex);
     const { h, s } = prRgbToHsl(r, g, b);
@@ -458,7 +459,7 @@ async function loadLeagueData(leagueId) {
   teamInfo = {};
   for (const t of teams) {
     const s = t.team_settings || {};
-    teamInfo[t.id] = { name: s.display_name || t.espn_team_name, color: themedColor(s.color || '#888888'), emoji: s.emoji || '', logoUrl: s.logo_url || '' };
+    teamInfo[t.id] = { name: safeName(s.display_name || t.espn_team_name), color: themedColor(s.color || '#888888'), emoji: s.emoji || '', logoUrl: s.logo_url || '' };
   }
 
   // Everything below is scoped to the NEWEST season in the data -- the
@@ -926,7 +927,7 @@ function render(animate) {
 function countUp() {
   boardEl.querySelectorAll('.cell span[data-v]').forEach((el) => {
     const to = Number(el.dataset.v), t0 = performance.now();
-    const step = (t) => { const k = Math.min(1, (t - t0) / 450), e = 1 - Math.pow(1 - k, 3); el.textContent = pct(to * e); if (k < 1) requestAnimationFrame(step); else el.textContent = pct(to); };
+    const step = (t) => { const k = Math.max(0, Math.min(1, (t - t0) / 450)), e = 1 - Math.pow(1 - k, 3); el.textContent = pct(to * e); if (k < 1) requestAnimationFrame(step); else el.textContent = pct(to); };
     requestAnimationFrame(step);
   });
   renderTools();

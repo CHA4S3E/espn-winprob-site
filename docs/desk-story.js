@@ -102,7 +102,7 @@
       open && low.v <= 20 && wpFav >= 50 && { kind: 'rally', v: (20 + (wpFav - low.v) * 0.35) * ripe, side: fav, h: `From ${pc(low.v)} to ${pc(wpFav)}` },
       open && close >= 0.6 && { kind: 'tight', v: (12 + close * 24 * (n <= 6 ? 1.3 : 1)) * ripe, side: fav, h: gap < 0.005 ? 'Dead level' : gap <= 8 ? `Only ${gapTxt(gap)} points in it` : 'Still anyone’s game' },
     ].filter(Boolean).sort((a, b) => b.v - a.v);
-    const top = parts[0] || (open && fav !== lead && gap > 0 ? { kind: 'chase', v: 10 + close * 16, side: fav, h: `Down ${gapTxt(gap)}, but favored` } : open ? { kind: 'lead', v: 6 + close * 14, side: lead, h: `${N(lead)} lead by ${gapTxt(gap)}` } : { kind: 'lock', v: 3, side: fav, h: `${N(fav)} in control` });
+    const top = parts[0] || (open && fav !== lead && gap > 0 ? { kind: 'chase', v: 10 + close * 16, side: fav, h: `Down ${gapTxt(gap)}, but favored` } : open ? { kind: 'lead', v: 6 + close * 14, side: lead, h: gap < 0.005 ? 'Dead level' : `${N(lead)} lead by ${gapTxt(gap)}` } : { kind: 'lock', v: 3, side: fav, h: `${N(fav)} in control` });
     return Object.assign(base, { kind: top.kind, side: top.side, headline: top.h, low, n, delta: d, played, sub: `${N(fav)} ${pc(wpFav)} to win · ${N(m.home)} ${lh.length} left, ${N(m.away)} ${la.length} left`,
       score: (top.v + parts.slice(1).reduce((t, p) => t + p.v * 0.3, 0)) * weight });
   }

@@ -1,6 +1,7 @@
 const { url, anonKey } = window.SUPABASE_CONFIG;
 const sb = window.supabase.createClient(url, anonKey);
 
+const escName = (n) => String(n == null ? '' : n).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const leagueSelect = document.getElementById('leagueSelect');
 const teamList = document.getElementById('teamList');
 const savedNote = document.getElementById('savedNote');
@@ -92,8 +93,8 @@ async function loadTeams() {
           <button type="button" class="logo-remove-btn" title="Remove logo" style="display:${logoUrl ? 'inline-block' : 'none'}">&times;</button>
           <input type="file" accept="image/*" class="logo-file-input" hidden />
         </div>
-        <input type="text" value="${name}" class="name-input" />
-        <span class="espn-name">ESPN: ${t.espn_team_name}</span>
+        <input type="text" value="${escName(name)}" class="name-input" />
+        <span class="espn-name">ESPN: ${escName(t.espn_team_name)}</span>
       </div>
     `;
   }).join('');
@@ -286,7 +287,7 @@ async function loadSeasonResultsForYear() {
   listEl.innerHTML = participants.map((t) => `
     <div class="final-standing-row" data-team-id="${t.id}" data-source="${t.source}">
       <input type="number" min="1" max="${participants.length}" value="${placeByTeamId[t.id] != null ? placeByTeamId[t.id] : ''}" placeholder="--">
-      <span class="team-label">${t.name}</span>
+      <span class="team-label">${escName(t.name)}</span>
       <span class="team-source-tag">${t.source === 'legacy' ? 'historical' : 'active'}</span>
     </div>
   `).join('') || '<div class="sub">No teams found for this year.</div>';
@@ -439,7 +440,7 @@ async function loadLegacyTeams() {
         <button type="button" class="logo-remove-btn" title="Remove logo" style="display:${t.logo_url ? 'inline-block' : 'none'}">&times;</button>
         <input type="file" accept="image/*" class="legacy-logo-file-input" hidden />
       </div>
-      <input type="text" value="${t.name}" class="legacy-name-input" />
+      <input type="text" value="${escName(t.name)}" class="legacy-name-input" />
       <button type="button" class="legacy-remove-btn">Remove team</button>
     </div>
   `).join('');
@@ -534,10 +535,10 @@ async function loadLegacyMatchupForm() {
     sb.from('legacy_teams').select('id, name').eq('league_id', leagueId).order('name'),
   ]);
   const liveOptions = (liveTeams || [])
-    .map((t) => `<option value="live:${t.id}">${(t.team_settings && t.team_settings.display_name) || t.espn_team_name}</option>`)
+    .map((t) => `<option value="live:${t.id}">${escName((t.team_settings && t.team_settings.display_name) || t.espn_team_name)}</option>`)
     .join('');
   const legacyOptions = (legacyTeams || [])
-    .map((t) => `<option value="legacy:${t.id}">${t.name}</option>`)
+    .map((t) => `<option value="legacy:${t.id}">${escName(t.name)}</option>`)
     .join('');
   const combined = `
     <optgroup label="Active teams">${liveOptions}</optgroup>
@@ -615,7 +616,7 @@ async function loadLegacyMatchupList() {
     <div class="legacy-matchup-week-group">${label}</div>
     ${rows.map((m) => `
       <div class="legacy-matchup-row" data-matchup-id="${m.id}">
-        <span>${nameById[m.homeId] || '?'} ${m.home_score} &ndash; ${m.away_score} ${nameById[m.awayId] || '?'}</span>
+        <span>${escName(nameById[m.homeId] || '?')} ${m.home_score} &ndash; ${m.away_score} ${escName(nameById[m.awayId] || '?')}</span>
         <button type="button" class="legacy-remove-btn legacy-remove-matchup-btn">Remove</button>
       </div>
     `).join('')}

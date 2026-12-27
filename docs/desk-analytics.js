@@ -30,8 +30,9 @@
   }
 
   // ---------------------------------------------------------------- time windows (US Eastern)
+  const etF = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', hour12: false }); // (one for all: every saved score is looked up with it)
   const etParts = (ms) => {
-    const f = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', hour12: false });
+    const f = etF;
     const parts = Object.fromEntries(f.formatToParts(new Date(ms)).map((p) => [p.type, p.value]));
     return { day: parts.weekday, hour: Number(parts.hour) % 24 };
   };

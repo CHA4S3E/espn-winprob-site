@@ -477,7 +477,7 @@
     ms = ms * (reduceMotion() ? 0.5 : 1);
     return new Promise((res, rej) => {
       const t0 = performance.now();
-      (function f(now) { if (id !== runId) return rej('skip'); const t = Math.min(1, (now - t0) / ms); fn(t); t < 1 ? requestAnimationFrame(f) : res(); })(t0);
+      (function f(now) { if (id !== runId) return rej('skip'); const t = Math.max(0, Math.min(1, (now - t0) / ms)); fn(t); t < 1 ? requestAnimationFrame(f) : res(); })(t0);
     });
   }
   function vwUnits() { const sc = Number($('bkScaler').dataset.scale) || 1; return Math.min(geo.stageW, ($('bkScaler').clientWidth || geo.stageW) / sc); }

@@ -173,6 +173,13 @@
       ['ANOTHER ONE FOR {T}', '{T} win by {M}. Somebody update the fridge chart.'],
       ['{T} DID THE THING', '{T} did the thing! {S}–{OS} over {O}.'],
     ] },
+    final_tie: { mood: 'final', pro: [
+      ['IT ENDS IN A TIE', '{T} and {O} finish level at {S}.'],
+      ['ALL SQUARE: {S} APIECE', 'Nothing between {T} and {O}: {S} apiece.'],
+    ], casual: [
+      ['A TIE!', '{T} and {O} both finished with {S}. What are the odds?'],
+      ['NOBODY WINS, NOBODY LOSES', '{T} and {O} tied at {S}. Hug it out!'],
+    ] },
     final_close: { mood: 'final', pro: [
       ['THRILLER: {T} BY {M}', '{T} survive {O} by just {M} points, {S}–{OS}.'],
       ['{T} ESCAPE', '{T} escape with a {M}-point win over {O}.'],

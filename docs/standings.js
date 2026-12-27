@@ -330,7 +330,7 @@ async function loadLeagueData(leagueId, { quiet = false } = {}) {
   for (const t of teams) {
     const settings = t.team_settings || {};
     teamInfo[t.id] = {
-      name: settings.display_name || t.espn_team_name,
+      name: safeName(settings.display_name || t.espn_team_name),
       color: themedColor(settings.color || '#888888'),
       emoji: settings.emoji || '',
       logoUrl: settings.logo_url || '',
@@ -426,7 +426,8 @@ function stIsTooCloseToBlack(hex) {
   }
 }
 function themedColor(hex) {
-  if (standingsTheme !== 'dark' || !stIsTooCloseToBlack(hex)) return hex;
+  if (standingsTheme !== 'dark') return onLight(hex);
+  if (!stIsTooCloseToBlack(hex)) return hex;
   try {
     const { r, g, b } = stHexToRgb(hex);
     const { h, s } = stRgbToHsl(r, g, b);

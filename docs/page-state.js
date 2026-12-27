@@ -9,8 +9,24 @@
 //   PageState.set({ league, year, week })     update the address bar in place
 //       (no reload, no history entry). null/undefined removes a param.
 //   PageState.pick(selectEl, value)           select value if it's an option
+//   safeName(name)     a team name that's safe to put in a page: no tags or quotes that could break out of one
+//   onColor(color)     black or white, whichever can be read on that color
+//   onLight(color)     a team color that can be read on the light theme (white and pale yellow are darkened)
 (function () {
   'use strict';
+  window.safeName = function (n) { return String(n == null ? '' : n).replace(/</g, '\u2039').replace(/>/g, '\u203a').replace(/"/g, '\u201d') || 'Team'; };
+  function rgb(hex) { var m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || ''); return m ? m.slice(1).map(function (x) { return parseInt(x, 16); }) : null; }
+  function lum(q) { var l = q.map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]; }
+  window.onColor = function (hex) { var c = rgb(hex); return c && lum(c) < 0.18 ? '#fff' : '#0b0d11'; };
+  window.onLight = function (hex) {
+    var c = rgb(hex); if (!c) return hex;
+    if (lum(c) <= 0.74) return hex;
+    while (lum(c) > 0.32) c = c.map(function (v) { return v * 0.95; });
+    return '#' + c.map(function (v) { return ('0' + Math.round(v).toString(16)).slice(-2); }).join('');
+  };
+  // (a team's logo that won't load: nothing there, instead of a broken picture)
+  document.addEventListener('error', function (e) { var el = e.target; if (el && el.tagName === 'IMG') el.style.visibility = 'hidden'; }, true);
+  document.addEventListener('load', function (e) { var el = e.target; if (el && el.tagName === 'IMG' && el.style.visibility === 'hidden') el.style.visibility = ''; }, true);
   var KEY = 'winProbLeague';
   var slugById = {};
 
