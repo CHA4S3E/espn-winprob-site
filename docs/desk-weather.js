@@ -19,8 +19,9 @@
     dover: { town: 'Dover, NH', at: [43.20, -70.87], st: ['KPSM', 'KLWM', 'KCON', 'KMHT'] },
     statecollege: { town: 'State College, PA', at: [40.79, -77.86], st: ['KUNV', 'KAOO', 'KIPT'] },
   };
-  const HOME = { branford: ['Bababooey', 'Just End The Season', 'Lady and the Champs', 'The All-Star Aces', 'Branford Crabs', 'Gary and the Conquerors', "Jamie's Finest Team", 'The Oscar Dynasty', 'Joe Buck Yourself', 'Raiderz', 'Stony Creek Gunners', 'The Howling Hurricanes', 'Branford Blast', "Eff's Ball Saxs", "Megatron's Army", "Sasa's Stormtroopers"],
-    smithfield: ["Jason's Scary Team"], boston: ["Brittany's Ball Stealers"], dover: ['Little Jommy and the Jackasses', "Tina's Touchdown"], springfield: ["Abby's Aqua Army"], statecollege: ["Chase's Crusaders"] };
+  const HOME = { branford: ['Bababooey', 'Just End The Season', 'Lady and the Champs', 'The All-Star Aces', 'Branford Crabs', 'Gary and the Conquerors', "Jamie's Finest Team", 'The Oscar Dynasty', 'Joe Buck Yourself', 'Raiderz', 'Stony Creek Gunners', 'The Howling Hurricanes', 'The Blizzard Blitzkriegs', "Erika's Valkyrie Vanguard", 'The Hotchkiss Hoplites', 'The Team', 'Branford Blast', "Eff's Ball Saxs", "Megatron's Army", "Sasa's Stormtroopers"],
+    smithfield: ["Jason's Scary Team"], boston: ["Brittany's Ball Stealers"], dover: ['Little Jommy and the Jackasses', "Tina's Touchdown"], springfield: ["Abby's Aqua Army"], statecollege: ["Chase's Crusaders"], wilmington: ['Kenny GollaGoats'], bangor: ["Erika's Elite Enforcers"] };
+  const PAST = { wilmington: [34.23, -77.94], bangor: [44.80, -68.77] }; // (teams no longer in the league: only a sunrise and a sunset, no weather to go and get)
   const norm = (n) => String(n || '').replace(/[\u2018\u2019]/g, "'").trim().toLowerCase(), where = new Map(); for (const k in HOME) for (const n of HOME[k]) where.set(norm(n), k);
   const FRESH = 2.6 * 3600000, KEY = 'deskWx1', clamp = (x) => Math.max(0, Math.min(1, x)), num = (q) => (q && typeof q.value === 'number' ? q.value : null);
   const SKYC = { CLR: 0, SKC: 0, NCD: 0, NSC: 0, FEW: 0.2, SCT: 0.42, BKN: 0.75, OVC: 1, VV: 1 };
@@ -66,11 +67,11 @@
   }
   const TRY = { snow: { kind: 'snow', hard: 0.8, cloud: 1, ground: 0.95, temp: 27, wind: 12 }, flurries: { kind: 'snow', hard: 0.3, cloud: 0.85, ground: 0.4, temp: 31, wind: 6 }, rain: { kind: 'rain', hard: 0.6, cloud: 1, temp: 48, wind: 9 }, storm: { kind: 'rain', hard: 1, cloud: 1, temp: 61, wind: 28 }, fog: { fog: 0.85, cloud: 0.9, temp: 44, wind: 2 }, cloudy: { cloud: 1, temp: 41, wind: 8 }, clear: { cloud: 0, temp: 52, wind: 4 } };
   function of(name) {
-    const k = where.get(norm(name)); if (!k) return null; const q = TRY[new URLSearchParams(location.search).get('wx')]; if (q) return done(k, Object.assign({ t: Date.now(), sky: true, cloud: 0, fog: 0, kind: null, hard: 0, from: 270 }, q));
+    const k = where.get(norm(name)); if (!k || !TOWNS[k]) return null; const q = TRY[new URLSearchParams(location.search).get('wx')]; if (q) return done(k, Object.assign({ t: Date.now(), sky: true, cloud: 0, fog: 0, kind: null, hard: 0, from: 270 }, q));
     const w = now[k]; return w && Date.now() - w.t < FRESH + 3600000 ? w : null;
   }
   function start() { if (timer) return; try { now = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { now = {}; } load(); timer = setInterval(() => { if (!document.hidden) load(); }, 15 * 60000); }
   // where a team's town is, for its own sunrise and sunset
-  const at = (name) => { const k = where.get(norm(name)); return k ? TOWNS[k].at : undefined; };
+  const at = (name) => { const k = where.get(norm(name)); return k ? (TOWNS[k] ? TOWNS[k].at : PAST[k]) : undefined; };
   window.DeskWeather = { of, at, town: (name) => where.get(norm(name)) || null, start, load, _read: read, _code: fromCode, _all: () => now, TRY };
 })();

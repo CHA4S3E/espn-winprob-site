@@ -44,7 +44,7 @@
   // (the town's own weather on top of the land's)
   const TOWN = { smithfield: 2, boston: 0, dover: 7, springfield: 5, statecollege: 8 }, known = new Map();
   const hash = (s) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 2147483647; return h; };
-  function of(name) { const n = String(name || ''); if (known.has(n)) return known.get(n); const k = Object.keys(L).find((q) => new RegExp(q, 'i').test(n)), o = Object.assign({ id: k || 'plain:' + n, seed: hash(k || n) }, D, L[k]), t = window.DeskWeather && DeskWeather.town ? DeskWeather.town(n) : null; o.cold += TOWN[t] || 0; known.set(n, o); return o; }
+  function of(name) { const n = String(name || ''); if (known.has(n)) return known.get(n); const k = Object.keys(L).find((q) => new RegExp(q, 'i').test(n)) || (/blizzard/i.test(n) ? 'hurricane' : undefined), o = Object.assign({ id: k || 'plain:' + n, seed: hash(k || n) }, D, L[k]), t = window.DeskWeather && DeskWeather.town ? DeskWeather.town(n) : null; o.cold += TOWN[t] || 0; known.set(n, o); return o; }
   const day = (land, d) => clamp(d < 182 ? d - land.cold : d + land.cold, 1, 366);
 
   function make(THREE, X) {

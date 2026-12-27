@@ -840,6 +840,9 @@ html[data-daypart="day"]:not([data-set]) #tintFx { mix-blend-mode: multiply; } h
 .td-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; } .td-c { display: grid; gap: 8px; padding: 18px; border-radius: 14px; background: var(--panel-2); border-top: 5px solid var(--c); animation: coUp .5s calc(var(--k) * .15s) ease-out both; }
 .td-c small { font: 800 17px var(--font-body); letter-spacing: .14em; color: var(--c); filter: brightness(1.15); } .td-t { display: flex; align-items: center; gap: 10px; } .td-t b { font: 800 26px/1.05 var(--font-head); } .td-c em { font: 600 18px var(--font-body); font-style: normal; color: var(--muted); }
 .fb-main { padding: 30px 34px; border-radius: 18px; background: var(--panel-2); border-left: 10px solid var(--c); margin-bottom: 16px; } .fb-main small { font: 800 18px var(--font-body); letter-spacing: .2em; color: var(--accent); } .fb-t { margin-top: 12px; font: 800 52px/1.1 var(--font-head); } .fb-t b { font-size: 1.15em; }
+.fb-who { display: flex; align-items: center; gap: 18px; margin-top: 16px; } .fb-who .ic { width: 104px; height: 104px; font-size: 84px; } .fb-who .ic img { width: 100%; height: 100%; object-fit: contain; } .fb-who i { font: 700 24px var(--font-body); font-style: normal; color: var(--muted); } .fb-who .yr { margin-left: auto; font: 800 64px/1 var(--font-head); color: var(--accent); }
+.fb-now { display: flex; align-items: center; gap: 12px; margin-top: 16px; font: 600 21px var(--font-body); color: var(--muted); } .fb-now .ic { width: 40px; height: 40px; } .fb-now b { color: var(--fg); font-weight: 800; }
+.tw-as { display: block; font: 600 17px var(--font-body); opacity: .8; }
 .fb-side { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } .fb-s { padding: 16px 20px; border-radius: 14px; background: var(--panel-2); } .fb-s small { font: 700 17px var(--font-body); color: var(--muted); letter-spacing: .1em; } .fb-s div { margin-top: 6px; font: 700 22px/1.25 var(--font-head); }
 .ar-row { display: grid; grid-template-columns: 1fr 470px; gap: 16px; align-items: center; padding: 10px 14px; border-radius: 12px; background: var(--panel-2); margin-bottom: 7px; }
 .ar-dots { display: flex; gap: 6px; justify-content: flex-end; } .ar-dots i { width: 22px; height: 22px; border-radius: 50%; border: 3px solid var(--c); opacity: .35; } .ar-dots i.w { background: var(--c); } .ar-dots i.t { background: linear-gradient(90deg, var(--c) 50%, transparent 50%); } .ar-dots i.in { opacity: 1; }
@@ -1745,23 +1748,24 @@ html[data-set="on"] body.house.ar :is(.hse-row, .hse-bar) { visibility: hidden; 
 <script src="desk-music.js?v=17"></script>
 <script src="desk-fx.js?v=11"></script>
 <script src="upset-watch.js?v=1"></script>
-<script src="desk-data.js?v=31"></script>
+<script src="desk-looks.js?v=1"></script>
+<script src="desk-data.js?v=32"></script>
 <script src="desk-records.js?v=3"></script>
 <script src="wp-chart.js?v=2"></script>
 <script src="desk-playoffs.js?v=3"></script>
 <script src="desk-bowl.js?v=5"></script>
-<script src="desk-sites.js?v=3"></script>
+<script src="desk-sites.js?v=4"></script>
 <script src="desk-story.js?v=5"></script>
 <script src="desk-day.js?v=1"></script>
-<script src="desk-weather.js?v=2"></script>
-<script src="desk-champ.js?v=2"></script>
-<script src="desk-set.js?v=22"></script>
+<script src="desk-weather.js?v=3"></script>
+<script src="desk-champ.js?v=3"></script>
+<script src="desk-set.js?v=23"></script>
 <script src="desk-analytics.js?v=6"></script>
-<script src="desk-stats.js?v=4"></script>
+<script src="desk-stats.js?v=5"></script>
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
-<script src="recap-video.js?v=10"></script>
-<script src="season-film.js?v=2"></script>
-<script src="desk.js?v=226"></script>
+<script src="recap-video.js?v=11"></script>
+<script src="season-film.js?v=3"></script>
+<script src="desk.js?v=227"></script>
 </body>
 </html>

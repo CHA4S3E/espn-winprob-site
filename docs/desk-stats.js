@@ -215,7 +215,7 @@
     } catch (e) { podiums.set(L.id, []); }
   }
   const book = (L) => (window.DeskRecords ? DeskRecords.book(L) : null);
-  const nameOf = (L, key) => { if (L.teams[key]) return L.teams[key].name; const b = book(L); return (b && b.names[key]) || 'A former team'; };
+  const nameOf = (L, key, year) => { const w = window.DeskLooks && year ? DeskLooks.was(key, year, L.year) : null; if (w && w.name) return w.name; /* (what it was called that season) */ if (L.teams[key]) return L.teams[key].name; const b = book(L); return (b && b.names[key]) || 'A former team'; };
   function champions(L) { const p = podiums.get(L.id) || []; const years = [...new Set(p.map((r) => r.year))].sort((a, b) => a - b); return years.map((y) => ({ year: y, podium: [1, 2, 3].map((pl) => (p.find((r) => r.year === y && r.place === pl) || {}).key).filter(Boolean), places: p.filter((r) => r.year === y) })); }
   function hall(L) {
     const ch = champions(L); if (!ch.length) return null;
@@ -244,7 +244,7 @@
 
   // ---------------------------------------------------------------- did you know?
   function facts(L) {
-    const out = [], name = (k) => nameOf(L, k), f1 = (x) => Number(x).toFixed(1);
+    const out = [], name = (k, y) => nameOf(L, k, y), f1 = (x) => Number(x).toFixed(1);
     const b0 = book(L), S = season(L);
     // (single games only: a two-week playoff round can be stored as one combined score)
     const b = b0 && { names: b0.names, games: b0.games.filter((g) => Math.max(g.sa, g.sb) < 230) };
@@ -280,7 +280,7 @@
       const span = `since ${at.years[0]}`;
       for (const x of at.list) { if (!x.mvp || x.mvp.games < 6) continue; out.push({ big: f1(x.mvp.pts), text: `${x.mvp.n} is ${name(x.id)}'s all-time leading scorer: ${f1(x.mvp.pts)} points in ${x.mvp.games} starts ${span}.`, ids: [x.id] }); }
       for (const [id, g] of at.bestGame) if (g.v >= 35) out.push({ big: f1(g.v), text: `The best single game in ${name(id)} history: ${g.p.n} with ${f1(g.v)} in Week ${g.week}, ${g.year}.`, ids: [id] });
-      const g0 = at.topGames[0]; if (g0) out.push({ big: f1(g0.v), text: `The biggest game anyone's had ${span}: ${g0.p.n}, ${f1(g0.v)} points for ${name(g0.id)} in Week ${g0.week}, ${g0.year}.`, ids: [g0.id] });
+      const g0 = at.topGames[0]; if (g0) out.push({ big: f1(g0.v), text: `The biggest game anyone's had ${span}: ${g0.p.n}, ${f1(g0.v)} points for ${name(g0.id, g0.year)} in Week ${g0.week}, ${g0.year}.`, ids: [g0.id], year: g0.year });
     }
     const h = hall(L); if (h && h.years.length) { const rep = [...h.titles.entries()].find(([, n]) => n >= 2); if (rep) out.push({ big: `${rep[1]}×`, text: `${name(rep[0])} have won ${rep[1]} titles. Nobody else has more than one.`, ids: [rep[0]] });
       const last = h.years[h.years.length - 1]; if (last.podium[0]) { const c = last.podium[0]; const nowRank = pw && pw.list.find((x) => x.id === c); out.push({ big: String(last.year), text: `Defending champs ${name(c)}${nowRank ? ` sit No. ${nowRank.rank} in the power rankings this year` : ` won it all in ${last.year}`}.`, ids: [c] }); } }

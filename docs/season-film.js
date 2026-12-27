@@ -104,7 +104,7 @@
   // ================================================================ pieces the films share
   function set(S) {
     const Q = kit(S), D = S.D, list = [], add = (s) => list.push(Object.assign({ wipe: true, line: '' }, s)), { K, pro, N, C, Ct, raw, text, rise, logo, face, panel, scrim, dim, tag } = Q, up = (s) => (pro ? String(s).toUpperCase() : String(s));
-    const T = (id) => ({ id: `${S.L.id}:${id}`, name: N(id), color: raw(id), alt: S.teams[id].alt, logo: S.teams[id].logoUrl || '', cut: S.teams[id].cut || S.teams[id].logoUrl || '' });
+    const T = (id) => ({ id: `${S.L.id}:${id}`, name: N(id), design: window.DeskLooks ? DeskLooks.design(id) : '', color: raw(id), alt: S.teams[id].alt, logo: S.teams[id].logoUrl || '', cut: S.teams[id].cut || S.teams[id].logoUrl || '' });
     // (nobody across from them unless it's a game that was really played: the place is all theirs)
     const at = (id, opp, q = {}) => ({ home: T(id), away: opp ? T(opp) : null, wp: 50, hs: null, as: null, final: false, title: '', ...q }), atG = (g, q = {}) => at(g.home, g.away, { wp: g.w === g.home ? 88 : 12, hs: g.hs, as: g.as, final: true, title: g.title ? 'Championship' : '', ...q });
     const bar = (x, X, Y, w, u, c) => { const g = x.createLinearGradient(X, 0, X + w, 0); g.addColorStop(0, c || K.a); g.addColorStop(1, c || K.b); x.fillStyle = g; x.fillRect(X + w / 2 * (1 - u), Y, w * u, 8); };

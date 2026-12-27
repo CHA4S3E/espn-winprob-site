@@ -1134,10 +1134,10 @@
     };
     const searchlight = (x, z, ph, c = 0xfff2d0) => { const m = softBeam(THREE, c, 0, 1.1); m.opacity = (night ? 0.5 : 0.16) * (big ? 0.3 : 1); const b = new THREE.Mesh(new THREE.ConeGeometry(R * (big ? 0.09 : 0.13), R * 3.4, 24, 1, true), m); b.geometry.translate(0, R * 1.7, 0); const piv = new THREE.Group(); piv.position.set(x, R * 0.1, z); piv.add(b); g.add(piv); ticks.push((s) => { b.rotation.z = Math.sin(s * 0.7 + ph) * 0.45; piv.rotation.y = s * 0.3 + ph; }); };
     const cloud = (y, rad, c, parent) => { const cg = new THREE.Group(); const cm = M(c, { roughness: 1 }); for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(rad * (0.8 + (i % 3) * 0.2), 24, 16), cm); m.position.set((i % 3 - 1) * rad * 1.3, (i % 2) * rad * 0.3, (Math.floor(i / 3) - 1) * rad * 0.8); m.scale.y = 0.62; cg.add(m); } cg.position.y = y; (parent || g).add(cg); return cg; };
-    const v = (re) => re.test(name);
+    const dn = String(team.design || name), v = (re) => re.test(dn); // (by the team's own design, so a new name changes nothing)
     let kit = 'classic', wall = null;
     if (v(/gunner/i)) kit = 'fortress'; else if (v(/conquer/i)) kit = 'castle'; else if (v(/crusader/i)) kit = 'crusade'; else if (v(/raider/i)) kit = 'viking'; else if (v(/crab/i)) kit = 'crab'; else if (v(/aqua/i)) kit = 'fountains';
-    else if (v(/hurricane/i)) kit = 'storm'; else if (v(/champ/i)) kit = 'trophy'; else if (v(/oscar/i)) kit = 'dog'; else if (v(/aces/i)) kit = 'tennis';
+    else if (v(/hurricane|blizzard/i)) kit = 'storm'; else if (v(/champ/i)) kit = 'trophy'; else if (v(/oscar/i)) kit = 'dog'; else if (v(/aces/i)) kit = 'tennis';
     else if (v(/joe buck/i)) kit = 'broadcast'; else if (v(/bababooey/i)) kit = 'radio'; else if (v(/end the season/i)) kit = 'jets'; else if (v(/finest/i)) kit = 'dome'; else if (v(/blast/i)) kit = 'fireworks';
     else if (v(/touchdown/i)) kit = 'goalposts'; else if (v(/sax/i)) kit = 'sax'; else if (v(/megatron/i)) kit = 'mech'; else if (v(/stormtrooper/i)) kit = 'scifi'; else if (v(/scary|jason/i)) kit = 'spooky';
     else if (v(/steal/i)) kit = 'heist'; else if (v(/jackass|jommy/i)) kit = 'barn';

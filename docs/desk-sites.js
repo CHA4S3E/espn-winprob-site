@@ -15,7 +15,7 @@
   function make(h) {
     const { T, icon, esc, voice, shortName, setTeam, wxAt, skyNow, filmOk, scene, sting, when } = h;
     const own = (t) => `${t.name.replace(/^The /, 'the ')}${/s$/.test(t.name) ? '’' : '’s'}`; // (mid-sentence)
-    const name = (L, s) => { if (s.week === 5) return `The ${shortName(L)} Super Bowl`; const t = T(L, s.tid).name, k = NAMES.find(([r]) => r.test(t)); return `The ${k ? k[1] : t.replace(/^the /i, '').split(' ').pop()} Bowl${s.nth > 1 ? ' II' : ''}`; };
+    const name = (L, s) => { if (s.week === 5) return `The ${shortName(L)} Super Bowl`; const t = T(L, s.tid).name, d = T(L, s.tid).design || t, k = NAMES.find(([r]) => r.test(d)); return `The ${k ? k[1] : t.replace(/^the /i, '').split(' ').pop()} Bowl${s.nth > 1 ? ' II' : ''}`; };
     const why = (s) => (s.draw ? 'From the draw' : s.place === 1 ? 'League champions' : s.place === 2 ? 'Runners-up' : `${nth(s.place)} place`);
     const game = (s) => DeskBowl.games.find((g) => g.week === s.week && g.slot === s.slot) || null;
 

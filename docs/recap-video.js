@@ -63,7 +63,7 @@
     if (o.teams && Object.keys(o.teams).length) Object.assign(teams, o.teams);
     else {
       const { data } = await sb.from('teams').select('id, espn_team_name, team_settings(color, display_name, emoji, logo_url)').eq('league_id', o.leagueId);
-      for (const t of data || []) { const s = t.team_settings || {}; teams[t.id] = { id: t.id, name: s.display_name || t.espn_team_name, color: s.color || '#1a3fa0', emoji: s.emoji || '', logoUrl: s.logo_url || '' }; }
+      for (const t of data || []) { const s = t.team_settings || {}; teams[t.id] = { id: t.id, design: window.DeskLooks ? DeskLooks.design(t.id) : '', name: s.display_name || t.espn_team_name, color: s.color || '#1a3fa0', emoji: s.emoji || '', logoUrl: s.logo_url || '' }; }
     }
     const summary = await fetchAll((a, b) => sb.from('snapshot_summary').select('week, matchup_id, team_id, is_home, actual_score, all_starters_done, ts, pregame_win_prob, pregame_expected_score').eq('league_id', o.leagueId).eq('year', o.year).lte('week', o.week).range(a, b));
     const latest = new Map();
@@ -199,7 +199,7 @@
   // wipe: how it arrives (a wipe hides the change of stadium; without one it's a straight cut). cue: a sting. at: [[ms, fn]].
   function scenes(S) {
     const Q = kit(S), { K, pro, N, C, Ct, raw, text, rise, logo, face, panel, scrim, dim, tag } = Q, o = S.o, list = [], add = (s) => list.push(Object.assign({ wipe: true, line: '' }, s));
-    const g = S.gotw, gw = S.winner(g), gl = S.loser(g), wk = `Week ${o.week}`, roundName = S.round ? S.round.name : '', up = (s) => (pro ? s.toUpperCase() : s), T = (id) => ({ id: `${S.L.id}:${id}`, name: N(id), color: raw(id), alt: (S.teams[id] || {}).alt, logo: (S.teams[id] || {}).logoUrl || '', cut: (S.teams[id] || {}).cut || (S.teams[id] || {}).logoUrl || '' });
+    const g = S.gotw, gw = S.winner(g), gl = S.loser(g), wk = `Week ${o.week}`, roundName = S.round ? S.round.name : '', up = (s) => (pro ? s.toUpperCase() : s), T = (id) => ({ id: `${S.L.id}:${id}`, name: N(id), design: window.DeskLooks ? DeskLooks.design(id) : '', color: raw(id), alt: (S.teams[id] || {}).alt, logo: (S.teams[id] || {}).logoUrl || '', cut: (S.teams[id] || {}).cut || (S.teams[id] || {}).logoUrl || '' });
     const at = (m, q = {}) => ({ home: T(m.home), away: T(m.away), wp: m.hs >= m.as ? 88 : 12, hs: m.hs, as: m.as, final: !m.half, title: m.title ? 'Championship' : '', ...q });
     const verb = g.half ? 'lead' : 'win';
 

@@ -252,7 +252,7 @@
       free() { root.traverse((m) => { if (m.geometry) m.geometry.dispose(); if (m.isInstancedMesh) m.dispose(); if (m.material && !m.material.map) m.material.dispose(); }); X.mats.forEach((m) => m.dispose()); own.forEach((x) => x.dispose()); } };
   }
   // which celebration a team has, by the same names its stadium goes by
-  const KITS = [[/gunner/i, 'fortress'], [/conquer/i, 'castle'], [/crusader/i, 'crusade'], [/raider/i, 'viking'], [/crab/i, 'crab'], [/aqua/i, 'fountains'], [/hurricane/i, 'storm'], [/champ/i, 'trophy'], [/oscar/i, 'dog'], [/aces/i, 'tennis'], [/joe buck/i, 'broadcast'], [/bababooey/i, 'radio'], [/end the season/i, 'jets'], [/finest/i, 'dome'], [/blast/i, 'fireworks'], [/touchdown/i, 'goalposts'], [/sax/i, 'sax'], [/megatron/i, 'mech'], [/stormtrooper/i, 'scifi'], [/scary|jason/i, 'spooky'], [/steal/i, 'heist'], [/jackass|jommy/i, 'barn']];
+  const KITS = [[/gunner/i, 'fortress'], [/conquer/i, 'castle'], [/crusader/i, 'crusade'], [/raider/i, 'viking'], [/crab/i, 'crab'], [/aqua/i, 'fountains'], [/hurricane|blizzard/i, 'storm'], [/champ/i, 'trophy'], [/oscar/i, 'dog'], [/aces/i, 'tennis'], [/joe buck/i, 'broadcast'], [/bababooey/i, 'radio'], [/end the season/i, 'jets'], [/finest/i, 'dome'], [/blast/i, 'fireworks'], [/touchdown/i, 'goalposts'], [/sax/i, 'sax'], [/megatron/i, 'mech'], [/stormtrooper/i, 'scifi'], [/scary|jason/i, 'spooky'], [/steal/i, 'heist'], [/jackass|jommy/i, 'barn']];
   const kitOf = (name) => (KITS.find(([re]) => re.test(name || '')) || [0, 'classic'])[1];
   window.DeskCele = { build, kitOf, DUR: CELE };
 })();

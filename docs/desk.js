@@ -30,7 +30,7 @@
   const PHONE = (() => { try { return /iPhone|iPod|Android.+Mobile/i.test(navigator.userAgent || '') || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600); } catch (e) { return false; } })();
   const night = () => (params.get('look') === 'night' ? true : params.get('look') === 'day' ? false : D.isNight()); // ?look=day|night to preview
   // the stadium's sky follows the real one (?look=dawn|day|gold|dusk|night to preview it)
-  const SKIES = ['dawn', 'day', 'gold', 'dusk', 'night'], skyNow = (L, id) => { const k = params.get('look'), n = D.skyNow(undefined, L && window.DeskWeather ? DeskWeather.at(T(L, id).name) : undefined); return SKIES.includes(k) ? { sky: k, am: k === 'dawn' } : n; }; // (the sky over that team's stadium, by its own town's sun)
+  const SKIES = ['dawn', 'day', 'gold', 'dusk', 'night'], skyNow = (L, id) => { const k = params.get('look'), n = D.skyNow(undefined, L && window.DeskWeather ? DeskWeather.at(T(L, id).design || T(L, id).name) : undefined); return SKIES.includes(k) ? { sky: k, am: k === 'dawn' } : n; }; // (the sky over that team's stadium, by its own town's sun)
   const voice = (L) => (L ? L.studio : (cur ? cur.studio : 'pro'));
   // Team colors, adjusted so they stay readable on the current look: very dark
   // colors are lifted on the night sets, very light ones deepened on the day sets.
@@ -88,7 +88,9 @@
   const fmt = (x) => Number(x || 0).toFixed(1);
   // Any team the record book knows: a current one, or one no longer in the league, with the colors and
   // logo saved for it on the Settings page (made readable on this look like everyone else's)
-  const anyTeam = (L, key) => { if (L.teams[key]) return T(L, key); const b = window.DeskRecords && DeskRecords.book(L), x = b && b.legacy && b.legacy[key];
+  // (with a year: under the name, colors and logo it had that season, desk-looks.js)
+  const anyTeam = (L, key, year) => { const b = nowTeam(L, key), w = window.DeskLooks ? DeskLooks.was(key, year, L.year) : null; return w ? Object.assign({}, b, { name: w.name || b.name, color: w.color ? vis(w.color) : b.color, logoUrl: w.logo || b.logoUrl, design: w.design, frozen: w.frozen, then: true }) : b; };
+  const nowTeam = (L, key) => { if (L.teams[key]) return T(L, key); const b = window.DeskRecords && DeskRecords.book(L), x = b && b.legacy && b.legacy[key];
     return { id: key, name: (x && x.name) || (window.DeskStats ? DeskStats.nameOf(L, key) : 'A former team'), color: x && x.color ? vis(x.color) : 'var(--muted)', logoUrl: x && x.logoUrl, emoji: x && x.emoji, former: true }; };
   const nameSize = (s) => (String(s).length > 22 ? 34 : String(s).length > 16 ? 40 : 50);
   function icon(t) {
@@ -3010,19 +3012,22 @@
       const TW = window.DeskStats && DeskStats.thisWeek(L); if (!TW || !TW.years.length) return null;
       const moments = [];
       for (const y of TW.years) { const ago = L.year - y.year;
-        if (y.high) moments.push({ y: y.year, ago, k: 'high', a: y.high.k, b: y.high.o, text: (A, B) => `${A} dropped <b>${fmt(y.high.s)}</b> on ${B}` });
-        if (y.close) moments.push({ y: y.year, ago, k: 'close', a: y.close.k, b: y.close.o, text: (A, B) => `${A} ${y.close.s - y.close.os < 5 ? 'edged' : 'beat'} ${B} by <b>${(y.close.s - y.close.os).toFixed(y.close.s - y.close.os < 1 ? 2 : 1)}</b>` });
-        if (y.blow) moments.push({ y: y.year, ago, k: 'blow', a: y.blow.k, b: y.blow.o, text: (A, B) => `${A} crushed ${B} by <b>${fmt(y.blow.s - y.blow.os)}</b>` }); }
+        if (y.high) moments.push({ y: y.year, ago, k: 'high', a: y.high.k, b: y.high.o, s: y.high.s, os: y.high.os, text: (A, B) => `${A} dropped <b>${fmt(y.high.s)}</b> on ${B}` });
+        if (y.close) moments.push({ y: y.year, ago, k: 'close', a: y.close.k, b: y.close.o, s: y.close.s, os: y.close.os, text: (A, B) => `${A} ${y.close.s - y.close.os < 5 ? 'edged' : 'beat'} ${B} by <b>${(y.close.s - y.close.os).toFixed(y.close.s - y.close.os < 1 ? 2 : 1)}</b>` });
+        if (y.blow) moments.push({ y: y.year, ago, k: 'blow', a: y.blow.k, b: y.blow.o, s: y.blow.s, os: y.blow.os, text: (A, B) => `${A} crushed ${B} by <b>${fmt(y.blow.s - y.blow.os)}</b>` }); }
       if (!moments.length) return null;
       const fresh = moments.filter((x) => !flashSeen.has(L.id + x.y + x.k)), pool = fresh.length ? fresh : moments, main = pool[Math.floor(Math.random() * pool.length)];
-      const nm = (k) => { const t = anyTeam(L, k); return `<span style="color:${esc(t.color)}">${esc(t.name)}</span>`; };
+      const nm = (k, y) => { const t = anyTeam(L, k, y); return `<span style="color:${esc(t.color)}">${esc(t.name)}</span>`; };
       const side = moments.filter((x) => x !== main).slice(0, 2);
+      // (where it was played: the home team's, whoever won)
+      const bk = window.DeskRecords && DeskRecords.book(L), g = bk && bk.games.find((x) => x.year === main.y && x.week === TW.week && ((x.a === main.a && x.b === main.b) || (x.a === main.b && x.b === main.a))), past = g ? { year: main.y, week: TW.week, home: g.a, away: g.b, hs: g.sa, as: g.sb } : { year: main.y, week: TW.week, home: main.a, away: main.b, hs: main.s, as: main.os };
+      const renamed = [main.a, main.b].map((k) => (L.teams[k] && anyTeam(L, k, main.y).name !== T(L, k).name ? T(L, k) : null)).find(Boolean);
       const agoTxt = (n) => (n === 1 ? 'ONE YEAR AGO' : n === 2 ? 'TWO YEARS AGO' : `${n} YEARS AGO`) + ' THIS WEEK';
-      const html = `<div class="fb-main" style="--c:${esc(anyTeam(L, main.a).color)}"><small>${agoTxt(main.ago)} · WEEK ${TW.week}, ${main.y}</small><div class="fb-t">${main.text(nm(main.a), nm(main.b))}</div></div>
-        <div class="fb-side">${side.map((x) => `<div class="fb-s"><small>${x.y} · Week ${TW.week}</small><div>${x.text(nm(x.a), nm(x.b))}</div></div>`).join('')}</div>`;
-      const A = anyTeam(L, main.a).name, B = anyTeam(L, main.b).name;
+      const html = `<div class="fb-main" style="--c:${esc(anyTeam(L, main.a, main.y).color)}"><small>${agoTxt(main.ago)} · WEEK ${TW.week}</small><div class="fb-who">${[main.a, main.b].map((k, i) => `${i ? '<i>vs</i>' : ''}${icon(anyTeam(L, k, main.y))}`).join('')}<span class="yr">${main.y}</span></div><div class="fb-t">${main.text(nm(main.a, main.y), nm(main.b, main.y))}</div>${renamed ? `<div class="fb-now">${icon(renamed)}<span>Known today as <b>${esc(renamed.name)}</b></span></div>` : ''}</div>
+        <div class="fb-side">${side.map((x) => `<div class="fb-s"><small>${x.y} · Week ${TW.week}</small><div>${x.text(nm(x.a, x.y), nm(x.b, x.y))}</div></div>`).join('')}</div>`;
+      const A = anyTeam(L, main.a, main.y).name, B = anyTeam(L, main.b, main.y).name;
       const line = voice(L) === 'pro' ? `${main.ago === 1 ? 'One year' : main.ago + ' years'} ago this week: ${main.text(A, B).replace(/<[^>]+>/g, '')}.` : `Flashback! ${main.text(A, B).replace(/<[^>]+>/g, '')}. Remember that?`;
-      return { key: 'flashback', title: Lines.segmentTitle('flashback', voice(L)), html, dur: 15000, line, after() { flashSeen.add(L.id + main.y + main.k); } };
+      return { key: 'flashback', title: Lines.segmentTitle('flashback', voice(L)), html, dur: 15000, line, past, after() { flashSeen.add(L.id + main.y + main.k); } };
     },
     // Season arcs: the stretches that turned a season around -- "6-1 since Week 8" -- with each week as a dot.
     arcs(L) {
@@ -3288,25 +3293,25 @@
     },
     history(L) {
       const H = window.DeskStats && DeskStats.thisWeek(L); if (!H) return null;
-      const pro = voice(L) === 'pro', n = (k) => DeskStats.nameOf(L, k), f1 = (x) => Number(x).toFixed(1);
-      const tn = (k, big) => { const t = anyTeam(L, k); return big ? `<b style="color:${esc(t.color)}">${icon(t)} ${esc(t.name)}</b>` : `<span style="color:${esc(t.color)}">${esc(t.name)}</span>`; }; // (former teams in their saved colors too)
+      const pro = voice(L) === 'pro', n = (k, y) => DeskStats.nameOf(L, k, y), f1 = (x) => Number(x).toFixed(1);
+      const tn = (k, y, big) => { const t = anyTeam(L, k, y); return big ? `<b style="color:${esc(t.color)}">${icon(t)} ${esc(t.name)}</b>` : `<span style="color:${esc(t.color)}">${esc(t.name)}</span>`; }; // (former teams in their saved colors too)
       const card = (y) => `<div class="hi-card"><div class="hi-yr">${y.year}<small>Week ${H.week}</small></div>
-        ${y.high ? `<div class="hi-it"><small>Top score</small>${tn(y.high.k, true)}<span>${f1(y.high.s)}</span></div>` : ''}
-        ${y.blow ? `<div class="hi-it"><small>Biggest blowout</small>${tn(y.blow.k, true)}<span>by ${f1(y.blow.s - y.blow.os)} over ${tn(y.blow.o)}</span></div>` : ''}
-        ${y.close ? `<div class="hi-it"><small>Closest game</small>${tn(y.close.k, true)}<span>${f1(y.close.s)}–${f1(y.close.os)} over ${tn(y.close.o)}</span></div>` : ''}
-        ${y.low ? `<div class="hi-it"><small>${pro ? 'Lowest score' : 'Rough day'}</small>${tn(y.low.k, true)}<span>${f1(y.low.s)}</span></div>` : ''}
-        ${y.champ ? `<div class="hi-ch">★ Went on to win it all: ${tn(y.champ, true)}</div>` : ''}</div>`;
+        ${y.high ? `<div class="hi-it"><small>Top score</small>${tn(y.high.k, y.year, true)}<span>${f1(y.high.s)}</span></div>` : ''}
+        ${y.blow ? `<div class="hi-it"><small>Biggest blowout</small>${tn(y.blow.k, y.year, true)}<span>by ${f1(y.blow.s - y.blow.os)} over ${tn(y.blow.o, y.year)}</span></div>` : ''}
+        ${y.close ? `<div class="hi-it"><small>Closest game</small>${tn(y.close.k, y.year, true)}<span>${f1(y.close.s)}–${f1(y.close.os)} over ${tn(y.close.o, y.year)}</span></div>` : ''}
+        ${y.low ? `<div class="hi-it"><small>${pro ? 'Lowest score' : 'Rough day'}</small>${tn(y.low.k, y.year, true)}<span>${f1(y.low.s)}</span></div>` : ''}
+        ${y.champ ? `<div class="hi-ch">★ Went on to win it all: ${tn(y.champ, y.year, true)}</div>` : ''}</div>`;
       const html = `<div class="hi-grid" style="--n:${H.years.length}">${H.years.map(card).join('')}</div>`;
       const y0 = H.years[0];
-      const line = pro ? `Week ${H.week}, ${y0.year}: ${n(y0.high.k)} put up ${f1(y0.high.s)}, the best score of the week${y0.champ ? `, and ${n(y0.champ)} went on to win the title` : ''}.`
-        : `Flashback! Week ${H.week} of ${y0.year}: ${n(y0.high.k)} dropped ${f1(y0.high.s)}${y0.champ ? `, and ${n(y0.champ)} ended up champs` : ''}.`;
+      const line = pro ? `Week ${H.week}, ${y0.year}: ${n(y0.high.k, y0.year)} put up ${f1(y0.high.s)}, the best score of the week${y0.champ ? `, and ${n(y0.champ, y0.year)} went on to win the title` : ''}.`
+        : `Flashback! Week ${H.week} of ${y0.year}: ${n(y0.high.k, y0.year)} dropped ${f1(y0.high.s)}${y0.champ ? `, and ${n(y0.champ, y0.year)} ended up champs` : ''}.`;
       return { key: 'history', title: Lines.segmentTitle('history', voice(L), { W: H.week }), html, dur: 18000, line };
     },
     hall(L) {
       const H = window.DeskStats && DeskStats.hall(L); if (!H) return null;
       const pro = voice(L) === 'pro', n = (k) => DeskStats.nameOf(L, k);
       const medal = ['●', '●', '●']; // (gold, silver, bronze by color: shapes, not emoji)
-      const yr = (y) => `<div class="ha-yr"><b>${y.year}</b>${y.podium.map((k, i) => { const t = anyTeam(L, k); return `<div class="ha-p p${i + 1}"><i>${medal[i]}</i>${icon(t)}<span style="color:${esc(t.color)}">${esc(t.name)}</span>${i === 0 && H.titles.get(k) > 1 ? `<em>${H.titles.get(k)}× champ</em>` : ''}</div>`; }).join('')}</div>`;
+      const yr = (y) => `<div class="ha-yr"><b>${y.year}</b>${y.podium.map((k, i) => { const t = anyTeam(L, k, y.year); return `<div class="ha-p p${i + 1}"><i>${medal[i]}</i>${icon(t)}<span style="color:${esc(t.color)}">${esc(t.name)}</span>${i === 0 && H.titles.get(k) > 1 ? `<em>${H.titles.get(k)}× champ</em>` : ''}</div>`; }).join('')}</div>`;
       const maxPl = Math.max(...H.years.map((y) => y.places.length));
       const fin = H.finishes.slice(0, 12).map((x) => { const t = T(L, x.id); return `<div class="ha-f"><span>${icon(t)}<b style="color:${esc(t.color)}">${esc(t.name)}</b></span><span class="ha-dots">${x.f.map((f) => `<i class="${f.place === 1 ? 'g' : f.place <= 3 ? 's' : ''}" style="left:${((f.place - 1) / Math.max(1, maxPl - 1) * 100).toFixed(1)}%" title="${f.year}: ${f.place}">${f.place}</i>`).join('')}</span><b>${x.avg.toFixed(1)}</b></div>`; }).join('');
       const html = `<div class="ha-grid"><div><h4>${pro ? 'Champions' : 'The winners'}</h4>${H.years.slice().reverse().map(yr).join('')}${H.never.length ? `<div class="ha-never"><small>${pro ? 'Still chasing a first title' : 'Never won it (yet)'}</small>${H.never.filter((id) => L.teams[id]).map((id) => esc(T(L, id).name)).join(' · ')}</div>` : ''}</div>
@@ -3319,8 +3324,8 @@
       const all = window.DeskStats ? DeskStats.facts(L) : []; if (all.length < 3) return null;
       const fresh = all.filter((f) => !dykSeen.has(f.text)), pool = fresh.length >= 3 ? fresh : (dykSeen.clear(), all);
       const pick = []; const bag = pool.slice(); while (pick.length < 3 && bag.length) pick.push(bag.splice(Math.floor(Math.random() * bag.length), 1)[0]);
-      const col = (f) => { const id = (f.ids || [])[0]; return id ? anyTeam(L, id).color : 'var(--accent)'; };
-      const ico = (f) => { const id = (f.ids || [])[0]; return id ? icon(anyTeam(L, id)) : ''; };
+      const col = (f) => { const id = (f.ids || [])[0]; return id ? anyTeam(L, id, f.year).color : 'var(--accent)'; };
+      const ico = (f) => { const id = (f.ids || [])[0]; return id ? icon(anyTeam(L, id, f.year)) : ''; };
       const [a, b, c] = pick;
       const html = `<div class="dk-main" style="--c:${esc(col(a))}"><div class="dk-big">${esc(a.big)}</div><div class="dk-txt">${ico(a)}<span>${esc(a.text)}</span></div></div>
         <div class="dk-more">${[b, c].filter(Boolean).map((f) => `<div class="dk-s" style="--c:${esc(col(f))}"><b>${esc(f.big)}</b><span>${esc(f.text)}</span></div>`).join('')}</div>`;
@@ -3765,7 +3770,7 @@
       out.stand.push(Math.min(1, st)); out.clap.push(Math.min(0.9, cl)); out.gone.push(big ? gone * 0.5 : gone); });
     return out;
   }
-  const setTeam = (L, id) => { const t = T(L, id), t3 = T3(L, id), cut = window.Cine && Cine.ready && Cine.clipOf ? Cine.clipOf(t3, 'cutout') : null; return { id: `${L.id}:${id}`, name: t.name, color: t.color, alt: t.alt, logo: t.logoUrl || '', cut: cut || '' }; }, wxAt = (L, id) => (window.DeskWeather ? DeskWeather.of(T(L, id).name) : null); // (the real weather in the town that team's stadium stands in)
+  const setTeam = (L, id) => { const t = T(L, id), t3 = T3(L, id), cut = window.Cine && Cine.ready && Cine.clipOf ? Cine.clipOf(t3, 'cutout') : null; return { id: `${L.id}:${id}`, name: t.name, design: t.design, color: t.color, alt: t.alt, logo: t.logoUrl || '', cut: cut || '' }; }, wxAt = (L, id) => (window.DeskWeather ? DeskWeather.of(T(L, id).design || T(L, id).name) : null); // (the real weather in the town that team's stadium stands in)
   // The spotlight film: the visitors' stadium, the home team's stadium, then down inside it with the stands split between
   // them. It's the live stadium, so it's their own building, their colors and tonight's sky, and it ends where the matchup
   // screen begins. (Without the stadium, the clips made earlier.)
@@ -3780,7 +3785,7 @@
       others: L.matchups.filter((x) => (!m || x.id !== m.id) && x.home != null && x.away != null && (x.done || begun(L, x))).map((x) => ({ a: { ...one(x.home), s: x.hs }, b: { ...one(x.away), s: x.as }, done: !!x.done })) };
   };
   // (bowl season: the crowd is every team with a player in the game, as big as the number of players it has there)
-  const fan = (L, id) => { const t = T(L, id); return { id: `${L.id}:${id}`, name: t.name, color: t.color, logo: t.logoUrl || '' }; }, inHouse = (L, m) => (m.bowl.house || []).map((q) => ({ ...fan(L, q.tid), n: q.n, pts: q.pts, tot: q.tot })).sort((x, y) => (y.id === `${L.id}:${m.home}`) - (x.id === `${L.id}:${m.home}`));
+  const fan = (L, id) => { const t = T(L, id); return { id: `${L.id}:${id}`, name: t.name, design: t.design, color: t.color, logo: t.logoUrl || '' }; }, inHouse = (L, m) => (m.bowl.house || []).map((q) => ({ ...fan(L, q.tid), n: q.n, pts: q.pts, tot: q.tot })).sort((x, y) => (y.id === `${L.id}:${m.home}`) - (x.id === `${L.id}:${m.home}`));
   const dressOf = (L, m) => { const b = m && m.bowl; if (!b) { const title = m ? titleOf(L, m.home, m.away) : '', f = title && finalOf(L); return { title, stage: f ? f.stage : title ? 5 : 0, info: boardInfo(L, m) }; } const tot = (x) => `${fmt(x.tot)} total`;
     return { title: b.champ ? 'Bowl champions' : b.award ? '' : b.week === 5 ? 'Super Bowl' : b.week === 3 ? 'Final four' : '', bowl: { name: b.champ ? `${shortName(L)} bowl season` : bowlName(L, b), round: b.g ? `${b.g.away.abbr} at ${b.g.home.abbr}` : 'Best score', level: { 1: 1, 2: 2, 3: 3, 5: 4 }[b.week], neutral: !!b.site, show: !!b.show, big: b.show ? [b.a, b.b].map((x) => (x.n === 1 ? '1 player' : `${x.n} players`)) : null, sub: b.show ? [tot(b.a), tot(b.b)] : null, started: !!b.started,
       house: b.show ? inHouse(L, m) : null, race: b.show ? DeskBowl.board(L).slice(0, 5).map((r) => ({ ...fan(L, r.tid), tot: r.pts })) : null } }; };
@@ -3810,14 +3815,25 @@
     if (busy || filming || !filmOk()) return; busy = true; filming = true; sceneSeg = null; const root = document.body; DeskSet.graphics(null); DeskSet.quiet(0); DeskSet.emblems(false); DeskSet.tense(false); root.classList.add('film'); $('logo3d').after(el);
     try { await run(() => !filmOk()); } catch (e) { console.warn('selection show', e); } finally { el.remove(); root.classList.remove('film'); filming = false; busy = false; filmEnd = Date.now(); setAir = null; restCamera('crowd'); if (currentSeg) setLayout(currentSeg); }
   }
+  // A team as it was in a past season, for the set: its own id for that year, so today's stadium is left alone
+  const pastTeam = (L, key, year) => { const t = anyTeam(L, key, year), w = window.DeskLooks ? DeskLooks.was(key, year, L.year) : null; return { id: `${L.id}:${key}@${year}`, name: t.name, design: t.design, color: /^#/.test(t.color) ? t.color : '#7b8699', logo: t.logoUrl || '', cut: '', frozen: !!(w && w.frozen) }; };
+  function pastScene(L, seg, animate) {
+    const P = seg.past, id = `past:${P.year}:${P.home}:${P.away}`, moved = !setAir || setAir.m !== id; if (moved) setAir = { L: L.id, m: id, t: null, was: setAir && setAir.was !== undefined ? setAir.was : setAir };
+    const h = pastTeam(L, P.home, P.year), a = pastTeam(L, P.away, P.year), at = L.teams[P.home] ? skyNow(L, P.home) : skyNow(L, Object.keys(L.teams)[0]);
+    sceneSeg = seg; DeskSet.graphics(null); DeskSet.emblems(false); DeskSet.tense(false);
+    sceneReady = DeskSet.game({ title: '', past: P.year, home: h, away: a, final: true, wp: P.hs >= P.as ? 100 : 0, crowd: null, hs: P.hs, as: P.as, sky: at.sky, am: at.am, warm: L.studio !== 'pro', arrive: 'gate', wx: h.frozen ? { sky: true, cloud: 0.8, fog: 0, kind: 'snow', hard: 0.35, ground: 0.95, temp: 24, wind: 6, from: 300, words: '' } : null });
+    if (animate && moved) { const r = endRest(); Promise.resolve(sceneReady).then(() => { if (r && r.after) r.after(); setTimeout(() => { if (setOn() && (currentSeg === seg || scenePlaced === seg) && DeskSet.isOut(DeskSet.at())) DeskSet.shot('upper', { mix: false }); }, 5500); }); }
+  }
   let sceneSeg = null; // (the segment the picture was last set for: anything slow to load checks it's still wanted)
   const notesFor = (L, m) => (m.done && !(m.bowl && m.bowl.show) ? ['Final', 'Final'] : m.bowl ? [m.bowl.a, m.bowl.b].map((x) => `${fmt(x.tot)} total · #${x.rank || ''}`) : [m.home, m.away].map((id) => { const n = leftToPlay(L, id); return n == null ? '' : n ? `${n} left to play` : 'All done'; }));
   function setScene(seg, animate) {
     if (!setOn() || !cur || filming) return; const L = cur, all = gamesOf(L), live = all.filter((m) => inPlay(L, m)), root = document.documentElement;
+    // a look back: that season's stadium behind it, then home again with whatever's next (never while games are on)
+    const back = setAir && setAir.was !== undefined; if (seg.past && !D.nfl.games.some((g) => g.state === 'in')) return pastScene(L, seg, animate); if (back) setAir = setAir.was;
     // the venue: the matchup on air's; a screen about one team, at theirs; anything else stays where it is
     let m = seg.matchup && seg.matchup.home != null && L.teams[seg.matchup.home] ? findGame(L, seg.matchup.id) || (seg.matchup.away != null ? seg.matchup : null) : null, tid = !m && seg.teamId != null && L.teams[seg.teamId] ? seg.teamId : null;
     if (!m && !tid) { if (setAir && setAir.L === L.id) { if (setAir.m) m = all.find((x) => x.id === setAir.m) || (/^title:/.test(setAir.m) && (finalOf(L) || {}).m) || null; else tid = setAir.t; } if (!m && !tid) m = live[0] || all.find((x) => isPlayoffM(L, x)) || all[0] || null; }
-    if (!m && !tid) return; const moved = !setAir || setAir.L !== L.id || (m ? setAir.m !== m.id : setAir.t !== tid); setAir = { L: L.id, m: m ? m.id : null, t: tid };
+    if (!m && !tid) return; const moved = back || !setAir || setAir.L !== L.id || (m ? setAir.m !== m.id : setAir.t !== tid); setAir = { L: L.id, m: m ? m.id : null, t: tid };
     const beg = m && (m.done || begun(L, m)); sceneReady = DeskSet.game({ ...dressOf(L, m), final: !!(m && m.done && !(m.bowl && m.bowl.show)), home: setTeam(L, m ? m.home : tid), away: m ? setTeam(L, m.away) : null, wp: m ? m.wp : 100, crowd: m ? crowdOf(L, m) : null, hs: beg ? m.hs : null, as: beg ? m.as : null, ...(({ sky, am }) => ({ sky, am }))(skyNow(L, m ? homeOf(m) : tid)), venue: m && homeOf(m) !== m.home ? setTeam(L, homeOf(m)) : undefined, wx: wxAt(L, m ? homeOf(m) : tid), warm: L.studio !== 'pro', arrive: seg.key === 'twset' ? seg.shot : seg.key === 'house' && m && !DeskSet.calm() ? 'arL' : undefined });
     DeskSet.tense(!!seg.hold); sceneSeg = seg; if (seg.key === 'house' && m) { const at = seg; document.body.classList.toggle('ar', !!DeskSet.graphics && !DeskSet.calm()); DeskSet.emblems(false); Promise.resolve(sceneReady).then(() => (sceneSeg === at && !filming ? DeskSet.graphics(notesFor(L, m)) : null)).then((ok) => { if (ok === false && sceneSeg === at) { document.body.classList.remove('ar'); DeskSet.emblems(true); } }); } else { DeskSet.graphics(null); DeskSet.emblems(false); }
     if (moved) { const r = endRest(); if (r && r.after) Promise.resolve(sceneReady).then(r.after, r.after); }
@@ -3834,7 +3850,7 @@
   }
   // How much the stadium shows: all of it when it's the picture (the house, the open, a break), a little soft behind a
   // story's big cards, and right out of focus behind anything with numbers to read.
-  const quietFor = (seg) => (seg.key === 'house' || seg.key === 'twset' || seg.key === 'champion' ? 0 : HERO.has(seg.key) ? (/^(lead|second|third)$/.test(seg.key) ? 0.2 : 0.42) : 1);
+  const quietFor = (seg) => (seg.key === 'house' || seg.key === 'twset' || seg.key === 'champion' ? 0 : seg.past && setAir && /^past:/.test(setAir.m || '') ? 0.42 : HERO.has(seg.key) ? (/^(lead|second|third)$/.test(seg.key) ? 0.2 : 0.42) : 1);
   // The room it takes: a story or the house has the whole picture; everything else is a pane of glass on the left with the
   // rundown beside it, every time, so a panel only ever comes or goes with the kind of screen it belongs to.
   function setLayout(seg) {
