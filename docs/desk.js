@@ -3824,7 +3824,7 @@
     sceneSeg = seg; DeskSet.graphics(null); DeskSet.emblems(false); DeskSet.tense(false);
     sceneReady = DeskSet.game({ title: '', past: P.year, home: h, away: a, final: true, wp: P.hs >= P.as ? 100 : 0, crowd: null, hs: P.hs, as: P.as, sky: 'day', am: false, day: wx ? wx.day : null, warm: L.studio !== 'pro', arrive: 'gate', wx });
     if (animate && moved) { const r = endRest(); Promise.resolve(sceneReady).then(() => { if (r && r.after) r.after(); const still = () => setOn() && (currentSeg === seg || scenePlaced === seg) && setAir && setAir.m === id, won = P.hs >= P.as;
-      /* (in through the gate, the winners' own celebration, and up into the stands; tape cuts from one to the next, no flying about) */ setTimeout(() => { if (!still()) return; DeskSet.shot(won ? 'tdL' : 'tdR', { mix: true }); DeskSet.celebrate(won ? h : a, won); }, 4600); setTimeout(() => { if (still()) DeskSet.shot('upper', { mix: true }); }, 14900); }); }
+      /* (in through the gate, the winners' own celebration, and up into the stands; tape cuts from one to the next, no flying about) */ setTimeout(() => { if (!still()) return; DeskSet.shot(won ? 'tdL' : 'tdR', { cut: true }); DeskSet.celebrate(won ? h : a, won); }, 4600); setTimeout(() => { if (still()) DeskSet.shot('upper', { cut: true }); }, 14900); }); }
   }
   let sceneSeg = null; // (the segment the picture was last set for: anything slow to load checks it's still wanted)
   const notesFor = (L, m) => (m.done && !(m.bowl && m.bowl.show) ? ['Final', 'Final'] : m.bowl ? [m.bowl.a, m.bowl.b].map((x) => `${fmt(x.tot)} total · #${x.rank || ''}`) : [m.home, m.away].map((id) => { const n = leftToPlay(L, id); return n == null ? '' : n ? `${n} left to play` : 'All done'; }));
@@ -3854,11 +3854,9 @@
   // story's big cards, and right out of focus behind anything with numbers to read.
   // (a look back is a full picture too: that season's stadium is the point of it)
   const lookBack = (seg) => !!seg.past && !D.nfl.games.some((g) => g.state === 'in'), big = (seg) => HERO.has(seg.key) || lookBack(seg);
-  // what the camcorder's finder says over it: the tape counter, and that game's date (kickoff was 1 PM that Sunday)
-  const camcorder = (() => { let el, t, of; const two = (n) => String(n).padStart(2, '0'); return (P) => { const id = P ? `${P.year}|${P.week}|${P.home}` : null; if (id === of) return; of = id; clearInterval(t); const host = document.getElementById('setHost'); if (!P || !host) return;
-    if (!el || !el.isConnected) { el = document.createElement('div'); el.id = 'cam'; el.innerHTML = '<i></i><i></i><i></i><i></i><div class="rec">REC</div><div class="bat"><span></span></div><div class="dt"></div>'; host.appendChild(el); }
-    const d = window.DeskWeather && DeskWeather.sunday ? DeskWeather.sunday(P.year, P.week) : null; el.querySelector('.dt').textContent = d ? `${['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'][d.getUTCMonth()]}. ${d.getUTCDate()} ${d.getUTCFullYear()}  1:00 PM` : `${P.year}`;
-    let n = P.week * 97; const c = el.querySelector('.bat span'), tick = () => { c.textContent = `0:${two(Math.floor(n / 60) % 60)}:${two(n % 60)}`; n++; }; tick(); t = setInterval(tick, 1000); }; })();
+  // ...off an old tape, with that game's date on it the way a camcorder put it there (kickoff was 1 PM that Sunday)
+  const camcorder = (() => { let of = null; return (P) => { const id = P ? `${P.year}|${P.week}|${P.home}` : null; if (id === of || !window.DeskSet || !DeskSet.tape) return; of = id; if (!P) return DeskSet.tape(null);
+    const d = window.DeskWeather && DeskWeather.sunday ? DeskWeather.sunday(P.year, P.week) : null; DeskSet.tape(d ? [['PM 1:00', 44, 262], [`${['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'][d.getUTCMonth()]}. ${String(d.getUTCDate()).padStart(2, ' ')} ${d.getUTCFullYear()}`, 44, 298]] : [[String(P.year), 44, 298]]); }; })();
   const quietFor = (seg) => (seg.key === 'house' || seg.key === 'twset' || seg.key === 'champion' || lookBack(seg) ? 0 : HERO.has(seg.key) ? (/^(lead|second|third)$/.test(seg.key) ? 0.2 : 0.42) : 1);
   // The room it takes: a story or the house has the whole picture; everything else is a pane of glass on the left with the
   // rundown beside it, every time, so a panel only ever comes or goes with the kind of screen it belongs to.
