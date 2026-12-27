@@ -32,12 +32,53 @@ Keep the highways and every rule already built for them in `docs/desk-world.js`,
 
 - [ ] I-95 ties the flight together: through Branford, down the whole coast, then I-4 branches off to Orlando. Route 1 stays in Branford. The Family League highways stay as they are.
 - [ ] Bend smoothly around stadiums, skylines and the castle, never through them.
-- [ ] Stay inland of the beach and out of the water. Cross water only on a bridge.
+- [ ] Never over a lake: the road curves around the shore, with a strip of land between. This year's rules only kept highways off the coast, so this one is new. I-95 and Route 1 in Branford go around Lake Saltonstall.
+- [ ] Stay inland of the beach. A bridge is only for a river or bay that can't be gone around, and it must look like a real bridge.
+- [ ] Check it with numbers before the final render: no point on any road over a lake.
 - [ ] Join cleanly where two highways meet: no stubs, no doubled-up roads.
 - [ ] Easy grades, with the land cut and filled to suit, and tunnels through tall ridges.
 - [ ] Rounded curves, no sharp corners.
 - [ ] Moving cars in both directions that stay on the road and drop out of sight in tunnels. Lit at night.
 - [ ] No trees, houses, towers or lighthouses on the road.
+
+### Rebuild the old structures
+
+Use the best model available at the time. Go through everything already in the video and make each one look better, not just the new parts. Start with a close-up still of each one, old next to new, and approve them before moving on. `docs/desk-world.js` has a gallery mode that already makes the close-ups.
+
+**Stadiums**
+- [ ] All 22 existing stadiums, from the detailed News Desk versions
+- [ ] Each team's props, and the marching bands, balloon releases and crowds
+- [ ] Entrances, gates, scoreboards and light towers
+
+**Branford**
+- [ ] The town green, its three white churches and the town hall
+- [ ] The brick and white buildings around the green
+- [ ] The train station and the Shore Line train
+- [ ] The Stony Creek quarry and its derrick
+- [ ] The Stony Creek dock, marinas and Thimble Islands ferries
+- [ ] The few houses that stay
+
+**Family League**
+- [ ] Boston: State House, cable-stayed bridge and skyline
+- [ ] Springfield: Basketball Hall of Fame
+- [ ] State College: Old Main
+- [ ] Dover: brick mill and clock tower
+- [ ] Small-town houses and white steeples
+- [ ] The other city skylines
+- [ ] The four lighthouses
+
+**Everywhere**
+- [ ] Highways, tunnel entrances and cars
+- [ ] Trees, mountains, rocks and shorelines
+- [ ] Sailboats, motorboats, ships, planes, hot air balloons and gulls
+- [ ] Clouds, water and lighting
+
+**What "better" means**
+- [ ] Rounded, believable shapes with real windows, doors, roofs and materials. Nothing blocky up close.
+- [ ] Structures make sense: no odd beams, floating parts or giant roofs.
+- [ ] No clipping, no flicker, nothing growing through anything.
+- [ ] Easy to recognize from the air, and still good if the camera gets close.
+- [ ] Same style and level of detail across old and new.
 
 ### Land for each area
 
@@ -63,7 +104,7 @@ Two new stadiums, both in Orlando, close the Branford League part.
 - [ ] **The main shot:** both stadiums side by side at about the same size, with one landmark each: the castle behind the left one, downtown behind the right one. Land the left team's name and logo first, then the right one's.
 - [ ] **Leave:** fly between the two stadiums, following the 408, then between the castle and downtown, into the clouds with the Family League title.
 - [ ] **Real lakes and ground height.** The ground is nearly flat, so no Branford-style hills.
-- [ ] Highways: I-4, the Turnpike, 408, 417 and 528. The 408 runs between the two stadiums toward downtown, over Lake Underhill on a low bridge.
+- [ ] Highways: I-4, the Turnpike, 408, 417 and 528. The 408 runs between the two stadiums toward downtown, curving around the shore of Lake Underhill.
 - [ ] **No** neighborhoods.
 - [ ] A clearing around each stadium, so nothing crowds or covers it.
 
@@ -119,7 +160,7 @@ About 14 seconds longer, which is exactly six bars of the song at 104 beats a mi
 
 ## Order of work
 
-1. Spring: confirm teams and towns, then still pictures of each area to approve.
+1. Spring: confirm teams and towns, rebuild the old structures one at a time, then still pictures of each area to approve.
 2. Summer: a rough, low-quality version of the whole flight to check the path and speed.
 3. Mid to late August: one final render, day and night, done in sections. Only once teams and towns are final, because rendering is slow and costly.
 
