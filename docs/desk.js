@@ -93,12 +93,16 @@
   const nowTeam = (L, key) => { if (L.teams[key]) return T(L, key); const b = window.DeskRecords && DeskRecords.book(L), x = b && b.legacy && b.legacy[key];
     return { id: key, name: (x && x.name) || (window.DeskStats ? DeskStats.nameOf(L, key) : 'A former team'), color: x && x.color ? vis(x.color) : 'var(--muted)', logoUrl: x && x.logoUrl, emoji: x && x.emoji, former: true }; };
   const nameSize = (s) => (String(s).length > 22 ? 34 : String(s).length > 16 ? 40 : 50);
+  // (a team with no logo or emoji: its initials on a disc in its color, drawn so they fill whatever size the spot is)
+  const iniOf = (n) => (String(n || '').split(/\s+/).map((w) => (w.match(/[\p{L}\p{N}]/u) || [''])[0]).join('').slice(0, 2) || '?').toUpperCase();
+  const iniSvg = (ini, c) => `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="49" fill="${esc(c)}" stroke="rgba(128,140,165,.7)" stroke-width="2"/><text x="50" y="${ini.length > 1 ? 64 : 67}" text-anchor="middle" font-size="${ini.length > 1 ? 40 : 50}" fill="${/^#[0-9a-f]{6}$/i.test(c || '') && relLum(c) > 0.35 ? '#111' : '#fff'}">${esc(ini)}</text></svg>`;
   function icon(t) {
-    if (t.logoUrl) return `<span class="ic"><img src="${esc(t.logoUrl)}" alt=""></span>`;
+    if (t.logoUrl) return `<span class="ic" data-ini="${esc(iniOf(t.name))}" data-c="${esc(t.color)}"><img src="${esc(t.logoUrl)}" alt=""></span>`;
     if (t.emoji) return `<span class="ic">${esc(t.emoji)}</span>`;
-    const ini = String(t.name || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
-    return `<span class="ic ini" style="background:${esc(t.color)};color:${/^#[0-9a-f]{6}$/i.test(t.color || '') && relLum(t.color) > 0.35 ? '#111' : '#fff'}">${esc(ini)}</span>`;
+    return `<span class="ic ini">${iniSvg(iniOf(t.name), t.color)}</span>`;
   }
+  // (a logo that won't load: the initials instead, and never a broken picture)
+  document.addEventListener('error', (e) => { const el = e.target; if (!el || el.tagName !== 'IMG') return; const p = el.closest('.ic[data-ini]'); if (p) { p.classList.add('ini'); p.innerHTML = iniSvg(p.dataset.ini, p.dataset.c); } else el.style.visibility = 'hidden'; }, true);
   // ESPN headshots by player id (D/ST ids are negative: use the NFL team logo instead).
   const pstarLast = new Map(); // league -> last spotlighted player (no back-to-back repeats)
   const fmt0 = (v) => String(Math.round(Number(v) || 0));
@@ -117,8 +121,12 @@
   // at"). A finished game is exactly 0 or 100.
   const pctText = (v) => (v <= 0 ? '0%' : v >= 100 ? '100%' : v < 1 ? '<1%' : v > 99 ? '>99%' : Math.round(v) + '%');
   // The margin between two scores as they're shown (each to one decimal), so it always adds up on screen
+  // (a final decided by hundredths shows them: 101.32 to 101.28, not 101.3 to 101.3)
+  const fmtIn = (m, v) => (m.done && m.hs !== m.as && fmt(m.hs) === fmt(m.as) ? Number(v).toFixed(2) : fmt(v));
   const gapOf = (a, b) => Math.abs(Number(Number(a || 0).toFixed(1)) - Number(Number(b || 0).toFixed(1)));
   // Recent: "12m ago" / "5h ago". Older (a game week runs Thursday to Monday): the day and time, e.g. "Thu 8:20 PM".
+  // (making one of these is slow, and the same few are asked for over and over: each is made once)
+  const fmts = new Map(), DTF = (loc, o) => { const k = loc + JSON.stringify(o); let f = fmts.get(k); if (!f) fmts.set(k, f = new Intl.DateTimeFormat(loc, o)); return f; };
   const ago = (ts) => { const s = Math.max(0, (Date.now() - ts) / 1000); return s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + 'm ago' : s < 12 * 3600 ? Math.round(s / 3600) + 'h ago' : new Date(ts).toLocaleString([], s < 6 * 86400 ? { weekday: 'short', hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric' }); };
   // A matchup is live only once it has actually started: points on the board, or a starter whose game has kicked off.
   // Before kickoff every matchup is undecided at ~50%, which isn't the same as being in progress.
@@ -239,7 +247,7 @@
     else $('brandSub').textContent = `Week ${cur.week || '–'} · ${cur.year || ''}` + (live ? ` · ${live} matchup${live === 1 ? '' : 's'} live` : going ? ` · ${going} matchup${going === 1 ? '' : 's'} in progress` : waiting ? ' · games not started yet' : half ? ` · halfway, Week ${cur.matchups.find((m) => m.leg).leg.last} to play` : ' · all games final');
     $('live').classList.toggle('off', !D.anyLive());
     // TONIGHT only in the evening (it's dark at 6 AM in December too): from 4 PM to 4 AM Eastern
-    const etH = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }).format(new Date())) % 24;
+    const etH = Number(DTF('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }).format(new Date())) % 24;
     $('live').querySelector('span').textContent = D.anyLive() ? 'LIVE' : (night() && (etH >= 16 || etH < 4) ? 'TONIGHT' : 'STUDIO');
     const np = M.running && M.nowPlaying();
     $('np').textContent = np ? `♪ ${np.title} · ${np.key}` : '';
@@ -349,7 +357,7 @@
   let liveWx = [];
   // an NFL game's weather, put the way our own stadiums' is, so it gets the same drawn icon (dark: it's night there, near enough)
   function nflSky(g) {
-    const t = `${g.weather.text} ${g.weather.cond}`.toLowerCase(), h = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(new Date(g.state === 'in' ? Date.now() : g.date)));
+    const t = `${g.weather.text} ${g.weather.cond}`.toLowerCase(), h = Number(DTF('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(new Date(g.state === 'in' ? Date.now() : g.date)));
     return { kind: wxKind(g.weather), thunder: /thunder|t-storm/.test(t), fog: /fog|haze|mist/.test(t) ? 1 : 0, cloud: /partly|intermittent|mostly (sunny|clear)|some clouds/.test(t) ? 0.45 : /cloud|overcast|dreary/.test(t) ? 0.85 : 0.1, dark: h >= 18 || h < 6 };
   }
   async function liveTick() {
@@ -1061,8 +1069,8 @@
   }
   // the side card while they're in the air: the route map, small
   function flightCard(seg, f) {
-    const t = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date(f.land));
-    const up = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date(f.depart));
+    const t = DTF('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date(f.land));
+    const up = DTF('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date(f.depart));
     $('otherTitle').innerHTML = f.packing ? `Grounds crew packing up <small>${esc(f.fromAbbr)} to ${esc(f.toAbbr)} · wheels up ${esc(up)}</small>`
       : `Crew in the air <small>${esc(f.fromAbbr === 'HQ' ? 'Branford' : f.fromAbbr)} to ${esc(f.toAbbr)} · lands ${esc(t)}</small>`;
     const body = $('otherBody'), h = seg.html.replace('class="cf"', 'class="cf mini"');
@@ -1413,7 +1421,7 @@
   // ---- change over time: each matchup's history, read back at any moment
   const atT = (m, t) => { const s = m.series; let p = s[0]; for (const q of s) { if (q.t <= t) p = q; else break; } return p; };
   const wpOf = (m, id, p) => (id === m.home ? p.wp : 100 - p.wp);
-  const etClock = (ms) => !isFinite(ms) ? '' : new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(ms));
+  const etClock = (ms) => !isFinite(ms) ? '' : DTF('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(ms));
   const agoText = (ms) => { const mn = Math.max(1, Math.round(ms / 60000)); return mn < 60 ? `${mn} minutes` : mn < 90 ? 'an hour' : `${Math.round(mn / 60)} hours`; };
   const mentions = new Map(); // league:matchup -> { t, wp } the last time the desk featured that game (for "an hour ago we had...")
   // the outcome spread at a past moment, from what each team had left to score then (its projection minus its points)
@@ -1424,7 +1432,7 @@
     return { sh: Math.max(0.6, sd * Math.sqrt(k)), sa: Math.max(0.6, sd * Math.sqrt(1 - k)), rh, ra };
   }
   // a frame loop that stops on its own once its element leaves the screen (the segment changed)
-  function animate(el, ms, frame, done) { const t0 = performance.now(); const step = (now) => { if (!el || !el.isConnected) return; const u = Math.min(1, (now - t0) / ms); frame(u); if (u < 1) requestAnimationFrame(step); else if (done) done(); }; requestAnimationFrame(step); }
+  function animate(el, ms, frame, done) { const t0 = performance.now(); const step = (now) => { if (!el || !el.isConnected) return; const u = Math.max(0, Math.min(1, (now - t0) / ms)); frame(u); if (u < 1) requestAnimationFrame(step); else if (done) done(); }; requestAnimationFrame(step); }
   const ease = (u) => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
   // a small win-% line (team's view), with the 50% line
   function wpSpark(pts, col, W = 120, Hh = 34) {
@@ -1542,7 +1550,7 @@
   // are in desk-day.js.)
   const dayStart = () => { const n = Date.now(), p = etParts(n), h = Number(p.hour) % 24; return n - (((h + 24 - 5) % 24) * 60 + Number(p.minute)) * 60000; }; // (the desk's day turns over at 5 AM Eastern)
   const dayKey = () => new Date(dayStart() + 3600000).toISOString().slice(0, 10);
-  const shortClock = (ms) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date(ms)).replace(/\s?[AP]M$/, '');
+  const shortClock = (ms) => DTF('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date(ms)).replace(/\s?[AP]M$/, '');
   const shortName1 = (n) => String(n || '').replace(/\s+(jr\.?|sr\.?|ii|iii|iv|v)$/i, '').split(' ').slice(1).join(' ') || String(n || '');
   // (kept on this device, so a reload doesn't forget the day: { day, told: { 'league|week|matchup': [times] }, next: { same: { at, who, kept } } })
   const dayLog = (() => { try { const v = JSON.parse(localStorage.getItem('deskDay') || 'null'); if (v && v.told && v.next) return v; } catch (e) { /* none yet */ } return { day: '', told: {}, next: {} }; })();
@@ -1611,12 +1619,16 @@
     stinger('var(--accent)', () => { showSegment(seg, true); segStarted = Date.now(); segDur = Math.max(7000, b.left); segTimer = setTimeout(nextSegment, segDur); });
   }
   // which of this league's matchups a play matters to most: still in doubt, a playoff game first
-  const rxGame = (L, ids) => L.matchups.filter((m) => inPlay(L, m) && m.wp >= 4 && m.wp <= 96 && (ids.includes(m.home) || ids.includes(m.away))).sort((a, b) => isConsolation(L, a) - isConsolation(L, b) || Math.abs(a.wp - 50) - Math.abs(b.wp - 50))[0] || null;
+  // How much a matchup matters, across both leagues: the title game, then a playoff game, then the regular season, and a
+  // consolation game last; a close one a little more, a decided one less. A touchdown goes to the one that matters most.
+  const gameWeight = (L, m) => (!m ? 0 : (m.bowl ? 50 : titleOf(L, m.home, m.away) ? 100 : isConsolation(L, m) ? 10 : playoffPairs(L) ? 60 : 40) + Math.max(0, 20 - Math.abs(m.wp - 50) * 0.4) - (m.done ? 30 : 0));
+  const tdGame = (L, ids) => L.matchups.filter((m) => m.away != null && (ids.includes(m.home) || ids.includes(m.away))).sort((a, b) => gameWeight(L, b) - gameWeight(L, a))[0] || null;
+  const rxGame = (L, ids) => L.matchups.filter((m) => inPlay(L, m) && m.wp >= 4 && m.wp <= 96 && (ids.includes(m.home) || ids.includes(m.away))).sort((a, b) => gameWeight(L, b) - gameWeight(L, a))[0] || null;
   const payoffOn = () => !!(currentSeg && (currentSeg.key === 'payoff' || currentSeg.key === 'tdround') && currentSeg.cutin && Date.now() - segStarted < segDur - 400); // (what a touchdown did gets its full time: whatever's next waits)
   function reactNow() {
     const now = Date.now(); while (rxQ.length && now - rxQ[0].at > 25000) rxQ.shift();
     if (!rxQ.length || busy || payoffOn() || bowlOn() || reduceMotion() || now - rxAt < 45000) return false;
-    const gm = (t) => rxGame(cur, t.who.filter((w) => w.L === cur).map((w) => w.teamId)), can = rxQ.filter(gm).sort((a, b) => Math.abs(gm(a).wp - 50) - Math.abs(gm(b).wp - 50)); if (!can.length) return false; // (two on the scoreboard together: the closest matchup's is shown, the rest are named)
+    const gm = (t) => rxGame(cur, t.who.filter((w) => w.L === cur).map((w) => w.teamId)), can = rxQ.filter(gm).sort((a, b) => gameWeight(cur, gm(b)) - gameWeight(cur, gm(a))); if (!can.length) return false; // (two on the scoreboard together: the one that matters most is shown, the rest are named)
     const t = can[0], also = can.slice(1); for (const x of can) rxQ.splice(rxQ.indexOf(x), 1); const mine = t.who.filter((w) => w.L === cur), m = rxGame(cur, mine.map((w) => w.teamId)), seg = SEGMENTS.bigfield(cur, m); if (!seg) return false;
     const names = [...new Set(mine.map((w) => w.p.n))], fans = [...new Set(mine.map((w) => T(cur, w.teamId).name))];
     rxAt = now; seg.title = 'Touchdown'; seg.line = `Touchdown ${t.team.name}: ${listTxt(names, 3)}, for ${listTxt(fans, 3)}. The points are on their way.${also.length ? ` There’s another for ${listTxt([...new Set(also.map((x) => x.team.name))], 3)} too.` : ''}`;
@@ -1625,15 +1637,24 @@
   // ---- several touchdowns at once: the one that matters most gets the stadium, then one board has all of them, a row for
   // each matchup they moved. Every one of them is on it, so none waits its turn and turns up minutes late.
   const isTd = (x) => (x.story ? x.type === 'score' && x.impacts.length > 0 : !!(x.ev && TD_FX_KINDS.has(x.ev.kind) && x.ev.team && x.ev.league && x.ev.matchup));
-  const tdList = (x) => (x.story ? x.impacts.map((im) => ({ L: im.L, m: im.m, teamId: im.teamId, players: im.players.map((p) => ({ name: p.name, pid: p.pid, pro: p.pro, pos: p.pos })), pts: Number(im.delta) || 0, was: im.wpPrev })) : [{ L: x.ev.league, m: x.ev.matchup, teamId: x.ev.team.id, players: [{ name: x.ev.player, pid: x.ev.pid, pro: x.ev.pro, pos: x.ev.pos }], pts: Number(x.ev.delta) || 0, was: null }]).filter((t) => t.m && t.L.teams[t.teamId]).map((t) => ({ ...t, m: t.L.matchups.find((m) => m.id === t.m.id) || t.m, play: x }));
+  const tdList = (x) => (x.story ? x.impacts.map((im) => ({ L: im.L, m: im.m, teamId: im.teamId, players: im.players.map((p) => ({ name: p.name, pid: p.pid, pro: p.pro, pos: p.pos })), pts: Number(im.delta) || 0, was: im.wpPrev })) : [{ L: x.ev.league, m: x.ev.matchup, teamId: x.ev.team.id, players: [{ name: x.ev.player, pid: x.ev.pid, pro: x.ev.pro, pos: x.ev.pos }], pts: Number(x.ev.delta) || 0, was: null }]).filter((t) => t.m && t.L.teams[t.teamId]).map((t) => ({ ...t, m: t.L.matchups.find((m) => m.id === t.m.id) || t.m, play: x, at: tsOf(x.story ? x : x.ev) }));
+  // ---- touchdowns a league hasn't had its celebration for yet: they counted over there while the show was over here (or the
+  // same play mattered more in the other league). They're kept, and going over there starts with them.
+  const missedTds = [], OWED_MS = 20 * 60000;
+  const owe = (tds) => { for (const t of tds) if (!missedTds.some((o) => o.L === t.L && o.teamId === t.teamId && o.play === t.play)) missedTds.push(t); };
+  const owedFor = (L) => { for (let i = missedTds.length - 1; i >= 0; i--) if (Date.now() - missedTds[i].at > OWED_MS) missedTds.splice(i, 1); if (reduceMotion()) return []; return missedTds.map((t) => ({ ...t, late: true, m: t.L.matchups.find((m) => m.id === t.m.id) })).filter((t) => t.L === L && t.m && !t.m.done); };
+  const paid = (L) => { for (let i = missedTds.length - 1; i >= 0; i--) if (missedTds[i].L === L) missedTds.splice(i, 1); };
+  const agoTxt = (at) => { const n = Math.round((Date.now() - at) / 60000); return n < 2 ? 'Moments ago' : `${n} minutes ago`; };
+  // (one that only counts in the other league, in a game with little riding on it: no trip over there just for that)
+  function setAsideTds() { if (lock !== 'auto') return; for (const Q of [storyQ, breakingQ]) for (let i = Q.length - 1; i >= 0; i--) if (isTd(Q[i])) { const t = tdList(Q[i]); if (t.length && !t.some((x) => x.L === cur) && Math.max(...t.map((x) => gameWeight(x.L, x.m))) < 45) { owe(t); Q.splice(i, 1); } } }
   function waitingTds() { const out = []; for (const Q of [storyQ, breakingQ]) for (let i = Q.length - 1; i >= 0; i--) if (isTd(Q[i]) && !deferred(Q[i])) out.push(Q.splice(i, 1)[0]); return out; }
   function tdRows(tds) {
     const rows = new Map(); for (const t of tds) { const k = t.L.id + '|' + t.m.id; if (!rows.has(k)) rows.set(k, { L: t.L, m: t.m, tds: [] }); rows.get(k).tds.push(t); }
     for (const w of rows.values()) { const m = w.m, s = m.series || [], got = (id) => w.tds.filter((t) => t.teamId === id).reduce((n, t) => n + t.pts, 0), gh = got(m.home), ga = got(m.away); let i = s.length - 1; // (from the last point before any of these landed)
-      while (i >= 0 && ((gh > 0 && s[i].hs > m.hs - gh * 0.8) || (ga > 0 && s[i].as > m.as - ga * 0.8))) i--;
-      const p = i >= 0 && Date.now() - (s[i + 1] || s[i]).t < 12 * 60000 ? s[i] : null, one = w.tds.find((t) => t.was != null); w.was = p ? p.wp : one ? (one.teamId === m.home ? one.was : 100 - one.was) : m.wp;
+      const late = w.tds.some((t) => t.late) ? Math.min(...w.tds.map((t) => t.at)) - 30000 : 0; if (late) while (i >= 0 && s[i].t > late) i--; else while (i >= 0 && ((gh > 0 && s[i].hs > m.hs - gh * 0.8) || (ga > 0 && s[i].as > m.as - ga * 0.8))) i--;
+      const p = i >= 0 && (late || Date.now() - (s[i + 1] || s[i]).t < 12 * 60000) ? s[i] : null, one = w.tds.find((t) => t.was != null); w.was = p ? p.wp : one ? (one.teamId === m.home ? one.was : 100 - one.was) : m.wp;
       w.took = p && (p.hs - p.as) * (m.hs - m.as) < 0 ? (m.hs > m.as ? m.home : m.away) : null; w.d = m.wp - w.was; }
-    const rank = (w) => (titleOf(w.L, w.m.home, w.m.away) ? 60 : 0) + (isPlayoffM(w.L, w.m) && !isConsolation(w.L, w.m) ? 30 : 0) + (w.took ? 25 : 0) + Math.abs(w.d) * 1.5 - Math.abs(w.m.wp - 50) * 0.5 + (w.L === cur ? 12 : 0);
+    const rank = (w) => gameWeight(w.L, w.m) + (w.took ? 15 : 0) + Math.min(12, Math.abs(w.d)) + (w.L === cur ? 18 : 0);
     return [...rows.values()].sort((a, b) => rank(b) - rank(a));
   }
   function tdRoundSegment(rows) {
@@ -1643,26 +1664,31 @@
     const html = `<div class="tr n${shown.length}">${shown.map((w, i) => { const m = w.m, h = T(w.L, m.home), a = T(w.L, m.away), up = m.wp >= w.was; return `<div class="tr-r" style="--k:${i}"><div class="tr-top">${side(w, m.home, m.hs, 'l')}<div class="tr-mid"><small>${esc(w.took != null ? 'New leader' : both ? shortName(w.L) : 'To win')}</small><b>${esc(w.took != null ? T(w.L, w.took).name : Math.abs(w.d) < 1 ? pctText(Math.max(m.wp, 100 - m.wp)) : `${Math.round(up ? w.was : 100 - w.was)}% → ${pctText(up ? m.wp : 100 - m.wp)}`)}</b></div>${side(w, m.away, m.as, 'r')}</div>
       <div class="lede-bar tr-bar" data-wp="${m.wp}"><i style="width:${w.was}%;background:${esc(h.color)}"><b>${pctText(m.wp)}</b></i><i style="width:${100 - w.was}%;background:${esc(a.color)}"><b>${pctText(100 - m.wp)}</b></i></div></div>`; }).join('')}${rest.length ? `<div class="tr-more">Also: ${esc(listTxt(rest.flatMap((w) => w.tds.map((t) => `${lastName((t.players[0] || {}).name || '')} for ${T(w.L, t.teamId).name}`)), 4))}</div>` : ''}</div>`;
     const lead = rows[0], nm = [...new Set(rows.flatMap((w) => w.tds.map((t) => (t.players[0] || {}).name)).filter(Boolean))];
-    return { key: 'tdround', rim: [T(lead.L, lead.m.home).color, T(lead.L, lead.m.away).color], title: `${n} touchdowns`, html, dur: 12000 + 2500 * shown.length, line: `${listTxt(nm, 4)} all scored.${lead.took != null ? ` ${T(lead.L, lead.took).name} take the lead.` : ''}`,
+    return { key: 'tdround', rim: [T(lead.L, lead.m.home).color, T(lead.L, lead.m.away).color], title: `${n} touchdowns`, html, dur: 12000 + 2500 * shown.length, line: `${listTxt(nm, 4)} ${nm.length > 2 ? 'all ' : nm.length > 1 ? 'both ' : ''}scored.${lead.took != null ? ` ${T(lead.L, lead.took).name} take the lead.` : ''}`,
       after() { setTimeout(() => document.querySelectorAll('.tr-bar').forEach((b) => { const w = Number(b.dataset.wp), x = b.querySelectorAll('i'); if (x.length === 2) { x[0].style.width = w + '%'; x[1].style.width = 100 - w + '%'; } }), 1200); } };
   }
-  async function playTds(items) {
-    busy = true; stopRecap(); let tds = items.flatMap(tdList); if (!tds.length) { busy = false; return; }
-    if (!tds.some((t) => t.L === cur) && lock === 'auto') { busy = false; await handoff(tds[0].L, { held: true }); busy = true; }
+  async function playTds(items, late) { // (late: ones this league is owed, kept from while the show was in the other one)
+    busy = true; stopRecap(); let tds = items.flatMap(tdList).concat(late || []); if (!tds.length) { busy = false; return; }
+    if (lock === 'auto') { const to = tdRows(tds)[0].L; if (to !== cur) { busy = false; await handoff(to, { held: true }); busy = true; } } // (to the league with the game that matters most)
     try {
       const rows = tdRows(tds), top = rows.find((w) => w.L === cur) || rows[0], main = top.tds.slice().sort((a, b) => b.pts - a.pts)[0], more = tds.filter((t) => t.play !== main.play), nm = (t) => `${lastName((t.players[0] || {}).name || '')}${t.pts > 0 ? ' +' + fmt(t.pts) : ''} (${T(t.L, t.teamId).name})`;
-      await tdTakeover({ L: main.L, scorers: tds.filter((t) => t.play === main.play && t.L === main.L).sort((a, b) => (b === main) - (a === main)).map((t) => ({ teamId: t.teamId, pts: t.pts })), players: main.players, also: more.slice(0, 3).map(nm), quick: true, line: `${(main.players[0] || {}).name || 'A touchdown'} scores for ${T(main.L, main.teamId).name}, and that’s not the only one.` });
+      const scorers = tds.filter((t) => t.play === main.play && t.L === main.L).sort((a, b) => (b === main) - (a === main)), all = tds.every((t) => t.late), who = (main.players[0] || {}).name || 'A touchdown', alone = rows.length === 1 && !more.length;
+      paid(main.L); if (lock === 'auto') owe(tds.filter((t) => t.L !== main.L)); // (the other league's get their own when the show's over there)
+      if (all) lastTdFx = 0;
+      await tdTakeover({ L: main.L, m: main.m, ago: main.late ? agoTxt(main.at) : '', scorers: scorers.map((t) => ({ teamId: t.teamId, pts: t.pts })), players: main.players, also: more.slice(0, 3).map(nm), quick: true, line: all ? `While we were away: ${who} scored for ${T(main.L, main.teamId).name}${alone ? '.' : ', and that’s not the only one.'}` : `${who} scores for ${T(main.L, main.teamId).name}${alone ? '.' : ', and that’s not the only one.'}` });
       for (const w of rows) tdJust.set(w.L.id + '|' + w.m.id, Date.now());
       // (a lead change these caused is on the board itself)
       for (let i = breakingQ.length - 1; i >= 0; i--) { const e = breakingQ[i].ev; if (e && e.kind === 'lead_change' && e.matchup && rows.slice(0, 4).some((w) => w.L === e.league && w.m.id === e.matchup.id && w.took != null)) breakingQ.splice(i, 1); }
-      lastBreakingAt = Date.now(); busy = false; const seg = tdRoundSegment(rows); cutTo(seg, seg.dur);
+      lastBreakingAt = Date.now(); busy = false;
+      if (alone) { payoff(main.L, scorers.flatMap((t) => t.players.slice(0, 2).map((p, i) => ({ teamId: t.teamId, name: p.name, pid: p.pid, pro: p.pro, pts: i ? 0 : t.pts, since: t.at }))), main.m); return; }
+      const seg = tdRoundSegment(rows); if (all) seg.title = 'While we were away'; cutTo(seg, seg.dur);
     } catch (e) { console.warn('touchdowns', e); } finally { busy = false; }
   }
   // What it did: the points that just landed, and the win chance moving from where it was
   function payoffSegment(L, m, who) {
     // (measured from the last point before these points were in the scorer's total; if the total hasn't got them yet, not at all)
-    const s = m.series || [], tid = who[0].teamId, tot = (p) => (tid === m.home ? p.hs : p.as), got = who.filter((w) => w.teamId === tid).reduce((t, w) => t + (w.pts || 0), 0); let i = s.length - 1; while (i >= 0 && tot(s[i]) > tot(m) - Math.max(1, got * 0.8)) i--;
-    const was = i >= 0 && Date.now() - (s[i + 1] || s[i]).t < 12 * 60000 ? s[i] : null, h = T(L, m.home), a = T(L, m.away); if (!was) return null;
+    const s = m.series || [], tid = who[0].teamId, tot = (p) => (tid === m.home ? p.hs : p.as), got = who.filter((w) => w.teamId === tid).reduce((t, w) => t + (w.pts || 0), 0); let i = s.length - 1; while (i >= 0 && (who[0].since ? s[i].t > who[0].since - 30000 : tot(s[i]) > tot(m) - Math.max(1, got * 0.8))) i--;
+    const was = i >= 0 && (who[0].since || Date.now() - (s[i + 1] || s[i]).t < 12 * 60000) ? s[i] : null, h = T(L, m.home), a = T(L, m.away); if (!was || (was.hs === m.hs && was.as === m.as)) return null;
     const d = tid === m.home ? m.wp - was.wp : was.wp - m.wp, up = tid, U = T(L, up), pct = (p) => (up === m.home ? p : 100 - p), gap = gapOf(m.hs, m.as), ld = m.hs > m.as ? m.home : m.away, me = who[0].teamId;
     const state = gap < 0.05 ? 'Dead level' : `${ld === me ? 'Up' : 'Still down'} ${fmt(gap)}`, before = gapOf(was.hs, was.as), wasLd = was.hs > was.as ? m.home : m.away, took = gap >= 0.05 && ld === me && (before < 0.05 || wasLd !== me), head = took ? `In front by ${fmt(gap)}` : state;
     const side = (t, sc, w0, cls) => `<div class="bf-t ${cls}" style="--c:${esc(t.color)}">${icon(t)}<span><b>${esc(t.name)}</b><em>was ${fmt(w0)}</em></span><strong>${fmt(sc)}</strong></div>`;
@@ -1673,8 +1699,8 @@
     return { key: 'payoff', matchup: m, rim: [h.color, a.color], title: 'What it did', html, dur: 15000, line: `${who.map((w) => w.name).slice(0, 2).join(' and ')}: ${T(L, me).name} ${gap < 0.05 ? 'draw level' : ld === me ? `lead by ${fmt(gap)}` : `are down ${fmt(gap)}`}, ${pctText(me === m.home ? m.wp : 100 - m.wp)} to win.`,
       after() { setTimeout(() => { const x = document.querySelectorAll('.pay-bar i'); if (x.length === 2) { x[0].style.width = m.wp + '%'; x[1].style.width = 100 - m.wp + '%'; } }, 900); } };
   }
-  function payoff(L, who) {
-    if (L !== cur || !who.length) return false; const m = rxGame(L, who.map((w) => w.teamId)); if (!m) return false; const mine = who.filter((w) => w.teamId === m.home || w.teamId === m.away), seg = payoffSegment(L, m, mine); if (!seg) return false;
+  function payoff(L, who, at) { // (at: the matchup the celebration was for)
+    if (L !== cur || !who.length) return false; const m = at ? L.matchups.find((x) => x.id === at.id && inPlay(L, x) && x.wp >= 1 && x.wp <= 99) : rxGame(L, who.map((w) => w.teamId)); if (!m) return false; const mine = who.filter((w) => w.teamId === m.home || w.teamId === m.away), seg = payoffSegment(L, m, mine); if (!seg) return false;
     cutTo(seg, 15000 + 1500 * Math.min(2, mine.length - 1)); return true;
   }
   // ---- sign-off: once the day's last game has been over a few minutes, how it came out, the play of the day, what's next
@@ -1840,13 +1866,13 @@
   }
   // The days with games still to come: the NFL's own kickoffs when the new week's schedule is in, else the usual three nights
   function gameDays() {
-    const now = Date.now(), day = (t) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'numeric', day: 'numeric' }).format(new Date(t)), by = new Map();
+    const now = Date.now(), day = (t) => DTF('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'numeric', day: 'numeric' }).format(new Date(t)), by = new Map();
     for (const g of D.nfl.games) if (g.state === 'pre' && g.date > now && g.date - now < 7.5 * 86400000) { const k = day(g.date); if (!by.has(k)) by.set(k, new Map()); const q = by.get(k); q.set(g.date, (q.get(g.date) || 0) + 1); }
     let out = [...by.values()].map((q) => [...q].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0]).sort((a, b) => a - b);
     if (!out.length) { const d = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' })), off = now - d.getTime(), at = (wd, h, m) => { const x = new Date(d); x.setHours(h, m, 0, 0); x.setDate(x.getDate() + ((wd - x.getDay() + 7) % 7)); return x.getTime() + off; }; const thu = at(4, 20, 15); if ([2, 3, 4].includes(d.getDay()) && thu > now) out = [thu, at(0, 13, 0), at(1, 20, 15)]; }
     if (out.length > 4) out = out.slice(0, 3).concat(out[out.length - 1]); return out;
   }
-  const etF = (t, o) => new Intl.DateTimeFormat('en-US', Object.assign({ timeZone: 'America/New_York' }, o)).format(new Date(t));
+  const etF = (t, o) => DTF('en-US', Object.assign({ timeZone: 'America/New_York' }, o)).format(new Date(t));
   const SEGMENTS = {
     // the stadium with the most going on overhead, with the picture to itself, and how it is at the others
     weather(L) {
@@ -1899,8 +1925,8 @@
       let nx = dy / dist, ny = -dx / dist; if (ny > 0) { nx = -nx; ny = -ny; } // (the side of the line that's "up" on the map)
       const C = [(A[0] + B[0]) / 2 + nx * dist * 0.22, (A[1] + B[1]) / 2 + ny * dist * 0.22]; // (a route bowed upward, like a flight path)
       const path = `M${A[0].toFixed(1)},${A[1].toFixed(1)} Q${C[0].toFixed(1)},${C[1].toFixed(1)} ${B[0].toFixed(1)},${B[1].toFixed(1)}`, pct = Math.max(0, Math.min(1, f.p));
-      const t = (ms) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(ms));
-      const tl = (ms) => { const o = (q) => new Intl.DateTimeFormat('en-US', Object.assign({ timeZone: 'America/New_York' }, q)).format(new Date(ms)); return `${o({ weekday: 'long' })} at ${o({ hour: 'numeric', minute: '2-digit' })}`; };
+      const t = (ms) => DTF('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(ms));
+      const tl = (ms) => { const o = (q) => DTF('en-US', Object.assign({ timeZone: 'America/New_York' }, q)).format(new Date(ms)); return `${o({ weekday: 'long' })} at ${o({ hour: 'numeric', minute: '2-digit' })}`; };
       const leftMs = f.land - Date.now(), hh = Math.floor(leftMs / 3600000), mm = Math.round((leftMs % 3600000) / 60000);
       const miles = Math.round(3959 * 2 * Math.asin(Math.sqrt(Math.sin(((f.to[0] - f.from[0]) * Math.PI) / 360) ** 2 + Math.cos((f.from[0] * Math.PI) / 180) * Math.cos((f.to[0] * Math.PI) / 180) * Math.sin(((f.to[1] - f.from[1]) * Math.PI) / 360) ** 2)));
       const dots = Object.entries(STADIUMS).filter(([k]) => k !== 'LAR' && k !== 'NYJ').map(([, v]) => { const [x, y] = usXY(v[0], v[1]); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.6" class="cf-dot"/>`; }).join('');
@@ -1961,7 +1987,7 @@
     },
     // the last day of games: who gained, who got passed, who lost players
     bowlrecap(L) {
-      const rc = bowlOn() && DeskBowl.ready ? DeskBowl.recap(L) : null; if (!rc) return null; const pro = voice(L) === 'pro', rows = rc.rows, day = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'long' }).format(new Date(rc.from));
+      const rc = bowlOn() && DeskBowl.ready ? DeskBowl.recap(L) : null; if (!rc) return null; const pro = voice(L) === 'pro', rows = rc.rows, day = DTF('en-US', { timeZone: 'America/New_York', weekday: 'long' }).format(new Date(rc.from));
       const html = `<div class="bc-sub">${esc(day)} · ${esc(rc.round)} · ${rc.games.map((g) => `${esc(g.away.abbr)} ${g.away.score}, ${esc(g.home.abbr)} ${g.home.score}`).join(' · ')}</div><div class="bc-list">${rows.map((r) => { const t = T(L, r.tid), m = r.was ? r.was - r.rank : 0; return `<div class="bc-row" style="--c:${esc(t.color)}">${icon(t)}<div><b>${esc(t.name)}</b><span>${r.best ? `${esc(r.best.p.n)} ${fmt(r.best.pts)}` : 'nobody played'}${r.bye > 0 ? ` · ${fmt(r.bye)} bye` : ''}</span></div><em>${r.lost ? `lost ${r.lost}` : ''}</em><span class="bc-rk">${m ? `<i class="bw-mv ${m > 0 ? 'up' : 'dn'}">${Math.abs(m)}</i>` : ''}#${r.rank}</span><strong>${r.got > 0 ? '+' : ''}${fmt(r.got)}</strong></div>`; }).join('')}</div>`;
       const a = rows[0], climb = rows.filter((r) => r.was).sort((x, y) => (y.was - y.rank) - (x.was - x.rank))[0], hit = rows.slice().sort((x, y) => y.lost - x.lost)[0], ta = T(L, a.tid).name;
       return { key: 'bowlrecap', title: pro ? `${day}’s damage` : `How ${day} went`, html, dur: 17000, line: `${ta} got the most on ${day}: ${fmt(a.got)}.${climb && climb.was - climb.rank >= 2 && climb !== a ? ` ${T(L, climb.tid).name} moved up ${climb.was - climb.rank} spots.` : hit.lost >= 3 ? ` ${T(L, hit.tid).name} lost ${hit.lost} players.` : ''}` };
@@ -2068,8 +2094,8 @@
         const st = m.done ? '<span class="st-final">FINAL</span>' : halfway(L, m) ? '<span class="st-final">HALFWAY</span>' : onAir(L, m) ? '<span class="st-live">LIVE</span>' : begun(L, m) ? '<span class="st-final">IN PROGRESS</span>' : '<span class="st-final">UPCOMING</span>';
         const left = halfway(L, m) ? `Week ${m.leg.last} next · ${pctText(Math.max(m.wp, 100 - m.wp))} ${m.wp >= 50 ? esc(h.name) : esc(a.name)}` : hl != null ? `${hl + al} player${hl + al === 1 ? '' : 's'} left` : `${pctText(Math.max(m.wp, 100 - m.wp))} ${m.wp >= 50 ? esc(h.name) : esc(a.name)}`;
         return `<div class="sb${isConsolation(L, m) ? ' cons' : ''}">${isConsolation(L, m) ? `<i class="sb-cons">${consName(L, m).toUpperCase()}</i>` : ''}
-          <div class="row ${m.hs >= m.as ? 'lead' : ''}" style="--c:${esc(h.color)}">${icon(h)}<span class="n">${esc(h.name)}</span><span class="s" data-roll="${esc(m.id)}h">${fmt(m.hs)}</span></div>
-          <div class="row ${m.as > m.hs ? 'lead' : ''}" style="--c:${esc(a.color)}">${icon(a)}<span class="n">${esc(a.name)}</span><span class="s" data-roll="${esc(m.id)}a">${fmt(m.as)}</span></div>
+          <div class="row ${m.hs >= m.as ? 'lead' : ''}" style="--c:${esc(h.color)}">${icon(h)}<span class="n">${esc(h.name)}</span><span class="s" data-roll="${esc(m.id)}h">${fmtIn(m, m.hs)}</span></div>
+          <div class="row ${m.as > m.hs ? 'lead' : ''}" style="--c:${esc(a.color)}">${icon(a)}<span class="n">${esc(a.name)}</span><span class="s" data-roll="${esc(m.id)}a">${fmtIn(m, m.as)}</span></div>
           <div class="wpbar" style="height:10px;margin-top:10px"><i style="width:${m.wp}%;background:${esc(h.color)}"></i><i style="width:${100 - m.wp}%;background:${esc(a.color)}"></i></div>
           <div class="meta">${st}<span>${left}</span></div></div>`;
       }).join('')}</div>`;
@@ -2180,7 +2206,7 @@
       const upcoming = starters.filter((p) => p.g === 'pre' && !(p.pts > 0)).sort((a, b) => (b.proj || 0) - (a.proj || 0));
       const top = played.slice(0, 5).concat(upcoming.slice(0, Math.max(0, 5 - Math.min(5, played.length))));
       const kick = (p) => { const g = D.nfl && (D.nfl.games || []).find((x) => [x.home.abbr, x.away.abbr].some((ab) => proKey(ab) === proKey(p.tm))); if (!g || !g.date) return '';
-        return new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(g.date)).replace(':00', ''); };
+        return DTF('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(g.date)).replace(':00', ''); };
       const dud = starters.filter((p) => p.g === 'post' && p.proj >= 8 && p.pts < p.proj * 0.6).sort((a, b) => a.pts / a.proj - b.pts / b.proj)[0];
       const bench = all.filter((p) => p.bench).sort((a, b) => b.pts - a.pts)[0];
       const onField = starters.filter((p) => p.g === 'in').length, toPlay = starters.filter((p) => p.g === 'pre').length;
@@ -2598,12 +2624,12 @@
         const tl = left(tr), ll = left(ld), lHave = ll.reduce((s2, p) => s2 + p.rem, 0), tHave = tl.reduce((s2, p) => s2 + p.rem, 0);
         const need = Math.max(0, ldS + lHave - trS);
         if (!k) line = !tl.length
-          ? `${tT.name} are done, ${fmt(ldS - trS)} behind. ${lT.name} still have ${ll.map((p) => p.n).join(' and ') || 'nobody'}: only negative plays can flip it.`
+          ? ldS - trS < 0.05 ? `${tT.name} and ${lT.name} are level at ${fmt(ldS)}.` : `${tT.name} are done, ${fmt(ldS - trS)} behind. ${lT.name} still have ${ll.map((p) => p.n).join(' and ') || 'nobody'}: only negative plays can flip it.`
           : tl.length === 1
           ? `${tT.name} need ${fmt(need)} from ${tl[0].n}${ll.length ? `, and ${lT.name} still have ${ll.map((p) => p.n).join(' and ')}` : ''}. He’s projected for ${fmt(tl[0].rem)} more.`
           : `${tT.name} trail by ${fmt(ldS - trS)} with ${tl.length} player${tl.length === 1 ? '' : 's'} left; ${lT.name} have ${ll.length}. Projected: ${fmt(tHave)} to ${fmt(lHave)}.`;
         return `<div class="scn"><div class="scn-h"><span style="color:${esc(tT.color)}">${icon(tT)} ${esc(tT.name)} <b>${fmt(trS)}</b></span>${(() => { // the pill follows the gap: how much is needed against what the players left are projected for
-          if (!tl.length) return `<span class="scn-need far">done, ${fmt(ldS - trS)} back</span>`;
+          if (!tl.length) return `<span class="scn-need far">${ldS - trS < 0.05 ? 'all level' : `done, ${fmt(ldS - trS)} back`}</span>`;
           const r = need / Math.max(0.1, tHave), cls = need <= 0.05 ? 'ok' : r <= 0.9 ? 'ok' : r <= 1.4 ? 'mid' : 'far';
           const sub = need <= 0.05 ? 'ahead on projection' : tHave >= need ? `on pace · ${fmt(tHave)} projected` : `${fmt(need - tHave)} short of pace`;
           return `<span class="scn-need ${cls}">needs <b data-roll="${esc(m.id + 'need')}">${fmt(need)}</b><small>${esc(sub)}</small></span>`; })()}<span style="color:${esc(lT.color)}"><b>${fmt(ldS)}</b> ${esc(lT.name)} ${icon(lT)}</span></div>
@@ -3160,7 +3186,7 @@
       if (!good.length && !drops.length) return null;
       const pro = voice(L) === 'pro';
       const row = (a) => { const t = T(L, a.team);
-        return `<div class="pk-row" style="--c:${esc(t.color)}"><span class="mv-t">${icon(t)}<span><b>${esc(a.it.name)}</b><em>${esc(a.it.pos || '')} · ${esc(a.it.pro || '')} · picked up by ${esc(t.name)} ${esc(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric' }).format(new Date(a.t.ts)))}</em></span></span>
+        return `<div class="pk-row" style="--c:${esc(t.color)}"><span class="mv-t">${icon(t)}<span><b>${esc(a.it.name)}</b><em>${esc(a.it.pos || '')} · ${esc(a.it.pro || '')} · picked up by ${esc(t.name)} ${esc(DTF('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric' }).format(new Date(a.t.ts)))}</em></span></span>
           <span class="pk-v"><b>${fmt(a.st)}</b><small>started pts since</small></span><span class="pk-v"><b>${fmt(a.bn)}</b><small>on the bench</small></span><span class="pk-v"><b>${a.now ? fmt(a.tw) : '—'}</b><small>this week</small></span></div>`; };
       const dr = drops.sort((a, b) => Number(b.p.pts) - Number(a.p.pts))[0];
       const html = `<div class="mv-sub">Recent waiver pickups, and what they've done for their new teams</div>${good.map(row).join('')}${dr ? `<div class="pk-drop">${pro ? 'The one that got away' : 'Ouch'}: ${esc(T(L, dr.from).name)} dropped <b>${esc(dr.p.n)}</b>, who has <b>${fmt(dr.p.pts)}</b> this week for ${esc(T(L, dr.to).name)}.</div>` : ''}`;
@@ -3204,7 +3230,7 @@
         const need = opB + expLeft(opLeft) - myB - expLeft(mates), target = (Number(p.pts) || 0) + Math.max(0, need), behind = need > 0;
         const g = D.nfl.games.find((x) => proKey(x.home.abbr) === proKey(p.tm) || proKey(x.away.abbr) === proKey(p.tm));
         const onField = g && g.situation && g.situation.poss && proKey((g.situation.poss === 'home' ? g.home : g.away).abbr) === proKey(p.tm);
-        const gameTxt = !g ? '' : g.state === 'in' ? `${esc(g.away.abbr)} ${g.away.score} – ${g.home.score} ${esc(g.home.abbr)} · ${esc(g.detail || '')}` : g.state === 'pre' ? `Kicks off ${esc(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date(g.date)))}` : 'Final';
+        const gameTxt = !g ? '' : g.state === 'in' ? `${esc(g.away.abbr)} ${g.away.score} – ${g.home.score} ${esc(g.home.abbr)} · ${esc(g.detail || '')}` : g.state === 'pre' ? `Kicks off ${esc(DTF('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date(g.date)))}` : 'Final';
         const games = PG && PG.get(String(p.id)), real = games ? games.cur.concat(games.past) : [], hit = real.filter((v) => v >= target).length;
         const st = p.st || {}, line = [];
         if (st.passYds) line.push(`${fmt0(st.passYds)} pass yds`); if (st.passTd) line.push(`${st.passTd} pass TD`); if (st.rushYds) line.push(`${fmt0(st.rushYds)} rush yds`); if (st.rec) line.push(`${st.rec} rec`); if (st.recYds) line.push(`${fmt0(st.recYds)} rec yds`); if (st.rushTd || st.recTd) line.push(`${(st.rushTd || 0) + (st.recTd || 0)} TD`);
@@ -3269,7 +3295,7 @@
       const dog = ms.filter((x) => Math.abs(x.p - 50) >= 12 && Math.abs(x.p - 50) < 35).map((x) => { const dogHome = x.p < 50, dp = dogHome ? x.hp : x.ap; return { x, id: dogHome ? x.m.home : x.m.away, dp, proj: dp.reduce((t, p) => t + (Number(p.proj) || 0), 0), pct: dogHome ? x.p : 100 - x.p }; }).filter((d) => d.dp.length).sort((a, b) => b.proj - a.proj)[0];
       if (dog) { const t = T(L, dog.id); cards.push({ k: pro ? 'UPSET WATCH' : 'UNDERDOG ALERT', c: t.color, b: esc(t.name), s: `${Math.round(dog.pct)}% to win, with ${dog.dp.map((p) => esc(p.n)).slice(0, 3).join(', ')} still to play in this window` }); }
       if (cards.length < 2) return null;
-      const when = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date(W.at));
+      const when = DTF('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date(W.at));
       const html = `<div class="ww-sub">The ${esc(when)} window · ${W.games.length} NFL game${W.games.length === 1 ? '' : 's'} · ${W.games.map((g) => `${esc(g.away.abbr)} at ${esc(g.home.abbr)}`).slice(0, 6).join(', ')}</div><div class="ww-cards">${cards.map((c, i) => `<div class="ww-c" style="--c:${esc(c.c)};--k:${i}"><small>${c.k}</small><b>${c.b}</b><span>${c.s}</span></div>`).join('')}</div>`;
       const line = pro ? `Here's what we're watching in the ${when} window. Start with ${cards[0].b.replace(/&amp;/g, '&').replace(/&#39;/g, "'")}.` : `${when} games are coming! Here's what we've got our eyes on.`;
       return { key: 'watching', title: Lines.segmentTitle('watching', voice(L), { T: when }), html, dur: 17000, line };
@@ -3281,7 +3307,7 @@
       const items = (rundown.get(L.id) || []).filter((r) => r.ts >= H.from && (r.priority || 0) >= 2 && !/^live\|/.test(r.mk || '')).sort((a, b) => (b.priority || 0) - (a.priority || 0) || b.ts - a.ts).slice(0, 5).sort((a, b) => a.ts - b.ts);
       const moves = L.matchups.filter((m) => m.series.length > 2).map((m) => { const p = atT(m, H.from); return { m, d: m.wp - p.wp, then: p.wp }; }).filter((x) => Math.abs(x.d) >= 8).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 4);
       if (items.length < 2 && !moves.length) return null;
-      const clock = (t) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date(t));
+      const clock = (t) => DTF('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date(t));
       const mv = (x) => { const h = T(L, x.m.home), a = T(L, x.m.away), up = x.d > 0 ? h : a;
         return `<div class="ht-m"><span style="color:${esc(h.color)}">${esc(h.name)}</span><span class="ht-w">${Math.round(x.then)}% → <b>${pctText(x.m.wp)}</b></span><span style="color:${esc(a.color)}">${esc(a.name)}</span><em style="color:${esc(up.color)}">${esc(up.name)} +${Math.round(Math.abs(x.d))}</em></div>`; };
       const html = `<div class="ht-wrap"><div class="ht-col"><div class="ht-h">${voice(L) === 'pro' ? 'The early window in its biggest moments' : 'What you missed'}</div>${items.map((r) => `<div class="ht-i" style="--c:${esc(r.color || 'var(--accent)')}"><small>${esc(clock(r.ts))}</small><b>${esc(r.head)}</b><span>${esc(r.body)}</span></div>`).join('') || '<div class="ht-i"><span>A quiet window.</span></div>'}</div>
@@ -3842,7 +3868,7 @@
       if (reduce) return;
       const t0 = performance.now(), dur = 900, dec = (el.textContent.split('.')[1] || '').length;
       el.textContent = from.toFixed(dec);
-      const step = (t) => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = (from + (to - from) * e).toFixed(dec); if (k < 1 && el.isConnected) requestAnimationFrame(step); };
+      const step = (t) => { const k = Math.max(0, Math.min(1, (t - t0) / dur)), e = 1 - Math.pow(1 - k, 3); el.textContent = (from + (to - from) * e).toFixed(dec); if (k < 1 && el.isConnected) requestAnimationFrame(step); };
       requestAnimationFrame(step);
     });
   }
@@ -4098,7 +4124,7 @@
   // (and again 20 minutes before a game day's first kickoff, if the desk's been on: opening)
   async function coldOpen(opening) {
     const el = $('coldOpen'); if (!el || !cur || reduceMotion() || params.get('kickoff')) return;
-    const day = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'long', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    const day = DTF('en-US', { timeZone: 'America/New_York', weekday: 'long', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
     try { if (!opening && localStorage.getItem('deskColdOpen') === day) return; localStorage.setItem('deskColdOpen', day); } catch (e) { return; }
     const Ls = leagues.filter((L) => L.matchups.length); if (!Ls.length) return;
     const lines = [], liveNow = D.nfl.games.filter((g) => g.state === 'in').length;
@@ -4115,14 +4141,14 @@
     // the NFL slate
     const today = D.nfl.games.filter((g) => g.state !== 'post' && g.date - Date.now() < 14 * 3600000);
     if (liveNow) lines.push(`<b>${liveNow} NFL game${liveNow === 1 ? '' : 's'}</b> on right now`);
-    else if (today.length) { const k = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date(today[0].date)); lines.push(`<b>${today.length} NFL game${today.length === 1 ? '' : 's'}</b> today, starting at ${esc(k)}`); }
+    else if (today.length) { const k = DTF('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date(today[0].date)); lines.push(`<b>${today.length} NFL game${today.length === 1 ? '' : 's'}</b> today, starting at ${esc(k)}`); }
     if (!lines.length) return;
     const pro = voice(cur) === 'pro';
     el.querySelector('.co-day').textContent = `${day.split(',')[0].toUpperCase()} · WEEK ${cur.week}`;
     el.querySelector('.co-title').textContent = liveNow ? (pro ? 'WE\u2019RE LIVE' : 'GAME ON') : (pro ? 'HERE\u2019S WHAT\u2019S AT STAKE' : 'HERE\u2019S THE DEAL');
     el.querySelector('.co-lines').innerHTML = lines.slice(0, 4).map((x, i) => `<div style="animation-delay:${2.3 + i * 0.8}s">${x}</div>`).join('');
     busy = true; el.classList.remove('out'); el.classList.add('show'); M.sting('open'); if (setOn()) { DeskSet.quiet(0); DeskSet.shot('blimp'); };
-    say(pro ? `Good ${(() => { const h = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(new Date())); return h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'; })()}, and welcome in. Here's what's at stake.` : 'Hey hey! Pull up a chair, here\u2019s what\u2019s going on.');
+    say(pro ? `Good ${(() => { const h = Number(DTF('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(new Date())); return h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'; })()}, and welcome in. Here's what's at stake.` : 'Hey hey! Pull up a chair, here\u2019s what\u2019s going on.');
     await sleep(10000);
     el.classList.add('out'); await sleep(700); el.classList.remove('show', 'out'); busy = false; if (setOn() && currentSeg) setScene(currentSeg, true);
   }
@@ -4140,13 +4166,15 @@
     if (busy) { segTimer = setTimeout(nextSegment, 1500); return; }
     cutBack = null;
     { const other = lock === 'auto' && !endgameOf(cur) ? leagues.find((L) => L !== cur && L.year && !sidelined(L) && endgameOf(L)) : null; // (the other league's down to its final minutes and this one isn't: over there)
-      if (other && Date.now() - lastHandoffAt > 120000 && await handoff(other)) return;
+      if (other && Date.now() - lastHandoffAt > 120000) { const late = owedFor(other); if (await handoff(other, late.length ? { held: true } : undefined)) { if (late.length) playTds([], late); return; } }
       const h = holdSegment(); if (h) { lastPick = { league: cur.id, seg: h }; showSegment(h, !(currentSeg && currentSeg.hold && currentSeg.key === h.key)); /* (the same screen again just updates) */ segStarted = Date.now(); segDur = h.dur; segTimer = setTimeout(nextSegment, h.dur); return; } }
     if (segIdx >= segPlan.length) {
       // Block finished: a commercial break now and then, then throw it over to the other studio.
       const hadAd = Math.random() < 0.6 && await commercialBreak();
       const other = lock === 'auto' ? leagues.find((L) => L !== cur && L.year && !sidelined(L)) : null;
-      if (other && await handoff(other, { fromAd: hadAd, intro: true })) {
+      const late = other ? owedFor(other) : []; // (touchdowns it had while the show was over here: those first)
+      if (other && await handoff(other, late.length ? { fromAd: hadAd, held: true } : { fromAd: hadAd, intro: true })) {
+        if (late.length) return void playTds([], late);
         // The new studio's first segment is already on screen and timed.
         if (phaseOf(cur) === 'championship') { clearTimeout(segTimer); await champIntro(cur); segStarted = Date.now(); segTimer = setTimeout(nextSegment, segDur); }
         return;
@@ -4304,7 +4332,7 @@
   }
   let lastBumper = 0;
   // a bowl's kickoff, and its own opening: the stadium it was given (or both teams' own, for a home bowl), then down into it. Once a day for each.
-  const bowlWhen = (b) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(b.g.date)).replace(':00', '') + ' ET';
+  const bowlWhen = (b) => DTF('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(b.g.date)).replace(':00', '') + ' ET';
   const bowlFilmed = new Map(), bowlFilmDue = (L, m) => filmOk() && !m.done && Date.now() - (bowlFilmed.get(L.id + m.id) || 0) > 20 * 3600000;
   async function bowlFilm(L, m) {
     if (busy || !filmOk() || filming || L !== cur) return; busy = true; bowlFilmed.set(L.id + m.id, Date.now()); M.sting('champIntro');
@@ -4389,7 +4417,7 @@
   // every team's logo from both leagues, then the title with the games in the
   // window. Prime-time windows (8pm ET and later) get their own look and music:
   // dark, gold, searchlights. Each window plays once, even across reloads.
-  const etParts = (ms) => Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'long', hour: 'numeric', minute: '2-digit', hour12: false }).formatToParts(new Date(ms)).map((p) => [p.type, p.value]));
+  const etParts = (ms) => Object.fromEntries(DTF('en-US', { timeZone: 'America/New_York', weekday: 'long', hour: 'numeric', minute: '2-digit', hour12: false }).formatToParts(new Date(ms)).map((p) => [p.type, p.value]));
   const isPrime = (ms) => { const h = Number(etParts(ms).hour) % 24; return h >= 19; };
   function nextSlate() {
     const pre = D.nfl.games.filter((g) => g.state === 'pre' && g.date > Date.now() - 4 * 60 * 1000).sort((a, b) => a.date - b.date);
@@ -4633,33 +4661,30 @@
   // Slow-motion replay of the win-% chart for the stretch that just mattered.
   async function playReplay(L, m) {
     if (!m || !m.series || m.series.length < 3) return;
-    const h = T(L, m.home), a = T(L, m.away);
-    const all = m.series, end = all[all.length - 1].t;
-    let pts = all.filter((p) => p.t >= end - 3 * 3600 * 1000);
+    const h = T(L, m.home), a = T(L, m.away), all = m.series.filter((p) => Number.isFinite(p.wp)); if (all.length < 3) return;
+    const end = all[all.length - 1].t; let pts = all.filter((p) => p.t >= end - 3 * 3600 * 1000);
     if (pts.length < 3) pts = all.slice(-Math.min(all.length, 40));
-    const wrap = document.createElement('div'); wrap.id = 'replay';
-    wrap.innerHTML = `<div class="rp-bug">\u25b6 REPLAY</div><div class="rp-teams"><span style="color:${esc(h.color)}">${esc(h.name)} <b id="rpHs">0.0</b></span><span id="rpPct"></span><span style="color:${esc(a.color)}"><b id="rpAs">0.0</b> ${esc(a.name)}</span></div><canvas id="rpCv"></canvas>`;
-    $('stage').appendChild(wrap);
-    M.sting('replay');
-    const cv = wrap.querySelector('canvas'), W = 1150, H = 470, dpr = 2;
-    cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
-    const x = cv.getContext('2d'); x.scale(dpr, dpr);
-    const vals = pts.map((p) => p.wp);
-    const DUR = 7500, start = performance.now();
-    await new Promise((resolve) => {
-      const f = (now) => {
-        const u = Math.min(1, (now - start) / DUR), e = u < 0.6 ? u / 0.6 * 0.75 : 0.75 + (u - 0.6) / 0.4 * 0.25; // the last stretch in slow motion
-        x.clearRect(0, 0, W, H);
-        WPChart.draw(x, { x: 0, y: 0, w: W, h: H }, vals, h.color, a.color, { dark: isDark(), lineWidth: 4.5, font: 16, progress: e });
-        const p = pts[Math.min(pts.length - 1, Math.round(e * (pts.length - 1)))];
-        wrap.querySelector('#rpHs').textContent = fmt(p.hs); wrap.querySelector('#rpAs').textContent = fmt(p.as);
-        wrap.querySelector('#rpPct').textContent = pctText(Math.max(p.wp, 100 - p.wp)) + ' ' + (p.wp >= 50 ? h.name : a.name);
-        if (u < 1) requestAnimationFrame(f); else resolve();
+    const old = $('replay'); if (old) old.remove(); const wrap = document.createElement('div'); wrap.id = 'replay';
+    const side = (t, k) => `<div class="rp-side ${k}" style="--c:${esc(t.color)}">${icon(t)}<span>${esc(t.name)}</span><b data-rp="${k}">0.0</b></div>`;
+    wrap.innerHTML = `<div class="rp-bug"><b>Replay</b><span>${esc(etClock(pts[0].t))} to ${esc(etClock(end))}</span></div><div class="rp-teams">${side(h, 'h')}<div class="rp-pct"><b></b><span></span></div>${side(a, 'a')}</div><div class="rp-ch"><canvas></canvas></div>`;
+    $('stage').appendChild(wrap); document.body.classList.add('replaying'); M.sting('replay');
+    const at = (k) => wrap.querySelector(k), box = at('.rp-ch'), cv = at('canvas'), dpr = 2, hs = at('[data-rp=h]'), as = at('[data-rp=a]'), pc = at('.rp-pct b'), who = at('.rp-pct span');
+    const x = cv.getContext('2d'); let W = 0, H = 0; const fit = () => { const w = Math.max(300, box.clientWidth), q = Math.max(160, box.clientHeight); if (w === W && q === H) return; W = w; H = q; cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px'; x.scale(dpr, dpr); }; // (the box can change as the names and pictures come in)
+    const vals = pts.map((p) => p.wp), DUR = 7500, start = performance.now();
+    // (it always ends, whatever happens in it: the show is waiting for it)
+    await Promise.race([sleep(DUR + 4000), new Promise((resolve) => {
+      const f = (now) => { try {
+        if (!wrap.isConnected) return resolve(); const u = Math.max(0, Math.min(1, (now - start) / DUR)), e = u < 0.6 ? u / 0.6 * 0.75 : 0.75 + (u - 0.6) / 0.4 * 0.25; // the last stretch in slow motion. (A frame can be stamped a moment before it was asked for: never less than 0)
+        fit(); x.clearRect(0, 0, W, H);
+        WPChart.draw(x, { x: 0, y: 0, w: W, h: H }, vals, h.color, a.color, { dark: isDark(), lineWidth: 5, font: 22, progress: e });
+        const p = pts[Math.min(pts.length - 1, Math.round(e * (pts.length - 1)))], up = p.wp >= 50;
+        hs.textContent = fmt(p.hs); as.textContent = fmt(p.as); pc.textContent = pctText(up ? p.wp : 100 - p.wp); pc.style.color = up ? h.color : a.color; who.textContent = p.wp === 50 ? 'even' : up ? h.name : a.name;
+        if (u < 1) requestAnimationFrame(f); else resolve(); } catch (err) { console.warn('replay', err); resolve(); }
       };
       requestAnimationFrame(f);
-    });
+    })]);
     await sleep(1200);
-    wrap.classList.add('out'); await sleep(500); wrap.remove();
+    document.body.classList.remove('replaying'); wrap.classList.add('out'); await sleep(500); wrap.remove();
   }
 
   // ------------------------------------------------------------------ weekly recap video
@@ -4859,7 +4884,7 @@
   const TD_KINDS = new Set(['player_pass_td', 'player_rush_td', 'player_rec_td']);
   // game-state events, most important first (what leads when several fire for one game at once)
   const DEV_KINDS = new Set(['big_swing', 'nail_biter', 'player_big_day', 'player_boom_final', 'score_mark']);
-  const GS_RANK = ['final_comeback', 'final_upset', 'final_close', 'final_blowout', 'final', 'comeback', 'upset_done', 'upset_watch', 'lead_change', 'big_swing', 'nail_biter', 'score_mark', 'lock'];
+  const GS_RANK = ['final_comeback', 'final_upset', 'final_tie', 'final_close', 'final_blowout', 'final', 'comeback', 'upset_done', 'upset_watch', 'lead_change', 'big_swing', 'nail_biter', 'score_mark', 'lock'];
   const tsOf = (x) => (typeof x.ts === 'number' ? x.ts : Date.parse(x.ts) || Date.now());
   function storyKey(ev) {
     if (ev.kind === 'news' && ev.newsItem) return 'news:' + ev.newsItem.id;
@@ -5071,21 +5096,28 @@
     stopRecap();
     // One league: go to that studio. Both leagues: stay put; the board covers both.
     if (st.leagues.length === 1 && st.leagues[0] !== cur && lock === 'auto') { busy = false; await handoff(st.leagues[0], { held: true }); busy = true; }
+    // A touchdown that counts in both leagues goes to the matchup it matters most to, wherever that is
+    if (st.type === 'score' && st.leagues.length > 1 && lock === 'auto' && !reduceMotion()) {
+      const t = tdList(st), best = (l) => Math.max(0, ...t.filter((x) => x.L === l).map((x) => gameWeight(l, x.m))), to = st.leagues.slice().sort((a, b) => best(b) - best(a))[0];
+      if (to !== cur && best(to) - best(cur) > 18 && (best(to) >= 100 || Date.now() - lastHandoffAt > 45000)) { busy = false; await handoff(to, { held: true }); busy = true; }
+      owe(t.filter((x) => x.L !== cur)); // (the other league has its own celebration when the show gets there)
+    }
     const L = st.leagues.includes(cur) ? cur : st.leagues[0];
     const w = storyWords(st, L);
     if (!w) { busy = false; return; }
     const im0 = st.impacts.find((x) => x.L === L) || st.impacts[0];
+    const weigh = (x) => gameWeight(L, x.m && L.matchups.find((m) => m.id === x.m.id)), byW = (a, b) => weigh(b) - weigh(a);
     // the play's players, passer first; each team in this league with what it gained; the other league as text
     const plays = []; for (const im of st.impacts) for (const p of im.players) if (!plays.some((q) => q.pid === p.pid)) plays.push(p);
     plays.sort((a, b) => (a.kind === 'player_pass_td' ? -1 : 0) - (b.kind === 'player_pass_td' ? -1 : 0));
-    const here = st.impacts.filter((x) => x.L === L), there = st.impacts.filter((x) => x.L !== L);
-    if (st.type === 'score' && im0 && await tdTakeover({ L, scorers: here.map((x) => ({ teamId: x.teamId, pts: x.delta })), players: plays, line: w.line, quick: L === cur && !!rxGame(L, here.map((x) => x.teamId)),
+    const here = st.impacts.filter((x) => x.L === L).sort(byW), there = st.impacts.filter((x) => x.L !== L);
+    if (st.type === 'score' && im0 && await tdTakeover({ L, m: here[0] && here[0].m, scorers: here.map((x) => ({ teamId: x.teamId, pts: x.delta })), players: plays, line: w.line, quick: L === cur && !!rxGame(L, here.map((x) => x.teamId)),
       also: there.slice(0, 3).map((x) => `${x.team.name}${x.delta > 0 ? ' +' + fmt(x.delta) : ''} (${x.L.name})`) })) {
       lastBreakingAt = Date.now();
       for (const x of here) if (x.m) tdJust.set(L.id + '|' + x.m.id, Date.now());
       const flip = st.impacts.find((x) => x.flipped && x.L === cur && x.m);
       if (flip) { const fm = cur.matchups.find((x) => x.id === flip.m.id) || flip.m; if (!(await leadFlip(cur, fm, flip.teamId, flip.flipFrom))) await playReplay(cur, fm); } // (the touchdown, then the lead flip it caused)
-      else if (!(await followFlip(L, here.map((x) => x.m).filter(Boolean)))) { busy = false; payoff(L, here.flatMap((x) => x.players.slice(0, 2).map((p, i) => ({ teamId: x.teamId, name: p.name, pid: p.pid, pro: p.pro, pts: i ? 0 : Number(x.delta) || 0 })))); return; }
+      else if (!(await followFlip(L, here.map((x) => x.m).filter(Boolean)))) { busy = false; payoff(L, here.flatMap((x) => x.players.slice(0, 2).map((p, i) => ({ teamId: x.teamId, name: p.name, pid: p.pid, pro: p.pro, pts: i ? 0 : Number(x.delta) || 0 }))), here[0] && here[0].m); return; }
       busy = false; return;
     }
     const fx = false;
@@ -5126,7 +5158,7 @@
       busy = false; if (!fl) payoff(L, [{ teamId: ev.team.id, name: ev.player, pid: ev.pid, pro: ev.pro, pts: Number(ev.delta) || 0 }]); // (or what it did to the matchup)
       return; // (the touchdown banner is the whole story: no breaking card after it)
     }
-    if (/^final/.test(ev.kind) && ev.matchup && ev.team && L) await finalStamp(L, L.matchups.find((x) => x.id === ev.matchup.id) || ev.matchup, ev.team.id);
+    if (/^final/.test(ev.kind) && ev.kind !== 'final_tie' && ev.matchup && ev.team && L) await finalStamp(L, L.matchups.find((x) => x.id === ev.matchup.id) || ev.matchup, ev.team.id);
     const fl = ev.kind === 'lead_change' && ev.team ? { teamId: ev.team.id, from: ev.from } : ev.flip; // (a comeback/upset card that also flipped the game shows the flip first)
     const fx = fl && ev.matchup ? await leadFlip(L, L.matchups.find((x) => x.id === ev.matchup.id) || ev.matchup, fl.teamId, fl.from) : false;
     const el = $('breaking'), m = ev.matchup;
@@ -5176,7 +5208,7 @@
     const side = wid === m.home ? 1 : 0, back = await sceneAt(L, m, m.bowl ? 'trophy' : side ? 'finL' : 'finR', ['tdf']), there = !!back && DeskSet.finale(t.color, side); // (at the stadium: the winner's half celebrates, the other half heads for the exits)
     host.className = there ? 'fs st' : 'fs';
     host.innerHTML = `<div class="fs-stage" style="--c:${esc(t.color)}"><div class="fs-glow"></div><div class="fs-badge">${emblemArt(L, wid, 'fs-emb')}</div><div class="fs-stamp">${pro ? 'FINAL' : 'WINNER'}</div></div>
-      <div class="fs-plate" style="--c:${esc(t.color)}"><b>${esc(t.name)}</b><span>${fmt(wid === m.home ? m.hs : m.as)} – ${fmt(wid === m.home ? m.as : m.hs)} over ${esc(l.name)}${m.bowl ? ' · Bowl season champions' : ''}</span></div>`;
+      <div class="fs-plate" style="--c:${esc(t.color)}"><b>${esc(t.name)}</b><span>${fmtIn(m, wid === m.home ? m.hs : m.as)} – ${fmtIn(m, wid === m.home ? m.as : m.hs)} over ${esc(l.name)}${m.bowl ? ' · Bowl season champions' : ''}</span></div>`;
     host.style.display = 'block'; requestAnimationFrame(() => { void host.offsetWidth; host.classList.add('go'); });
     await sleep(950); M.sting('stamp'); tintSet(t.color, false); if (!there) { if (setOn()) DeskSet.hype(t.color, null, 'win'); shake(); }
     if (there) { await sleep(3400); if (m.bowl) DeskSet.shot(side ? 'finL' : 'finR', { mix: true }); DeskSet.hype(t.color, side); await sleep(3600); } else await sleep(2900); host.classList.add('out'); await sleep(450);
@@ -5239,12 +5271,12 @@
   // front, the passer behind). The anchor reads the line meanwhile.
   //   scorers: [{ teamId, pts }] in this league, players: [{ name, pid, pro, pos }] passer first,
   //   also: ['Team +6.0 (Family League)'] -- the same play in the other league, as text
-  async function tdTakeover({ L, scorers, players, also, label, line, quick }) { // (quick: what it did to the matchup comes right after, so it's shorter)
+  async function tdTakeover({ L, m, scorers, players, also, label, line, quick, ago }) { // (quick: what it did to the matchup comes right after, so it's shorter)
     scorers = (scorers || []).filter((x) => x && x.teamId != null && L && L.teams[x.teamId]).slice(0, 3);
     if (!L || !scorers.length || reduceMotion() || Date.now() - lastTdFx < 20000) return false;
     lastTdFx = Date.now();
     players = (players || []).filter((p) => p && p.name).slice(0, 2);
-    const back = await tdScene(L, scorers);
+    const back = await tdScene(L, scorers, m);
     if (!back && setOn()) { const am = setAir && setAir.m != null && findGame(L, setAir.m); DeskSet.hype(T(L, scorers[0].teamId).color, seatOf(L, am, scorers[0].teamId), true); }
     const t = T3(L, scorers[0].teamId), c = t.color || '#e11d2e', host = $('bigFx'), pro2 = voice(L) === 'pro';
     const word = label || 'TOUCHDOWN', n = scorers.length, one = n === 1 && players.length <= 1;
@@ -5255,7 +5287,7 @@
     const sub = one
       ? `${esc([p0.pos, p0.pro].filter(Boolean).join(' · '))}${p0.pos || p0.pro ? ' · ' : ''}${pro2 ? 'for' : 'scores for'} <i>${esc(T(L, scorers[0].teamId).name)}</i>${ptsTxt(scorers[0].pts) ? ` <em>${ptsTxt(scorers[0].pts)}</em>` : ''}`
       : scorers.map((x) => `<i>${esc(T(L, x.teamId).name)}</i>${n === 1 && ptsTxt(x.pts) ? ` <em>${ptsTxt(x.pts)}</em>` : ''}`).join(' &nbsp;·&nbsp; ');
-    host.className = 'tdb' + (one ? '' : ' multi') + ((also || []).length ? ' also' : '');
+    host.className = 'tdb' + (one ? '' : ' multi') + ((also || []).length || ago ? ' also' : '');
     // a play for more than one team: the bar is the first team's color, with an accent stripe along
     // its top edge in the other team's color (split between them if there are two others)
     const others = scorers.slice(1).map((x) => T3(L, x.teamId).color || c);
@@ -5263,7 +5295,7 @@
     host.innerHTML = `<div class="tdb-glow"></div><div class="tdb-bar">${accent}
         <div class="tdb-media"></div>
         <div class="tdb-body"><div class="tdb-word">${[...word].map((ch, i) => (ch === ' ' ? '<span class="sp"></span>' : `<span style="--i:${i}">${esc(ch)}</span>`)).join('')}</div>
-          <div class="tdb-info"><b>${players.map((p) => esc(p.name)).join(' <s>→</s> ')}</b><span>${sub}</span>${(also || []).length ? `<small>Also: ${(also || []).map(esc).join(' · ')}</small>` : ''}</div></div>
+          <div class="tdb-info"><b>${players.map((p) => esc(p.name)).join(' <s>→</s> ')}</b><span>${sub}</span>${(also || []).length || ago ? `<small>${[ago ? esc(ago) : '', (also || []).length ? `Also: ${also.map(esc).join(' · ')}` : ''].filter(Boolean).join(' · ')}</small>` : ''}</div></div>
         <canvas class="tdb-spark"></canvas>
       </div>${scorers.map((x, i) => `<div class="tdb-e" style="--k:${i};--n:${n}">${emblemArt(L, x.teamId, 'tdb-emb', true)}${n > 1 && ptsTxt(x.pts) ? `<b class="tdb-pts" style="--tc:${esc(T3(L, x.teamId).color || c)}">${ptsTxt(x.pts)}</b>` : ''}</div>`).join('')}
       ${players.slice().reverse().map((p, i, arr) => (p.pid != null || p.pro ? headshot(p.pid, p.pro, 'tdb-hs' + (arr.length > 1 && i === 0 ? ' back' : '')) : '')).join('')}`;
@@ -5296,8 +5328,8 @@
   }
   // (bowl season: at the bowl he's playing in, his team on the home side for it, unless it's one of the featured two)
   function bowlTdHome(L, id) { if (!DeskBowl.ready) return null; const l = DeskBowl.now(L), b = l.find((x) => x.live && (x.a.tid === id || x.b.tid === id)); if (b) return bowlM(b); const in2 = (x) => x.live && x.house.some((q) => q.tid === id), on = l.find(in2) || l.find((x) => x.live) || l[0]; if (!on) return null; const r = DeskBowl.board(L).find((x) => x.tid === id); if (!r) return null; const me = { tid: id, n: 1, pts: r.by[on.week], tot: r.pts, rank: r.rank, left: 1 }; return bowlM({ ...on, id: 'bowl:td' + id, a: me, b: on.a, share: 60, house: on.house.slice().sort((x, y) => (y.tid === id) - (x.tid === id)) }); /* (the crowd from the game he's in) */ }
-  async function tdScene(L, scorers) {
-    const ids = scorers.map((x) => x.teamId), m = bowlOn() ? bowlTdHome(L, ids[0]) : rxGame(L, ids) || L.matchups.find((x) => x.home === ids[0] || x.away === ids[0]); if (!m) return null; // (the same matchup "What it did" is about)
+  async function tdScene(L, scorers, at) {
+    const ids = scorers.map((x) => x.teamId), m = bowlOn() ? bowlTdHome(L, ids[0]) : (at && L.matchups.find((x) => x.id === at.id)) || tdGame(L, ids); if (!m) return null; // (the same matchup "What it did" is about)
     const id = ids.find((x) => x === m.home || x === m.away), side = id === m.home ? 1 : 0, back = await sceneAt(L, m, side ? 'tdL' : 'tdR', ['tdf']); if (!back) return null;
     try { if (!(await DeskSet.celebrate(T(L, id), side))) DeskSet.hype(T(L, id).color, side, true); for (const o of ids) { const s = o === id ? null : seatOf(L, m, o); if (s != null && m.bowl) DeskSet.react(s, 0.8); } /* (it can count for more than one team in there) */ } catch (e) { console.warn('touchdown', e); back(); return null; }
     return back;
@@ -5406,7 +5438,7 @@
   const deferred = (x) => { const L = leagueOf(x); return lock === 'auto' && L && L !== cur && priOf(x) < 3 && Date.now() - lastHandoffAt < 90000 && ageOf(x) < 150000; };
   function prune() {
     const keep = (x) => {
-      if (ageOf(x) > 8 * 60000) return false;
+      if (ageOf(x) > 8 * 60000) { if (lock === 'auto' && isTd(x)) owe(tdList(x).filter((t) => t.L !== cur)); return false; }
       if (x.story) return true;
       const ev = x.ev, m = ev.matchup && ev.league && ev.league.matchups.find((y) => y.id === ev.matchup.id);
       if (ev.kind === 'lead_change' && m && ev.team && (ev.team.id === m.home ? m.wp : 100 - m.wp) < 50) return false; // (the lead flipped back)
@@ -5434,7 +5466,9 @@
     }
     if (breakingQ.length > 3) { for (let i = 0; breakingQ.length > 2 && i < breakingQ.length;) { if (breakingQ[i].ev && (GS_RANK.includes(breakingQ[i].ev.kind) || priOf(breakingQ[i]) >= 3 || TD_FX_KINDS.has(breakingQ[i].ev.kind))) i++; else alertQ.unshift(breakingQ.splice(i, 1)[0]); } } // too much at once: older plain plays become alerts (game moments and touchdowns keep their cut-in; stale ones were pruned above)
     { const f = breakingQ.findIndex((x) => isFollow(x.ev)); if (f >= 0 && !(storyQ.concat(breakingQ).filter((x) => isTd(x) && !deferred(x)).length > 1) && !(currentSeg && REPLAYS.has(currentSeg.key) && Date.now() - segStarted < Math.min(segDur, 25000) - 500)) return playBreaking(breakingQ.splice(f, 1)[0]); } // (a touchdown's lead change: right away)
-    if ((storyQ.length || breakingQ.length) && Date.now() - lastBreakingAt > 15000) { const c = nextCut(); if (c && isTd(c.x)) { const more = waitingTds(); if (more.length) return playTds([c.x, ...more]); } if (c) return c.story ? playStory(c.x) : playBreaking(c.x); }
+    setAsideTds();
+    if ((storyQ.length || breakingQ.length) && Date.now() - lastBreakingAt > 15000) { const c = nextCut(); if (c && isTd(c.x)) { const more = waitingTds(), to = leagueOf(c.x), late = to === cur || lock === 'auto' ? owedFor(to) : []; if (more.length || late.length) return playTds([c.x, ...more], late); } if (c) return c.story ? playStory(c.x) : playBreaking(c.x); }
+    if (Date.now() - lastBreakingAt > 15000) { const late = owedFor(cur); if (late.length) return playTds([], late); }
     if (bowlTd()) return;
     { const i = bowlQ.findIndex((x) => x.L === cur); if (i >= 0) { const x = bowlQ.splice(i, 1)[0], m = Date.now() - x.at < 40 * 60000 && findGame(x.L, x.id); if (m && m.done) return bowlTrophy(x.L, m); } }
     if (alertQ.length) { if (alertQ.length > 6) alertQ.splice(0, alertQ.length - 6); return playAlert(alertQ.shift()); }
@@ -5474,7 +5508,7 @@
         const h = dk(m.home), a = dk(m.away), lead = m.wp >= 50 ? h : a;
         // Each team in its own color (the leader bold), the odds in the leader's color.
         const rzTag = (id) => (rz.has(L.id + '|' + id) ? '<b class="tk-rz">RZ</b>' : '');
-        const side = (t, s, up, right) => `<span class="tm${up ? ' w' : ''}" style="--c:${esc(t.color)}">${right ? '' : '<i></i>'}${right ? rzTag(t.id) + fmt(s) + ' ' + esc(t.name) : esc(t.name) + ' ' + fmt(s) + rzTag(t.id)}${right ? '<i></i>' : ''}</span>`;
+        const side = (t, s, up, right) => `<span class="tm${up ? ' w' : ''}" style="--c:${esc(t.color)}">${right ? '' : '<i></i>'}${right ? rzTag(t.id) + fmtIn(m, s) + ' ' + esc(t.name) : esc(t.name) + ' ' + fmtIn(m, s) + rzTag(t.id)}${right ? '<i></i>' : ''}</span>`;
         // (which way it's moving: the leader's win % now vs 15 minutes ago)
         const p15 = !m.done && m.series.length > 2 ? atT(m, Date.now() - 15 * 60000) : null, mv = p15 ? Math.round((m.wp >= 50 ? m.wp - p15.wp : p15.wp - m.wp)) : 0;
         const arrow = Math.abs(mv) >= 5 ? `<span class="tk-mv ${mv > 0 ? 'up' : 'dn'}">${mv > 0 ? '▲' : '▼'}${Math.abs(mv)}</span>` : '';
@@ -5583,7 +5617,7 @@
   // the set breathes with the same energy: its light sweep speeds up and brightens, and it dims after midnight
   function setMood(e) {
     if (setOn()) { DeskSet.energy(e); const m = cur && setAir && setAir.L === cur.id && setAir.m != null && findGame(cur, setAir.m); if (m) DeskSet.mood(crowdOf(cur, m)); }
-    const r = document.documentElement, h = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
+    const r = document.documentElement, h = Number(DTF('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
     r.style.setProperty('--energy', Math.max(0, Math.min(1, e + (M && M.energy != null ? (M.energy - e) : 0))).toFixed(2));
     if (h >= 0 && h < 6) r.dataset.late = '1'; else delete r.dataset.late;
   }
@@ -5595,7 +5629,7 @@
     if (flashPanels) for (const id of ['rundown', 'otherStudio', 'stage']) { const el = $(id); if (!el) continue; el.style.setProperty('--fc', color || '#e11d2e'); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
   }
   // a holiday's own songs, in its own week (and Auld Lang Syne around New Year's)
-  function holidayMusic() { if (!M.setHoliday) return; const [mo, d] = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric' }).format(new Date()).split('/').map(Number), p = window.DeskFx && DeskFx.party ? DeskFx.party() : null; M.setHoliday(mo === 12 && d >= 30 || mo === 1 && d <= 2 ? 'newyear' : p && p.big ? p.kind : null); }
+  function holidayMusic() { if (!M.setHoliday) return; const [mo, d] = DTF('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric' }).format(new Date()).split('/').map(Number), p = window.DeskFx && DeskFx.party ? DeskFx.party() : null; M.setHoliday(mo === 12 && d >= 30 || mo === 1 && d <= 2 ? 'newyear' : p && p.big ? p.kind : null); }
   function musicMood() {
     if (!M || !M.setEnergy || !cur) { setMood(0.4); return; }
     const L = cur, now = Date.now(), live = L.matchups.filter((m) => inPlay(L, m));
@@ -5698,9 +5732,9 @@
     // (for testing: each league's plan for the current show, and which segments it can't show right now)
     window.__deskNow = () => ({ league: cur && cur.name, idx: segIdx, plan: segPlan });
     window.__deskPlans = () => leagues.map((L) => ({ league: L.name, mode, plan: planFor(L), empty: Object.keys(SEGMENTS).filter((k) => { try { return k !== 'recap' && !SEGMENTS[k](L); } catch (e) { return true; } }) }));
-    window.__deskDebug = { plan: () => segPlan.map((k) => { let sg = null; try { sg = SEGMENTS[k](cur); } catch (e) {} return [k, sg ? sg.dur : 0]; }), mode: () => mode, hold: () => { clearTimeout(segTimer); segTimer = setTimeout(nextSegment, 1e9); }, doors: () => { const m = cur.matchups[0]; return doors(cur, m ? [m.home, m.away] : null, () => { const sg = SEGMENTS.scoreboard(cur); if (sg) showSegment(sg, true); }); }, show: (k) => { const sg = SEGMENTS[k](cur); if (sg) showSegment(sg, true); return !!sg; }, refreshSegment, nextSegment, replan: () => { segPlan = planFor(cur); segIdx = 0; }, storyAge: () => { const x = storyAired.get(cur.id); if (x) x.at -= 200000; }, stories: () => storyRank(cur).map((x) => [x.score.toFixed(0), x.kind, x.headline, x.sub]), storyCheck, fieldCheck, setAir: () => setAir, flyCut, house: () => { sinceHouse = 9; houseAt = 0; }, signOff: () => signOff(true), signOffCards, coldOpen: () => coldOpen(true), liveShow, liveTick, pace: () => paceNow(), endgame: () => { const m = endgameOf(cur); return m && m.id; }, dayLog, seg: () => currentSeg, left: () => segDur - (Date.now() - segStarted), rxReset: () => { rxAt = 0; lastTdFx = 0; }, keys: () => Object.keys(SEGMENTS), line: () => (currentSeg && currentSeg.line) || '', cur: () => { const x = currentSeg; return x && x.matchup ? x.matchup.id : x && TITLE_SEGS.has(x.key) ? (cur.matchups.find((m) => isPlayoffM(cur, m)) || {}).id : null; }, state: () => ({ busy, segIdx, key: currentSeg && currentSeg.key, plan: segPlan.length, ran: Math.round((Date.now() - segStarted) / 1000), q: [breakingQ.length, storyQ.length, alertQ.length] }), kickoff: kickoffPreview };
+    window.__deskDebug = { owed: () => missedTds.map((t) => [t.L.name, T(t.L, t.teamId).name]), weights: () => leagues.map((L) => L.matchups.map((m) => [T(L, m.home).name, T(L, m.away).name, Math.round(gameWeight(L, m)), m.wp])), push: (l, tid, pid, name, pro, delta, ts) => { const L = leagues.find((x) => x.id === l || x.name === l), m = L.matchups.find((x) => x.home === tid || x.away === tid); onEvent({ league: L, kind: 'player_rush_td', team: { id: tid, ...T(L, tid) }, matchup: m, player: name, pid, pro, pos: 'RB', delta, pts: 14, priority: 2, ts: ts || Date.now() }); }, now: () => ({ cur: cur.name, seg: currentSeg && currentSeg.key, title: currentSeg && currentSeg.title, busy, air: setAir && setAir.m }), replay: (id) => playReplay(cur, cur.matchups.find((m) => m.id === id) || cur.matchups[0]), plan: () => segPlan.map((k) => { let sg = null; try { sg = SEGMENTS[k](cur); } catch (e) {} return [k, sg ? sg.dur : 0]; }), mode: () => mode, hold: () => { clearTimeout(segTimer); segTimer = setTimeout(nextSegment, 1e9); }, doors: () => { const m = cur.matchups[0]; return doors(cur, m ? [m.home, m.away] : null, () => { const sg = SEGMENTS.scoreboard(cur); if (sg) showSegment(sg, true); }); }, show: (k) => { const sg = SEGMENTS[k](cur); if (sg) showSegment(sg, true); return !!sg; }, refreshSegment, nextSegment, replan: () => { segPlan = planFor(cur); segIdx = 0; }, storyAge: () => { const x = storyAired.get(cur.id); if (x) x.at -= 200000; }, stories: () => storyRank(cur).map((x) => [x.score.toFixed(0), x.kind, x.headline, x.sub]), storyCheck, fieldCheck, setAir: () => setAir, flyCut, house: () => { sinceHouse = 9; houseAt = 0; }, signOff: () => signOff(true), signOffCards, coldOpen: () => coldOpen(true), liveShow, liveTick, pace: () => paceNow(), endgame: () => { const m = endgameOf(cur); return m && m.id; }, dayLog, seg: () => currentSeg, left: () => segDur - (Date.now() - segStarted), rxReset: () => { rxAt = 0; lastTdFx = 0; }, keys: () => Object.keys(SEGMENTS), line: () => (currentSeg && currentSeg.line) || '', cur: () => { const x = currentSeg; return x && x.matchup ? x.matchup.id : x && TITLE_SEGS.has(x.key) ? (cur.matchups.find((m) => isPlayoffM(cur, m)) || {}).id : null; }, state: () => ({ busy, segIdx, key: currentSeg && currentSeg.key, plan: segPlan.length, ran: Math.round((Date.now() - segStarted) / 1000), q: [breakingQ.length, storyQ.length, alertQ.length] }), kickoff: kickoffPreview };
     if (params.get('kickoff')) setTimeout(() => kickoffPreview(params.get('kickoff') === 'prime'), 6000); // for testing from the console
-    window.DeskShow = { wx: (k) => { const g = SEGMENTS[k](cur); if (!g) return null; clearTimeout(segTimer); busy = false; cutTo(g, 1e8); return g.line; }, plan: () => planFor(cur), snow: snowCheck, ad: commercialBreak, tds: (n = 3) => { for (let i = 0; i < n; i++) { const m = cur.matchups[(i >> 1) % cur.matchups.length], id = i % 2 ? m.away : m.home, p = (cur.lineups.get(id) || []).filter((x) => !x.bench)[i % 4] || {}; breakingQ.push({ ts: Date.now(), ev: { league: cur, kind: 'player_rush_td', team: { id, ...T(cur, id) }, matchup: m, player: p.n, pid: p.id, pro: p.tm, pos: p.pos, delta: 6 + i, priority: 2 }, w: { head: 'x', body: 'x', line: 'x' } }); } lastBreakingAt = 0; pump(); }, house: () => { const s = SEGMENTS.house(cur); if (s) { busy = true; setTimeout(() => { busy = false; }, 14000); showSegment(s, true); setLayout(s); setScene(s, true); } return !!s; }, film: async (i = 0) => { const m = cur.matchups[i]; busy = true; try { return await film(cur, { home: m.home, away: m.away, m }, { k: 'Spotlight', end: '' }); } finally { busy = false; } }, intro: (i = 0) => { const pre = D.nfl.games.filter((g) => g.state === 'pre'), n = new Map(); for (const g of pre) n.set(g.date, (n.get(g.date) || []).concat(g)); const gs = [...n.values()].sort((a, b) => b.length - a.length)[0]; return gs ? introShow(cur, cur.matchups[i], { at: gs[0].date, games: gs, teams: new Set(gs.flatMap((g) => [proKey(g.home.abbr), proKey(g.away.abbr)])) }) : false; }, flip: (i = 0, up) => { const m = cur.matchups[i]; lastFlipFx = 0; return leadFlip(cur, m, up || m.home, 46); }, final: (i = 0, up) => finalStamp(cur, cur.matchups[i], up || cur.matchups[i].home), segment: (k) => { const seg = SEGMENTS[k] && SEGMENTS[k](cur); if (seg) showSegment(seg, true); return !!seg; }, demo: () => demoEvent(), story: (t) => storyDemo(t), flush: () => flushStories(), commercial: () => commercialBreak(), handoff: (fromAd) => handoff(leagues.find((L) => L !== cur && L.year), { fromAd }), bumper: (i) => logoBumper(cur, cur.matchups[i || 0]), logo3d: (mode, i) => { const m = cur.matchups[i || 0]; const el = $('logo3d'); el.classList.add('show'); return Logo3D.play(el, { mode, teams: [D.team(cur, m.home), D.team(cur, m.away)], ms: 6000 }).then((ok) => { el.classList.remove('show'); return ok; }); }, champIntro: () => { champIntroAt.clear(); return champIntro(cur); }, champFinale: (id) => champFinale(cur, id || (bracketOf(cur) || {}).champion), bracket: () => bracketOf(cur), restudio: () => applyStudio(cur), checkPlayoffs: (q) => checkPlayoffs(q), replay: (i) => playReplay(cur, cur.matchups[i || 0]), td: (i, two) => { lastTdFx = 0; const m = cur.matchups[i || 0], ps = (id) => (cur.lineups.get(id) || []).filter((x) => !x.bench && x.id > 0); const a = ps(m.home)[0] || {}, b = ps(m.away)[0] || {}; return tdTakeover({ L: cur, scorers: two ? [{ teamId: m.home, pts: 4.6 }, { teamId: m.away, pts: 7.2 }] : [{ teamId: m.home, pts: 6.8 }], players: two ? [{ name: a.n, pid: a.id, pro: a.tm, pos: a.pos }, { name: b.n, pid: b.id, pro: b.tm, pos: b.pos }] : [{ name: a.n || 'Test Player', pid: a.id, pro: a.tm, pos: a.pos }] }); }, flip: (i) => { lastFlipFx = 0; const m = cur.matchups[i || 0]; return leadFlip(cur, m, m.wp >= 50 ? m.home : m.away, 62); }, get cur() { return cur; } }; // for testing
+    window.DeskShow = { endBlock: () => { segIdx = segPlan.length; busy = false; cutBack = null; clearTimeout(segTimer); return nextSegment(); }, tdTargets: () => [cur, leagues.find((l) => l !== cur)].map((L) => ({ id: L.id, ms: L.matchups.slice().sort((a, b) => gameWeight(L, b) - gameWeight(L, a)) })), wx: (k) => { const g = SEGMENTS[k](cur); if (!g) return null; clearTimeout(segTimer); busy = false; cutTo(g, 1e8); return g.line; }, plan: () => planFor(cur), snow: snowCheck, ad: commercialBreak, tds: (n = 3) => { for (let i = 0; i < n; i++) { const m = cur.matchups[(i >> 1) % cur.matchups.length], id = i % 2 ? m.away : m.home, p = (cur.lineups.get(id) || []).filter((x) => !x.bench)[i % 4] || {}; breakingQ.push({ ts: Date.now(), ev: { league: cur, kind: 'player_rush_td', team: { id, ...T(cur, id) }, matchup: m, player: p.n, pid: p.id, pro: p.tm, pos: p.pos, delta: 6 + i, priority: 2 }, w: { head: 'x', body: 'x', line: 'x' } }); } lastBreakingAt = 0; pump(); }, house: () => { const s = SEGMENTS.house(cur); if (s) { busy = true; setTimeout(() => { busy = false; }, 14000); showSegment(s, true); setLayout(s); setScene(s, true); } return !!s; }, film: async (i = 0) => { const m = cur.matchups[i]; busy = true; try { return await film(cur, { home: m.home, away: m.away, m }, { k: 'Spotlight', end: '' }); } finally { busy = false; } }, intro: (i = 0) => { const pre = D.nfl.games.filter((g) => g.state === 'pre'), n = new Map(); for (const g of pre) n.set(g.date, (n.get(g.date) || []).concat(g)); const gs = [...n.values()].sort((a, b) => b.length - a.length)[0]; return gs ? introShow(cur, cur.matchups[i], { at: gs[0].date, games: gs, teams: new Set(gs.flatMap((g) => [proKey(g.home.abbr), proKey(g.away.abbr)])) }) : false; }, flip: (i = 0, up) => { const m = cur.matchups[i]; lastFlipFx = 0; return leadFlip(cur, m, up || m.home, 46); }, final: (i = 0, up) => finalStamp(cur, cur.matchups[i], up || cur.matchups[i].home), segment: (k) => { const seg = SEGMENTS[k] && SEGMENTS[k](cur); if (seg) showSegment(seg, true); return !!seg; }, demo: () => demoEvent(), story: (t) => storyDemo(t), flush: () => flushStories(), commercial: () => commercialBreak(), handoff: (fromAd) => handoff(leagues.find((L) => L !== cur && L.year), { fromAd }), bumper: (i) => logoBumper(cur, cur.matchups[i || 0]), logo3d: (mode, i) => { const m = cur.matchups[i || 0]; const el = $('logo3d'); el.classList.add('show'); return Logo3D.play(el, { mode, teams: [D.team(cur, m.home), D.team(cur, m.away)], ms: 6000 }).then((ok) => { el.classList.remove('show'); return ok; }); }, champIntro: () => { champIntroAt.clear(); return champIntro(cur); }, champFinale: (id) => champFinale(cur, id || (bracketOf(cur) || {}).champion), bracket: () => bracketOf(cur), restudio: () => applyStudio(cur), checkPlayoffs: (q) => checkPlayoffs(q), replay: (i) => playReplay(cur, cur.matchups[i || 0]), td: (i, two) => { lastTdFx = 0; const m = cur.matchups[i || 0], ps = (id) => (cur.lineups.get(id) || []).filter((x) => !x.bench && x.id > 0); const a = ps(m.home)[0] || {}, b = ps(m.away)[0] || {}; return tdTakeover({ L: cur, scorers: two ? [{ teamId: m.home, pts: 4.6 }, { teamId: m.away, pts: 7.2 }] : [{ teamId: m.home, pts: 6.8 }], players: two ? [{ name: a.n, pid: a.id, pro: a.tm, pos: a.pos }, { name: b.n, pid: b.id, pro: b.tm, pos: b.pos }] : [{ name: a.n || 'Test Player', pid: a.id, pro: a.tm, pos: a.pos }] }); }, flip: (i) => { lastFlipFx = 0; const m = cur.matchups[i || 0]; return leadFlip(cur, m, m.wp >= 50 ? m.home : m.away, 62); }, get cur() { return cur; } }; // for testing
     try {
       leagues = (await D.init()).filter((L) => L.year);
       await D.refreshNfl();

@@ -99,7 +99,8 @@ function yirIsTooCloseToBlack(hex) {
   }
 }
 function themedColor(hex) {
-  if (yirTheme !== 'dark' || !yirIsTooCloseToBlack(hex)) return hex;
+  if (yirTheme !== 'dark') return onLight(hex);
+  if (!yirIsTooCloseToBlack(hex)) return hex;
   try {
     const { r, g, b } = yirHexToRgb(hex);
     const { h, s } = yirRgbToHsl(r, g, b);
@@ -308,7 +309,7 @@ async function loadYear(leagueId, year) {
     for (const t of liveTeams) {
       const settings = t.team_settings || {};
       teamInfoSource[t.id] = {
-        name: settings.display_name || t.espn_team_name,
+        name: safeName(settings.display_name || t.espn_team_name),
         color: themedColor(settings.color || '#888888'),
         emoji: settings.emoji || '',
         logoUrl: settings.logo_url || '',
@@ -350,7 +351,7 @@ async function loadYear(leagueId, year) {
     for (const t of liveTeams) {
       const settings = t.team_settings || {};
       teamInfoSource[t.id] = {
-        name: settings.display_name || t.espn_team_name,
+        name: safeName(settings.display_name || t.espn_team_name),
         color: themedColor(settings.color || '#888888'),
         emoji: settings.emoji || '',
         logoUrl: settings.logo_url || '',
@@ -412,7 +413,7 @@ async function loadYear(leagueId, year) {
   if (window.siteEnter) { window.siteEnter(document.getElementById('heroContent')?.parentElement, '#heroContent'); window.siteEnter(document.querySelector('.page')); }
 }
 
-function initials(name) { return name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase(); }
+function initials(name) { return (name.split(' ').map((w) => (w.match(/[\p{L}\p{N}]/u) || [''])[0]).join('').slice(0, 2) || '?').toUpperCase(); }
 
 function renderLogoBanner(teamInfo) {
   const teams = Object.values(teamInfo);

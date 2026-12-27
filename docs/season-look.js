@@ -49,12 +49,14 @@ html[data-theme="light"][data-seasonal-theme="christmas"] { --fest-bg: radial-gr
   `;
 
   // ---- which look is it? (ported from app.js, same rules) ----
-  const eastKey = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+  const eastF = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }), eastKey = (d) => eastF.format(d);
   const thanksKey = (y) => { const d = new Date(Date.UTC(y, 10, 1)); let n = 0; while (n < 4) { if (d.getUTCDay() === 4) n++; if (n < 4) d.setUTCDate(d.getUTCDate() + 1); } return `${y}-11-${String(d.getUTCDate()).padStart(2, '0')}`; };
+  // (when each week's games are: asked for once a page, whoever wants to know)
+  window.nflWeekDates = window.nflWeekDates || ((C) => (y, w) => (C[y + '-' + w] = C[y + '-' + w] || fetch(`https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?year=${y}&week=${w}&seasontype=2`).then((r) => { if (!r.ok) throw new Error(`ESPN scoreboard ${r.status}`); return r.json(); }).then((j) => (j.events || []).map((e) => e.date).filter(Boolean)).catch((e) => { delete C[y + '-' + w]; throw e; })))({});
   const cache = {};
   async function events(y, w) {
     const k = y + '-' + w; if (k in cache) return cache[k];
-    try { const r = await fetch(`${SB}?year=${y}&week=${w}&seasontype=2`); if (!r.ok) throw 0; const j = await r.json(); cache[k] = (j.events || []).map((e) => new Date(e.date)).filter((d) => !isNaN(d)); }
+    try { cache[k] = (await window.nflWeekDates(y, w)).map((d) => new Date(d)).filter((d) => !isNaN(d)); }
     catch (e) { cache[k] = null; }
     return cache[k];
   }

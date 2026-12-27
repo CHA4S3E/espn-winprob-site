@@ -99,27 +99,30 @@
   async function refreshLeague(L) {
     if (!L.year) return;
     const { year, week } = L;
-    // Every 10 minutes, reload the whole week from scratch, so a long-running desk
-    // can never drift from what the site's charts show.
-    if (!L.fullAt || Date.now() - L.fullAt > 10 * 60 * 1000) { L.series = new Map(); L.lastTs = null; L.fullAt = Date.now(); }
+    // Every 10 minutes, read the last half hour again (anything saved late or changed), and every couple of hours the whole
+    // week from scratch, so a long-running desk can never drift from what the site's charts show.
+    const now = Date.now(); let from = L.lastTs;
+    if (!L.fullAt || now - L.fullAt > 2 * 3600 * 1000) { L.series = new Map(); L.lastTs = null; from = null; L.fullAt = L.backAt = now; }
+    else if (L.lastTs && now - L.backAt > 10 * 60 * 1000) { from = new Date(Date.parse(L.lastTs) - 30 * 60000).toISOString(); L.backAt = now; }
     const rows = await fetchAll((a, b) => {
       let q = sb.from('snapshots').select('id, matchup_id, team_id, is_home, ts, actual_score, expected_score, win_prob, all_starters_done')
         .eq('league_id', L.id).eq('year', year).eq('week', week);
-      if (L.lastTs) q = q.gte('ts', L.lastTs);
+      if (from) q = q.gte('ts', from);
       return q.order('ts').order('id').range(a, b);
     });
     for (const r of rows) {
       const key = r.matchup_id + '|' + r.team_id;
       if (!L.series.has(key)) L.series.set(key, []);
       const arr = L.series.get(key);
-      const have = arr.findIndex((x) => x.id === r.id);
-      if (have >= 0) arr[have] = r; // the same row again: keep its latest values
-      else arr.push(r);
+      let i = arr.length; while (i && arr[i - 1].ts > r.ts) i--; // (in time order, from the end: that's where they go)
+      let have = i; while (have && arr[have - 1].ts === r.ts && arr[have - 1].id !== r.id) have--;
+      if (have && arr[have - 1].id === r.id) arr[have - 1] = r; // the same row again: keep its latest values
+      else arr.splice(i, 0, r);
       if (!L.lastTs || r.ts > L.lastTs) L.lastTs = r.ts;
     }
     // A brand-new week started (the poller wrote its first rows): move to it.
     const { data: newer } = await sb.from('snapshot_summary').select('week').eq('league_id', L.id).eq('year', year).gt('week', week).limit(1);
-    if (newer && newer.length) { L.week = newer[0].week; L.series.clear(); L.lastTs = null; L.lineups.clear(); L.events = []; L.lastEventId = 0; L.seen.clear(); L.firstLoad = true; return refreshLeague(L); }
+    if (newer && newer.length) { L.week = newer[0].week; L.series.clear(); L.lastTs = null; L.fullAt = 0; L.lineups.clear(); L.events = []; L.lastEventId = 0; L.seen.clear(); L.firstLoad = true; return refreshLeague(L); }
 
     buildMatchups(L);
     await Promise.all([refreshPlayers(L), refreshSummaryForStandings(L), refreshTransactions(L).catch(() => {})]);
@@ -366,18 +369,18 @@
     const T = (id) => L.teams[id] || { name: 'Unknown', color: '#888' };
     for (const m of L.matchups) {
       const prev = L.seen.get(m.id);
-      const lead = m.wp >= 50 ? m.home : m.away, trail = lead === m.home ? m.away : m.home;
+      const lead = (m.done && m.hs !== m.as ? m.hs > m.as : m.wp >= 50) ? m.home : m.away, trail = lead === m.home ? m.away : m.home;
       const leadPct = Math.round(Math.max(m.wp, 100 - m.wp));
       const favPre = m.pre >= 50 ? m.home : m.away;
       const dogPre = favPre === m.home ? m.away : m.home;
       const dogPrePct = Math.round(Math.min(m.pre, 100 - m.pre));
       const base = { league: L, matchup: m, team: T(lead), opp: T(trail), pct: leadPct };
-      const sc = (id) => (id === m.home ? m.hs : m.as);
+      const sc = (id) => (id === m.home ? m.hs : m.as), tied = m.hs === m.as, dp = !tied && m.hs.toFixed(1) === m.as.toFixed(1) ? 2 : 1; // (decided by hundredths: the score shows them)
       if (!prev) {
         // First time we see this game: whatever is already true is old news.
         // Mark it as seen (so it never "breaks" later) and put it in the rundown quietly.
         const flags = new Set();
-        if (m.done) { const us = upsetState(m), ep = us && us.eps.filter((e) => e.upsetId === lead).pop(), upset = !!ep; out.push({ ...base, kind: upset ? 'final_upset' : 'final', priority: 1, score: sc(lead).toFixed(1), oppScore: sc(trail).toFixed(1), margin: Math.abs(m.hs - m.as).toFixed(1), prePct: dogPrePct, peak: ep ? ep.peak : null, old: true, ts: m.updated }); }
+        if (m.done) { const us = upsetState(m), ep = us && us.eps.filter((e) => e.upsetId === lead).pop(), upset = !!ep; out.push({ ...base, kind: tied ? 'final_tie' : upset ? 'final_upset' : 'final', priority: 1, score: sc(lead).toFixed(dp), oppScore: sc(trail).toFixed(dp), margin: Math.abs(m.hs - m.as).toFixed(dp), prePct: dogPrePct, peak: ep ? ep.peak : null, old: true, ts: m.updated }); }
         else {
           // Where the game already stands goes in the rundown as ONE quiet item (not a stack of
           // "alerts" for things that happened hours ago): an upset nearly done, an upset in
@@ -402,8 +405,8 @@
         // A win from 25% or worse at any point in the game is a comeback, whatever the pregame line said.
         const lowAll = Math.round(Math.min(...(m.series || []).map((p) => (m.home === lead ? p.wp : 100 - p.wp)), 100));
         const comeback = lowAll <= 25;
-        out.push({ ...base, kind: comeback ? 'final_comeback' : upset ? 'final_upset' : (Math.abs(m.hs - m.as) < 5 ? 'final_close' : (Math.abs(m.hs - m.as) > 40 ? 'final_blowout' : 'final')), priority: upset || comeback ? 3 : 2, low: lowAll, peak: upEp ? upEp.peak : null,
-          score: sc(lead).toFixed(1), oppScore: sc(trail).toFixed(1), margin: Math.abs(m.hs - m.as).toFixed(1), prePct: dogPrePct });
+        out.push({ ...base, kind: tied ? 'final_tie' : comeback ? 'final_comeback' : upset ? 'final_upset' : (Math.abs(m.hs - m.as) < 5 ? 'final_close' : (Math.abs(m.hs - m.as) > 40 ? 'final_blowout' : 'final')), priority: !tied && (upset || comeback) ? 3 : 2, low: lowAll, peak: upEp ? upEp.peak : null,
+          score: sc(lead).toFixed(dp), oppScore: sc(trail).toFixed(dp), margin: Math.abs(m.hs - m.as).toFixed(dp), prePct: dogPrePct });
       } else if (!m.done) {
         const crossed = (prev.wp < 45 && m.wp > 55) || (prev.wp > 55 && m.wp < 45);
         if (crossed) out.push({ ...base, kind: 'lead_change', priority: 2, from: Math.round(prev.wp >= 50 ? prev.wp : 100 - prev.wp) });

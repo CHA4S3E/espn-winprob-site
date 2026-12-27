@@ -11,7 +11,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,700;1,800&family=Doppio+One&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="site.js?v=3"></script>
 <link rel="stylesheet" href="site.css?v=2">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="vendor/supabase-2.121.0.js"></script>
 <style>  :root {
     --gold: #e0b23d; --silver: #b8bec7; --bronze: #c17a4a;
     --hero-overlay-a: rgba(255,255,255,0.5); --hero-overlay-b: rgba(255,255,255,0.96);
@@ -92,7 +92,7 @@
   .yir-chart-baseline { stroke: var(--chart-baseline); }
   .yir-marker-outline { stroke: var(--marker-outline); }
   #raceLegend, #powerLegend { display: flex; flex-wrap: wrap; gap: 10px 16px; justify-content: center; margin-top: 12px; font-size: 11.5px; }
-  .race-legend-item { display: flex; align-items: center; gap: 5px; }
+  .race-legend-item { min-width: 0; overflow-wrap: anywhere; display: flex; align-items: center; gap: 5px; }
   .race-legend-swatch { width: 10px; height: 10px; border-radius: 3px; }
 
   .award-grid { display: flex; flex-direction: column; gap: 14px; margin-bottom: 10px; }
@@ -121,7 +121,7 @@
   .allplay-bar-fill { height: 100%; border-radius: 4px; }
 
 </style>
-<script src="season-look.js?v=5"></script>
+<script src="season-look.js?v=6"></script>
 <link rel="stylesheet" href="network.css?v=1">
 </head>
 <body>
@@ -217,8 +217,8 @@
 
 <script src="config.js"></script>
 <script src="recap-video.js?v=11"></script>
-<script src="page-state.js?v=1"></script>
+<script src="page-state.js?v=2"></script>
 <script src="year-cinema.js?v=3"></script>
-<script src="year-in-review.js?v=10"></script>
+<script src="year-in-review.js?v=11"></script>
 </body>
 </html>

@@ -11,7 +11,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,700;1,800&family=Doppio+One&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="site.js?v=3"></script>
 <link rel="stylesheet" href="site.css?v=2">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="vendor/supabase-2.121.0.js"></script>
 <style>
 
   input[type="number"] { width: 64px; }
@@ -247,11 +247,11 @@
     .tn-rec { display: block; font-size: 12px; color: var(--muted); } .team { gap: 7px; } .logo { width: 30px; height: 30px; } .head > div { padding: 12px 2px; font-size: 12px; } .row > div { font-size: var(--text-base); } .cell .d { right: 3px; }
     .row > :nth-child(n+9), .head > :nth-child(n+9) { display: none; }
     .item.open .panel { grid-template-columns: 1fr; }
-    .tn b { white-space: normal; overflow: visible; font-size: var(--text-base); line-height: 1.15; }
+    .tn b { white-space: normal; overflow: visible; overflow-wrap: anywhere; font-size: var(--text-base); line-height: 1.15; }
     .scrub input[type=range] { width: 140px; }
   }
 </style>
-<script src="season-look.js?v=5"></script>
+<script src="season-look.js?v=6"></script>
 <link rel="stylesheet" href="network.css?v=1">
 </head>
 <body>
@@ -299,9 +299,9 @@
 </div>
 
 <script src="config.js"></script>
-<script src="page-state.js?v=1"></script>
+<script src="page-state.js?v=2"></script>
 <script src="standings-core.js?v=1"></script>
-<script src="outlook.js?v=15"></script>
-<script src="bracket.js?v=4"></script>
+<script src="outlook.js?v=16"></script>
+<script src="bracket.js?v=5"></script>
 </body>
 </html>

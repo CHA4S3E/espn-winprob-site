@@ -55,7 +55,12 @@
   }
 
   // Final regular-season standings (record, then points for).
-  function regularSeasonSeeds(L) {
+  function regularSeasonSeeds(L) { // (the season's finished weeks: worked out again only when they're reloaded)
+    const c = seedMemo.get(L); if (c && c.s === L.summary && c.n === L.summary.length && c.e === L.regEnd && c.t === L.teams) return c.v;
+    const v = seedsOf(L); seedMemo.set(L, { s: L.summary, n: L.summary.length, e: L.regEnd, t: L.teams, v }); return v;
+  }
+  const seedMemo = new WeakMap();
+  function seedsOf(L) {
     const latest = new Map();
     for (const r of L.summary) { if (r.week > L.regEnd) continue; const k = r.week + '|' + r.matchup_id + '|' + r.team_id; const ex = latest.get(k); if (!ex || r.ts > ex.ts) latest.set(k, r); }
     const rec = new Map(Object.keys(L.teams).map((id) => [id, { id, w: 0, l: 0, t: 0, pf: 0 }]));
@@ -70,8 +75,15 @@
     return [...rec.values()].sort((x, y) => (y.w + y.t / 2) - (x.w + x.t / 2) || y.pf - x.pf);
   }
 
+  // (asked for many times a second: the last answer is kept while none of the scores has changed)
+  const brMemo = new WeakMap();
   function bracket(L) {
     if (!L.year) return null;
+    const k = [L.year, L.week, L.regEnd, L.playoffSpots, L.summary.length].join() + '|' + (L.matchups || []).map((m) => [m.id, m.home, m.away, m.hs, m.as, m.wp, m.done].join()).join('|'), c = brMemo.get(L);
+    if (c && c.k === k && c.s === L.summary && c.st === L.standings && c.t === L.teams) return c.v;
+    const v = bracketNow(L); brMemo.set(L, { k, s: L.summary, st: L.standings, t: L.teams, v }); return v;
+  }
+  function bracketNow(L) {
     const fmt = format(L), { rounds, P, size } = fmt;
     const champWeeks = rounds[rounds.length - 1].weeks;
     const firstWeek = rounds[0].weeks[0];

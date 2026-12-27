@@ -302,7 +302,8 @@ function isTooCloseToBlack(hex) {
 // resolve a collision; a color the user picked that was already fine is
 // never touched, even if it happens to collide with a color we boosted.
 function themedColor(hex) {
-  if (theme !== 'dark' || !isTooCloseToBlack(hex)) return { color: hex, wasAdjusted: false };
+  if (theme !== 'dark') { const c = onLight(hex); return { color: c, wasAdjusted: c !== hex }; }
+  if (!isTooCloseToBlack(hex)) return { color: hex, wasAdjusted: false };
   try {
     const { r, g, b } = hexToRgb(hex);
     const { h, s } = rgbToHsl(r, g, b);
@@ -928,15 +929,15 @@ function halloweenDateKey(year) {
 // EARLIEST event date for a (year, week); this keeps every event's date,
 // since Thanksgiving/Christmas detection needs to check whether ANY game
 // that week lands on the target date, not just the first one.
+// (when each week's games are: asked for once a page, whoever wants to know; season-look.js shares it)
+window.nflWeekDates = window.nflWeekDates || ((C) => (y, w) => (C[y + '-' + w] = C[y + '-' + w] || fetch(`https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?year=${y}&week=${w}&seasontype=2`).then((r) => { if (!r.ok) throw new Error(`ESPN scoreboard ${r.status}`); return r.json(); }).then((j) => (j.events || []).map((e) => e.date).filter(Boolean)).catch((e) => { delete C[y + '-' + w]; throw e; })))({});
 let weekEventDatesCache = {};
 
 async function fetchWeekEventDates(year, week) {
   const cacheKey = `${year}-${week}`;
   if (cacheKey in weekEventDatesCache) return weekEventDatesCache[cacheKey];
   try {
-    const res = await fetch(`${NFL_SCOREBOARD_URL}?year=${year}&week=${week}&seasontype=2`);
-    if (!res.ok) throw new Error(`ESPN scoreboard ${res.status}`);
-    const data = await res.json();
+    const data = { events: (await window.nflWeekDates(year, week)).map((date) => ({ date })) };
     const dates = (data.events || [])
       .map((e) => (e.date ? new Date(e.date) : null))
       .filter((d) => d && !isNaN(d));
@@ -2809,7 +2810,7 @@ async function fetchMatchupData(leagueId, year, week) {
     const { color, wasAdjusted } = themedColor(settings.color || '#1a3fa0');
     return {
       id: t.id,
-      name: settings.display_name || t.espn_team_name,
+      name: safeName(settings.display_name || t.espn_team_name),
       color,
       wasAdjusted,
       emoji: settings.emoji || '',
@@ -3731,9 +3732,7 @@ async function fetchWeekStart(year, week) {
   const cacheKey = `${year}-${week}`;
   if (cacheKey in weekStartCache) return weekStartCache[cacheKey];
   try {
-    const res = await fetch(`${NFL_SCOREBOARD_URL}?year=${year}&week=${week}&seasontype=2`);
-    if (!res.ok) throw new Error(`ESPN scoreboard ${res.status}`);
-    const data = await res.json();
+    const data = { events: (await window.nflWeekDates(year, week)).map((date) => ({ date })) };
     let weekStart = null;
     for (const event of data.events || []) {
       if (!event.date) continue;
@@ -4786,7 +4785,7 @@ function animateEspnPct(el, newValue) {
   const start = performance.now();
 
   function step(now) {
-    const t = Math.min((now - start) / duration, 1);
+    const t = Math.max(0, Math.min((now - start) / duration, 1)); // (a frame can be stamped a moment before it was asked for)
     const eased = 1 - Math.pow(1 - t, 3); // ease-out cubic -- fast start, gentle settle
     const current = startValue + (newValue - startValue) * eased;
     el.textContent = `${Math.round(current)}%`;
@@ -4818,7 +4817,7 @@ function paintDeltaBadges(badges, delta, home, away, key, title, animate = true)
   const color = delta >= 0 ? home.color : away.color;
   [[badges[0], delta], [badges[1], -delta]].forEach(([b, d]) => {
     b.textContent = `${d > 0 ? '\u25B2' : '\u25BC'} ${Math.abs(d).toFixed(1)}%`;
-    b.style.background = color;
+    b.style.background = color; b.style.color = onColor(color);
     b.title = title;
     const fresh = b._key !== undefined && b._key !== key;
     b._key = key;
@@ -4902,7 +4901,7 @@ function scheduleDeltaBadge(badgeEl, prevPct, newPct, color) {
   badgeEl._deltaTimeout = setTimeout(() => {
     const sign = delta > 0 ? '+' : '−';
     badgeEl.textContent = `${sign}${Math.abs(delta).toFixed(1)}%`;
-    badgeEl.style.background = color;
+    badgeEl.style.background = color; badgeEl.style.color = onColor(color);
     badgeEl.classList.remove('show');
     void badgeEl.offsetWidth; // restart the animation even if one's already mid-flight
     badgeEl.classList.add('show');
