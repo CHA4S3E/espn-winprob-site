@@ -5227,7 +5227,7 @@
       <div class="fs-plate" style="--c:${esc(t.color)}"><b>${esc(t.name)}</b><span>${fmtIn(m, wid === m.home ? m.hs : m.as)} – ${fmtIn(m, wid === m.home ? m.as : m.hs)} ${m.hs === m.as ? 'level with' : 'over'} ${esc(l.name)}${m.hs === m.as && !m.bowl ? ', on the better seed' : ''}${m.bowl ? ' · Bowl season champions' : ''}</span></div>`;
     host.style.display = 'block'; requestAnimationFrame(() => { void host.offsetWidth; host.classList.add('go'); });
     await sleep(950); M.sting('stamp'); tintSet(t.color, false); if (!there) { if (setOn()) DeskSet.hype(t.color, null, 'win'); shake(); }
-    if (there) { await sleep(3400); if (m.bowl) DeskSet.shot(side ? 'finL' : 'finR', { mix: true }); DeskSet.hype(t.color, side); await sleep(3600); } else await sleep(2900); host.classList.add('out'); await sleep(450);
+    if (there) { const big = !!titleGame(L) && titleGame(L).id === m.id; await sleep(3400); DeskSet.shot(m.bowl ? (side ? 'finL' : 'finR') : big ? 'works' : 'worksIn', { mix: true }); DeskSet.hype(t.color, side); await sleep(big ? 10200 : 4800); /* (up to the sky for the fireworks: from outside for the title) */ } else await sleep(2900); host.classList.add('out'); await sleep(450);
     host.style.display = 'none'; host.className = ''; host.innerHTML = '';
     if (back) back();
     return true;
