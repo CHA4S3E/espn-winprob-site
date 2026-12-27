@@ -1822,11 +1822,6 @@
     for (let i = snowQ.length - 1; i >= 0; i--) if (Date.now() - snowQ[i].at > 45 * 60000) snowQ.splice(i, 1); const i = snowQ.findIndex((x) => x.L === cur); if (i < 0) return false; const seg = SEGMENTS.snowfall(cur, snowQ.splice(i, 1)[0].k); if (!seg) return false;
     snowAt = Date.now(); clearTimeout(segTimer); stinger('#dfe9f7', () => { cutTo(seg, seg.dur); M.sting('dev'); }); return true;
   }
-  // the weather where the picture is, always up by the clock while there's a stadium behind the show
-  function wxChip() {
-    const el = $('wxChip'); if (!el) return; const n = setOn() && window.DeskSet && DeskSet.where ? DeskSet.where() : '', w = n && window.DeskWeather ? DeskWeather.of(n) : null; if (!w || w.temp == null) { el.hidden = true; return; }
-    const at = window.DeskWeather.at(n), sky = params.get('look') || D.skyNow(undefined, at).sky, h = `${wxIcon(w, sky === 'night')}<b>${w.temp}\u00b0</b><span><small>${esc(townOf(w))}</small>${esc(w.say || '')}</span>`; if (el.was !== h) { el.innerHTML = h; el.was = h; } el.hidden = false;
-  }
   // The days with games still to come: the NFL's own kickoffs when the new week's schedule is in, else the usual three nights
   function gameDays() {
     const now = Date.now(), day = (t) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'numeric', day: 'numeric' }).format(new Date(t)), by = new Map();
@@ -1860,7 +1855,7 @@
       const rows = wxTowns(L).map((q) => ({ q, d: days.map((t) => DeskWeather.ahead(nm(q.id), t)) })).filter((r) => r.d.some(Boolean)).slice(0, 5); if (!rows.length) return null; const cols = days.map((t, i) => ({ t, i })).filter((c) => rows.some((r) => r.d[c.i]));
       const nightT = (q, t) => D.skyNow(new Date(t), DeskWeather.at(nm(q.id))).sky === 'night', say = (f) => f.say[0].toUpperCase() + f.say.slice(1);
       const best = rows.flatMap((r) => cols.map((c) => ({ r, c, f: r.d[c.i] }))).filter((x) => x.f && x.f.kind).sort((a, b) => b.f.rank * (0.3 + b.f.pop / 100) - a.f.rank * (0.3 + a.f.pop / 100))[0], dayN = (t) => etF(t, { weekday: 'long' }), cold = rows.flatMap((r) => cols.map((c) => ({ r, c, f: r.d[c.i] }))).filter((x) => x.f).sort((a, b) => a.f.temp - b.f.temp)[0];
-      const host = (x) => T(L, x.r.q.id).name, sure = (p) => (p >= 65 ? 'likely' : 'possible'), what = (f) => (f.thunder ? 'Thunderstorms' : f.kind === 'snow' ? 'Snow' : 'Rain'), top = best && best.f.pop >= 30 ? `${what(best.f)} ${sure(best.f.pop)} ${dayN(best.c.t)} in ${best.f.town.split(',')[0]}${best.r.q.ms.length > 1 ? `, where ${best.r.q.ms.length} of the games are` : `, home of ${host(best)}`}` : `Dry all week. Coldest: ${cold.f.temp}\u00b0 ${dayN(cold.c.t)} in ${cold.f.town.split(',')[0]}`;
+      const host = (x) => T(L, x.r.q.id).name, sure = (p) => (p >= 65 ? 'likely' : 'possible'), what = (f) => (f.thunder ? 'Thunderstorms' : f.kind === 'snow' ? 'Snow' : 'Rain'), top = best && best.f.pop >= 30 ? `${what(best.f)} ${sure(best.f.pop)} ${dayN(best.c.t)} in ${best.f.town.split(',')[0]}${best.r.q.ms.length > 1 ? (rows.length === 1 ? ', where every game is' : `, where ${best.r.q.ms.length} of the games are`) : `, home of ${host(best)}`}` : `Dry all week. Coldest: ${cold.f.temp}\u00b0 ${dayN(cold.c.t)} in ${cold.f.town.split(',')[0]}`;
       const games = (q) => q.ms.slice(0, 6).map((m) => `<i class="wf-m">${icon(T(L, m.home))}${icon(T(L, m.away))}</i>`).join('');
       const grid = `<div class="wf r${Math.min(3, rows.length)}" style="--n:${cols.length};--rows:${rows.length}"><div class="wf-r wf-top"><span></span>${cols.map((c) => `<span><b>${etF(c.t, { weekday: 'long' })}</b><small>${etF(c.t, { hour: 'numeric', minute: '2-digit' })}</small></span>`).join('')}</div>${rows.map((r, k) => `<div class="wf-r" style="--k:${k}"><div class="wf-t"><b>${esc((r.d.find(Boolean)).town)}</b><div>${games(r.q)}</div></div>${cols.map((c) => { const f = r.d[c.i]; return f ? `<div class="wf-c${f.kind && f.pop >= 30 ? ' on ' + f.kind : ''}">${wxIcon(f, nightT(r.q, c.t))}<b>${f.temp}\u00b0</b><span>${esc(say(f))}${f.kind && f.pop ? `<em>${f.pop}% chance</em>` : f.wind >= 15 ? `<em>Wind ${f.wind} mph</em>` : ''}${rows.length === 1 && f.kind && f.pop && f.wind >= 10 ? `<em>Wind ${f.wind} mph</em>` : ''}</span></div>` : '<div class="wf-c none">Too far off</div>'; }).join('')}</div>`).join('')}</div>`;
       // the NFL's own games with weather worth knowing about, and how many of this league's starters are in them
@@ -3982,7 +3977,7 @@
     };
     const ok = await go(document.documentElement.dataset.lite ? 3 : undefined); if (!ok) { h.remove(); return; }
     document.documentElement.dataset.set = 'on'; setMood(0.4); if (cur) applyStudio(cur); refreshSegment(); if (currentSeg) { setLayout(currentSeg); setScene(currentSeg, true); } else setScene({ key: 'open' }, false); // (still in the open: the first matchup's stadium is behind it)
-    const wx = () => { const n = window.DeskWeather && DeskSet.where && DeskSet.where(); if (n) DeskSet.weather(DeskWeather.of(n)); wxChip(); }; setInterval(snowCheck, 60000); setTimeout(snowCheck, 20000); if (M.weather) setInterval(() => { M.weather(document.hidden || !DeskSet.sound ? {} : DeskSet.sound()); }, 1500); /* (rain and wind, quietly, while the stadium's in the picture) */ wx(); // (it can change while we're there)
+    const wx = () => { const n = window.DeskWeather && DeskSet.where && DeskSet.where(); if (n) DeskSet.weather(DeskWeather.of(n)); }; setInterval(snowCheck, 60000); setTimeout(snowCheck, 20000); if (M.weather) setInterval(() => { M.weather(document.hidden || !DeskSet.sound ? {} : DeskSet.sound()); }, 1500); /* (rain and wind, quietly, while the stadium's in the picture) */ wx(); // (it can change while we're there)
     setInterval(() => { if (setOn()) { if (!recapPlayer) wx(); DeskSet.hold(!!document.querySelector('#champFx.on, #kickFx.on, #kickFx.show, #champFx.show')); } }, 5000);
   }
   function showSegment(seg, animate) {
