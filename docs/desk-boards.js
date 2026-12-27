@@ -5,7 +5,7 @@
 //   const S = DeskBoards.make(THREE, { R, OV, w, h, feed, HEAD })   feed: the live picture's uniforms (desk-set.js)
 //   S.screen, S.ribbon                     the boards' material; the ribbon, ready to add
 //   S.frame(kit, color, night)             what a board stands in, for that stadium
-//   S.set({ m, ca, cb, split, ad, wx })    what there is to show. m: the matchup, m.info: { tag, stars, others } or nothing
+//   S.set({ m, ca, cb, split, ad })    what there is to show. m: the matchup, m.info: { tag, stars, others } or nothing
 //     house, race     bowl season: every team in the stands ({ name, color, n players, pts here, from, w: its block }) and the
 //                     season's race. The board lists them, and the ribbon holds still, each team's piece over its own fans
 //   S.moment({ kind, side, dur })          td | lead | final, for one side (1 home, 0 visitors)
@@ -68,7 +68,6 @@
       const h = 356, m = st.m; halves(x, h); for (const i of [0, 1]) { const t = side(i), s = num(i), big = m.bowl && m.bowl.big, L = mark(x, t, i ? BW - 116 : 116, 138, 204), cx = L ? (i ? BW - 352 : 352) : i ? BW * 0.755 : BW * 0.245;
         if (s != null) say(x, s, cx, 142, big ? 72 : 172, L ? 238 : 420, 'center', '#fff', 0.09); else say(x, `${Math.round(i ? 100 - m.wp : m.wp)}%`, cx, 142, 150, 240, 'center', '#fff', 0.09); word(x, t, short(t), i ? BW * 0.752 : BW * 0.242, 282, 420, 74); }
       if (over()) { x.save(); half(x, won() ? 0 : 1, h); x.fillStyle = 'rgba(4,6,12,.6)'; x.fill(); x.restore(); } seam(x, h, '#fff'); if (m.bowl) chip(x, up(m.bowl.name), BW / 2, 27, 38, '#04060c', '#ffd76a', '#ffd76a'); else if (st.info.tag) chip(x, up(st.info.tag), BW / 2 + 22, 21, 34); meter(x);
-      if (st.wx && st.wx.words && !over()) chip(x, up(`${st.wx.town}  ${st.wx.words}`), BW / 2, 345, 33, '#04060c', '#dfe7f5');
     }
     // the best of each side so far
     function starsPage(x) {
@@ -99,7 +98,7 @@
     const racePage = (x) => listPage(x, 'BOWL SEASON POINTS', st.race.slice(0, 5), (q, k) => [f1(q.tot), `#${k + 1}`]);
     // (under the live picture: the four best here, or the four biggest followings)
     function houseFoot(x, y) { const h = BH - y, L = st.house.slice().sort((a, b) => (begun() ? b.pts - a.pts : 0) || b.n - a.n).slice(0, 4), w = BW / L.length; L.forEach((q, i) => { x.fillStyle = q.lit || q.color; x.fillRect(i * w, y, w, h); shade(x, i * w, y, w, h, 0.05, 0.5); mark(x, q, i * w + 12 + h * 0.45, y + h / 2, h * 0.9); say(x, begun() ? f1(q.pts) : many(q.n), i * w + 22 + h * 0.9 + (w - h * 0.9 - 34) / 2, y + h / 2 + 2, 66, w - h * 0.9 - 40, 'center', '#fff', 0.1); if (i) { x.fillStyle = '#04060c'; x.fillRect(i * w - 3, y, 6, h); } }); x.fillStyle = '#04060c'; x.fillRect(0, y, BW, 5); }
-    function teamPage(x) { const t = st.m.home; art(x, t, BW / 2, BH / 2, BH * 5.33, BH); shade(x, 0, 0, BW, BH, 0.2, 0.72); const L = mark(x, t, BW / 2, 180, 258); word(x, t, nick(t), BW / 2, L ? 372 : 220, 900, L ? 78 : 130); if (st.wx && st.wx.words) chip(x, up(`${st.wx.town}  ${st.wx.words}`), BW / 2, 24, 30); }
+    function teamPage(x) { const t = st.m.home; art(x, t, BW / 2, BH / 2, BH * 5.33, BH); shade(x, 0, 0, BW, BH, 0.2, 0.72); const L = mark(x, t, BW / 2, 180, 258); word(x, t, nick(t), BW / 2, L ? 372 : 220, 900, L ? 78 : 130); }
     const burst = (x, w, h, c, n = 28) => { x.save(); x.fillStyle = c; x.globalAlpha = 0.2; for (let i = 0; i < n; i += 2) { x.beginPath(); x.moveTo(w / 2, h / 2); x.arc(w / 2, h / 2, w, i / n * TAU, (i + 1) / n * TAU); x.fill(); } x.restore(); };
     const LINES = { td: () => 'TOUCHDOWN', lead: () => 'NEW LEADER', final: () => 'WINNER' };
     function momentPage(x) {
