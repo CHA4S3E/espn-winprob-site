@@ -401,19 +401,27 @@
     try {
       const sr = 44100, oc = new OfflineAudioContext(2, Math.round(sr * o.seconds), sr); ctx = null; buildGraph(oc); master.gain.value = 0.8; energy = o.energy != null ? o.energy : 0.55; held = false;
       const def = BOOK.SONGS.find((s) => s.id === o.song) || BOOK.SONGS.find((s) => s.style === (o.style || 'pro-day')); song = arrange(def, { shift: o.shift != null ? o.shift : 0, form: o.form }); song.style = def.style; styleKey = def.style; step = 0; if (o.only) for (const b of song.bars) b.ev = b.ev.filter((e) => e.role === o.only); next = song; running = true; waiting = false;
-      if (o.sting || o.bed) { make(CORE); if (o.sting) sting(o.sting); else bed(o.bed); }
+      if (o.sting || o.bed) { make(CORE); if (o.sting === 'thunder') thunder(1); else if (o.sting) sting(o.sting); else bed(o.bed); }
       else { make(needs(song)); song.e = energy; for (const b of song.bars) for (const e of b.ev) strip(e.role, e.inst); tune(); next = null; step = (o.from || 0) * song.meter; next = { style: 'x', needs: ['none'] }; let t = 0.05; while (t < o.seconds && step < song.bars.length * song.meter) { scheduleStep(t); t += 15 / song.tempo; step++; } }
       return await oc.startRendering();
     } finally { ({ ctx, master, comp, limiter, toneLP, musicBus, duckGain, sfxBus, revSend, dlySend, dlyNode, strips, song, next, step, running, waiting, styleKey, energy, held } = keepAll); }
   }
   // The weather outside, very quietly under the music: rain as it falls, wind that comes and goes. Two loops of noise, made once.
+  // Thunder a long way off: a low roll that swells and tumbles away over five or six seconds. Never a crack.
+  let heard = 0;
+  function thunder(k = 1) {
+    const sr = ctx.sampleRate, n = Math.round(sr * 6.5), b = ctx.createBuffer(2, n, sr), bumps = Array.from({ length: 6 }, (_, i) => ({ t: 0.5 + i * 0.75 + Math.random() * 0.5, w: 0.35 + Math.random() * 0.5, a: (1 - i * 0.13) * (0.5 + Math.random() * 0.5) }));
+    const env = new Float32Array(n); for (let i = 0; i < n; i++) { const t = i / sr; let e = 0; for (const q of bumps) { const x = (t - q.t) / q.w; if (x > -4 && x < 6) e += q.a * Math.exp(-x * x * (x < 0 ? 1.4 : 0.35)); } env[i] = e * Math.min(1, t / 0.4) * Math.min(1, (6.5 - t) / 1.8); }
+    for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let y = 0, z = 0; for (let i = 0; i < n; i++) { y += ((Math.random() * 2 - 1) - y) * 0.028; z += (y - z) * 0.05; d[i] = z * 9 * env[i]; } }
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = b; f.type = 'lowpass'; f.frequency.value = 170; g.gain.value = 0.2 * (0.5 + 0.5 * k); s.connect(f); f.connect(g); g.connect(sfxBus); s.onended = () => { s.disconnect(); f.disconnect(); g.disconnect(); }; s.start();
+  }
   let airG = null; const airWas = { rain: -1, wind: -1 };
-  function weather({ rain = 0, wind = 0 } = {}) {
-    if (!running || !ctx) return; if (!airG) { if (!rain && !wind) return; const sr = ctx.sampleRate, loop = (sec, fn) => { const n = Math.round(sr * sec), b = ctx.createBuffer(2, n, sr), x = Math.round(sr * 0.5); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c), a = fn(n + x); for (let i = 0; i < n; i++) d[i] = i < x ? a[i] * Math.sqrt(i / x) + a[n + i] * Math.sqrt(1 - i / x) : a[i]; } const s = ctx.createBufferSource(); s.buffer = b; s.loop = true; return s; };
+  function weather({ rain = 0, wind = 0, booms = 0, boom = 0 } = {}) {
+    if (!running || !ctx) return; if (booms > heard && boom) thunder(boom); heard = booms; if (!airG) { if (!rain && !wind) return; const sr = ctx.sampleRate, loop = (sec, fn) => { const n = Math.round(sr * sec), b = ctx.createBuffer(2, n, sr), x = Math.round(sr * 0.5); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c), a = fn(n + x); for (let i = 0; i < n; i++) d[i] = i < x ? a[i] * Math.sqrt(i / x) + a[n + i] * Math.sqrt(1 - i / x) : a[i]; } const s = ctx.createBufferSource(); s.buffer = b; s.loop = true; return s; };
       const nz = () => Math.random() * 2 - 1, node = (s, type, f, q) => { const e = ctx.createBiquadFilter(), g = ctx.createGain(); e.type = type; e.frequency.value = f; e.Q.value = q; g.gain.value = 0; s.connect(e); e.connect(g); g.connect(sfxBus); s.start(); return { e, g }; };
       const r = loop(7, (n) => { const a = new Float32Array(n); let y = 0, z = 0; for (let i = 0; i < n; i++) { y += (nz() - y) * 0.42; if (Math.random() < 0.0009) z = 0.5 + Math.random() * 0.5; z *= 0.985; a[i] = y * 0.34 + nz() * z * 0.3; } return a; }), wd = loop(11, (n) => { const a = new Float32Array(n); let y = 0; for (let i = 0; i < n; i++) { y += (nz() - y) * 0.05; a[i] = y * 2.2; } return a; });
       airG = { rain: node(r, 'lowpass', 5200, 0.3), wind: node(wd, 'bandpass', 380, 0.7) }; const lf = ctx.createOscillator(), dp = ctx.createGain(); lf.frequency.value = 0.09; dp.gain.value = 130; lf.connect(dp); dp.connect(airG.wind.e.frequency); lf.start(); }
     for (const [k, v] of [['rain', rain * 0.2], ['wind', wind * 0.3]]) if (Math.abs(v - airWas[k]) > 0.002) { airWas[k] = v; airG[k].g.gain.setTargetAtTime(v, ctx.currentTime, 1.4); }
   }
-  window.DeskMusic = { weather, play, setEnergy, pulse, get energy() { return +mood().toFixed(2); }, start, stop, setStyle, setHoliday, sting, bed, hold, release, media, setVolume, nowPlaying, tap, _choose: choose, _arrange: arrange, _tuneOf: tuneOf, _chordOf: chordOf, _render, _drums: DRUMS, _pending: () => ({ asked: asked.size, stored: store.size, waiting, pending, missing: song ? needs(song).filter((k) => !store.has(k)).length : null }), get _late() { return late; }, get running() { return running; }, get playing() { return running && !waiting; } };
+  window.DeskMusic = { weather, _thunder: () => { ensureCtx(); thunder(1); }, play, setEnergy, pulse, get energy() { return +mood().toFixed(2); }, start, stop, setStyle, setHoliday, sting, bed, hold, release, media, setVolume, nowPlaying, tap, _choose: choose, _arrange: arrange, _tuneOf: tuneOf, _chordOf: chordOf, _render, _drums: DRUMS, _pending: () => ({ asked: asked.size, stored: store.size, waiting, pending, missing: song ? needs(song).filter((k) => !store.has(k)).length : null }), get _late() { return late; }, get running() { return running; }, get playing() { return running && !waiting; } };
 })();
