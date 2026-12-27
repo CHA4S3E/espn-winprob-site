@@ -140,9 +140,50 @@ About one landmark a second, each on the land side while the camera stays over t
 | 4 | Carolinas and Georgia | Wide beaches, a pier, marsh creeks, the first palms |
 | 5 | Florida's Space Coast | A rocket standing on its launch pad, then the turn inland to Orlando |
 
-- [ ] Fall color fades to green underneath, and I-95 runs alongside the whole way.
+- [ ] Fall color fades to green underneath (see the land table below), and I-95 runs alongside the whole way.
 - [ ] Soft blur between landmarks, clear for a moment at each one.
 - [ ] Night: cities glow, I-95 is a string of lights, the lighthouse turns slowly, moonlight on the water.
+
+### Land down the coast
+
+![Land types from Branford to Orlando](coast-land.jpg)
+
+| Stretch | Land the camera sees |
+|---|---|
+| Connecticut and New York | Mostly orange, some gold, with pines on Long Island |
+| New Jersey | Dark pines (the Pine Barrens), then tan salt marsh along the shore |
+| Delaware to Chesapeake Bay | Gold and green woods, farm fields, marsh around the bay |
+| Virginia and North Carolina | The last gold, then green woods and pines. Marsh behind the Outer Banks |
+| South Carolina and Georgia | Pines and green oaks, a strip of marsh by the sea, the first palms on the islands |
+| North Florida | Palms along the shore, pines and oaks inland |
+| Space Coast to Orlando | Palms, wide oaks and pines, matching the Orlando map |
+
+- [ ] Mix the colors in patches that change gradually. No flat stripes, and no color stopping at a state line.
+- [ ] Higher ground turns earlier, so the mountains show more fall color than the coast beside them.
+- [ ] Palms start on the South Carolina coast, not before, and spread inland only in Florida.
+- [ ] The land at each end matches: Branford's mix at the start, Orlando's at the finish.
+- [ ] Sources: EPA Level III ecoregions for the kind of woods, ESA WorldCover 2021 for marsh, fields and grass. How far fall has come is our choice, set for one moment in the season.
+
+### Trees for each stretch
+
+This year's video uses one pine and one leafy tree everywhere. Next year each stretch gets its own, so the shapes change along with the colors.
+
+![Tree guide](tree-guide.jpg)
+
+| Stretch | Pine | Other trees |
+|---|---|---|
+| Branford and New York | White pine: full, dark, layered | Sugar maple, wide oak, white-barked birch |
+| New Jersey and Long Island | Pitch pine: short and twisted | Low scrub oak, narrow red cedar |
+| Chesapeake Bay to Virginia | Loblolly pine: tall with a rounded top | Tall gold tulip tree, sweetgum in green, orange and red |
+| Carolinas and Georgia | Longleaf pine: tall and bare with tufts on top | Wide live oak with hanging moss, the first cabbage palms |
+| Florida and Orlando | Slash pine: thin and leaning, flat top, saw palmetto below | Cabbage palm, bald cypress by the water, wide live oak, orange trees |
+
+- [ ] Neighbors overlap: each kind thins out as the next comes in, never a sudden swap.
+- [ ] Around the Orlando stadiums, palms are what you notice first. Pines stay in small groups behind them.
+- [ ] Marsh grass along the shore from New Jersey to Georgia.
+- [ ] Each kind needs a close-up version and a simple far-away version with the same outline, so the switch between them doesn't show.
+- [ ] Vary size, lean and shade within each kind so they don't look copied.
+- [ ] They still follow the old rules: nothing on roads, in water, or through a stadium.
 
 ### The castle
 

@@ -30,7 +30,7 @@
   const PHONE = (() => { try { return /iPhone|iPod|Android.+Mobile/i.test(navigator.userAgent || '') || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600); } catch (e) { return false; } })();
   const night = () => (params.get('look') === 'night' ? true : params.get('look') === 'day' ? false : D.isNight()); // ?look=day|night to preview
   // the stadium's sky follows the real one (?look=dawn|day|gold|dusk|night to preview it)
-  const SKIES = ['dawn', 'day', 'gold', 'dusk', 'night'], skyNow = (L, id) => { const k = params.get('look'), n = D.skyNow(undefined, L && window.DeskWeather ? DeskWeather.at(T(L, id).name) : undefined); return SKIES.includes(k) ? { sky: k, am: k === 'dawn' } : n; }; // (the sky over that team's stadium, by its own town's sun)
+  const SKIES = ['dawn', 'day', 'gold', 'dusk', 'night'], skyNow = (L, id) => { const k = params.get('look'), n = D.skyNow(undefined, L && window.DeskWeather ? DeskWeather.at(T(L, id).design || T(L, id).name) : undefined); return SKIES.includes(k) ? { sky: k, am: k === 'dawn' } : n; }; // (the sky over that team's stadium, by its own town's sun)
   const voice = (L) => (L ? L.studio : (cur ? cur.studio : 'pro'));
   // Team colors, adjusted so they stay readable on the current look: very dark
   // colors are lifted on the night sets, very light ones deepened on the day sets.
@@ -88,7 +88,9 @@
   const fmt = (x) => Number(x || 0).toFixed(1);
   // Any team the record book knows: a current one, or one no longer in the league, with the colors and
   // logo saved for it on the Settings page (made readable on this look like everyone else's)
-  const anyTeam = (L, key) => { if (L.teams[key]) return T(L, key); const b = window.DeskRecords && DeskRecords.book(L), x = b && b.legacy && b.legacy[key];
+  // (with a year: under the name, colors and logo it had that season, desk-looks.js)
+  const anyTeam = (L, key, year) => { const b = nowTeam(L, key), w = window.DeskLooks ? DeskLooks.was(key, year, L.year) : null; return w ? Object.assign({}, b, { name: w.name || b.name, color: w.color ? vis(w.color) : b.color, logoUrl: w.logo || b.logoUrl, design: w.design, then: true }) : b; };
+  const nowTeam = (L, key) => { if (L.teams[key]) return T(L, key); const b = window.DeskRecords && DeskRecords.book(L), x = b && b.legacy && b.legacy[key];
     return { id: key, name: (x && x.name) || (window.DeskStats ? DeskStats.nameOf(L, key) : 'A former team'), color: x && x.color ? vis(x.color) : 'var(--muted)', logoUrl: x && x.logoUrl, emoji: x && x.emoji, former: true }; };
   const nameSize = (s) => (String(s).length > 22 ? 34 : String(s).length > 16 ? 40 : 50);
   function icon(t) {
@@ -327,6 +329,7 @@
     if (lock === 'auto' || Ls.some((x) => x.id === lock)) alertQ.push({ ev: { league: Ls.length === 1 ? Ls[0] : null, kind: 'live_' + kind, pid: p0 && p0.p.id, pro: p0 && p0.p.tm, developing: true, ts: Date.now() }, w: { head, body, line: body } });
     renderSide();
   }
+  const wxShown = new Map(); // (league -> the town its last weather screen was from)
   const liveSeen = new Map(); // NFL game id -> where its drive stood at the last refresh
   function wxKind(w) {
     if (!w) return null; const t = (w.text + ' ' + w.cond).toLowerCase(), n = Number(w.cond);
@@ -1787,7 +1790,81 @@
       return { key: 'spotlight', matchup: m, rim: [h.color, a.color], title: Lines.segmentTitle('spotlight', voice(L)), html, dur: 20000, line: sit && !notYet && Math.random() < 0.75 ? sit.line : lines[Math.floor(Math.random() * lines.length)],
         after() { drawChart($('spotChart'), m, h, a); } };
     };
+  // ---- the weather at our own stadiums (desk-weather.js): what it's like there now, what's coming for the week's games, and
+  // the day it snows. Towns only, and each town once however many teams play there.
+  const homeWx = (L, id) => wxAt(L, id), townOf = (w) => w.town.split(',')[0], mph = (w) => (w.wind >= 12 ? `wind ${Math.round(w.wind)} mph` : '');
+  // a small drawn sky: sun or moon, cloud, and whatever's coming out of it
+  function wxIcon(w, night) {
+    const c = w.cloud || 0, wet = w.kind, fogy = !wet && w.fog > 0.4, cloud = wet || c > 0.6 || fogy, part = !cloud && c > 0.3, drop = (x, k = 0) => `<path class="r" d="M${x} ${48 + k}l-4 10"/>`, flake = (x, y) => `<path class="s" d="M${x - 4} ${y}h8M${x - 2} ${y - 3.5}l4 7M${x + 2} ${y - 3.5}l-4 7"/>`;
+    const disc = (x, y, r) => (night ? `<path class="m" d="M${x + r * 0.35} ${y - r}a${r} ${r} 0 1 0 ${r * 0.65} ${r * 1.35}a${r * 0.82} ${r * 0.82} 0 0 1 -${r * 0.65} -${r * 1.35}z"/>` : `<circle class="o" cx="${x}" cy="${y}" r="${r}"/>`), puff = (y) => `<path class="c${w.thunder ? ' d' : ''}" d="M18 ${y}a10 10 0 0 1 1-20a14 14 0 0 1 27-3a11.500 11.500 0 0 1 2 23z"/>`;
+    return `<svg class="wxi" viewBox="0 0 64 64" aria-hidden="true">${cloud ? '' : part ? disc(24, 24, 13) : disc(32, 32, 16)}${cloud ? puff(wet ? 42 : 46) : part ? puff(50) : ''}${w.thunder ? '<path class="b" d="M34 40l-8 11h7l-4 10l12-14h-7l4-7z"/>' + drop(20) + drop(48) : wet === 'rain' ? drop(24) + drop(35, 2) + drop(46) : wet === 'snow' ? flake(21, 51) + flake(34, 56) + flake(46, 51) : fogy ? '<path class="f" d="M14 53h36M20 59h24"/>' : ''}</svg>`;
+  }
+  const darkAt = (L, id) => skyNow(L, id).sky === 'night';
+  // this week's stadiums by town: who's at home there, and the weather there now
+  function wxTowns(L) {
+    const by = new Map(), ms = L.matchups.filter((m) => m.home != null && m.away != null && L.teams[m.home] && L.teams[m.away]), title = finalOf(L);
+    for (const m of (title ? ms.filter((x) => x.id === title.id) : []).concat(poFirst(L, ms))) { const id = homeOf(m), w = homeWx(L, id), k = window.DeskWeather ? DeskWeather.town(T(L, id).design || T(L, id).name) : null; if (!k) continue; if (!by.has(k)) by.set(k, { k, id, w, ms: [] }); const q = by.get(k); if (!q.ms.includes(m)) q.ms.push(m); }
+    return [...by.values()];
+  }
+  // how much there is to say about it: a storm or snow, then rain, fog, real cold or heat, a big wind, snow lying
+  const wxLoud = (w) => (!w ? -1 : (w.thunder ? 6 : 0) + (w.kind === 'snow' ? 5 : w.kind === 'rain' ? 3 : 0) + (w.kind ? w.hard : 0) + (w.fog > 0.4 ? 2 : 0) + (w.ground > 0.3 ? 1.5 : 0) + (w.temp != null && w.temp <= 20 ? 1.5 : 0) + (w.temp != null && w.temp >= 92 ? 1.5 : 0) + (w.wind >= 22 ? 1.5 : 0));
+  // Snow at one of our stadiums is rare, so it's news: once per snowfall in that town for each league (it has to have stopped
+  // for eight hours before the next one counts), and the show goes there.
+  const snowQ = []; let snowAt = 0;
+  function snowCheck() {
+    if (!window.DeskWeather || bowlOn()) return; for (const L of leagues) { if (seasonOver(L)) continue; for (const q of wxTowns(L)) {
+      const k = `deskSnow${params.get('wx') ? 'Try' : ''}|${L.id}|${q.k}`; if (!q.w || q.w.kind !== 'snow') continue; let was = 0; try { was = Number(localStorage.getItem(k)) || 0; localStorage.setItem(k, String(Date.now())); } catch (e) { continue; } if (Date.now() - was < 8 * 3600000) continue;
+      const H = q.ms.map((m) => T(L, homeOf(m)).name), head = `Snow in ${townOf(q.w)}`, body = `${q.w.say[0].toUpperCase() + q.w.say.slice(1)}${q.w.temp != null ? ` and ${q.w.temp}\u00b0` : ''} at the home of ${listTxt(H, 3)}.`, it = { head, body, line: body, ts: Date.now(), priority: 1, fresh: true, color: T(L, q.id).color, mk: 'wx|' + k };
+      rundown.set(L.id, [it].concat((rundown.get(L.id) || []).filter((x) => x.mk !== it.mk)).slice(0, 30)); tickerHeads.unshift({ lg: shortName(L).toUpperCase(), text: `${head}: ${q.w.words}`, color: teamColorIn(L, q.id, true), kind: 'wx_snow', key: it.mk, t: Date.now() }); snowQ.push({ L, k: q.k, at: Date.now() }); renderSide(); } }
+  }
+  function snowNow() {
+    if (!snowQ.length || !currentSeg || currentSeg.cutin || currentSeg.hold || REPLAYS.has(currentSeg.key) || /^(lead|second|third|champ|bigfield|payoff)/.test(currentSeg.key) || Date.now() - segStarted < 6000 || Date.now() - snowAt < 3 * 60000 || endgameOf(cur)) return false;
+    for (let i = snowQ.length - 1; i >= 0; i--) if (Date.now() - snowQ[i].at > 45 * 60000) snowQ.splice(i, 1); const i = snowQ.findIndex((x) => x.L === cur); if (i < 0) return false; const seg = SEGMENTS.snowfall(cur, snowQ.splice(i, 1)[0].k); if (!seg) return false;
+    snowAt = Date.now(); clearTimeout(segTimer); stinger('#dfe9f7', () => { cutTo(seg, seg.dur); M.sting('dev'); }); return true;
+  }
+  // The days with games still to come: the NFL's own kickoffs when the new week's schedule is in, else the usual three nights
+  function gameDays() {
+    const now = Date.now(), day = (t) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'numeric', day: 'numeric' }).format(new Date(t)), by = new Map();
+    for (const g of D.nfl.games) if (g.state === 'pre' && g.date > now && g.date - now < 7.5 * 86400000) { const k = day(g.date); if (!by.has(k)) by.set(k, new Map()); const q = by.get(k); q.set(g.date, (q.get(g.date) || 0) + 1); }
+    let out = [...by.values()].map((q) => [...q].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0]).sort((a, b) => a - b);
+    if (!out.length) { const d = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' })), off = now - d.getTime(), at = (wd, h, m) => { const x = new Date(d); x.setHours(h, m, 0, 0); x.setDate(x.getDate() + ((wd - x.getDay() + 7) % 7)); return x.getTime() + off; }; const thu = at(4, 20, 15); if ([2, 3, 4].includes(d.getDay()) && thu > now) out = [thu, at(0, 13, 0), at(1, 20, 15)]; }
+    if (out.length > 4) out = out.slice(0, 3).concat(out[out.length - 1]); return out;
+  }
+  const etF = (t, o) => new Intl.DateTimeFormat('en-US', Object.assign({ timeZone: 'America/New_York' }, o)).format(new Date(t));
   const SEGMENTS = {
+    // the stadium with the most going on overhead, with the picture to itself, and how it is at the others
+    weather(L) {
+      if (!setOn()) return null; const all = wxTowns(L).filter((q) => q.w && q.w.temp != null); if (!all.length) return null; const last = wxShown.get(L.id), q = all.slice().sort((a, b) => wxLoud(b.w) - (b.k === last && wxLoud(b.w) < 3 ? 2 : 0) - (wxLoud(a.w) - (a.k === last && wxLoud(a.w) < 3 ? 2 : 0)))[0], w = q.w, pro = voice(L) === 'pro', m = q.ms[0], t = T(L, homeOf(m));
+      const more = [w.ground > 0.3 && w.kind !== 'snow' ? 'snow on the ground' : '', mph(w)].filter(Boolean).join(', '), Say = (w.say || 'clear')[0].toUpperCase() + (w.say || 'clear').slice(1);
+      const tile = (x) => `<div class="wx-t">${wxIcon(x.w, darkAt(L, x.id))}<b>${x.w.temp}\u00b0</b><span><strong>${esc(townOf(x.w))}</strong><em>${esc(x.w.say || '')}</em></span></div>`, rest = all.filter((x) => x !== q).slice(0, 4);
+      const html = `<div class="wxs"><div class="wx-main" style="--c:${esc(t.color)}">${wxIcon(w, darkAt(L, q.id))}<b>${w.temp}\u00b0</b><div><strong>${esc(Say)}</strong><em>${esc(w.town)} · home of ${esc(t.name)}</em>${more ? `<em>${esc(more[0].toUpperCase() + more.slice(1))}</em>` : ''}</div></div>${rest.map(tile).join('')}</div>`;
+      const line = w.thunder ? (pro ? `There’s a thunderstorm over ${townOf(w)}, home of ${t.name}.` : `Thunder and lightning at the home of ${t.name}!`) : w.kind === 'snow' ? (pro ? `Snow falling at the home of ${t.name}. ${w.temp} degrees in ${townOf(w)}.` : `It’s snowing at the home of ${t.name}!`) : pro ? `A look at the weather around the league: ${w.temp} degrees in ${townOf(w)}, ${w.say || 'clear'}.` : `How’s it look outside? ${w.temp} degrees in ${townOf(w)}, ${w.say || 'clear'}.`;
+      return { key: 'weather', matchup: m, shot: w.thunder ? 'filmGate' : 'filmHigh', title: pro ? 'Around the stadiums' : 'What’s it like out there?', html, dur: w.thunder ? 20000 : 13000, line, rim: null, after(first) { if (first) wxShown.set(L.id, q.k); } };
+    },
+    // it's snowing at one of our stadiums
+    snowfall(L, town) {
+      const all = wxTowns(L), q = all.find((x) => x.k === town && x.w && x.w.kind === 'snow') || (town ? null : all.find((x) => x.w && x.w.kind === 'snow')); if (!q || !setOn()) return null; const w = q.w, m = q.ms[0], h = T(L, homeOf(m)), live = inPlay(L, m), pro = voice(L) === 'pro', where = townOf(w);
+      const head = pro ? (w.hard > 0.8 ? `Heavy snow in ${where}` : `Snow is falling in ${where}`) : `It’s snowing in ${where}!`, sub = `${w.temp != null ? `${w.temp}\u00b0, ` : ''}${w.say}${mph(w) ? `, ${mph(w)}` : ''}`;
+      const also = all.filter((x) => x !== q && x.w && x.w.kind === 'snow').map((x) => townOf(x.w));
+      const html = `<div class="wxs snow"><div class="wx-snow"><i style="--c:${esc(T(L, m.home).color)}">${icon(T(L, m.home))}</i><div><small>${live ? 'Snow game' : 'Snow at the stadium'} · ${esc(sub)}</small><h2>${esc(head)}</h2>${also.length ? `<em>Also snowing in ${esc(listTxt(also))}</em>` : `<em>${esc(T(L, m.home).name)} vs ${esc(T(L, m.away).name)}</em>`}</div><i style="--c:${esc(T(L, m.away).color)}">${icon(T(L, m.away))}</i></div></div>`;
+      return { key: 'snowfall', matchup: m, shot: 'filmHigh', title: 'Snow', html, dur: 15000, rim: null, line: pro ? `Snow is falling in ${where}, where ${h.name} play at home. It doesn’t happen often.` : `Look at this, it’s snowing at the home of ${h.name}!`, after(first) { if (first) wxShown.set(L.id, q.k); } };
+    },
+    // the forecast for the week's games: every town with a home game, each day there's football
+    forecast(L) {
+      if (!window.DeskWeather || !DeskWeather.ahead) return null; const days = gameDays(); if (!days.length) return null; const pro = voice(L) === 'pro', nm = (id) => T(L, id).design || T(L, id).name, now = D.nfl.games.some((g) => g.state === 'in'); if (now) return null;
+      const rows = wxTowns(L).map((q) => ({ q, d: days.map((t) => DeskWeather.ahead(nm(q.id), t)) })).filter((r) => r.d.some(Boolean)).slice(0, 5); if (!rows.length) return null; const cols = days.map((t, i) => ({ t, i })).filter((c) => rows.some((r) => r.d[c.i]));
+      const nightT = (q, t) => D.skyNow(new Date(t), DeskWeather.at(nm(q.id))).sky === 'night', say = (f) => f.say[0].toUpperCase() + f.say.slice(1);
+      const best = rows.flatMap((r) => cols.map((c) => ({ r, c, f: r.d[c.i] }))).filter((x) => x.f && x.f.kind).sort((a, b) => b.f.rank * (0.3 + b.f.pop / 100) - a.f.rank * (0.3 + a.f.pop / 100))[0], dayN = (t) => etF(t, { weekday: 'long' }), cold = rows.flatMap((r) => cols.map((c) => ({ r, c, f: r.d[c.i] }))).filter((x) => x.f).sort((a, b) => a.f.temp - b.f.temp)[0];
+      const host = (x) => T(L, x.r.q.id).name, sure = (p) => (p >= 65 ? 'likely' : 'possible'), what = (f) => (f.thunder ? 'Thunderstorms' : f.kind === 'snow' ? 'Snow' : 'Rain'), top = best && best.f.pop >= 30 ? `${what(best.f)} ${sure(best.f.pop)} ${dayN(best.c.t)} in ${best.f.town.split(',')[0]}${best.r.q.ms.length > 1 ? (rows.length === 1 ? ', where every game is' : `, where ${best.r.q.ms.length} of the games are`) : `, home of ${host(best)}`}` : `Dry all week. Coldest: ${cold.f.temp}\u00b0 ${dayN(cold.c.t)} in ${cold.f.town.split(',')[0]}`;
+      const games = (q) => q.ms.slice(0, 6).map((m) => `<i class="wf-m">${icon(T(L, m.home))}${icon(T(L, m.away))}</i>`).join('');
+      const grid = `<div class="wf r${Math.min(3, rows.length)}" style="--n:${cols.length};--rows:${rows.length}"><div class="wf-r wf-top"><span></span>${cols.map((c) => `<span><b>${etF(c.t, { weekday: 'long' })}</b><small>${etF(c.t, { hour: 'numeric', minute: '2-digit' })}</small></span>`).join('')}</div>${rows.map((r, k) => `<div class="wf-r" style="--k:${k}"><div class="wf-t"><b>${esc((r.d.find(Boolean)).town)}</b><div>${games(r.q)}</div></div>${cols.map((c) => { const f = r.d[c.i]; return f ? `<div class="wf-c${f.kind && f.pop >= 30 ? ' on ' + f.kind : ''}">${wxIcon(f, nightT(r.q, c.t))}<b>${f.temp}\u00b0</b><span>${esc(say(f))}${f.kind && f.pop ? `<em>${f.pop}% chance</em>` : f.wind >= 15 ? `<em>Wind ${f.wind} mph</em>` : ''}${rows.length === 1 && f.kind && f.pop && f.wind >= 10 ? `<em>Wind ${f.wind} mph</em>` : ''}</span></div>` : '<div class="wf-c none">Too far off</div>'; }).join('')}</div>`).join('')}</div>`;
+      // the NFL's own games with weather worth knowing about, and how many of this league's starters are in them
+      const ours = (g) => { let n = 0; for (const [, l] of L.lineups) for (const p of l) if (!p.bench && [proKey(g.home.abbr), proKey(g.away.abbr)].includes(proKey(p.tm))) n++; return n; }, nx = (g) => { const k = wxKind(g.weather), t = g.weather.temp; return (k === 'snow' ? 40 : k === 'rain' ? 25 : 0) + (t == null ? 0 : t <= 32 ? 12 + (32 - t) : t >= 85 ? 8 : 0); };
+      const nfl = D.nfl.games.filter((g) => g.state === 'pre' && g.weather && (g.weather.text || g.weather.temp != null)).map((g) => ({ g, s: nx(g), n: ours(g) })).filter((x) => x.s > 0 || x.n).sort((a, b) => b.s - a.s || b.n - a.n).slice(0, 3);
+      const strip = nfl.length ? `<div class="wf-nfl"><b>NFL games to watch</b>${nfl.map(({ g, n }) => `<span><strong>${esc(g.away.abbr)} at ${esc(g.home.abbr)}</strong> ${g.weather.temp != null ? `${g.weather.temp}\u00b0` : ''} ${esc(g.weather.text.toLowerCase())}${n ? `<em>${n} of our starters</em>` : ''}</span>`).join('')}</div>` : '';
+      const html = `<div class="wf-w"><div class="wf-h">${esc(top)}</div>${grid}${strip}</div>`;
+      return { key: 'forecast', title: pro ? 'Game day forecast' : 'Pack a coat? The forecast', html, dur: 18000, line: pro ? `The forecast for this week’s games. ${top}.` : `Here’s the weather for this week! ${top}.` };
+    },
     // the grounds crew in the air, on a flight tracker: where they left from, where they're going, when they land
     crewflight(L) {
       const f = crewFlight(), M = usMap(); if (!f || !M) return null; const pro = voice(L) === 'pro';
@@ -3010,19 +3087,23 @@
       const TW = window.DeskStats && DeskStats.thisWeek(L); if (!TW || !TW.years.length) return null;
       const moments = [];
       for (const y of TW.years) { const ago = L.year - y.year;
-        if (y.high) moments.push({ y: y.year, ago, k: 'high', a: y.high.k, b: y.high.o, text: (A, B) => `${A} dropped <b>${fmt(y.high.s)}</b> on ${B}` });
-        if (y.close) moments.push({ y: y.year, ago, k: 'close', a: y.close.k, b: y.close.o, text: (A, B) => `${A} ${y.close.s - y.close.os < 5 ? 'edged' : 'beat'} ${B} by <b>${(y.close.s - y.close.os).toFixed(y.close.s - y.close.os < 1 ? 2 : 1)}</b>` });
-        if (y.blow) moments.push({ y: y.year, ago, k: 'blow', a: y.blow.k, b: y.blow.o, text: (A, B) => `${A} crushed ${B} by <b>${fmt(y.blow.s - y.blow.os)}</b>` }); }
+        if (y.high) moments.push({ y: y.year, ago, k: 'high', a: y.high.k, b: y.high.o, s: y.high.s, os: y.high.os, text: (A, B) => `${A} dropped <b>${fmt(y.high.s)}</b> on ${B}` });
+        if (y.close) moments.push({ y: y.year, ago, k: 'close', a: y.close.k, b: y.close.o, s: y.close.s, os: y.close.os, text: (A, B) => `${A} ${y.close.s - y.close.os < 5 ? 'edged' : 'beat'} ${B} by <b>${(y.close.s - y.close.os).toFixed(y.close.s - y.close.os < 1 ? 2 : 1)}</b>` });
+        if (y.blow) moments.push({ y: y.year, ago, k: 'blow', a: y.blow.k, b: y.blow.o, s: y.blow.s, os: y.blow.os, text: (A, B) => `${A} crushed ${B} by <b>${fmt(y.blow.s - y.blow.os)}</b>` }); }
       if (!moments.length) return null;
       const fresh = moments.filter((x) => !flashSeen.has(L.id + x.y + x.k)), pool = fresh.length ? fresh : moments, main = pool[Math.floor(Math.random() * pool.length)];
-      const nm = (k) => { const t = anyTeam(L, k); return `<span style="color:${esc(t.color)}">${esc(t.name)}</span>`; };
+      const nm = (k, y) => { const t = anyTeam(L, k, y); return `<span style="color:${esc(t.color)}">${esc(t.name)}</span>`; };
       const side = moments.filter((x) => x !== main).slice(0, 2);
+      // (where it was played: the home team's, whoever won)
+      const bk = window.DeskRecords && DeskRecords.book(L), g = bk && bk.games.find((x) => x.year === main.y && x.week === TW.week && ((x.a === main.a && x.b === main.b) || (x.a === main.b && x.b === main.a))), past = g ? { year: main.y, week: TW.week, home: g.a, away: g.b, hs: g.sa, as: g.sb } : { year: main.y, week: TW.week, home: main.a, away: main.b, hs: main.s, as: main.os };
+      const renamed = [main.a, main.b].map((k) => (L.teams[k] && anyTeam(L, k, main.y).name !== T(L, k).name ? T(L, k) : null)).find(Boolean);
+      const home0 = anyTeam(L, past.home, main.y), wx = window.DeskWeather && DeskWeather.past ? DeskWeather.past(home0.design || home0.name, main.y, TW.week) : null;
       const agoTxt = (n) => (n === 1 ? 'ONE YEAR AGO' : n === 2 ? 'TWO YEARS AGO' : `${n} YEARS AGO`) + ' THIS WEEK';
-      const html = `<div class="fb-main" style="--c:${esc(anyTeam(L, main.a).color)}"><small>${agoTxt(main.ago)} · WEEK ${TW.week}, ${main.y}</small><div class="fb-t">${main.text(nm(main.a), nm(main.b))}</div></div>
-        <div class="fb-side">${side.map((x) => `<div class="fb-s"><small>${x.y} · Week ${TW.week}</small><div>${x.text(nm(x.a), nm(x.b))}</div></div>`).join('')}</div>`;
-      const A = anyTeam(L, main.a).name, B = anyTeam(L, main.b).name;
+      const html = `<div class="fb-main" style="--c:${esc(anyTeam(L, main.a, main.y).color)}"><small>${agoTxt(main.ago)} · WEEK ${TW.week}</small><div class="fb-who">${[main.a, main.b].map((k, i) => `${i ? '<i>vs</i>' : ''}${icon(anyTeam(L, k, main.y))}`).join('')}<span class="yr">${main.y}</span></div><div class="fb-t">${main.text(nm(main.a, main.y), nm(main.b, main.y))}</div>${renamed ? `<div class="fb-now">${icon(renamed)}<span>Known today as <b>${esc(renamed.name)}</b></span></div>` : ''}${wx ? `<div class="fb-wx">${esc(wx.town)}, that Sunday: <b>${esc(wx.words)}</b>${wx.ground > 0.3 && wx.kind !== 'snow' ? ', snow on the ground' : ''}</div>` : ''}</div>
+        <div class="fb-side">${side.map((x) => `<div class="fb-s"><small>${x.y} · Week ${TW.week}</small><div>${x.text(nm(x.a, x.y), nm(x.b, x.y))}</div></div>`).join('')}</div>`;
+      const A = anyTeam(L, main.a, main.y).name, B = anyTeam(L, main.b, main.y).name;
       const line = voice(L) === 'pro' ? `${main.ago === 1 ? 'One year' : main.ago + ' years'} ago this week: ${main.text(A, B).replace(/<[^>]+>/g, '')}.` : `Flashback! ${main.text(A, B).replace(/<[^>]+>/g, '')}. Remember that?`;
-      return { key: 'flashback', title: Lines.segmentTitle('flashback', voice(L)), html, dur: 15000, line, after() { flashSeen.add(L.id + main.y + main.k); } };
+      return { key: 'flashback', title: Lines.segmentTitle('flashback', voice(L)), html, dur: past && setOn() ? 19000 : 15000, line, past, after() { flashSeen.add(L.id + main.y + main.k); } };
     },
     // Season arcs: the stretches that turned a season around -- "6-1 since Week 8" -- with each week as a dot.
     arcs(L) {
@@ -3288,25 +3369,25 @@
     },
     history(L) {
       const H = window.DeskStats && DeskStats.thisWeek(L); if (!H) return null;
-      const pro = voice(L) === 'pro', n = (k) => DeskStats.nameOf(L, k), f1 = (x) => Number(x).toFixed(1);
-      const tn = (k, big) => { const t = anyTeam(L, k); return big ? `<b style="color:${esc(t.color)}">${icon(t)} ${esc(t.name)}</b>` : `<span style="color:${esc(t.color)}">${esc(t.name)}</span>`; }; // (former teams in their saved colors too)
+      const pro = voice(L) === 'pro', n = (k, y) => DeskStats.nameOf(L, k, y), f1 = (x) => Number(x).toFixed(1);
+      const tn = (k, y, big) => { const t = anyTeam(L, k, y); return big ? `<b style="color:${esc(t.color)}">${icon(t)} ${esc(t.name)}</b>` : `<span style="color:${esc(t.color)}">${esc(t.name)}</span>`; }; // (former teams in their saved colors too)
       const card = (y) => `<div class="hi-card"><div class="hi-yr">${y.year}<small>Week ${H.week}</small></div>
-        ${y.high ? `<div class="hi-it"><small>Top score</small>${tn(y.high.k, true)}<span>${f1(y.high.s)}</span></div>` : ''}
-        ${y.blow ? `<div class="hi-it"><small>Biggest blowout</small>${tn(y.blow.k, true)}<span>by ${f1(y.blow.s - y.blow.os)} over ${tn(y.blow.o)}</span></div>` : ''}
-        ${y.close ? `<div class="hi-it"><small>Closest game</small>${tn(y.close.k, true)}<span>${f1(y.close.s)}–${f1(y.close.os)} over ${tn(y.close.o)}</span></div>` : ''}
-        ${y.low ? `<div class="hi-it"><small>${pro ? 'Lowest score' : 'Rough day'}</small>${tn(y.low.k, true)}<span>${f1(y.low.s)}</span></div>` : ''}
-        ${y.champ ? `<div class="hi-ch">★ Went on to win it all: ${tn(y.champ, true)}</div>` : ''}</div>`;
+        ${y.high ? `<div class="hi-it"><small>Top score</small>${tn(y.high.k, y.year, true)}<span>${f1(y.high.s)}</span></div>` : ''}
+        ${y.blow ? `<div class="hi-it"><small>Biggest blowout</small>${tn(y.blow.k, y.year, true)}<span>by ${f1(y.blow.s - y.blow.os)} over ${tn(y.blow.o, y.year)}</span></div>` : ''}
+        ${y.close ? `<div class="hi-it"><small>Closest game</small>${tn(y.close.k, y.year, true)}<span>${f1(y.close.s)}–${f1(y.close.os)} over ${tn(y.close.o, y.year)}</span></div>` : ''}
+        ${y.low ? `<div class="hi-it"><small>${pro ? 'Lowest score' : 'Rough day'}</small>${tn(y.low.k, y.year, true)}<span>${f1(y.low.s)}</span></div>` : ''}
+        ${y.champ ? `<div class="hi-ch">★ Went on to win it all: ${tn(y.champ, y.year, true)}</div>` : ''}</div>`;
       const html = `<div class="hi-grid" style="--n:${H.years.length}">${H.years.map(card).join('')}</div>`;
       const y0 = H.years[0];
-      const line = pro ? `Week ${H.week}, ${y0.year}: ${n(y0.high.k)} put up ${f1(y0.high.s)}, the best score of the week${y0.champ ? `, and ${n(y0.champ)} went on to win the title` : ''}.`
-        : `Flashback! Week ${H.week} of ${y0.year}: ${n(y0.high.k)} dropped ${f1(y0.high.s)}${y0.champ ? `, and ${n(y0.champ)} ended up champs` : ''}.`;
+      const line = pro ? `Week ${H.week}, ${y0.year}: ${n(y0.high.k, y0.year)} put up ${f1(y0.high.s)}, the best score of the week${y0.champ ? `, and ${n(y0.champ, y0.year)} went on to win the title` : ''}.`
+        : `Flashback! Week ${H.week} of ${y0.year}: ${n(y0.high.k, y0.year)} dropped ${f1(y0.high.s)}${y0.champ ? `, and ${n(y0.champ, y0.year)} ended up champs` : ''}.`;
       return { key: 'history', title: Lines.segmentTitle('history', voice(L), { W: H.week }), html, dur: 18000, line };
     },
     hall(L) {
       const H = window.DeskStats && DeskStats.hall(L); if (!H) return null;
       const pro = voice(L) === 'pro', n = (k) => DeskStats.nameOf(L, k);
       const medal = ['●', '●', '●']; // (gold, silver, bronze by color: shapes, not emoji)
-      const yr = (y) => `<div class="ha-yr"><b>${y.year}</b>${y.podium.map((k, i) => { const t = anyTeam(L, k); return `<div class="ha-p p${i + 1}"><i>${medal[i]}</i>${icon(t)}<span style="color:${esc(t.color)}">${esc(t.name)}</span>${i === 0 && H.titles.get(k) > 1 ? `<em>${H.titles.get(k)}× champ</em>` : ''}</div>`; }).join('')}</div>`;
+      const yr = (y) => `<div class="ha-yr"><b>${y.year}</b>${y.podium.map((k, i) => { const t = anyTeam(L, k, y.year); return `<div class="ha-p p${i + 1}"><i>${medal[i]}</i>${icon(t)}<span style="color:${esc(t.color)}">${esc(t.name)}</span>${i === 0 && H.titles.get(k) > 1 ? `<em>${H.titles.get(k)}× champ</em>` : ''}</div>`; }).join('')}</div>`;
       const maxPl = Math.max(...H.years.map((y) => y.places.length));
       const fin = H.finishes.slice(0, 12).map((x) => { const t = T(L, x.id); return `<div class="ha-f"><span>${icon(t)}<b style="color:${esc(t.color)}">${esc(t.name)}</b></span><span class="ha-dots">${x.f.map((f) => `<i class="${f.place === 1 ? 'g' : f.place <= 3 ? 's' : ''}" style="left:${((f.place - 1) / Math.max(1, maxPl - 1) * 100).toFixed(1)}%" title="${f.year}: ${f.place}">${f.place}</i>`).join('')}</span><b>${x.avg.toFixed(1)}</b></div>`; }).join('');
       const html = `<div class="ha-grid"><div><h4>${pro ? 'Champions' : 'The winners'}</h4>${H.years.slice().reverse().map(yr).join('')}${H.never.length ? `<div class="ha-never"><small>${pro ? 'Still chasing a first title' : 'Never won it (yet)'}</small>${H.never.filter((id) => L.teams[id]).map((id) => esc(T(L, id).name)).join(' · ')}</div>` : ''}</div>
@@ -3319,8 +3400,8 @@
       const all = window.DeskStats ? DeskStats.facts(L) : []; if (all.length < 3) return null;
       const fresh = all.filter((f) => !dykSeen.has(f.text)), pool = fresh.length >= 3 ? fresh : (dykSeen.clear(), all);
       const pick = []; const bag = pool.slice(); while (pick.length < 3 && bag.length) pick.push(bag.splice(Math.floor(Math.random() * bag.length), 1)[0]);
-      const col = (f) => { const id = (f.ids || [])[0]; return id ? anyTeam(L, id).color : 'var(--accent)'; };
-      const ico = (f) => { const id = (f.ids || [])[0]; return id ? icon(anyTeam(L, id)) : ''; };
+      const col = (f) => { const id = (f.ids || [])[0]; return id ? anyTeam(L, id, f.year).color : 'var(--accent)'; };
+      const ico = (f) => { const id = (f.ids || [])[0]; return id ? icon(anyTeam(L, id, f.year)) : ''; };
       const [a, b, c] = pick;
       const html = `<div class="dk-main" style="--c:${esc(col(a))}"><div class="dk-big">${esc(a.big)}</div><div class="dk-txt">${ico(a)}<span>${esc(a.text)}</span></div></div>
         <div class="dk-more">${[b, c].filter(Boolean).map((f) => `<div class="dk-s" style="--c:${esc(col(f))}"><b>${esc(f.big)}</b><span>${esc(f.text)}</span></div>`).join('')}</div>`;
@@ -3476,7 +3557,7 @@
   // The week of the title game (desk-champ.js): the build-up to it, while nothing's being played
   const CHAMP = window.DeskChamp ? DeskChamp.make({ T, icon, esc, fmt, headshot, bracketOf, begun, halfway, proKey, voice, book: (L) => window.DeskRecords && DeskRecords.book(L), lineupsPast: (L) => (window.DeskAnalytics && DeskAnalytics.lineups ? DeskAnalytics.lineups(L) : []), seated: (L) => storyTurn.get(L.id) || 0, stadium: (work) => { if (!setOn()) return false; if (work && DeskSet.titleWork) DeskSet.titleWork(); return true; }, changed: (L) => { if (L === cur) replanRest(); } }) : null;
   const finalOf = (L) => (CHAMP && !bowlOn() ? CHAMP.title(L) : null); if (CHAMP) Object.assign(SEGMENTS, CHAMP.segments); if (SITES) Object.assign(SEGMENTS, SITES.segments);
-  const ALL_GAMES = new Set(['bowlsites', 'twclock', 'twset', 'twroad', 'twmet', 'twkeys', 'bowlodds', 'bowlroot', 'bowlrecap', 'seasonfilm', 'awardsnight', 'lead', 'second', 'third', 'leadwp', 'leadwho', 'leadnext', 'bigfield', 'crewflight', 'bowlslate', 'bowlboard', 'bowlresults', 'bowlchamp', 'bowlwin', 'bowlalive', 'scoreboard', 'preview', 'reportcards', 'recap', 'records', 'leaders', 'benchwatch', 'lineupiq', 'drama', 'comebacks', 'moves', 'power',
+  const ALL_GAMES = new Set(['weather', 'snowfall', 'forecast', 'bowlsites', 'twclock', 'twset', 'twroad', 'twmet', 'twkeys', 'bowlodds', 'bowlroot', 'bowlrecap', 'seasonfilm', 'awardsnight', 'lead', 'second', 'third', 'leadwp', 'leadwho', 'leadnext', 'bigfield', 'crewflight', 'bowlslate', 'bowlboard', 'bowlresults', 'bowlchamp', 'bowlwin', 'bowlalive', 'scoreboard', 'preview', 'reportcards', 'recap', 'records', 'leaders', 'benchwatch', 'lineupiq', 'drama', 'comebacks', 'moves', 'power',
     'standings', 'bracket', 'tale', 'champLive', 'champion', 'mvps', 'positions', 'form', 'swap', 'history', 'hall', 'dyk', 'transactions', 'news', 'nfl', 'countdown',
     'timing', 'rundown', 'projections', 'benchwatch', 'tendencies', 'flashback', 'arcs', 'pickups', 'since', 'race',
     // (the whole-week views show every game -- consolation included; only the spotlights narrow to the playoffs)
@@ -3611,7 +3692,16 @@
   const LIVE_ONLY = new Set(['since', 'movers', 'momentum', 'pastodds', 'gamecast', 'leverage', 'outcomes', 'need', 'whip', 'swing']);
   const QUIET_EXTRA = ['history', 'hall', 'race', 'records', 'power', 'dyk', 'arcs', 'tendencies', 'flashback', 'chase', 'pickups', 'whatif', 'garbage'];
   const quietNow = (L) => !D.nfl.games.some((g) => g.state === 'in') && !L.matchups.some((m) => inPlay(L, m));
+  // The weather's in every block: the forecast near the top while the week's games are still ahead, and a look at the stadiums
+  // further down (sooner when there's something falling), never next to each other.
   function planFor(L) {
+    const plan = planBase(L); if (bowlOn() || phaseOf(L) === 'champion' || plan.length < 4) return plan; const has = (k) => { try { return SEGMENTS[k](L) !== null; } catch (e) { return false; } }, put = (at, k) => { let i = Math.min(at, plan.length); while (i < plan.length && STORY_NEXT.has(plan[i])) i++; plan.splice(i, 0, k); };
+    const live = D.nfl.games.some((g) => g.state === 'in'), loud = Math.max(-1, ...wxTowns(L).map((q) => wxLoud(q.w)));
+    if (!live && has('forecast')) put(2, 'forecast'); const f = plan.indexOf('forecast');
+    if (has('weather') && (!live || loud >= 3 || (wxTurn = !wxTurn))) put(Math.max(loud >= 3 ? 4 : live ? 9 : 7, f + 4), 'weather'); return plan;
+  }
+  let wxTurn = false;
+  function planBase(L) {
     const live = L.matchups.some((m) => inPlay(L, m));
     const PLANS = {
       pregame: ['countdown', 'preview', 'breakdown', 'stakes', 'nfl', 'picks', 'focus', 'news', 'breakdown', 'clinch', 'standings', 'focus', 'transactions', 'timing', 'leaders'],
@@ -3746,7 +3836,7 @@
   // moves on every cut. Without WebGL (or on a phone) none of this happens and the desk looks as it did.
   let setBack = false; // (the stadium on its way back up: the show stays laid out for it)
   const setOn = () => !!(window.DeskSet && (DeskSet.on() || setBack));
-  const HERO = new Set(['twclock', 'twset', 'lead', 'second', 'third', 'leadnext', 'bowlwin', 'bowlchamp', 'payoff', 'tdround', ...(CALM ? ['spotlight', 'champLive'] : [])]), INSIDE = CALM ? ['upper', 'crowd', 'goal', 'sky', 'field', 'upperR', 'crowdN', 'goalR', 'bowl'] : ['upper', 'crowd', 'ez', 'goal', 'sky', 'boardL', 'field', 'ezL', 'upperR', 'crowdN', 'goalR', 'board', 'bowl'], HOUSE = CALM ? ['ezL', 'bowl', 'ez', 'crowd', 'upper'] : ['bowl', 'crowd', 'upper'], OUTSIDE = ['blimp', 'gate', 'orbit', 'high'];
+  const HERO = new Set(['weather', 'snowfall', 'twclock', 'twset', 'lead', 'second', 'third', 'leadnext', 'bowlwin', 'bowlchamp', 'payoff', 'tdround', ...(CALM ? ['spotlight', 'champLive'] : [])]), INSIDE = CALM ? ['upper', 'crowd', 'goal', 'sky', 'field', 'upperR', 'crowdN', 'goalR', 'bowl'] : ['upper', 'crowd', 'ez', 'goal', 'sky', 'boardL', 'field', 'ezL', 'upperR', 'crowdN', 'goalR', 'board', 'bowl'], HOUSE = CALM ? ['ezL', 'bowl', 'ez', 'crowd', 'upper'] : ['bowl', 'crowd', 'upper'], OUTSIDE = ['blimp', 'gate', 'orbit', 'high'];
   const SHOT_FOR = { bigfield: 'sky', bowlwin: 'trophy', bowlchamp: 'trophy', leadwp: 'crowdN', leadwho: 'field', payoff: 'crowd', tdround: 'crowd', scoreboard: 'bowl', standings: 'high', bracket: 'high', nfl: 'high', champion: 'field' };
   let shotTurn = 0, houseTurn = 0, stillFor = 0, setAir = null, houseAt = 0, sinceHouse = 0; const houseSeen = new Map();
   // How each half of the house feels, from the matchup itself: still filling up before it starts; on its feet when it's close
@@ -3765,7 +3855,7 @@
       out.stand.push(Math.min(1, st)); out.clap.push(Math.min(0.9, cl)); out.gone.push(big ? gone * 0.5 : gone); });
     return out;
   }
-  const setTeam = (L, id) => { const t = T(L, id), t3 = T3(L, id), cut = window.Cine && Cine.ready && Cine.clipOf ? Cine.clipOf(t3, 'cutout') : null; return { id: `${L.id}:${id}`, name: t.name, color: t.color, alt: t.alt, logo: t.logoUrl || '', cut: cut || '' }; }, wxAt = (L, id) => (window.DeskWeather ? DeskWeather.of(T(L, id).name) : null); // (the real weather in the town that team's stadium stands in)
+  const setTeam = (L, id) => { const t = T(L, id), t3 = T3(L, id), cut = window.Cine && Cine.ready && Cine.clipOf ? Cine.clipOf(t3, 'cutout') : null; return { id: `${L.id}:${id}`, name: t.name, design: t.design, color: t.color, alt: t.alt, logo: t.logoUrl || '', cut: cut || '' }; }, wxAt = (L, id) => (window.DeskWeather ? DeskWeather.of(T(L, id).design || T(L, id).name) : null); // (the real weather in the town that team's stadium stands in)
   // The spotlight film: the visitors' stadium, the home team's stadium, then down inside it with the stands split between
   // them. It's the live stadium, so it's their own building, their colors and tonight's sky, and it ends where the matchup
   // screen begins. (Without the stadium, the clips made earlier.)
@@ -3780,7 +3870,7 @@
       others: L.matchups.filter((x) => (!m || x.id !== m.id) && x.home != null && x.away != null && (x.done || begun(L, x))).map((x) => ({ a: { ...one(x.home), s: x.hs }, b: { ...one(x.away), s: x.as }, done: !!x.done })) };
   };
   // (bowl season: the crowd is every team with a player in the game, as big as the number of players it has there)
-  const fan = (L, id) => { const t = T(L, id); return { id: `${L.id}:${id}`, name: t.name, color: t.color, logo: t.logoUrl || '' }; }, inHouse = (L, m) => (m.bowl.house || []).map((q) => ({ ...fan(L, q.tid), n: q.n, pts: q.pts, tot: q.tot })).sort((x, y) => (y.id === `${L.id}:${m.home}`) - (x.id === `${L.id}:${m.home}`));
+  const fan = (L, id) => { const t = T(L, id); return { id: `${L.id}:${id}`, name: t.name, design: t.design, color: t.color, logo: t.logoUrl || '' }; }, inHouse = (L, m) => (m.bowl.house || []).map((q) => ({ ...fan(L, q.tid), n: q.n, pts: q.pts, tot: q.tot })).sort((x, y) => (y.id === `${L.id}:${m.home}`) - (x.id === `${L.id}:${m.home}`));
   const dressOf = (L, m) => { const b = m && m.bowl; if (!b) { const title = m ? titleOf(L, m.home, m.away) : '', f = title && finalOf(L); return { title, stage: f ? f.stage : title ? 5 : 0, info: boardInfo(L, m) }; } const tot = (x) => `${fmt(x.tot)} total`;
     return { title: b.champ ? 'Bowl champions' : b.award ? '' : b.week === 5 ? 'Super Bowl' : b.week === 3 ? 'Final four' : '', bowl: { name: b.champ ? `${shortName(L)} bowl season` : bowlName(L, b), round: b.g ? `${b.g.away.abbr} at ${b.g.home.abbr}` : 'Best score', level: { 1: 1, 2: 2, 3: 3, 5: 4 }[b.week], neutral: !!b.site, show: !!b.show, big: b.show ? [b.a, b.b].map((x) => (x.n === 1 ? '1 player' : `${x.n} players`)) : null, sub: b.show ? [tot(b.a), tot(b.b)] : null, started: !!b.started,
       house: b.show ? inHouse(L, m) : null, race: b.show ? DeskBowl.board(L).slice(0, 5).map((r) => ({ ...fan(L, r.tid), tot: r.pts })) : null } }; };
@@ -3810,14 +3900,26 @@
     if (busy || filming || !filmOk()) return; busy = true; filming = true; sceneSeg = null; const root = document.body; DeskSet.graphics(null); DeskSet.quiet(0); DeskSet.emblems(false); DeskSet.tense(false); root.classList.add('film'); $('logo3d').after(el);
     try { await run(() => !filmOk()); } catch (e) { console.warn('selection show', e); } finally { el.remove(); root.classList.remove('film'); filming = false; busy = false; filmEnd = Date.now(); setAir = null; restCamera('crowd'); if (currentSeg) setLayout(currentSeg); }
   }
+  // A team as it was in a past season, for the set: its own id for that year, so today's stadium is left alone
+  const pastTeam = (L, key, year) => { const t = anyTeam(L, key, year), w = window.DeskLooks ? DeskLooks.was(key, year, L.year) : null; return { id: `${L.id}:${key}@${year}`, name: t.name, design: t.design, color: /^#/.test(t.color) ? t.color : '#7b8699', logo: t.logoUrl || '', cut: '' }; };
+  function pastScene(L, seg, animate) {
+    const P = seg.past, id = `past:${P.year}:${P.home}:${P.away}`, moved = !setAir || setAir.m !== id; if (moved) setAir = { L: L.id, m: id, t: null, was: setAir && setAir.was !== undefined ? setAir.was : setAir };
+    const h = pastTeam(L, P.home, P.year), a = pastTeam(L, P.away, P.year), wx = window.DeskWeather && DeskWeather.past ? DeskWeather.past(h.design || h.name, P.year, P.week) : null; // (kickoff was at 1 that Sunday, and this is the weather there was)
+    sceneSeg = seg; DeskSet.graphics(null); DeskSet.emblems(false); DeskSet.tense(false);
+    sceneReady = DeskSet.game({ title: '', past: P.year, home: h, away: a, final: true, wp: P.hs >= P.as ? 100 : 0, crowd: null, hs: P.hs, as: P.as, sky: 'day', am: false, day: wx ? wx.day : null, warm: L.studio !== 'pro', arrive: 'gate', wx });
+    if (animate && moved) { const r = endRest(); Promise.resolve(sceneReady).then(() => { if (r && r.after) r.after(); const still = () => setOn() && (currentSeg === seg || scenePlaced === seg) && setAir && setAir.m === id, won = P.hs >= P.as;
+      /* (in through the gate, the winners' own celebration, and up into the stands; tape cuts from one to the next, no flying about) */ setTimeout(() => { if (!still()) return; DeskSet.shot(won ? 'tdL' : 'tdR', { cut: true }); DeskSet.celebrate(won ? h : a, won); }, 4600); setTimeout(() => { if (still()) DeskSet.shot('upper', { cut: true }); }, 14900); }); }
+  }
   let sceneSeg = null; // (the segment the picture was last set for: anything slow to load checks it's still wanted)
   const notesFor = (L, m) => (m.done && !(m.bowl && m.bowl.show) ? ['Final', 'Final'] : m.bowl ? [m.bowl.a, m.bowl.b].map((x) => `${fmt(x.tot)} total · #${x.rank || ''}`) : [m.home, m.away].map((id) => { const n = leftToPlay(L, id); return n == null ? '' : n ? `${n} left to play` : 'All done'; }));
   function setScene(seg, animate) {
     if (!setOn() || !cur || filming) return; const L = cur, all = gamesOf(L), live = all.filter((m) => inPlay(L, m)), root = document.documentElement;
+    // a look back: that season's stadium behind it, then home again with whatever's next (never while games are on)
+    const back = setAir && setAir.was !== undefined; if (lookBack(seg)) return pastScene(L, seg, animate); if (back) setAir = setAir.was;
     // the venue: the matchup on air's; a screen about one team, at theirs; anything else stays where it is
     let m = seg.matchup && seg.matchup.home != null && L.teams[seg.matchup.home] ? findGame(L, seg.matchup.id) || (seg.matchup.away != null ? seg.matchup : null) : null, tid = !m && seg.teamId != null && L.teams[seg.teamId] ? seg.teamId : null;
     if (!m && !tid) { if (setAir && setAir.L === L.id) { if (setAir.m) m = all.find((x) => x.id === setAir.m) || (/^title:/.test(setAir.m) && (finalOf(L) || {}).m) || null; else tid = setAir.t; } if (!m && !tid) m = live[0] || all.find((x) => isPlayoffM(L, x)) || all[0] || null; }
-    if (!m && !tid) return; const moved = !setAir || setAir.L !== L.id || (m ? setAir.m !== m.id : setAir.t !== tid); setAir = { L: L.id, m: m ? m.id : null, t: tid };
+    if (!m && !tid) return; const moved = back || !setAir || setAir.L !== L.id || (m ? setAir.m !== m.id : setAir.t !== tid); setAir = { L: L.id, m: m ? m.id : null, t: tid };
     const beg = m && (m.done || begun(L, m)); sceneReady = DeskSet.game({ ...dressOf(L, m), final: !!(m && m.done && !(m.bowl && m.bowl.show)), home: setTeam(L, m ? m.home : tid), away: m ? setTeam(L, m.away) : null, wp: m ? m.wp : 100, crowd: m ? crowdOf(L, m) : null, hs: beg ? m.hs : null, as: beg ? m.as : null, ...(({ sky, am }) => ({ sky, am }))(skyNow(L, m ? homeOf(m) : tid)), venue: m && homeOf(m) !== m.home ? setTeam(L, homeOf(m)) : undefined, wx: wxAt(L, m ? homeOf(m) : tid), warm: L.studio !== 'pro', arrive: seg.key === 'twset' ? seg.shot : seg.key === 'house' && m && !DeskSet.calm() ? 'arL' : undefined });
     DeskSet.tense(!!seg.hold); sceneSeg = seg; if (seg.key === 'house' && m) { const at = seg; document.body.classList.toggle('ar', !!DeskSet.graphics && !DeskSet.calm()); DeskSet.emblems(false); Promise.resolve(sceneReady).then(() => (sceneSeg === at && !filming ? DeskSet.graphics(notesFor(L, m)) : null)).then((ok) => { if (ok === false && sceneSeg === at) { document.body.classList.remove('ar'); DeskSet.emblems(true); } }); } else { DeskSet.graphics(null); DeskSet.emblems(false); }
     if (moved) { const r = endRest(); if (r && r.after) Promise.resolve(sceneReady).then(r.after, r.after); }
@@ -3834,11 +3936,16 @@
   }
   // How much the stadium shows: all of it when it's the picture (the house, the open, a break), a little soft behind a
   // story's big cards, and right out of focus behind anything with numbers to read.
-  const quietFor = (seg) => (seg.key === 'house' || seg.key === 'twset' || seg.key === 'champion' ? 0 : HERO.has(seg.key) ? (/^(lead|second|third)$/.test(seg.key) ? 0.2 : 0.42) : 1);
+  // (a look back is a full picture too: that season's stadium is the point of it)
+  const lookBack = (seg) => !!seg.past && !D.nfl.games.some((g) => g.state === 'in'), big = (seg) => HERO.has(seg.key) || lookBack(seg);
+  // ...off an old tape, with that game's date on it the way a camcorder put it there (kickoff was 1 PM that Sunday)
+  const camcorder = (() => { let of = null; return (P) => { const id = P ? `${P.year}|${P.week}|${P.home}` : null; if (id === of || !window.DeskSet || !DeskSet.tape) return; of = id; if (!P) return DeskSet.tape(null);
+    const d = window.DeskWeather && DeskWeather.sunday ? DeskWeather.sunday(P.year, P.week) : null; DeskSet.tape(d ? [['PM 1:00', 30, 208], [`${['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'][d.getUTCMonth()]}. ${String(d.getUTCDate()).padStart(2, ' ')} ${d.getUTCFullYear()}`, 30, 234]] : [[String(P.year), 30, 234]]); }; })();
+  const quietFor = (seg) => (seg.key === 'house' || seg.key === 'twset' || seg.key === 'champion' || seg.key === 'weather' || seg.key === 'snowfall' || lookBack(seg) ? 0 : HERO.has(seg.key) ? (/^(lead|second|third)$/.test(seg.key) ? 0.2 : 0.42) : 1);
   // The room it takes: a story or the house has the whole picture; everything else is a pane of glass on the left with the
   // rundown beside it, every time, so a panel only ever comes or goes with the kind of screen it belongs to.
   function setLayout(seg) {
-    const b = document.body, on = setOn(); b.classList.toggle('hero', on && HERO.has(seg.key)); b.classList.toggle('house', on && seg.key === 'house'); b.classList.toggle('rdoff', on && (HERO.has(seg.key) || seg.key === 'house'));
+    const b = document.body, on = setOn(); b.classList.toggle('hero', on && big(seg)); b.classList.toggle('back', on && lookBack(seg)); camcorder(on && lookBack(seg) ? seg.past : null); b.classList.toggle('house', on && seg.key === 'house'); b.classList.toggle('rdoff', on && (big(seg) || seg.key === 'house'));
     if (seg.key !== 'house') b.classList.remove('ar'); if (on) DeskSet.quiet(CALM ? quietFor(seg) : 0);
   }
   // From one screen to the next: what's on lifts away, the camera's already moving, and the next one lands
@@ -3870,7 +3977,7 @@
     };
     const ok = await go(document.documentElement.dataset.lite ? 3 : undefined); if (!ok) { h.remove(); return; }
     document.documentElement.dataset.set = 'on'; setMood(0.4); if (cur) applyStudio(cur); refreshSegment(); if (currentSeg) { setLayout(currentSeg); setScene(currentSeg, true); } else setScene({ key: 'open' }, false); // (still in the open: the first matchup's stadium is behind it)
-    const wx = () => { const n = window.DeskWeather && DeskSet.where && DeskSet.where(); if (n) DeskSet.weather(DeskWeather.of(n)); }; if (M.weather) setInterval(() => { M.weather(document.hidden || !DeskSet.sound ? {} : DeskSet.sound()); }, 1500); /* (rain and wind, quietly, while the stadium's in the picture) */ wx(); // (it can change while we're there)
+    const wx = () => { const n = window.DeskWeather && DeskSet.where && DeskSet.where(); if (n) DeskSet.weather(DeskWeather.of(n)); }; setInterval(snowCheck, 60000); setTimeout(snowCheck, 20000); if (M.weather) setInterval(() => { M.weather(document.hidden || !DeskSet.sound ? {} : DeskSet.sound()); }, 1500); /* (rain and wind, quietly, while the stadium's in the picture) */ wx(); // (it can change while we're there)
     setInterval(() => { if (setOn()) { if (!recapPlayer) wx(); DeskSet.hold(!!document.querySelector('#champFx.on, #kickFx.on, #kickFx.show, #champFx.show')); } }, 5000);
   }
   function showSegment(seg, animate) {
@@ -3948,7 +4055,7 @@
 
   // ...and nothing sits small at the top of an empty screen: content that leaves a fifth of the stage blank is scaled up
   // as far as it fits (no name cut short, nothing past the edge), and what's left over is shared above and below
-  const NO_FILL = new Set(['twclock', 'twset', 'twroad', 'twmet', 'twkeys', 'seasonfilm', 'awardsnight', 'house', 'payoff', 'tdround', 'lead', 'second', 'third', 'leadwp', 'leadwho', 'leadnext', 'bigfield', 'recap', 'crewflight', 'bracket', 'champion', 'champLive']);
+  const NO_FILL = new Set(['weather', 'snowfall', 'twclock', 'twset', 'twroad', 'twmet', 'twkeys', 'seasonfilm', 'awardsnight', 'house', 'payoff', 'tdround', 'lead', 'second', 'third', 'leadwp', 'leadwho', 'leadnext', 'bigfield', 'recap', 'crewflight', 'bracket', 'champion', 'champLive']);
   function fillSegment(body) {
     body.style.paddingTop = ''; if (!currentSeg || NO_FILL.has(currentSeg.key) || !body.children.length) return;
     const pad = 26, used = () => Math.max(...[...body.children].map((c) => c.offsetTop + c.offsetHeight)) - pad, room = () => body.clientHeight - pad - 28;
@@ -5290,7 +5397,7 @@
     return c;
   }
   async function pump() {
-    if (busy) return; liveShow(); if (busy || payoffOn() || (currentSeg && currentSeg.cutin && Date.now() - segStarted < 7000)) return; // (a cut-in gets a few seconds before anything else)
+    if (busy) return; liveShow(); if (!busy && !storyQ.length && !breakingQ.length && snowNow()) return; if (busy || payoffOn() || (currentSeg && currentSeg.cutin && Date.now() - segStarted < 7000)) return; // (a cut-in gets a few seconds before anything else)
     prune();
     // a time-lapse plays to the end: full-screen interruptions (and a switch to the other studio) wait until it's
     // over -- at most ~25 s -- then play right after (a breaking card used to cut it off or restart it)
@@ -5351,6 +5458,8 @@
     const ICON = (k) => (/_td$|dst_score/.test(k || '') ? '◆' : /interception|fumble|live_empty|live_overturned/.test(k || '') ? '✕' : /injury/.test(k || '') ? '✚' : /lead_change|big_swing|comeback|upset/.test(k || '') ? '⇄' : /^final/.test(k || '') ? '■' : /live_redzone|live_door/.test(k || '') ? '<b class="tk-red">●</b>' : /live_fg/.test(k || '') ? '◇' : /big_day|boom|big_play|milestone/.test(k || '') ? '▲' : ''); // (shapes, not emoji)
     const ago = (t) => { const mn = Math.round((Date.now() - t) / 60000); return !t || mn > 15 ? '' : mn < 1 ? 'just now' : mn + 'm ago'; };
     for (const h of tickerHeads.filter((x) => headLive(x, drives)).slice(0, 6)) put('h' + (h.key || '') + h.text, `<span class="tk">${h.lg ? `<span class="lg">${esc(h.lg)}</span>` : ''}${ICON(h.kind) ? `<span class="tk-ic">${ICON(h.kind)}</span>` : ''}<span class="hl"${h.color ? ` style="--c:${esc(h.color)}"` : ''}>${esc(h.text)}</span>${ago(h.t) ? `<span class="tk-ago">${ago(h.t)}</span>` : ''}</span>`);
+    // the weather at our stadiums, each town once
+    if (window.DeskWeather && leagues.length) { const seen = new Set(), bits = []; for (const L of leagues) if (!sidelined(L)) for (const q of wxTowns(L)) if (q.w && q.w.temp != null && !seen.has(q.k)) { seen.add(q.k); bits.push(`<span class="tk-wx">${wxIcon(q.w, darkAt(L, q.id))}${esc(townOf(q.w))} ${esc(q.w.words)}</span>`); } if (bits.length) put('home-wx', `<span class="tk"><span class="lg">STADIUM WEATHER</span>${bits.join(' · ')}</span>`); }
     // the weather where our players are playing
     for (const x of liveWx.slice(0, 2)) { const w = x.g.weather, ic = x.kind === 'snow' ? '✱' : x.kind === 'rain' ? '╱' : '○';
       put('wx' + x.g.id, `<span class="tk"><span class="lg nfl">NFL</span><span class="tk-ic">${ic}</span><span class="hl">${esc(x.kind === 'snow' ? 'Snow' : x.kind === 'rain' ? 'Rain' : 'Bitter cold')} in ${esc(w.city || x.g.home.name)}${w.temp != null ? ` · ${w.temp}°` : ''} · ${esc(x.g.away.abbr)} at ${esc(x.g.home.abbr)}</span></span>`); }
@@ -5523,7 +5632,7 @@
   // rebuilt mid-segment -- some pick their content at random, and one is tied to a matchup, so a rebuild
   // would swap what's on screen halfway through.
   const REPLAYS = new Set(['story', 'lapse', 'curvelapse', 'race']); // (animated from the start every time they're shown)
-  const NO_REFRESH = new Set(['twclock', 'twset', 'twroad', 'twmet', 'twkeys', 'seasonfilm', 'awardsnight', 'garbage', 'chase', 'tendencies', 'flashback', 'arcs', 'pickups', 'whatif', 'cbmath', 'watching', 'halftime', 'pastodds', 'since', 'movers', 'momentum', 'drift', 'story', 'lapse', 'curvelapse', 'oddsday', 'race', 'recap', 'records', 'power', 'swap', 'form', 'mvps', 'positions', 'history', 'hall', 'dyk', 'breakdown', 'stakes', 'leaders', 'drama', 'comebacks', 'timing', 'lineupiq', 'projections', 'moves', 'reportcards', 'transactions', 'news']);
+  const NO_REFRESH = new Set(['weather', 'snowfall', 'forecast', 'twclock', 'twset', 'twroad', 'twmet', 'twkeys', 'seasonfilm', 'awardsnight', 'garbage', 'chase', 'tendencies', 'flashback', 'arcs', 'pickups', 'whatif', 'cbmath', 'watching', 'halftime', 'pastodds', 'since', 'movers', 'momentum', 'drift', 'story', 'lapse', 'curvelapse', 'oddsday', 'race', 'recap', 'records', 'power', 'swap', 'form', 'mvps', 'positions', 'history', 'hall', 'dyk', 'breakdown', 'stakes', 'leaders', 'drama', 'comebacks', 'timing', 'lineupiq', 'projections', 'moves', 'reportcards', 'transactions', 'news']);
   function refreshSegment() {
     const c = currentSeg;
     if (!c || busy || c.leagueId !== cur.id || NO_REFRESH.has(c.key) || !SEGMENTS[c.key]) return;
@@ -5564,7 +5673,7 @@
     window.__deskPlans = () => leagues.map((L) => ({ league: L.name, mode, plan: planFor(L), empty: Object.keys(SEGMENTS).filter((k) => { try { return k !== 'recap' && !SEGMENTS[k](L); } catch (e) { return true; } }) }));
     window.__deskDebug = { plan: () => segPlan.map((k) => { let sg = null; try { sg = SEGMENTS[k](cur); } catch (e) {} return [k, sg ? sg.dur : 0]; }), mode: () => mode, hold: () => { clearTimeout(segTimer); segTimer = setTimeout(nextSegment, 1e9); }, doors: () => { const m = cur.matchups[0]; return doors(cur, m ? [m.home, m.away] : null, () => { const sg = SEGMENTS.scoreboard(cur); if (sg) showSegment(sg, true); }); }, show: (k) => { const sg = SEGMENTS[k](cur); if (sg) showSegment(sg, true); return !!sg; }, refreshSegment, nextSegment, replan: () => { segPlan = planFor(cur); segIdx = 0; }, storyAge: () => { const x = storyAired.get(cur.id); if (x) x.at -= 200000; }, stories: () => storyRank(cur).map((x) => [x.score.toFixed(0), x.kind, x.headline, x.sub]), storyCheck, fieldCheck, setAir: () => setAir, flyCut, house: () => { sinceHouse = 9; houseAt = 0; }, signOff: () => signOff(true), signOffCards, coldOpen: () => coldOpen(true), liveShow, liveTick, pace: () => paceNow(), endgame: () => { const m = endgameOf(cur); return m && m.id; }, dayLog, seg: () => currentSeg, left: () => segDur - (Date.now() - segStarted), rxReset: () => { rxAt = 0; lastTdFx = 0; }, keys: () => Object.keys(SEGMENTS), line: () => (currentSeg && currentSeg.line) || '', cur: () => { const x = currentSeg; return x && x.matchup ? x.matchup.id : x && TITLE_SEGS.has(x.key) ? (cur.matchups.find((m) => isPlayoffM(cur, m)) || {}).id : null; }, state: () => ({ busy, segIdx, key: currentSeg && currentSeg.key, plan: segPlan.length, ran: Math.round((Date.now() - segStarted) / 1000), q: [breakingQ.length, storyQ.length, alertQ.length] }), kickoff: kickoffPreview };
     if (params.get('kickoff')) setTimeout(() => kickoffPreview(params.get('kickoff') === 'prime'), 6000); // for testing from the console
-    window.DeskShow = { ad: commercialBreak, tds: (n = 3) => { for (let i = 0; i < n; i++) { const m = cur.matchups[(i >> 1) % cur.matchups.length], id = i % 2 ? m.away : m.home, p = (cur.lineups.get(id) || []).filter((x) => !x.bench)[i % 4] || {}; breakingQ.push({ ts: Date.now(), ev: { league: cur, kind: 'player_rush_td', team: { id, ...T(cur, id) }, matchup: m, player: p.n, pid: p.id, pro: p.tm, pos: p.pos, delta: 6 + i, priority: 2 }, w: { head: 'x', body: 'x', line: 'x' } }); } lastBreakingAt = 0; pump(); }, house: () => { const s = SEGMENTS.house(cur); if (s) { busy = true; setTimeout(() => { busy = false; }, 14000); showSegment(s, true); setLayout(s); setScene(s, true); } return !!s; }, film: async (i = 0) => { const m = cur.matchups[i]; busy = true; try { return await film(cur, { home: m.home, away: m.away, m }, { k: 'Spotlight', end: '' }); } finally { busy = false; } }, intro: (i = 0) => { const pre = D.nfl.games.filter((g) => g.state === 'pre'), n = new Map(); for (const g of pre) n.set(g.date, (n.get(g.date) || []).concat(g)); const gs = [...n.values()].sort((a, b) => b.length - a.length)[0]; return gs ? introShow(cur, cur.matchups[i], { at: gs[0].date, games: gs, teams: new Set(gs.flatMap((g) => [proKey(g.home.abbr), proKey(g.away.abbr)])) }) : false; }, flip: (i = 0, up) => { const m = cur.matchups[i]; lastFlipFx = 0; return leadFlip(cur, m, up || m.home, 46); }, final: (i = 0, up) => finalStamp(cur, cur.matchups[i], up || cur.matchups[i].home), segment: (k) => { const seg = SEGMENTS[k] && SEGMENTS[k](cur); if (seg) showSegment(seg, true); return !!seg; }, demo: () => demoEvent(), story: (t) => storyDemo(t), flush: () => flushStories(), commercial: () => commercialBreak(), handoff: (fromAd) => handoff(leagues.find((L) => L !== cur && L.year), { fromAd }), bumper: (i) => logoBumper(cur, cur.matchups[i || 0]), logo3d: (mode, i) => { const m = cur.matchups[i || 0]; const el = $('logo3d'); el.classList.add('show'); return Logo3D.play(el, { mode, teams: [D.team(cur, m.home), D.team(cur, m.away)], ms: 6000 }).then((ok) => { el.classList.remove('show'); return ok; }); }, champIntro: () => { champIntroAt.clear(); return champIntro(cur); }, champFinale: (id) => champFinale(cur, id || (bracketOf(cur) || {}).champion), bracket: () => bracketOf(cur), restudio: () => applyStudio(cur), checkPlayoffs: (q) => checkPlayoffs(q), replay: (i) => playReplay(cur, cur.matchups[i || 0]), td: (i, two) => { lastTdFx = 0; const m = cur.matchups[i || 0], ps = (id) => (cur.lineups.get(id) || []).filter((x) => !x.bench && x.id > 0); const a = ps(m.home)[0] || {}, b = ps(m.away)[0] || {}; return tdTakeover({ L: cur, scorers: two ? [{ teamId: m.home, pts: 4.6 }, { teamId: m.away, pts: 7.2 }] : [{ teamId: m.home, pts: 6.8 }], players: two ? [{ name: a.n, pid: a.id, pro: a.tm, pos: a.pos }, { name: b.n, pid: b.id, pro: b.tm, pos: b.pos }] : [{ name: a.n || 'Test Player', pid: a.id, pro: a.tm, pos: a.pos }] }); }, flip: (i) => { lastFlipFx = 0; const m = cur.matchups[i || 0]; return leadFlip(cur, m, m.wp >= 50 ? m.home : m.away, 62); }, get cur() { return cur; } }; // for testing
+    window.DeskShow = { wx: (k) => { const g = SEGMENTS[k](cur); if (!g) return null; clearTimeout(segTimer); busy = false; cutTo(g, 1e8); return g.line; }, plan: () => planFor(cur), snow: snowCheck, ad: commercialBreak, tds: (n = 3) => { for (let i = 0; i < n; i++) { const m = cur.matchups[(i >> 1) % cur.matchups.length], id = i % 2 ? m.away : m.home, p = (cur.lineups.get(id) || []).filter((x) => !x.bench)[i % 4] || {}; breakingQ.push({ ts: Date.now(), ev: { league: cur, kind: 'player_rush_td', team: { id, ...T(cur, id) }, matchup: m, player: p.n, pid: p.id, pro: p.tm, pos: p.pos, delta: 6 + i, priority: 2 }, w: { head: 'x', body: 'x', line: 'x' } }); } lastBreakingAt = 0; pump(); }, house: () => { const s = SEGMENTS.house(cur); if (s) { busy = true; setTimeout(() => { busy = false; }, 14000); showSegment(s, true); setLayout(s); setScene(s, true); } return !!s; }, film: async (i = 0) => { const m = cur.matchups[i]; busy = true; try { return await film(cur, { home: m.home, away: m.away, m }, { k: 'Spotlight', end: '' }); } finally { busy = false; } }, intro: (i = 0) => { const pre = D.nfl.games.filter((g) => g.state === 'pre'), n = new Map(); for (const g of pre) n.set(g.date, (n.get(g.date) || []).concat(g)); const gs = [...n.values()].sort((a, b) => b.length - a.length)[0]; return gs ? introShow(cur, cur.matchups[i], { at: gs[0].date, games: gs, teams: new Set(gs.flatMap((g) => [proKey(g.home.abbr), proKey(g.away.abbr)])) }) : false; }, flip: (i = 0, up) => { const m = cur.matchups[i]; lastFlipFx = 0; return leadFlip(cur, m, up || m.home, 46); }, final: (i = 0, up) => finalStamp(cur, cur.matchups[i], up || cur.matchups[i].home), segment: (k) => { const seg = SEGMENTS[k] && SEGMENTS[k](cur); if (seg) showSegment(seg, true); return !!seg; }, demo: () => demoEvent(), story: (t) => storyDemo(t), flush: () => flushStories(), commercial: () => commercialBreak(), handoff: (fromAd) => handoff(leagues.find((L) => L !== cur && L.year), { fromAd }), bumper: (i) => logoBumper(cur, cur.matchups[i || 0]), logo3d: (mode, i) => { const m = cur.matchups[i || 0]; const el = $('logo3d'); el.classList.add('show'); return Logo3D.play(el, { mode, teams: [D.team(cur, m.home), D.team(cur, m.away)], ms: 6000 }).then((ok) => { el.classList.remove('show'); return ok; }); }, champIntro: () => { champIntroAt.clear(); return champIntro(cur); }, champFinale: (id) => champFinale(cur, id || (bracketOf(cur) || {}).champion), bracket: () => bracketOf(cur), restudio: () => applyStudio(cur), checkPlayoffs: (q) => checkPlayoffs(q), replay: (i) => playReplay(cur, cur.matchups[i || 0]), td: (i, two) => { lastTdFx = 0; const m = cur.matchups[i || 0], ps = (id) => (cur.lineups.get(id) || []).filter((x) => !x.bench && x.id > 0); const a = ps(m.home)[0] || {}, b = ps(m.away)[0] || {}; return tdTakeover({ L: cur, scorers: two ? [{ teamId: m.home, pts: 4.6 }, { teamId: m.away, pts: 7.2 }] : [{ teamId: m.home, pts: 6.8 }], players: two ? [{ name: a.n, pid: a.id, pro: a.tm, pos: a.pos }, { name: b.n, pid: b.id, pro: b.tm, pos: b.pos }] : [{ name: a.n || 'Test Player', pid: a.id, pro: a.tm, pos: a.pos }] }); }, flip: (i) => { lastFlipFx = 0; const m = cur.matchups[i || 0]; return leadFlip(cur, m, m.wp >= 50 ? m.home : m.away, 62); }, get cur() { return cur; } }; // for testing
     try {
       leagues = (await D.init()).filter((L) => L.year);
       await D.refreshNfl();

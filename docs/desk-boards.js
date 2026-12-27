@@ -13,7 +13,7 @@
 (function () {
   const TAU = Math.PI * 2, H2 = Math.PI / 2, BW = 1024, BH = 440, RW = 6720, RH = 128;
   const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), smooth = (t) => t * t * (3 - 2 * t), f1 = (v) => Number(v).toFixed(1);
-  const up = (s) => String(s || '').toUpperCase(), nick = (t) => up(t.name).replace(/^THE /, '');
+  const up = (s) => String(s || '').toUpperCase(), nick = (t) => up(t.name).replace(/^THE (?!TEAM$)/, '');
 
   function make(THREE, o) {
     const { R, OV, HEAD } = o, EZ = window.EndZones || null, own = [], keep = (x) => own[own.push(x) - 1];
@@ -209,5 +209,5 @@
     A.text = (s, x, y, w, h) => { const c = document.createElement('canvas'); c.width = 512; c.height = Math.round(512 * h / w); const t = c.getContext('2d'); t.font = `italic 800 ${c.height * 0.98}px "Barlow Condensed", Arial, sans-serif`; t.textAlign = 'center'; t.textBaseline = 'middle'; t.fillStyle = '#fff'; t.fillText(s, 256, c.height * 0.54); const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; own.push(map); const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, transparent: true, toneMapped: false })); m.position.set(x, y, Z + 0.78); p.g.add(m); };
     (FRAMES[kit] || FRAMES.classic)(A); const g = p.done(); if (night) X.mats.forEach((m) => { if (!m.userData.glow) { m.emissive = m.color.clone(); m.emissiveMap = m.map; m.emissiveIntensity = 0.3; } }); /* (floodlit, as the board would be) */ g.userData.free = () => { g.traverse((q) => { if (q.geometry) q.geometry.dispose(); }); own.forEach((t) => t.dispose()); X.mats.forEach((m) => m.dispose()); }; return g;
   }
-  window.DeskBoards = { make };
+  window.DeskBoards = { make, FRAMES };
 })();

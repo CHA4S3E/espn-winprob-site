@@ -294,5 +294,7 @@
 
   // (and the pieces themselves, for a touchdown's celebration: desk-cele.js)
   const P3 = { box, cyl, sph, ring, drum, lathe, turned, limb, slab, sheet, rng, paint, champagne, sign, crab, robot, knight, car, sack, dog, bone, hen, hay, beast, dolphin, pumpkin, brolly, jet, dish, mic, dragon, ship, flame, football, leather };
-  window.DeskProps = { build, tools: (three, seed, c) => Object.assign({ Part, part: () => new Part() }, P3, tools(three, seed, c)) };
+  // (for looks a stadium had in past seasons: desk-past.js adds its kits and pieces to these)
+  const parts = Object.assign(P3, { person, pond, cloth, text, palms });
+  window.DeskProps = { KITS, parts, three: () => THREE, build, tools: (three, seed, c) => Object.assign({ Part, part: () => new Part() }, P3, tools(three, seed, c)) };
 })();

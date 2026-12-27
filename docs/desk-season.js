@@ -11,7 +11,7 @@
 (() => {
   const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), mod = (h, k) => (h * k) % 1;
   const TRY = { spring: 128, summer: 200, fall: 289, latefall: 315, winter: 15 };
-  function day() { const q = TRY[new URLSearchParams(location.search).get('season')]; if (q) return q; const [m, d] = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric' }).format(new Date()).split('/').map(Number); return [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334][m - 1] + d; }
+  function day() { if (window.DeskSeason && DeskSeason.on) return DeskSeason.on; /* (a flashback: the day it was) */ const q = TRY[new URLSearchParams(location.search).get('season')]; if (q) return q; const [m, d] = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric' }).format(new Date()).split('/').map(Number); return [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334][m - 1] + d; }
   const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), mix = (a, b, t) => { const p = rgb(a), q = rgb(b); return '#' + p.map((v, i) => Math.round(v + (q[i] - v) * clamp(t)).toString(16).padStart(2, '0')).join(''); };
   const GREEN = ['#3f6b34', '#4b7a3a', '#5a8442', '#35602f', '#466f38'], FALL = ['#c4452a', '#d67a2a', '#e0a636', '#a8382c', '#cf8f34', '#b85c2c', '#dcb544'];
   function tree(h, d, fall) {

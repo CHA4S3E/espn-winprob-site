@@ -1134,15 +1134,16 @@
     };
     const searchlight = (x, z, ph, c = 0xfff2d0) => { const m = softBeam(THREE, c, 0, 1.1); m.opacity = (night ? 0.5 : 0.16) * (big ? 0.3 : 1); const b = new THREE.Mesh(new THREE.ConeGeometry(R * (big ? 0.09 : 0.13), R * 3.4, 24, 1, true), m); b.geometry.translate(0, R * 1.7, 0); const piv = new THREE.Group(); piv.position.set(x, R * 0.1, z); piv.add(b); g.add(piv); ticks.push((s) => { b.rotation.z = Math.sin(s * 0.7 + ph) * 0.45; piv.rotation.y = s * 0.3 + ph; }); };
     const cloud = (y, rad, c, parent) => { const cg = new THREE.Group(); const cm = M(c, { roughness: 1 }); for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(rad * (0.8 + (i % 3) * 0.2), 24, 16), cm); m.position.set((i % 3 - 1) * rad * 1.3, (i % 2) * rad * 0.3, (Math.floor(i / 3) - 1) * rad * 0.8); m.scale.y = 0.62; cg.add(m); } cg.position.y = y; (parent || g).add(cg); return cg; };
-    const v = (re) => re.test(name);
+    const dn = String(team.design || name), v = (re) => re.test(dn); // (by the team's own design, so a new name changes nothing)
     let kit = 'classic', wall = null;
     if (v(/gunner/i)) kit = 'fortress'; else if (v(/conquer/i)) kit = 'castle'; else if (v(/crusader/i)) kit = 'crusade'; else if (v(/raider/i)) kit = 'viking'; else if (v(/crab/i)) kit = 'crab'; else if (v(/aqua/i)) kit = 'fountains';
-    else if (v(/hurricane/i)) kit = 'storm'; else if (v(/champ/i)) kit = 'trophy'; else if (v(/oscar/i)) kit = 'dog'; else if (v(/aces/i)) kit = 'tennis';
+    else if (v(/hurricane|blizzard/i)) kit = 'storm'; else if (v(/champ/i)) kit = 'trophy'; else if (v(/oscar/i)) kit = 'dog'; else if (v(/aces/i)) kit = 'tennis';
     else if (v(/joe buck/i)) kit = 'broadcast'; else if (v(/bababooey/i)) kit = 'radio'; else if (v(/end the season/i)) kit = 'jets'; else if (v(/finest/i)) kit = 'dome'; else if (v(/blast/i)) kit = 'fireworks';
     else if (v(/touchdown/i)) kit = 'goalposts'; else if (v(/sax/i)) kit = 'sax'; else if (v(/megatron/i)) kit = 'mech'; else if (v(/stormtrooper/i)) kit = 'scifi'; else if (v(/scary|jason/i)) kit = 'spooky';
     else if (v(/steal/i)) kit = 'heist'; else if (v(/jackass|jommy/i)) kit = 'barn';
+    let decor = kit; { const past = window.DeskPast && DeskPast.of(dn); if (past && big) { kit = past.kit; decor = past.decor; } }
     // close up, the desk has its own models for everything outside (desk-props.js); what's below is for the films, and for when that didn't load
-    let PX = null; if (big && window.DeskProps) { try { PX = DeskProps.build(THREE, kit, { R, col: new THREE.Color(col), night }); } catch (e) { console.warn('props', e); } }
+    let PX = null; if (big && window.DeskProps) { try { PX = DeskProps.build(THREE, decor, { R, col: new THREE.Color(col), night }); } catch (e) { console.warn('props', e); } }
     if (PX) { for (const [k, x, z] of [['fl', -0.95, 1.05], ['bl', -0.95, -1.05], ['br', 0.95, -1.05], ['frr', 0.95, 1.05], ['all', 0, 0]]) if (PX[k]) { const out = k !== 'all' && /^(fortress|castle|crusade|mech)$/.test(kit) ? 1.07 : 0.97; /* (clear of the corner towers) */ PX[k].position.set(x * R * out, 0, z * R * OV * out); g.add(PX[k]); } PX.ticks.forEach((f) => ticks.push(f)); }
     switch (kit) {
       case 'fortress': wall = 0xc9c2b2; crenels(); corners(R * 1.14, (x, z) => { tower(x, z, R * 0.65, R * 0.11, teamM); pennant(x, z, R * 1.0); });
@@ -1311,6 +1312,7 @@
           const ears = []; for (const ez of [-1, 1]) { const ear = new THREE.Mesh(new THREE.CapsuleGeometry(R * 0.007, R * 0.045, 4, 8), grey); ear.position.set(R * 0.1, R * 0.17, ez * R * 0.012); ear.rotation.x = ez * 0.3; dk.add(ear); ears.push(ear); }
           dk.position.set(dx, 0, dz); dk.rotation.y = ry; dk.traverse((m) => { m.castShadow = true; }); g.add(dk); ticks.push((s) => { ears.forEach((e, k) => { e.rotation.z = Math.sin(s * 4 + k + dx * 30) * 0.3; }); hd.rotation.z = -0.9 - 0.25 * (0.5 + 0.5 * Math.sin(s * 0.9 + dz * 20)); }); }
         break; }
+      case 'valkyrie': wall = 0xd9dbe2; break; case 'hoplite': wall = 0xe0d6c1; break; case 'goat': wall = 0xa8a49a; break; case 'leather': wall = 0x91492a; break; case 'enforcer': wall = 0x34373f; break;
       default: ring(12, R * 1.07, (x, z, a, i) => { const b = add(new THREE.Mesh(new THREE.PlaneGeometry(R * 0.06, R * 0.15), M(i % 2 ? col : 0xffffff, { side: THREE.DoubleSide })), x, R * 0.25, z); b.lookAt(x * 3, R * 0.25, z * 3); });
     }
     // ---- more of the Big Ten treatment: every venue gets a crowd of props, and they all move.
@@ -1474,7 +1476,7 @@
     if (!PX) (extras[kit] || (() => {}))();
     if (false) (extras[kit] || (() => {
       const hb = new THREE.Group(); put(sph(0.15, M(col, { roughness: 0.4 }), 28), 0, 0.2, 0, hb).scale.y = 1.15; put(bx(0.05, 0.04, 0.05, wood), 0, 0, 0, hb); g.add(hb); ticks.push((s) => { const a = s * 0.25; hb.position.set(Math.cos(a) * R * 1.4, R * (1.5 + 0.1 * Math.sin(s)), Math.sin(a) * R * 1.4 * OV); }); }))();
-    return { g, kit, wall, tick: (s) => { for (const t of ticks) t(s); } };
+    return { g, kit, decor, wall, tick: (s) => { for (const t of ticks) t(s); } };
   }
 
   // Lay out each spot's stadiums so none overlap (each other or another spot's)
