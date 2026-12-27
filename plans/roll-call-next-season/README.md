@@ -110,6 +110,24 @@ Two new stadiums, both in Orlando, close the Branford League part.
 - [ ] **No** neighborhoods.
 - [ ] A clearing around each stadium, so nothing crowds or covers it.
 
+### Switching from Branford to the travel view
+
+Branford and the coast are two separate maps at different scales (Branford is about 25 times closer). The switch happens over Long Island Sound, in one move with no cut and no clouds.
+
+| Time | What happens |
+|---|---|
+| 0:30 | Out over the water toward the Thimble Islands, low enough to see the boats |
+| 0:31 | Gentle bank to the right, from east to south. Branford slides out of view behind |
+| 0:32 | Only open water in the picture. It blurs softly with speed and the maps switch |
+| 0:33 | The travel view clears: Long Island below, the coast curving away, New York coming up on a beat |
+
+- [ ] Switch only while the whole picture is open water: no land, islands, boats or horizon landmarks in frame.
+- [ ] Both sides match at the switch: water color, wave size on screen, light, haze, camera angle, direction and apparent speed.
+- [ ] Blend the two over about half a second, then climb. The camera never stops or jumps.
+- [ ] Boats, gulls and wakes are gone before the switch, and the new map's ships appear only after it.
+- [ ] Night: Branford's lights are behind us, only dark water and moonlight at the switch, then New York glows ahead.
+- [ ] Test this move first as a short low-quality clip, day and night. If the switch shows, fix it before building the rest of the coast.
+
 ### What the coast run shows (proposed)
 
 About one landmark a second, each on the land side while the camera stays over the water. No name labels.
