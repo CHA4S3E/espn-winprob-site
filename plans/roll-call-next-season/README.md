@@ -140,9 +140,29 @@ About one landmark a second, each on the land side while the camera stays over t
 | 4 | Carolinas and Georgia | Wide beaches, a pier, marsh creeks, the first palms |
 | 5 | Florida's Space Coast | A rocket standing on its launch pad, then the turn inland to Orlando |
 
-- [ ] Fall color fades to green underneath, and I-95 runs alongside the whole way.
+- [ ] Fall color fades to green underneath (see the land table below), and I-95 runs alongside the whole way.
 - [ ] Soft blur between landmarks, clear for a moment at each one.
 - [ ] Night: cities glow, I-95 is a string of lights, the lighthouse turns slowly, moonlight on the water.
+
+### Land down the coast
+
+![Land types from Branford to Orlando](coast-land.jpg)
+
+| Stretch | Land the camera sees |
+|---|---|
+| Connecticut and New York | Mostly orange, some gold, with pines on Long Island |
+| New Jersey | Dark pines (the Pine Barrens), then tan salt marsh along the shore |
+| Delaware to Chesapeake Bay | Gold and green woods, farm fields, marsh around the bay |
+| Virginia and North Carolina | The last gold, then green woods and pines. Marsh behind the Outer Banks |
+| South Carolina and Georgia | Pines and green oaks, a strip of marsh by the sea, the first palms on the islands |
+| North Florida | Palms along the shore, pines and oaks inland |
+| Space Coast to Orlando | Palms, wide oaks and pines, matching the Orlando map |
+
+- [ ] Mix the colors in patches that change gradually. No flat stripes, and no color stopping at a state line.
+- [ ] Higher ground turns earlier, so the mountains show more fall color than the coast beside them.
+- [ ] Palms start on the South Carolina coast, not before, and spread inland only in Florida.
+- [ ] The land at each end matches: Branford's mix at the start, Orlando's at the finish.
+- [ ] Sources: EPA Level III ecoregions for the kind of woods, ESA WorldCover 2021 for marsh, fields and grass. How far fall has come is our choice, set for one moment in the season.
 
 ### The castle
 
