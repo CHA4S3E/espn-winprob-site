@@ -98,3 +98,7 @@ This writes straight to Supabase -- credentials never touch git.
   `poller/poll.js` to an always-on host (Railway, Render, a small VPS) running
   its own `setInterval` loop instead of GitHub Actions cron -- no other code
   changes needed, since it already reads/writes the same Supabase tables.
+
+## Plans
+
+- [Kickoff roll call: changes for next season](plans/roll-call-next-season/README.md)
