@@ -1145,7 +1145,7 @@
     // close up, the desk has its own models for everything outside (desk-props.js); what's below is for the films, and for when that didn't load
     let PX = null; if (big && window.DeskProps) { try { PX = DeskProps.build(THREE, decor, { R, col: new THREE.Color(col), night }); } catch (e) { console.warn('props', e); } }
     // (where a corner tower leaves no room, or the piece is wide: out to the sides, where the plaza is widest. Nothing may cross the curb: 178 out across, 131.7 deep)
-    const PLACE = { fortress: { fl: [-147, 0, -Math.PI / 2] }, castle: { fl: [-150, 0, -Math.PI / 2], frr: [142, 45, 0], br: [142, -46, 0], bl: [-142, -46, 0] }, crusade: { fl: [-151, 0, -Math.PI / 2], frr: [151, 0, Math.PI / 2] }, mech: { fl: [-143, 42, -0.7], frr: [147, 46, 0.7] }, jets: { bl: [-97.5, -79.5, 0] }, crab: { frr: [98.5, 80, 0] } };
+    const PLACE = { fortress: { fl: [-147, 0, -Math.PI / 2] }, castle: { fl: [-150, 0, -Math.PI / 2], frr: [142, 45, 0], br: [142, -46, 0], bl: [-142, -46, 0] }, viking: { fl: [-149.5, 0, -Math.PI / 2], frr: [147, 38, 0.8], br: [147, -36, 0] }, crusade: { fl: [-151, 0, -Math.PI / 2], frr: [151, 0, Math.PI / 2] }, mech: { fl: [-143, 42, -0.7], frr: [147, 46, 0.7] }, jets: { bl: [-97.5, -79.5, 0] }, crab: { frr: [98.5, 80, 0] } };
     if (PX) { for (const [k, x, z] of [['fl', -0.95, 1.05], ['bl', -0.95, -1.05], ['br', 0.95, -1.05], ['frr', 0.95, 1.05], ['all', 0, 0]]) if (PX[k]) { const out = k !== 'all' && /^(fortress|castle|crusade|mech)$/.test(kit) ? 1.07 : 0.97; /* (clear of the corner towers) */ const at = PLACE[kit] && PLACE[kit][k]; if (at) { PX[k].position.set(at[0], 0, at[1]); PX[k].rotation.y = at[2] || 0; } else PX[k].position.set(x * R * out, 0, z * R * OV * out); g.add(PX[k]); } PX.ticks.forEach((f) => ticks.push(f)); }
     switch (kit) {
       case 'fortress': wall = 0xc9c2b2; if (PX) { wall = 0x5d5a56; break; } crenels(); corners(R * 1.14, (x, z) => { tower(x, z, R * 0.65, R * 0.11, teamM); pennant(x, z, R * 1.0); });
@@ -1161,7 +1161,7 @@
           sparkles(0xfff0b0, 40, 0.03);
         } else { ring(6, R * 1.32, (x, z) => torch(x, z)); }
         break;
-      case 'viking': wall = 0x8a6440; ring(8, R * 1.12, (x, z, a, i) => { add(new THREE.Mesh(new THREE.CylinderGeometry(R * 0.028, R * 0.034, R * 0.6, 14), wood), x, R * 0.3, z);
+      case 'viking': wall = 0x8a6440; if (PX) break; ring(8, R * 1.12, (x, z, a, i) => { add(new THREE.Mesh(new THREE.CylinderGeometry(R * 0.028, R * 0.034, R * 0.6, 14), wood), x, R * 0.3, z);
           if (big) { const hh = new THREE.Group(); hh.position.set(x, R * 0.6, z); hh.rotation.y = -a + Math.PI / 2; g.add(hh); const cp = new THREE.Mesh(new THREE.SphereGeometry(R * 0.04, 24, 16), M(0x9aa0a8, { metalness: 0.8, roughness: 0.3 })); cp.castShadow = true; hh.add(cp); for (const sd of [-1, 1]) hh.add(taper([[sd * 0.02, 0.01, 0], [sd * 0.075, 0.015, 0], [sd * 0.115, 0.06, 0], [sd * 0.105, 0.125, 0]], 0.02, 0.002, M(0xefe6d2, { roughness: 0.45 }))); }
           else for (const sd of [-1, 1]) { const h = add(new THREE.Mesh(new THREE.TorusGeometry(R * 0.07, R * 0.014, 10, 28, Math.PI * 0.6), white), x, R * 0.66, z); h.rotation.set(0, -a + Math.PI / 2, sd > 0 ? -0.2 : Math.PI + 0.2); } });
         if (!PX) ring(14, R * (big ? 1.1 : 1.07), (x, z, a, i) => { const sh = add(new THREE.Mesh(new THREE.CircleGeometry(R * 0.05, 28), M(i % 2 ? col : 0xd9c7a0, { side: THREE.DoubleSide })), x, R * 0.2, z); sh.lookAt(x * 3, R * 0.2, z * 3); });
