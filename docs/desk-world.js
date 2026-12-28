@@ -1180,7 +1180,7 @@
         for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283, rr = R * (0.8 + 0.2 * (i % 2)); const c = puffCloud(THREE, R * 0.55, i % 3 ? 0xdde2ea : 0xbcc4d2, night, i * 7 + 3); c.position.set(Math.cos(a) * rr, (i % 3) * R * 0.08, Math.sin(a) * rr); vort.add(c); }
         const bolt = add(new THREE.Mesh(new THREE.CylinderGeometry(R * 0.012, R * 0.004, R * 1.0, 6), glowM(0xcfe6ff, 4)), R * 1.0, R * 2.05, 0); bolt.castShadow = false;
         ticks.push((s) => { vort.rotation.y = s * (big ? 0.3 : 1.6); if (big) { bolt.visible = false; return; } bolt.visible = Math.sin(s * 7.3) > 0.93 || Math.sin(s * 3.1 + 1) > 0.97; bolt.rotation.z = Math.sin(s * 13) * 0.3; }); break; }
-      case 'trophy': { wall = 0xf2e2b0; if (PX) { sparkles(0xffd84a, 60, 0.03); break; } add(new THREE.Mesh(new THREE.CylinderGeometry(R * 0.11, R * 0.13, R * 0.14, 32), M(0x2a2a2e)), side, R * 0.07, 0);
+      case 'trophy': { wall = 0xf2e2b0; if (PX) break; add(new THREE.Mesh(new THREE.CylinderGeometry(R * 0.11, R * 0.13, R * 0.14, 32), M(0x2a2a2e)), side, R * 0.07, 0);
         const cup = add(new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.07, 0], [0.03, 0.06], [0.03, 0.16], [0.13, 0.27], [0.15, 0.44], [0, 0.41]].map(([a, b2]) => new THREE.Vector2(a * R, b2 * R)), 64), gold), side, R * 0.14, 0);
         for (const sd of [-1, 1]) { const h = add(new THREE.Mesh(new THREE.TorusGeometry(R * 0.06, R * 0.012, 12, 32, Math.PI), gold), side, R * 0.46, sd * R * 0.15); h.rotation.set(0, 0, sd > 0 ? -Math.PI / 2 : Math.PI / 2); h.rotation.y = Math.PI / 2; }
         ticks.push((s) => { cup.rotation.y = s * 0.8; }); sparkles(0xffd84a, 90, 0.04); break; }
