@@ -32,7 +32,7 @@
         sting('champIntro'); await go(all[0], 'filmHigh'); await sleep(350); say(pro ? 'Bowl season' : 'It’s bowl season!', pro ? 'The selection show' : 'Who gets a bowl?', `${all.length} bowls to hand out. The better the season, the bigger the bowl.`); await sleep(4600); clear(); await sleep(400);
         for (let i = 0; i < all.length && !off(); i++) { const s = all[i], t = T(L, s.tid), g = game(s), w = wxAt(L, s.tid), last = s.week === 5, top = s.week >= 3, first = !i || all[i - 1].week !== s.week;
           if (first) { sting(last ? 'champion' : 'bump'); }
-          if (i) await go(s, top || i % 2 ? 'filmGate' : 'filmHigh'); if (off()) break; await sleep(last ? 1500 : 350);
+          if (i) await go(s, top ? 'filmGate' : ['filmHigh', 'filmStar', 'filmGate'][i % 3]); if (off()) break; await sleep(last ? 1500 : 350);
           say([ROUND[s.week] + (last ? '' : ' round'), why(s)].join(' · '), name(L, s), [`At ${own(t)} stadium`, w && w.town, g && `${g.away.name} at ${g.home.name}, ${when(g.date)}`].filter(Boolean).join(' · '), t.color);
           const c = q(`[data-i="${i}"]`); c.innerHTML = icon(t); c.style.setProperty('--c', t.color); c.classList.add('on'); if (c.previousElementSibling || i) el.querySelectorAll('.now').forEach((x) => x.classList.remove('now')); c.classList.add('now');
           await sleep(top ? 3600 : 4700); if (top && !off()) { DeskSet.shot(last ? 'trophy' : 'filmBowl', { mix: true }); if (last) DeskSet.hype(t.color, null); await sleep(last ? 6500 : 4200); }
