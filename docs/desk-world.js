@@ -1184,7 +1184,7 @@
         const cup = add(new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.07, 0], [0.03, 0.06], [0.03, 0.16], [0.13, 0.27], [0.15, 0.44], [0, 0.41]].map(([a, b2]) => new THREE.Vector2(a * R, b2 * R)), 64), gold), side, R * 0.14, 0);
         for (const sd of [-1, 1]) { const h = add(new THREE.Mesh(new THREE.TorusGeometry(R * 0.06, R * 0.012, 12, 32, Math.PI), gold), side, R * 0.46, sd * R * 0.15); h.rotation.set(0, 0, sd > 0 ? -Math.PI / 2 : Math.PI / 2); h.rotation.y = Math.PI / 2; }
         ticks.push((s) => { cup.rotation.y = s * 0.8; }); sparkles(0xffd84a, 90, 0.04); break; }
-      case 'dog': { wall = 0x6a3fa0; if (PX) { sparkles(0xffe080, 40, 0.03); break; } const purple = M(0x6a3fa0), roof = M(0x4a2a78);
+      case 'dog': { wall = 0x6a3fa0; if (PX) break; const purple = M(0x6a3fa0), roof = M(0x4a2a78);
         // the royal doghouse, with a crown on top
         const dh = new THREE.Group(); const body = new THREE.Mesh(roundBox(THREE, 0.06), purple); body.scale.set(R * 0.3, R * 0.24, R * 0.3); body.position.y = R * 0.12;
         const rf = new THREE.Mesh(gableRoof(THREE), roof); rf.scale.set(R * 0.247, R * 0.14, R * 0.247); rf.position.y = R * 0.31;
