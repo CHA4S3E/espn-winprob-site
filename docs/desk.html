@@ -1546,6 +1546,7 @@ html[data-champ="on"] #tv::after { content: ''; position: absolute; inset: -30%;
 #logo3d.live .pair .l3-t > span { display: flex; align-items: center; gap: 28px; min-width: 0; padding: 16px 34px; border-radius: 14px; border-bottom: 6px solid var(--c); background: linear-gradient(100deg, color-mix(in srgb, var(--c) 52%, #04070f), rgba(4,8,18,.88)); text-align: left; } #logo3d.live .pair .l3-t > span.r { flex-direction: row-reverse; text-align: right; background: linear-gradient(260deg, color-mix(in srgb, var(--c) 52%, #04070f), rgba(4,8,18,.88)); } #logo3d.live .pair .l3-t b { flex: 1; min-width: 0; font-weight: inherit; font-size: 54px; white-space: normal; text-wrap: balance; } #logo3d.live .pair .l3-t .ic { flex: none; width: 124px; height: 124px; font-size: 104px; }
 #logo3d.live .l3-text.adbody .l3-t { display: none; } #logo3d.live .l3-text.adbody .l3-s { font-size: 38px; line-height: 1.3; max-width: 1300px; color: #fff; text-wrap: balance; }
 /* (a touchdown keeps the ticker; its banner has its own back) */
+html[data-set="on"] body.waitnext #frame > :is(#stage, #side, #anchor) { opacity: 0 !important; transition: none !important; }
 html[data-set="on"] body.film.tdf #frame > #ticker { opacity: 1 !important; }
 html[data-set="on"] body.film #frame > :is(#top, #stage, #side, #anchor, #ticker, #alert, .dk-layer) { opacity: 0 !important; transition: opacity .4s; } body.film #setHost::before { opacity: 0; } body.film #setHost::after { background: linear-gradient(0deg, rgba(3,6,14,.7), rgba(3,6,14,.25) 18%, transparent 34%) !important; opacity: 1 !important; }
 /* set cinematics (desk-cine.js) */
@@ -1780,13 +1781,13 @@ html[data-set="on"] body.house.ar :is(.hse-row, .hse-bar) { visibility: hidden; 
 <script src="desk-weather.js?v=6"></script>
 <script src="desk-wxpast.js?v=1"></script>
 <script src="desk-champ.js?v=4"></script>
-<script src="desk-set.js?v=32"></script>
+<script src="desk-set.js?v=33"></script>
 <script src="desk-analytics.js?v=7"></script>
 <script src="desk-stats.js?v=6"></script>
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=13"></script>
 <script src="season-film.js?v=5"></script>
-<script src="desk.js?v=235"></script>
+<script src="desk.js?v=236"></script>
 </body>
 </html>

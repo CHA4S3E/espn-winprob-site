@@ -61,10 +61,16 @@
     const K = { M, night, col: c.col.getHex(), tick: (f) => ticks.push(f), r: rng(seed.length * 131 + 7), steel: M(0xc3c9d2, { m: 0.85, r: 0.3, t: 'metal', b: 0.2 }), dark: M(0x24272d, { top: 1, m: 0.5, r: 0.45, t: 'metal', b: 0.2 }), gold: M(0xffcf5c, { m: 0.78, r: 0.27 }), wood: M(0x8a5c34, { r: 0.8, t: 'plank' }), white: M(0xf4f3ee, { r: 0.4 }), black: M(0x121317, { r: 0.35 }), stone: M(0xb9b3a7, { r: 0.92, t: 'rough' }) };
     return { K, ticks, mats };
   }
-  function build(three, kit, c) {
-    if (!KITS[kit]) return null; const { K, ticks } = tools(three, kit, c);
-    const out = { ticks }; for (const s of ['fl', 'frr', 'br', 'bl', 'all']) if (KITS[kit][s]) { const p = new Part(); KITS[kit][s](p, K); out[s] = p.done(); }
+  function* pieces(three, kit, c) {
+    const { K, ticks } = tools(three, kit, c), out = { ticks }; for (const s of ['fl', 'frr', 'br', 'bl', 'all']) if (KITS[kit][s]) { const p = new Part(); KITS[kit][s](p, K); out[s] = p.done(); yield; }
     return out;
+  }
+  // ahead: a kit put together a piece at a time before it's needed, one each call; true once it's all there. build picks up
+  // from wherever that got to.
+  const early = new Map(), keyOf = (kit, c) => [kit, c.col.getHex(), !!c.night].join();
+  function ahead(three, kit, c) { if (!KITS[kit]) return true; const k = keyOf(kit, c); let e = early.get(k); if (!e) { early.set(k, e = { g: pieces(three, kit, c), v: null }); if (early.size > 2) early.delete(early.keys().next().value); } if (e.v) return true; const q = e.g.next(); if (q.done) e.v = q.value; return !!e.v; }
+  function build(three, kit, c) {
+    if (!KITS[kit]) return null; const k = keyOf(kit, c), e = early.get(k); early.delete(k); if (e && e.v) return e.v; const g = e ? e.g : pieces(three, kit, c); let q; do q = g.next(); while (!q.done); return q.value;
   }
 
   // ---- things more than one team has
@@ -1055,5 +1061,5 @@ void main() { float l = vL.x, d = length(vC), al; vec3 c;
   const P3 = { donkey, ghost, mask, hearse, furGeo, saxophone, boom, oscar, bull, shakes, bigcrab, pincer, crabM, skinUp, crabboat, lighthouse, pot, buoy, DEEP, norse, vhelm, raxe, longship, runestone, rcrest, drake, plait, raidMark, RAID, steelM, block, blade, sword, fire, paladin, charger, griffin, crest, cruMark, cruCloth, NAVY, SLATE, plate, warCloth, warMark, warShield, skull, box, cyl, sph, ring, drum, lathe, turned, limb, slab, sheet, rng, paint, champagne, sign, crab, robot, knight, car, sack, dog, bone, hen, hay, beast, dolphin, pumpkin, brolly, jet, dish, mic, dragon, ship, flame, football, leather };
   // (for looks a stadium had in past seasons: desk-past.js adds its kits and pieces to these)
   const parts = Object.assign(P3, { carved, SD, fleet, loft, heli, person, pond, cloth, text, palms });
-  window.DeskProps = { wind: blow, KITS, parts, three: () => THREE, build, tools: (three, seed, c) => Object.assign({ Part, part: () => new Part() }, P3, tools(three, seed, c)) };
+  window.DeskProps = { ahead, wind: blow, KITS, parts, three: () => THREE, build, tools: (three, seed, c) => Object.assign({ Part, part: () => new Part() }, P3, tools(three, seed, c)) };
 })();
