@@ -340,6 +340,8 @@
   function raise(h, c) {
     // (the wide shot goes in under the golden ribs of the glass dome, not between them)
     Object.assign(SHOTS.bowl, curVibe.kit === 'dome' ? { p: [-8, 68, 46], q: [12, 64, 48], fov: 68 } : { p: [-8, 80, 58], q: [12, 72, 60], fov: 58 });
+    // (and the hotel's tower needs a little more sky)
+    for (const k of ['gate', 'filmGate']) Object.assign(SHOTS[k], curVibe.kit === 'dome' ? { l: [0, 46, 40], fov: 50 } : { l: [0, 42, 40], fov: 46 });
     if (arch) scene.remove(arch.g); arch = null; if (!window.DeskArch) return null; const id = h.id + '|' + night + '|' + hexOf(c); let v = archs.get(id);
     if (!v) { try { v = DeskArch.build(THREE, curVibe.kit, { R, OV, night, col: c, decor: curVibe.decor }); } catch (e) { console.warn('arch', e); } if (!v) return null; archs.set(id, v); if (archs.size > 4) { const k = archs.keys().next().value; archs.get(k).free(); archs.delete(k); } }
     arch = v; scene.add(v.g); return v;
