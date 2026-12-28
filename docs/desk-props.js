@@ -1053,6 +1053,6 @@ void main() { float l = vL.x, d = length(vC), al; vec3 c;
   // (and the pieces themselves, for a touchdown's celebration: desk-cele.js)
   const P3 = { donkey, ghost, mask, hearse, furGeo, saxophone, boom, oscar, bull, shakes, bigcrab, pincer, crabM, skinUp, crabboat, lighthouse, pot, buoy, DEEP, norse, vhelm, raxe, longship, runestone, rcrest, drake, plait, raidMark, RAID, steelM, block, blade, sword, fire, paladin, charger, griffin, crest, cruMark, cruCloth, NAVY, SLATE, plate, warCloth, warMark, warShield, skull, box, cyl, sph, ring, drum, lathe, turned, limb, slab, sheet, rng, paint, champagne, sign, crab, robot, knight, car, sack, dog, bone, hen, hay, beast, dolphin, pumpkin, brolly, jet, dish, mic, dragon, ship, flame, football, leather };
   // (for looks a stadium had in past seasons: desk-past.js adds its kits and pieces to these)
-  const parts = Object.assign(P3, { person, pond, cloth, text, palms });
+  const parts = Object.assign(P3, { carved, SD, person, pond, cloth, text, palms });
   window.DeskProps = { wind: blow, KITS, parts, three: () => THREE, build, tools: (three, seed, c) => Object.assign({ Part, part: () => new Part() }, P3, tools(three, seed, c)) };
 })();
