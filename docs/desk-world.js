@@ -1226,9 +1226,10 @@
         { const ln = add(new THREE.Mesh(new THREE.RingGeometry(R * 1.14, R * 1.165, 120), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })), 0, R * 0.012, 0); ln.rotation.x = -Math.PI / 2; ln.scale.y = OV; ln.castShadow = false; }
         break; }
       case 'broadcast': case 'radio': { const h = R * (kit === 'radio' ? 1.9 : 1.4), tx = side, tz = -R * 0.35;
+        if (!PX || kit === 'radio') { // (Joe Buck's own mast is in desk-props.js)
         add(new THREE.Mesh(new THREE.CylinderGeometry(R * 0.01, R * 0.055, h, 4), M(0xd23c2c, { metalness: 0.5 })), tx, h / 2, tz);
         for (let k = 1; k < 7; k++) add(new THREE.Mesh(new THREE.TorusGeometry(R * 0.055 * (1 - k / 7), R * 0.004, 6, 20), M(0xf2f2f2)), tx, h * k / 7, tz).rotation.x = Math.PI / 2;
-        const bl = add(new THREE.Mesh(new THREE.SphereGeometry(R * 0.028, 16, 12), glowM(0xff2a2a, 3)), tx, h, tz); ticks.push((s) => { bl.visible = Math.sin(s * 5) > -0.2; });
+        const bl = add(new THREE.Mesh(new THREE.SphereGeometry(R * 0.028, 16, 12), glowM(0xff2a2a, 3)), tx, h, tz); ticks.push((s) => { bl.visible = Math.sin(s * 5) > -0.2; }); }
         if (kit === 'radio') { // sound waves pulsing out from the tower top
           for (let k = 0; k < 3; k++) { const w = add(new THREE.Mesh(new THREE.TorusGeometry(R * 0.2, R * 0.008, 8, 64), new THREE.MeshBasicMaterial({ color: 0xff5a5a, transparent: true, opacity: 0.8, depthWrite: false })), tx, h, tz); w.castShadow = false;
             ticks.push((s) => { const ph = (s * 0.6 + k / 3) % 1; w.scale.setScalar(0.3 + ph * 2.6); w.material.opacity = (1 - ph) * 0.8; w.rotation.x = Math.PI / 2; }); }
