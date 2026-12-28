@@ -20,7 +20,7 @@
   const rng = (s) => () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
   let THREE, W, host, canvas, gl, scene, cam, raf = 0, running = false, held = false, still = false, forced = false, warm = false, night = true, sky = 'night', am = false; // (night: the lights are on, from dusk to dawn)
   let U = null, base = null, env = null, home = null, away = null, place = null, match = null, vibes = new Map(), curVibe = null, tier = 0, best = 0, fansMesh, glints;
-  const CELE = 'desk-cele.js?v=9', FWS = 'desk-fireworks.js?v=1';
+  const CELE = 'desk-cele.js?v=10', FWS = 'desk-fireworks.js?v=1';
   const TIERS = [{ px: 2560, fine: 1, aa: 4 }, { px: 1920, fine: 1, aa: 4 }, { px: 1600, fine: 0.9, aa: 4 }, { px: 1366, fine: 0.8, aa: 4 }, { px: 1152, fine: 0.65, aa: 4 }, { px: 960, fine: 0.5, aa: 2 }]; // (what gives way on a slow machine is how many dots the stadium is drawn with, sharpened back up to the size of the screen; never what's in it)
 
   // (a download that fails is tried again a few times: one bad moment on the network shouldn't cost the stadiums for the day)
@@ -658,12 +658,12 @@
   async function dressParty() {
     const want = partyFor && home && window.DeskProps && !(match && match.past) ? partyFor : null, key = want ? [want.kind, want.big ? 1 : 0, home.id, place.id, night ? 1 : 0, match && match.title ? 1 : 0, want.kind === 'bowl' ? [match && match.away ? match.away.id : '', lvl()].join() : ''].join('|') : ''; if (key === partyKey) return; partyKey = key;
     if (party) { scene.remove(party.g); party.free(); party = null; } U.uHats.value = 0; if (!want) { if (curVibe) clearPlaza(curVibe); return; }
-    try { if (!window.DeskHoliday) await script('desk-holiday.js?v=2'); if (!running || partyKey !== key || party || !curVibe) return; const v = curVibe, moat = v.kit === 'crab' || v.kit === 'fountains'; clearPlaza(v);
+    try { if (!window.DeskHoliday) await script('desk-holiday.js?v=3'); if (!running || partyKey !== key || party || !curVibe) return; const v = curVibe, moat = v.kit === 'crab' || v.kit === 'fountains'; clearPlaza(v);
       party = DeskHoliday.build(THREE, { kind: want.kind, big: !!want.big, night, R, OV, FY, UP, home: lit(home.color), away: match && match.away ? lit(match.away.color) : null, level: lvl(), title: !!(match && match.title), moat, kit: v.kit, taken: v.hit, lift: (x, z) => { const q = Math.hypot(x, z / OV) / R; return moat && Math.abs(x) < 35 && q > 1.12 && q < 1.37 ? 1.36 : 0.02; },
         trees: (spots) => { const t = env.plaza.filter((q) => q.tree).flatMap((q) => [...q.was]), L = []; for (let i = 0; i < t.length; i += 16) { const x = t[i + 12], z = t[i + 14]; if (v.hit(x, z, 3) || spots.some((s) => Math.hypot(s[0] - x, s[1] - z) < s[2] + 3)) continue; L.push([x, t[i + 13], z, Math.hypot(t[i + 4], t[i + 5], t[i + 6]), Math.hypot(t[i], t[i + 1], t[i + 2])]); } return L; } });
       scene.add(party.g); snowAll(party.g, 'full'); clearPlaza(v); party.tick(now, U.uPx.value); U.uHats.value = want.big ? (want.kind === 'christmas' ? 1 : want.kind === 'halloween' ? 2 : 0) : 0; setPiles(); wasHidden = true; } catch (e) { console.warn('holiday', e); party = null; }
   }
-  function festive(p) { partyFor = p && p.kind ? p : null; if (partyFor && !window.DeskHoliday) script('desk-holiday.js?v=2').catch(() => {}); if (running && home) dressParty(); }
+  function festive(p) { partyFor = p && p.kind ? p : null; if (partyFor && !window.DeskHoliday) script('desk-holiday.js?v=3').catch(() => {}); if (running && home) dressParty(); }
 
   // three's relief shading divides by zero where a surface is seen exactly edge on, and the dot comes out as no number at all:
   // a speck in a sharp picture, a white light that swells up out of nowhere once it's blurred. There, the plain surface will do.
