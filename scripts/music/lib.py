@@ -42,6 +42,7 @@ B['egt']=('karoryfer_black-and-green-guitars/Samples/green/ord/*',r'twang_'+n+r'
 B['pno']=('vsco/Keys/Upright Nr1/*',r'UR1_'+N+r'_(?P<vn>pp|mf|f)_RR(?P<r>\d)')
 B['vpz']=('vsco/Strings/Violin Section/Pizz/*',N+r'_v(?P<v>\d)_rr(?P<r>\d)')
 B['upr']=('vsco/Keys/Upright Piano/*',r'dyn(?P<v>\d)_rr(?P<r>\d)_(?P<i>\d+)')
+B['gst']=('karoryfer_black-and-green-guitars/Samples/green/stac/*',r'staccato_'+n+r'_rr(?P<r>\d)')
 VN={'bass':['pp','p','f','ff'],'egt':['p','mf','f']}
 def get(k):
     L=load(k,*B[k])

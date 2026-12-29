@@ -55,3 +55,17 @@ def horns(L,oct_=0,gain=.85,b='horn'):
     hp=Player(.008,.01)
     for e in L:
         m=e['m']+oct_; s=pick(I['hsus'],m,.55); sec=e['len']*S16; y=render(s,m,sec*.97,.2,0,.02,rng.normal(0,3)); add(b,shape(y,sec,.85,1.,.94),T(e['at'])+hp()-.035,gain*e['v'],-.42)
+def hits(L,gain=.5,cap=2.2,b='hits'): # brass, short and tight: trumpets over trombones
+    P=[Player(.004,.006) for _ in range(4)]
+    for at,c in at_groups(L):
+        c=sorted(c,key=lambda e:e['m']); v=c[0]['v']; sec=min(c[0]['len'],cap)*S16; notes=[c[0]['m']-12]+[e['m'] for e in c]+[c[-1]['m']+12 if c[-1]['m']<66 else c[0]['m']+12]
+        for j,m in enumerate(notes):
+            lo=m<61; s=pick(I['bstac'] if lo else I['tstac'],m,.72 if v<1 else .95); add(b,tone(render(s,m,max(.15,sec*.95),.12,0,.002,rng.normal(0,4)),7000 if v<1 else 11000),T(at)+P[j%4]()-min(.022,s['atk']),gain*v,[-.35,.4,.15,-.15,-.45][j%5])
+def chop(L,b='egt',k='gst',gain=1.,pan=0.,up=0): # short guitar chords on the top strings, the hand never stopping: down on the beat, up between
+    pl=Player(.002,.005)
+    for at,c in at_groups(L):
+        ns=sorted({e['m']+up for e in c}); down=at%2==0; acc=c[0]['v']*LIFT[c[0]['mode']]*rng.uniform(.9,1.08)*(1.15 if at%8==4 else 1.); t=T(at)+pl()
+        for j,m in enumerate(ns if down else ns[::-1]): s=pick(I[k],m,1); add(b,tone(render(s,m,min(.24,c[0]['len']*S16*.9),.05,0,.001,rng.normal(0,2)),4500+4500*min(1,acc)),t+j*rng.uniform(.003,.006),gain*acc*(1-.08*j),pan)
+def trombones(L,gain=.8,b='brass',pan=.3):
+    pl=Player(.01,.009)
+    for e in L: s=pick(I['bsus'],e['m'],.5); sec=e['len']*S16; add(b,tone(shape(render(s,e['m'],sec*.95,.16,0,.012,rng.normal(0,3)),sec,.9,.95,1.),5200),T(e['at'])+pl()-.03,gain*e['v'],pan)

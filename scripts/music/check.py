@@ -1,6 +1,6 @@
 import json,sys,numpy as np,soundfile as sf
 from scipy import signal
-N=sys.argv[1]; S=json.load(open(N+'_song.json')); st=15/S['tempo']; z=np.load(N+'_stems.npz'); R=json.loads(sys.argv[2]); LEAD=.25
+N=sys.argv[1]; S=json.load(open(N+'_song.json')); st=15/S['tempo']; z=np.load(N+'_stems.npz'); R=json.loads(sys.argv[2]); LEAD=.25; SW=S.get("swing",0)
 for k,ro in R.items():
     if k not in z: print(k,'MISSING'); continue
     x=z[k].astype(np.float32).mean(1); bad=[]; n=0; off=[]; at={}
@@ -10,7 +10,7 @@ for k,ro in R.items():
     for a,es in sorted(at.items()):
         L=max(e['len'] for e in es)
         if L<1.5: continue
-        i=int((LEAD+a*st+.07)*44100); y=x[i:i+int(max(.17,min(L,8)*st*.8)*44100)]
+        i=int((LEAD+(a+(2*SW if a%2 else 0))*st+.07)*44100); y=x[i:i+int(max(.17,min(L,8)*st*.8)*44100)]
         if len(y)<4000 or np.abs(y).max()<2e-3: bad.append((a//16,'silent')); continue
         P=np.abs(np.fft.rfft(y*np.hanning(len(y)),1<<17)); f=np.arange(len(P))*44100/(1<<17); lo,hi=(35,250) if k=='bass' else (900,5000) if k=='glk' else (130,1300); m=(f>lo)&(f<hi); mid=69+12*np.log2(f[m][np.argmax(P[m])]/440); act={q['m']%12 for q in sum([v for t,v in at.items() if t<=a and t>a-12],[])}; d=min(min(abs((mid-p+h+6)%12-6) for p in act) for h in (0,-7.02,-3.86)); n+=1; off.append(d)
         if d>.45: bad.append((a//16,a%16,round(float(mid),1),sorted(act)))

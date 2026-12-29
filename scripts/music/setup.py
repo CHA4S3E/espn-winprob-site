@@ -13,7 +13,8 @@ for k,L in I.items():   # evens the recordings out note to note, but keeps loud 
     for s in L: s['g']*=.12/top
 # time: the band breathes together, a little; and each player leans their own way
 nb=len(bars)*16+16; drift=np.cumsum(rng.normal(0,1,nb)); drift=signal.filtfilt(*signal.butter(2,.04),drift); drift=(drift-np.linspace(drift[0],drift[-1],nb)); drift*=.006/max(1e-9,np.abs(drift).max())
-def T(step): return LEAD+step*S16+float(np.interp(step,np.arange(nb),drift))
+SWING=song.get('swing',0) # (every other sixteenth a touch late, the way the site plays it)
+def T(step): return LEAD+(step+(2*SWING if round(step)%2 else 0))*S16+float(np.interp(step,np.arange(nb),drift))
 class Player:
     def __init__(s,lean,jit): s.lean=lean; s.j=jit; s.w=0
     def __call__(s): s.w=.8*s.w+rng.normal(0,s.j*.6); return s.lean+s.w

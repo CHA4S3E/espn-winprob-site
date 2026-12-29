@@ -4,7 +4,8 @@ Makes a finished recording of a song from `docs/desk-songs.js`, played on record
 
 1. `node export.js front-page` writes the song's notes and how the site plays it now.
 2. `MUSIC_DIR=folder python3 front-page.py` plays and mixes it (`numpy`, `scipy`, `soundfile`).
-3. `check.py` compares each instrument with the written notes, and the parts with each other.
+3. `ship.py front-page` makes the old and new mp3s, both at the same measured loudness (-16 LUFS).
+4. `check.py` compares each instrument with the written notes, and the parts with each other.
 
 `lib.py` reads the recordings, `setup.py` holds the timing and touch, `parts.py` the players, `drums.py` the drummer, `mixdown.py` the mix. Each song has its own file saying who plays what. `sunday-kickoff.py` came first and stands on its own.
 
