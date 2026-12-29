@@ -108,3 +108,21 @@ def drumline(clash=True): # snares, tenors, a bass drum and hand cymbals: a line
         for bi,b in enumerate(bars[:-3]):
             if b['mode'] in 'ft':
                 for i in (4,12): hit('clash',CT,bi*16+i,.62 if b['mode']=='f' else .74,.5,-.1,0,.45)
+def timpani(L,gain=1.): # five drums, each retuned as little as it can be
+    global TM
+    if 'TM' not in globals():
+        TM=[]
+        for f in sorted(glob.glob(R+'vsco/Percussion/Timpani/*Hit*.wav')):
+            x,sr=sf.read(f,dtype='float32',always_2d=True); x=x if x.shape[1]==2 else np.repeat(x,2,1); y=x.mean(1)[int(.08*sr):int(1.2*sr)]; n=1<<18; P=np.abs(np.fft.rfft(y*np.hanning(len(y)),n)); fr=np.arange(len(P))*sr/n; w=np.abs(x).max(1); on=int(np.argmax(w>w.max()*.1)); q=re.search(r'Timpani(\d)_Hit_v(\d)',f); at=440*2**(((0,41.5,46.6,49.5,52.4,54.6)[int(q[1])]-69)/12); k=(fr>at*.9)&(fr<at*1.11); # (near where each drum's own note is: its overtone is as loud)
+            TM.append(dict(d=int(q[1]),v=int(q[2]),m=69+12*np.log2(fr[k][np.argmax(P[k])]/440),x=x[max(0,on-60):]/w.max(),sr=sr))
+        for d in {t['d'] for t in TM}:
+            med=np.median([t['m'] for t in TM if t['d']==d]); print('timpani',d,'%.1f'%med,end='; ')
+            for t in TM:
+                if t['d']==d and abs(t['m']-med)>1: t['m']=med
+    for e in L:
+        m=e['m']; c=sorted(TM,key=lambda t:abs(t['m']-m)+.8*abs(t['v']-1-3*e['v'])+rng.random()*.4)[0]; add('timp',render(dict(m=c['m'],c=0,sr=c['sr'],x=c['x'],g=1.,atk=0),m,1.8,.6,0,.0005),T(e['at'])+rng.normal(0,.004),gain*e['v']**1.5,.18)
+def giants(L,gain=1.): # drums the size of a person: L is (step, how hard)
+    fs=sorted(glob.glob(R+'vsco/VSCO 1 Percussion/drums/other/ethnic/giant/**/*hit*.wav',recursive=True)); S=[]
+    for f in fs: x,sr=sf.read(f,dtype='float32',always_2d=True); x=x if x.shape[1]==2 else np.repeat(x,2,1); w=np.abs(x).max(1); on=int(np.argmax(w>w.max()*.12)); S.append((2 if '_ff_' in f else 1 if '_f_' in f else 0,x[max(0,on-60):]/w.max(),sr))
+    for at,v in L:
+        for pan in (-.45,.4): z=[s for s in S if s[0]==(2 if v>.85 else 1 if v>.5 else 0)] or S; s=z[rng.integers(len(z))]; add('giant',render(dict(m=0,c=0,sr=s[2],x=s[1],g=1.,atk=0),rng.normal(-3 if pan<0 else -1,.15),2.2,.5,0,.0005),T(at)+rng.normal(0,.006),gain*v**1.4,pan)

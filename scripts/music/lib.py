@@ -51,8 +51,16 @@ B['pic']=('vsco/Woodwinds/Piccolo/Sus/*',r'_'+N+r'(?:_|\.|s)')
 B['pis']=('vsco/Woodwinds/Piccolo/Stac/*',r'_'+N+r'(?:_|\.|s)')
 B['cla']=('vsco/Woodwinds/Clarinet/susLong/*',N+r'_v(?P<v>\d)')
 VN={'bass':['pp','p','f','ff'],'egt':['p','mf','f']}
+def steady(s): # a section with vibrato: its average pitch over the whole note, not wherever one moment caught it
+    x=s['x'].mean(1); sr=s['sr']; f0=440*2**((s['m']-69)/12); n=1<<17; c=[]
+    for a in np.arange(.25,min(len(x)/sr-.2,3.),.1):
+        y=x[int(a*sr):int((a+.16)*sr)]; P=np.abs(np.fft.rfft(y*np.hanning(len(y)),n)); f=np.arange(len(P))*sr/n; h=2 if f0<700 else 1; m=(f>h*f0*2**(-.8/12))&(f<h*f0*2**(.8/12)); c.append(1200*np.log2((f[m]*P[m]**4).sum()/(P[m]**4).sum()/(h*f0)))
+    return float(np.mean(c)) if len(c)>3 else s['c']
 def get(k):
     L=load(k,*B[k])
+    if k in ('vln','vla','vc') and 'st' not in L[0]:
+        for s in L: s['c'],s['st']=steady(s),1
+        pickle.dump(L,open(R+'cache_'+k+'.pkl','wb')); print(k,'steadied',sorted(round(s['c']) for s in L))
     if k in VN:
         for s in L: s['v']=VN[k].index(re.search('_('+'|'.join(sorted(VN[k],key=len,reverse=True))+')_',s['f'])[1])
     return L
