@@ -58,14 +58,25 @@ B['cpz']=('vsco/Strings/Cello Section/pizzT/*',N+r'_v(?P<v>\d)_(?:rr|RR)?(?P<r>\
 B['bst']=('vsco/Woodwinds/Bassoon/stac/*',N+r'_v(?P<v>\d)_rr(?P<r>\d)')
 B['bsv']=('vsco/Woodwinds/Bassoon/vib/*',N+r'_v(?P<v>\d)')
 B['emi']=('karoryfer_emilyguitar/notes/*',r'^'+n+r'_(?P<vn>pp|p|mp|mf|f|ff)_rr(?P<r>\d)')
+B['hrp']=('vsco/Strings/Harp/*',N+r'(?:_|\.)')
 VN={'emi':['p','mp','mf','f'],'ubs':['p','m','f'],'bass':['pp','p','f','ff'],'egt':['p','mf','f']}
 def steady(s): # a section with vibrato: its average pitch over the whole note, not wherever one moment caught it
     x=s['x'].mean(1); sr=s['sr']; f0=440*2**((s['m']-69)/12); n=1<<17; c=[]
     for a in np.arange(.25,min(len(x)/sr-.2,3.),.1):
         y=x[int(a*sr):int((a+.16)*sr)]; P=np.abs(np.fft.rfft(y*np.hanning(len(y)),n)); f=np.arange(len(P))*sr/n; h=2 if f0<700 else 1; m=(f>h*f0*2**(-.8/12))&(f<h*f0*2**(.8/12)); c.append(1200*np.log2((f[m]*P[m]**4).sum()/(P[m]**4).sum()/(h*f0)))
     return float(np.mean(c)) if len(c)>3 else s['c']
+def brief(s): # short notes: tuned by the moment just after they speak, their partials weighed together
+    x=s['x'].mean(1); sr=s['sr']; a=int((s['atk']+.02)*sr); y=x[a:a+int(.22*sr)]; n=1<<18; P=np.abs(np.fft.rfft(y*np.hanning(len(y)),n)); f=np.arange(len(P))*sr/n; w=[]; d=[]
+    for h in (1,2,3,4):
+        c=440*2**((s['m']-69)/12)*h
+        if c>5000: continue
+        m=(f>c*2**(-.9/12))&(f<c*2**(.9/12)); w.append(P[m].max()); d.append(1200*np.log2((f[m]*P[m]**6).sum()/(P[m]**6).sum()/c))
+    return float(np.dot(w,d)/sum(w))
 def get(k):
     L=load(k,*B[k])
+    if k in ('csp','vsp','cpz','vpz','gst') and 'st' not in L[0]:
+        for s in L: s['c'],s['st']=brief(s),1
+        pickle.dump(L,open(R+'cache_'+k+'.pkl','wb')); print(k,'settled')
     if k in ('vln','vla','vc') and 'st' not in L[0]:
         for s in L: s['c'],s['st']=steady(s),1
         pickle.dump(L,open(R+'cache_'+k+'.pkl','wb')); print(k,'steadied',sorted(round(s['c']) for s in L))

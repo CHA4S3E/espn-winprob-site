@@ -144,3 +144,9 @@ def echo(x,steps=3,fb=.42,mix=.5,cut=3200): # repeats that cross from one side t
     for k in range(6):
         w=np.vstack([np.zeros((n,2),np.float32),w[:-n]])*(1. if k==0 else fb); w=signal.sosfilt(signal.butter(1,[180,cut],'bp',fs=SR,output='sos'),w,axis=0).astype(np.float32); out+=w; w=w[:,::-1]
     return out
+def swells(L,gain=.7,b='chord'): # long brass chords that lean into the next one: trombones, trumpets where it's high for them
+    for at,c in at_groups(L):
+        for j,e in enumerate(sorted(c,key=lambda e:e['m'])): m=e['m']-12*(j==0); s=pick(I['bsus' if m<=65 else 'tsus'],m,.6); sec=e['len']*S16; add(b,tone(shape(render(s,m,sec*.98,.25,0,.03,rng.normal(0,3)),sec,.7,.9,1.15),6500),T(at)-.03+rng.normal(0,.006),gain*e['v'],(-.3,.1,.4,-.1)[j%4])
+def tubas(L):
+    for e in L: sec=e['len']*S16; s=pick(I['tub'],e['m'],.5); add('tuba',render(s,e['m'],min(sec,4)*.95,.15,0,.01),T(e['at'])-.03,e['v'],0)
+def roll(at,ln,m,v0,v1,step=.5): return [dict(m=m,v=v0+(v1-v0)*i*step/ln,at=at+i*step) for i in range(int(ln/step))] # for timpani()
