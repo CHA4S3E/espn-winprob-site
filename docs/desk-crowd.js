@@ -25,24 +25,27 @@
 
   // One person, about 1.7 tall, facing +z. Arms and legs are drawn straight: b runs 0..1 along the limb, x and z are its
   // thickness, and the shader bends them. kind: 0 body, 1 head, 2/3 arms, 4 towel, 5/6 legs, 7 hair or hat, 8 flag, 9 seat, 10 card
+  // (lod 0 close up, 1, 1.5: the same with what can't be made out from there left off, 2, 3 simple)
   function person(THREE, lod) {
+    const mid = lod === 1.5; if (mid) lod = 1;
     const P = [], N = [], K = [], B = [], I = []; // (corners are shared: drawn once each, not once per triangle)
     const put = (g, kind, f, b) => { const p = g.attributes.position, n = g.attributes.normal, at = K.length; for (let i = 0; i < (g.index ? g.index.count : p.count); i++) I.push(at + (g.index ? g.index.getX(i) : i)); for (let i = 0; i < p.count; i++) { const v = [p.getX(i), p.getY(i), p.getZ(i)], w = f ? f(v) : v; P.push(...w); N.push(n.getX(i), n.getY(i), n.getZ(i)); K.push(kind); B.push(b ? b(v) : 0); } };
-    const V = (x, y) => new THREE.Vector2(x, y), S = [[10, 10, 8, 6], [6, 6, 5, 4], [5, 5, 3, 3], [4, 4, 2, 0]][lod];
+    const V = (x, y) => new THREE.Vector2(x, y), S = mid ? [5, 5, 4, 3] : [[10, 10, 8, 6], [6, 6, 5, 4], [5, 5, 3, 3], [4, 4, 2, 0]][lod];
     const prof = lod === 0 ? [[0.05, 0.8], [0.185, 0.82], [0.18, 0.95], [0.185, 1.08], [0.235, 1.24], [0.225, 1.33], [0.13, 1.41], [0.066, 1.43], [0.062, 1.5]] : lod === 1 ? [[0.18, 0.8], [0.18, 0.98], [0.24, 1.25], [0.17, 1.38], [0.06, 1.44]] : [[0.2, 0.36], [0.25, 1.24], [0.05, 1.43]];
     put(new THREE.LatheGeometry(prof.map((q) => V(...q)), S[0]), 0, ([x, y, z]) => [x, y, z * 0.68]);
     put(new THREE.SphereGeometry(1, S[1], S[2]), 1, ([x, y, z]) => [x * 0.108, 1.585 + y * 0.135, z * 0.12 + 0.012]);
     if (lod < 2) { // hair, or a cap: over the top and down the back
-      put(new THREE.SphereGeometry(1, S[1], lod ? 3 : 5, 0, TAU, 0, Math.PI * 0.56), 7, ([x, y, z]) => [x * 0.122, 1.594 + (y * 0.91 + z * 0.41) * 0.146, (z * 0.91 - y * 0.41) * 0.144 - 0.006]); // (tipped back off the forehead)
+      put(new THREE.SphereGeometry(1, S[1], mid ? 2 : lod ? 3 : 5, 0, TAU, 0, Math.PI * 0.56), 7, ([x, y, z]) => [x * 0.122, 1.594 + (y * 0.91 + z * 0.41) * 0.146, (z * 0.91 - y * 0.41) * 0.144 - 0.006]); // (tipped back off the forehead)
       if (!lod) put(new THREE.CylinderGeometry(0.105, 0.105, 0.014, 10, 1, false, -Math.PI / 2, Math.PI), 7, ([x, y, z]) => [x * 0.95, 1.652 + y - z * 0.2, z * 1.25 + 0.075], () => 1);
     }
-    for (const s of [0, 1]) put(lod > 2 ? new THREE.PlaneGeometry(2, 1, 1, 2) : new THREE.CylinderGeometry(1, 1, 1, S[3], [12, 3, 2][lod], lod > 0), 2 + s, ([x, y, z]) => { const t = y + 0.5, w = lod > 1 ? 0.06 : lod ? lerp(0.062, 0.042, t) : t < 0.86 ? lerp(0.064, 0.034, t / 0.86) : t < 0.95 ? 0.05 : 0.026; /* (a wrist, then a hand) */ return [x * w, 0, z * w]; }, ([, y]) => y + 0.5);
+    for (const s of [0, 1]) put(lod > 2 ? new THREE.PlaneGeometry(2, 1, 1, 2) : new THREE.CylinderGeometry(1, 1, 1, S[3], mid ? 2 : [12, 3, 2][lod], lod > 0), 2 + s, ([x, y, z]) => { const t = y + 0.5, w = lod > 1 ? 0.06 : lod ? lerp(0.062, 0.042, t) : t < 0.86 ? lerp(0.064, 0.034, t / 0.86) : t < 0.95 ? 0.05 : 0.026; /* (a wrist, then a hand) */ return [x * w, 0, z * w]; }, ([, y]) => y + 0.5);
     if (lod < 2) for (const s of [0, 1]) put(new THREE.CylinderGeometry(1, 1, 1, S[3], [6, 2][lod], lod > 0), 5 + s, ([x, y, z]) => { const t = y + 0.5, w = lerp(0.092, 0.055, t); return [x * w, 0, z * w]; }, ([, y]) => y + 0.5);
     put(new THREE.PlaneGeometry(0.42, 0.5, lod ? 1 : 3, lod ? 1 : 3), 4); // (hangs from the right hand)
-    if (lod < 2) put(new THREE.PlaneGeometry(1.5, 0.9, lod ? 4 : 8, 1), 8);
-    if (lod < 2) put(new THREE.CylinderGeometry(0.05, 0.036, 0.15, lod ? 5 : 9), 11); // (a drink)
+    if (lod < 2) put(new THREE.PlaneGeometry(1.5, 0.9, mid ? 3 : lod ? 4 : 8, 1), 8);
+    if (lod < 2 && !mid) put(new THREE.CylinderGeometry(0.05, 0.036, 0.15, lod ? 5 : 9), 11); // (a drink)
     if (lod < 2) put(new THREE.PlaneGeometry(0.6, 0.44), 10);
-    if (lod < 2) { put(new THREE.BoxGeometry(0.5, 0.42, 0.05), 9, ([x, y, z]) => [x, y + 0.62, z - 0.27 - (y > 0 ? 0.05 : 0)]); put(new THREE.BoxGeometry(0.5, 0.06, 0.4), 9, ([x, y, z]) => [x, y + 0.4, z - 0.06]); }
+    if (mid) { put(new THREE.PlaneGeometry(0.5, 0.42), 9, ([x, y, z]) => [x, y + 0.62, z - 0.27 - (y > 0 ? 0.05 : 0)]); put(new THREE.PlaneGeometry(0.5, 0.4).rotateX(-Math.PI / 2), 9, ([x, y, z]) => [x, y + 0.42, z - 0.06]); }
+    else if (lod < 2) { put(new THREE.BoxGeometry(0.5, 0.42, 0.05), 9, ([x, y, z]) => [x, y + 0.62, z - 0.27 - (y > 0 ? 0.05 : 0)]); put(new THREE.BoxGeometry(0.5, 0.06, 0.4), 9, ([x, y, z]) => [x, y + 0.4, z - 0.06]); }
     const g = { position: [P, 3], normal: [N, 3], kind: [K, 1], bt: [B, 1] }, out = {}; for (const k in g) out[k] = new THREE.Float32BufferAttribute(g[k][0], g[k][1]); return { at: out, index: new THREE.Uint16BufferAttribute(I, 1) };
   }
 
@@ -146,7 +149,7 @@
     Object.assign(U, { uTf: U.uTf || { value: 62 }, uEv: { value: new THREE.Vector4(99, 0, -1, 0) }, uOrg: { value: new THREE.Vector2() }, uStand: { value: new THREE.Vector2(0.12, 0.12) }, uClap: { value: new THREE.Vector2(0.05, 0.05) }, uGone: { value: new THREE.Vector2(0.02, 0.02) }, uAct: { value: 0 }, uHn: { value: 0 }, uHo: { value: 0 }, uHe: { value: new Array(12).fill(2) }, uHc: { value: Array.from({ length: 12 }, () => new THREE.Color()) }, uHm: { value: Array.from({ length: 12 }, () => new THREE.Vector3(0.12, 0.05, 0.02)) }, uHv: { value: Array.from({ length: 12 }, () => new THREE.Vector3(99, 0, 0)) } });
     const fix = (s, low) => s.replace(/RR/g, R.toFixed(1)).replace(/OVV/g, OV.toFixed(4)).replace(/LOW_/g, low ? '1.' : '0.');
     const mat = (low, x) => new THREE.ShaderMaterial({ uniforms: x ? Object.assign({}, U, x) : U, vertexShader: fix(VS, low), fragmentShader: fix(FS, low), side: THREE.DoubleSide });
-    const LOD = [0, 1, 2, 3].map((k) => person(THREE, k)), M = [mat(0), null, mat(1)]; M[1] = M[0]; M[3] = M[2];
+    const LOD = [0, 1, 1.5, 2, 3].map((k) => person(THREE, k)), M = [mat(0), null, null, mat(1)]; M[1] = M[2] = M[0]; M[4] = M[3];
     const geo = (k, at) => { const g = new THREE.InstancedBufferGeometry(); for (const n in LOD[k].at) g.setAttribute(n, LOD[k].at[n]); g.setIndex(LOD[k].index); for (const n in at) g.setAttribute(n, at[n]); g.instanceCount = at.iPos.count; return g; };
     const ia = (a, n) => new THREE.InstancedBufferAttribute(new Float32Array(a), n);
     // --- the seats, and the way out from each: along the row to the doorway in that section
@@ -157,7 +160,7 @@
     const fans = new THREE.Group(), secs = [];
     for (let s = 0; s < AISLES * 2; s++) { const L = all.filter((e) => e.sec === s), pos = [], d = [], ex = [], ey = [], c = new THREE.Vector3(); for (const e of L) { pos.push(...e.p); d.push(rank(e.p[0]), r(), r(), e.a / TAU); ex.push(e.a, e.rr, e.o[0], e.o[1]); ey.push(e.dy); c.add(new THREE.Vector3(...e.p)); } c.divideScalar(L.length); c.y += 1;
       const at = { iPos: ia(pos, 3), iD: ia(d, 4), iE: ia(ex, 4), iY: ia(ey, 1) }, rad = Math.max(...L.map((e) => Math.hypot(e.p[0] - c.x, e.p[1] - c.y, e.p[2] - c.z))) + 3;
-      const ms = LOD.map((_, k) => { const g = geo(k, at); g.boundingSphere = new THREE.Sphere(c, rad); const m = new THREE.Mesh(g, M[k]); m.visible = k === 2; fans.add(m); return m; }); secs.push({ ms, c, rad, n: L.length, k: 2 }); }
+      const ms = LOD.map((_, k) => { const g = geo(k, at); g.boundingSphere = new THREE.Sphere(c, rad); const m = new THREE.Mesh(g, M[k]); m.visible = k === 3; fans.add(m); return m; }); secs.push({ ms, c, rad, n: L.length, k: 3 }); }
     // --- on their feet the whole time: the sidelines (home on the near side, visitors on the far one), the plaza, and the band out front
     const crew = (pos, d, wp) => { const n = pos.length / 3, at = { iPos: ia(pos, 3), iD: ia(d, 4), iE: ia(new Array(n * 4).fill(0.5), 4), iY: ia(new Array(n).fill(0), 1) }, still = { uWp: { value: wp }, uAct: { value: 1 }, uWave: { value: -1 }, uLeave: { value: 0 }, uCards: { value: 0 }, uGone: { value: new THREE.Vector2() } }; const m = new THREE.Mesh(geo(0, at), mat(0, still)); m.frustumCulled = false; m.userData.at = at.iPos; m.userData.g = [m.geometry, geo(1, at)]; return m; };
     const sp = [], sd = []; for (const s of [-1, 1]) for (let i = 0; i < 62; i++) { sp.push(-26 + r() * 52, FY, s * (30.5 + r() * 4)); sd.push(s < 0 ? 0 : 1, r(), r(), 0); } const side = crew(sp, sd, 0.5); side.material.uniforms.uHn = { value: 0 }; // (the two on the field)
@@ -169,12 +172,12 @@
     const pts = new THREE.Points(pg, new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `attribute float s; uniform float uT, uHype, uEnergy, uTense, uPx; varying float vA; void main() { float f = floor(uT * 4. + s * 13.); float h = fract(sin(f * 12.9 + s * 781.2) * 43758.5); float fl = step(1. - .0002 - uEnergy * .0004 - uHype * .003, h); float ph = uTense * step(.45, s) * (.55 + .25 * sin(uT * 2. + s * 60.)); vA = max(fl * 1.2, ph); vec4 mv = modelViewMatrix * vec4(position, 1.); gl_PointSize = vA > 0. ? clamp(uPx * (fl > 0. ? 3.4 : 1.1) / -mv.z, 1.5, 46.) : 0.; gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `varying float vA; void main() { float d = length(gl_PointCoord - .5) * 2.; float a = pow(max(0., 1. - d), 2.2) * vA; gl_FragColor = vec4(vec3(1., .98, .92) * a, a); }` })); pts.frustumCulled = false;
 
-    const want = { stand: [0.12, 0.12], clap: [0.05, 0.05], gone: [0.02, 0.02] }, now2 = { stand: [0.12, 0.12], clap: [0.05, 0.05], gone: [0.02, 0.02] }, ev = U.uEv.value; let fineK = 1, house = null; const count = all.length; const at = (id) => (id === 1 ? 0 : house.findIndex((q) => (id === 0 ? q.away : q.id === id)));
+    const want = { stand: [0.12, 0.12], clap: [0.05, 0.05], gone: [0.02, 0.02] }, now2 = { stand: [0.12, 0.12], clap: [0.05, 0.05], gone: [0.02, 0.02] }, ev = U.uEv.value; let fineK = 1, house = null, hid = false; const count = all.length; const at = (id) => (id === 1 ? 0 : house.findIndex((q) => (id === 0 ? q.away : q.id === id)));
     const put = () => { U.uStand.value.set(...now2.stand); U.uClap.value.set(...now2.clap); U.uGone.value.set(...now2.gone); };
     return { fans, side, pts, walk: { at: plaza.userData.at, was: zp.slice() }, total: all.length, count,
       detail(k) { fineK = k; },
       // (how big a person is in the picture decides how much of one is drawn; a little slack, so nobody flips back and forth)
-      look(cam, soft) { const fine = soft ? 0.3 : fineK, f = Math.tan(cam.fov * Math.PI / 360), cp = cam.position, out = Math.hypot(cp.x, cp.z / OV) / R; plaza.visible = out > 1 || cp.y > R * 0.36; plaza.geometry = plaza.userData.g[out > 1 && cp.y * f < 9 ? 0 : 1]; side.geometry = side.userData.g[Math.hypot(Math.max(0, Math.abs(cp.x) - 26), cp.y, Math.max(0, Math.abs(cp.z) - 34)) * f < 9 ? 0 : 1]; for (const s of secs) { const d = Math.max(1, cam.position.distanceTo(s.c) - s.rad * 0.7) * f, e = (k, v) => v * fine * (s.k <= k ? 1.12 : 1), k = d < e(0, 8.5) ? 0 : d < e(1, 21) ? 1 : d < e(2, 58) ? 2 : 3; if (k !== s.k) { s.ms[s.k].visible = false; s.ms[k].visible = true; s.k = k; } } },
+      look(cam, soft) { const fine = soft ? 0.3 : fineK, f = Math.tan(cam.fov * Math.PI / 360), cp = cam.position, out = Math.hypot(cp.x, cp.z / OV) / R; plaza.visible = out > 1 || cp.y > R * 0.36; const walled = out > 1.12 && cp.y < R * 0.33; if (walled !== hid) { hid = walled; for (const s of secs) s.ms[s.k].visible = !hid; } /* (down outside, below the top of the wall: nobody in there can be seen) */ plaza.geometry = plaza.userData.g[out > 1 && cp.y * f < 9 ? 0 : 1]; side.geometry = side.userData.g[Math.hypot(Math.max(0, Math.abs(cp.x) - 26), cp.y, Math.max(0, Math.abs(cp.z) - 34)) * f < 9 ? 0 : 1]; if (!hid) for (const s of secs) { const d = Math.max(1, cam.position.distanceTo(s.c) - s.rad * 0.7) * f, e = (k, v) => v * fine * (s.k <= k ? 1.12 : 1), k = d < e(0, 8.5) ? 0 : d < e(1, 13) ? 1 : d < e(2, 21) ? 2 : d < e(3, 52) ? 3 : 4; if (k !== s.k) { s.ms[s.k].visible = false; s.ms[k].visible = true; s.k = k; } } },
       house(l) { const was = house; house = l && l.length ? l : null; U.uHn.value = house ? house.length : 0; if (!house) return; U.uHo.value = house[0].from; let e = 0;
         house.forEach((q, i) => { e += q.w; U.uHe.value[i] = i === house.length - 1 ? 2 : e; U.uHc.value[i].copy(q.color); const o = was && was.findIndex((z) => z.id === q.id); q.ev = was && o >= 0 ? was[o].ev : new THREE.Vector3(99, 0, 0); q.now = was && o >= 0 ? was[o].now : new THREE.Vector3(0.12, 0.05, 0.02); q.want = was && o >= 0 ? was[o].want : q.now.clone(); U.uHv.value[i] = q.ev; U.uHm.value[i] = q.now; }); },
       mood(m, now) { if (house && m.house) for (const q of house) { const w = m.house[q.id]; if (w) { q.want.set(clamp(w.stand), clamp(w.clap), clamp(w.gone)); if (now) { q.now.copy(q.want); q.ev.x = 99; } } }

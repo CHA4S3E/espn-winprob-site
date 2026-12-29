@@ -16,14 +16,10 @@
   const W = 1920, H = 1080;
 
   // ================================================================ the week
-  async function fetchAll(build) {
-    const out = [];
-    for (let from = 0; ; from += 1000) {
-      let { data, error } = await build(from, from + 999); if (error) { await new Promise((r) => setTimeout(r, 900)); ({ data, error } = await build(from, from + 999)); } // (a busy database: once more)
-      if (error) throw error;
-      out.push(...(data || []));
-      if (!data || data.length < 1000) return out;
-    }
+  // The first page alone (most fit in it), then the rest four at a time. many: there'll be several, so four from the start.
+  async function fetchAll(build, many) {
+    const page = async (n) => { for (let t = 0; ; t++) { const { data, error } = await build(n * 1000, n * 1000 + 999); if (!error) return data || []; if (t) throw error; await new Promise((r) => setTimeout(r, 900)); } }; // (a busy moment: once more)
+    const out = []; for (let n = 0, k = many ? 4 : 1; ; n += k, k = 4) { const got = await Promise.all(Array.from({ length: k }, (_, i) => page(n + i))); for (const g of got) { for (const r of g) out.push(r); if (g.length < 1000) return out; } }
   }
   function loadImage(src) {
     return new Promise((res) => {

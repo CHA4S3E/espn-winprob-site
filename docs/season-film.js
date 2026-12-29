@@ -9,7 +9,7 @@
 // The season and the awards can be made once the regular season's done; before there's a champion they say so.
 (function () {
   'use strict';
-  const { W, H, kit, fetchAll, optional, loadImage, photoOf, by, lineOf, turnsOf, clamp, lerp, out, inOut, fmt, pct, rgba, lastName, clock } = window.RecapVideo.lib;
+  const { W, kit, fetchAll, optional, loadImage, photoOf, by, lineOf, turnsOf, clamp, lerp, out, inOut, fmt, pct, rgba, lastName, clock } = window.RecapVideo.lib;
   const sum = (a, f = (x) => x) => a.reduce((s, x) => s + f(x), 0), avg = (a, f) => (a.length ? sum(a, f) / a.length : 0), r1 = (v) => Math.round(v * 10) / 10;
   const nth = (n) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'), count = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
 
@@ -104,7 +104,7 @@
 
   // ================================================================ pieces the films share
   function set(S) {
-    const Q = kit(S), D = S.D, list = [], add = (s) => list.push(Object.assign({ wipe: true, line: '' }, s)), { K, pro, N, C, Ct, raw, text, rise, logo, face, panel, scrim, dim, tag } = Q, up = (s) => (pro ? String(s).toUpperCase() : String(s));
+    const Q = kit(S), D = S.D, list = [], add = (s) => list.push(Object.assign({ wipe: true, line: '' }, s)), { K, pro, N, Ct, raw, text, rise, logo, face, panel, scrim, dim } = Q, up = (s) => (pro ? String(s).toUpperCase() : String(s));
     const T = (id) => ({ id: `${S.L.id}:${id}`, name: N(id), design: window.DeskLooks ? DeskLooks.design(id) : '', color: raw(id), alt: S.teams[id].alt, logo: S.teams[id].logoUrl || '', cut: S.teams[id].cut || S.teams[id].logoUrl || '' });
     // (nobody across from them unless it's a game that was really played: the place is all theirs)
     const at = (id, opp, q = {}) => ({ home: T(id), away: opp ? T(opp) : null, wp: 50, hs: null, as: null, final: false, title: '', ...q }), atG = (g, q = {}) => at(g.home, g.away, { wp: !g.margin && !g.round ? 50 : g.w === g.home ? 88 : 12, hs: g.hs, as: g.as, final: true, title: g.title ? 'Championship' : '', week: g.week, ...q });
@@ -134,7 +134,7 @@
 
   // the bracket, round by round
   function bracket(F, S, m) {
-    const { D, N, C, raw, up, K, pro, text, logo, panel, dim, tag } = F, R = D.br.rounds, cw = R.length < 3 ? 720 : 500, gx = (W - 192 - R.length * cw) / Math.max(1, R.length - 1), YY = (k, n) => 230 + 760 * (k + 0.5) / n, bh = 168;
+    const { D, N, C, raw, up, pro, text, logo, panel, dim, tag } = F, R = D.br.rounds, cw = R.length < 3 ? 720 : 500, gx = (W - 192 - R.length * cw) / Math.max(1, R.length - 1), YY = (k, n) => 230 + 760 * (k + 0.5) / n, bh = 168;
     F.add({ dur: 10400, cue: 'dev', line: pro ? 'The playoffs.' : 'Then came the playoffs!', set: (st) => st.go(m, 'high', { quiet: 0.85, energy: 0.35 }), draw(x, ms) { dim(x, 0.36); tag(x, 'The playoffs', ms); R.forEach((rd, ri) => { const X = 96 + ri * (cw + gx), n = rd.games.length, t = ms - 300 - ri * 900; if (t <= 0) return; text(x, up(rd.name), X + cw / 2, 206, 38, { f: 'body', al: 'center', a: out(t / 500) });
       rd.games.forEach((q, k) => { const cy = YY(k, n), u = out((t - k * 90) / 480); if (u <= 0) return; if (ri < R.length - 1 && t > 700) { const X2 = X + cw + gx, y2 = YY(k >> 1, R[ri + 1].games.length), mx = X + cw + gx / 2; x.save(); x.globalAlpha = out((t - 700) / 300) * 0.75; x.strokeStyle = q.winner ? C(q.winner) : 'rgba(200,215,240,.4)'; x.lineWidth = 5; x.beginPath(); x.moveTo(X + cw, cy); x.lineTo(mx, cy); x.lineTo(mx, y2); x.lineTo(X2, y2); x.stroke(); x.restore(); }
         const h = q.bye ? 88 : bh, won = q.winner && !q.bye ? out((t - 450) / 400) : 0; x.save(); x.globalAlpha = u; panel(x, X, cy - h / 2, cw, h, { tint: q.winner ? raw(q.winner) : null, k: 0.6, c: 'rgba(5,10,22,.86)' }); (q.bye ? [[q.a, null]] : [[q.a, q.sa], [q.b, q.sb]]).forEach(([id, sc], j) => { const y = q.bye ? cy : cy - bh / 4 + j * bh / 2; if (!id) { text(x, 'To be decided', X + 30, y, 30, { f: 'body', base: 'middle' }); return; } const a = q.winner && q.winner !== id && !q.bye ? 1 - 0.45 * won : 1; logo(x, id, X + 48, y, 30, a); text(x, D.br.seedOf.get(id) || '', X + 94, y, 28, { f: 'body', base: 'middle', a }); text(x, N(id), X + 128, y, 42, { base: 'middle', max: cw - (pro ? 260 : 285), a }); text(x, q.bye ? 'Bye' : q.done && sc != null ? fmt(sc) : '', X + cw - 24, y, q.bye ? 28 : 46, { f: q.bye ? 'body' : 'head', al: 'right', base: 'middle', a }); }); x.restore(); }); }); } });
@@ -142,7 +142,7 @@
 
   // ================================================================ 1. the champion
   function championFilm(S) {
-    const F = set(S), { D, N, C, Ct, raw, up, K, pro, text, rise, logo, face, panel, scrim, dim, tag } = F, c = D.champion, me = D.T.get(c), f = D.br.final, seed = D.br.seedOf.get(c), home = f.a === c ? 1 : 0, m = F.at(f.a, f.b, { wp: 50, title: 'Championship' }), mine = F.T(c);
+    const F = set(S), { D, N, C, Ct, raw, up, pro, text, logo, face, panel, scrim, dim, tag } = F, c = D.champion, me = D.T.get(c), f = D.br.final, seed = D.br.seedOf.get(c), home = f.a === c ? 1 : 0, m = F.at(f.a, f.b, { wp: 50, title: 'Championship' }), mine = F.T(c);
     F.hooks(m, [[String(D.table.length), 'teams', ''], [String(Math.max(...f.weeks)), 'weeks', ''], ['1', 'trophy', '']], `${D.table.length} teams. ${Math.max(...f.weeks)} weeks. One trophy.`);
     const won = crown(F, S); F.list[1].wipe = false;
     // the road there
@@ -165,7 +165,7 @@
 
   // ================================================================ 2. the season
   function seasonFilm(S) {
-    const F = set(S), { D, N, C, Ct, raw, up, K, pro, text, rise, logo, face, panel, scrim, dim, tag } = F, G = D.games, by1 = D.table[0], close = by(G.filter((g) => g.margin > 0), (g) => -g.margin), blow = by(G, (g) => g.margin), pts = sum(D.reg, (g) => g.hs + g.as), tight = G.filter((g) => g.margin < 5).length;
+    const F = set(S), { D, N, C, Ct, raw, up, K, pro, text, logo, face, panel, scrim, dim, tag } = F, G = D.games, by1 = D.table[0], close = by(G.filter((g) => g.margin > 0), (g) => -g.margin), blow = by(G, (g) => g.margin), pts = sum(D.reg, (g) => g.hs + g.as), tight = G.filter((g) => g.margin < 5).length;
     F.hooks(F.at(by1.id), [[String(G.length), 'games', ''], [Math.round(pts).toLocaleString('en-US'), 'points', 'in the regular season'], [String(tight), tight === 1 ? 'game inside five points' : 'games inside five points', `The closest: ${N(close.w)} over ${N(close.l)}, by ${fmt(close.margin)}`, close.w]], `${G.length} games.`);
     F.title(F.at(by1.id), String(S.L.year), D.champion ? 'The season' : 'The season so far', pro ? `The ${S.L.year} ${S.L.name} season.` : `The ${S.L.year} ${S.L.name} season. What a ride!`);
     // the race: every team's place, week by week
@@ -203,7 +203,7 @@
 
   // ================================================================ 3. awards night
   function awardsFilm(S) {
-    const F = set(S), { D, N, Ct, raw, up, pro, text, rise, logo, face, panel, scrim, dim, tag } = F, A = S.awards, gold = '#ffd76a', t0 = D.table[0].id, host = () => F.at(D.champion || t0, null, { title: 'Awards night' }), big = (n, u) => { const v = /^([+−]?)([\d.]+)(%?)$/.exec(n.big); return v ? v[1] + fmt(Number(v[2]) * u) + v[3] : n.big; };
+    const F = set(S), { D, N, Ct, raw, up, pro, text, logo, face, panel, scrim, dim, tag } = F, A = S.awards, gold = '#ffd76a', t0 = D.table[0].id, host = () => F.at(D.champion || t0, null, { title: 'Awards night' }), big = (n, u) => { const v = /^([+−]?)([\d.]+)(%?)$/.exec(n.big); return v ? v[1] + fmt(Number(v[2]) * u) + v[3] : n.big; };
     F.title(host(), 'Awards night', `${S.L.name}  ·  ${S.L.year}`, pro ? `Welcome to ${S.L.name} awards night.` : `It’s ${S.L.name} awards night! Dress up. Or don’t.`, true);
     A.forEach((a, i) => {
       const w = a.list[0], order = [0, 1, 2].map((q) => a.list[(q + i + 1) % 3]), three = i % 3, side = w.g && w.g.away === w.id ? 0 : 1;

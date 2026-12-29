@@ -11,7 +11,7 @@
 //   DeskAir.moon(date)   0 new .. 0.5 full .. 1 new again
 //   DeskAir.sun(date)    where the sun is over the stadium by day: { x, y, z }, or null
 (() => {
-  const TAU = Math.PI * 2, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
+  const TAU = Math.PI * 2, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
   // the moon's age, from a new moon in January 2000 and the length of its month
   const moon = (d = Date.now()) => { const k = ((+d - Date.UTC(2000, 0, 6, 18, 14)) / 86400000 / 29.530588853) % 1; return k < 0 ? k + 1 : k; };
   // where the sun has got to: southeast in the morning, south at midday, southwest after. Kept up high enough to light the field.

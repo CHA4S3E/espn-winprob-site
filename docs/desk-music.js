@@ -290,7 +290,7 @@
     const ch = (at, notes, d, v = 0.55, inst = body) => notes.forEach((n, j) => N(inst, at + (inst === 'uke' ? j * 0.014 : 0), R + n, d, v)), bass = (at, d, v = 0.9) => { N(casual ? 'piano' : 'pbass', at, R - (R > 60 ? 24 : 12), d, v); };
     // the signature: 5 1 2 5, on whatever instrument, with its last note held
     const sig = (at, beat, inst, v = 0.95, up = 0, last = 1) => { [[0, -5, 1], [1, 0, 1], [2, 2, 2], [4, 7, 0]].forEach(([b, iv, l]) => N(inst, at + b * beat, R + iv + up, l ? l * beat * 0.92 : last, v)); return at + 4 * beat; };
-    const MAJ = [0, 4, 7, 12], KEY = [0, third, 7, 12], OPEN = [-12, -5, 0, 7];
+    const KEY = [0, third, 7, 12];
     switch (kind) {
       case 'breaking': { // urgent: racing low notes, the signature in brass, a big open chord
         D('whoosh', 0, 0.9, 0.55); D('roll', 0, 0.7, 0.55); for (let i = 0; i < 8; i++) N(casual ? 'piano' : 'strings', 0.05 + i * 0.0625, R - 12, 0.06, 0.4 + i * 0.05);

@@ -167,7 +167,6 @@
   /* ------------------------------ helpers ------------------------------ */
   const $ = (id) => document.getElementById('yc_' + id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const fmt = (x) => Number(x).toLocaleString(undefined, { maximumFractionDigits: 1, minimumFractionDigits: 1 });
   const reduced = () => document.documentElement.hasAttribute('data-reduce-motion') || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const initials = (n) => String(n || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   // brighten team colors that would vanish on the black stage

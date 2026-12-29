@@ -29,7 +29,6 @@
   let runId = 0;
   let autoDone = new Set();
   let lastBuildKey = '';
-  let K = 0; // last finished round of the current view
 
   const reduceMotion = () =>
     document.documentElement.hasAttribute('data-reduce-motion') ||
@@ -94,7 +93,7 @@
     // One coherent projected bracket: give each seed its most likely team (no
     // team twice), then advance the stronger team in every game. Percentages are
     // that team's own odds of holding the seed / reaching that round.
-    const P = state.playoffSpots, size = g.size, byes = state.byes;
+    const P = state.playoffSpots;
     const cand = [];
     for (let i = 0; i < P; i++) { const m = cur.seedCounts && cur.seedCounts.get(i); if (m) for (const [t, n] of m) cand.push([n, i, t]); }
     cand.sort((x, y) => y[0] - x[0]);
@@ -619,7 +618,7 @@
       if (lead && l !== lead && t > 0.05 && t < 0.97) flash('LEAD CHANGE', false);
       lead = l;
     }, id);
-    const winT = gm.winner, loseT = winT === A ? B : A;
+    const winT = gm.winner;
     const pre = wp[0][1]; // slot-a team's starting win probability
     const upset = (winnerIsA ? pre : 100 - pre) < 40;
     const wScore = winT === A ? gm.sa : gm.sb, lScore = winT === A ? gm.sb : gm.sa;

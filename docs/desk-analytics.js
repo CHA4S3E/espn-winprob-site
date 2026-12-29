@@ -19,14 +19,10 @@
   try { cache = JSON.parse(localStorage.getItem(CACHE_KEY) || '{}') || {}; } catch (e) { cache = {}; }
   const saveCache = () => { try { localStorage.setItem(CACHE_KEY, JSON.stringify(cache)); } catch (e) { /* storage full or blocked: recompute next time */ } };
 
-  async function fetchAll(build) {
-    const out = [];
-    for (let from = 0; ; from += 1000) {
-      const { data, error } = await build(from, from + 999);
-      if (error) throw error;
-      out.push(...(data || []));
-      if (!data || data.length < 1000) return out;
-    }
+  // The first page alone (most fit in it), then the rest four at a time. many: there'll be several, so four from the start.
+  async function fetchAll(build, many) {
+    const page = async (n) => { for (let t = 0; ; t++) { const { data, error } = await build(n * 1000, n * 1000 + 999); if (!error) return data || []; if (t) throw error; await new Promise((r) => setTimeout(r, 900)); } }; // (a busy moment: once more)
+    const out = []; for (let n = 0, k = many ? 4 : 1; ; n += k, k = 4) { const got = await Promise.all(Array.from({ length: k }, (_, i) => page(n + i))); for (const g of got) { for (const r of g) out.push(r); if (g.length < 1000) return out; } }
   }
 
   // ---------------------------------------------------------------- time windows (US Eastern)
@@ -38,7 +34,9 @@
   };
   const WINDOWS = ['thu', 'sat', 'sunEarly', 'sunLate', 'snf', 'mon'];
   const WINDOW_NAME = { thu: 'Thursday night', sat: 'Friday/Saturday', sunEarly: 'Sunday early', sunLate: 'Sunday late', snf: 'Sunday night', mon: 'Monday night' };
-  function windowOf(ms) {
+  const hours = new Map(); // (every saved score asks, and it's the same answer all hour)
+  function windowOf(ms) { const h = Math.floor(ms / 3600000); let w = hours.get(h); if (w === undefined) hours.set(h, (w = windowAt(ms))); return w; }
+  function windowAt(ms) {
     const { day, hour } = etParts(ms);
     if (day === 'Thu') return 'thu';
     if (day === 'Fri' || day === 'Sat') return 'sat';
@@ -52,7 +50,7 @@
     const key = L.id + '|' + L.year + '|' + week;
     if (cache[key]) return cache[key];
     const rows = await fetchAll((a, b) => sb.from('snapshots').select('matchup_id, team_id, is_home, ts, actual_score, win_prob, all_starters_done')
-      .eq('league_id', L.id).eq('year', L.year).eq('week', week).order('ts').order('id').range(a, b));
+      .eq('league_id', L.id).eq('year', L.year).eq('week', week).order('ts').order('id').range(a, b), true);
     const byM = new Map();
     for (const r of rows) { if (!byM.has(r.matchup_id)) byM.set(r.matchup_id, []); byM.get(r.matchup_id).push(r); }
     const games = [], timing = {};
