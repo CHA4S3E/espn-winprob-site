@@ -69,3 +69,15 @@ def chop(L,b='egt',k='gst',gain=1.,pan=0.,up=0): # short guitar chords on the to
 def trombones(L,gain=.8,b='brass',pan=.3):
     pl=Player(.01,.009)
     for e in L: s=pick(I['bsus'],e['m'],.5); sec=e['len']*S16; add(b,tone(shape(render(s,e['m'],sec*.95,.16,0,.012,rng.normal(0,3)),sec,.9,.95,1.),5200),T(e['at'])+pl()-.03,gain*e['v'],pan)
+def spic(L,k,b,pl,gain,pan,oct_=0): # short bows, bouncing
+    for e in L:
+        v=float(np.clip(e['v']*LIFT[e['mode']]*rng.uniform(.86,1.05)*(1.2 if e['at']%4==0 else .88),.1,1.15)); s=pick(I[k],e['m']+oct_,np.clip(v,0,1)); add(b,render(s,e['m']+oct_,.34,.12,0,.001,rng.normal(0,4)),T(e['at'])+pl()-min(.03,s['atk']),gain*v,pan)
+def chords(): # what the harmony is and for how long: (at, length, the bass note, the root for a power chord, section)
+    out=[]; bs=A('bass'); ps=dict(at_groups(A('pad'))); cs=A('comp')+A('comp2')
+    for bi,b in enumerate(bars):
+        here=[(a,c[0]['len'],c) for a,c in sorted(ps.items()) if bi*16<=a<bi*16+16] or ([] if any(a<bi*16<a+c[0]['len'] for a,c in ps.items()) else [(bi*16,16,[e for e in cs if bi*16<=e['at']<bi*16+16])]) # (not every section has its chords written out: from what's played, then)
+        for at,ln,c in here:
+            r=[e for e in bs if at<=e['at']<at+ln]; low=min(r,key=lambda e:e['at'])['m'] if r else min(e['m'] for e in c)-12; pc={e['m']%12 for e in c}
+            root=next((q for q in sorted(pc,key=lambda q:q!=low%12) if (q+7)%12 in pc and ((q+3)%12 in pc or (q+4)%12 in pc)),low%12); out.append((at,ln,low,40+(root-40)%12,b['mode']))
+    return out
+def drive(x,k,cab=4600): y=np.tanh(x/(rms(x)*3)*k)*rms(x); return signal.sosfilt(signal.butter(3,cab,'lp',fs=SR,output='sos'),y,axis=0).astype(np.float32) # an amp being pushed, and its speaker
