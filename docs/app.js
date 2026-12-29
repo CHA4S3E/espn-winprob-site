@@ -2920,19 +2920,27 @@ function withCrossings(points) {
 // share identical timestamps -- each team dedupes independently, so a given
 // home row's nearest away row could be a few seconds or a few minutes away,
 // not the same array index.
+// (the same few thousand times get read over and over: each is only worked out once)
+const TS_MS = new Map();
+function tsMs(ts) {
+  if (typeof ts !== 'string') return new Date(ts).getTime();
+  let v = TS_MS.get(ts);
+  if (v === undefined) { if (TS_MS.size > 60000) TS_MS.clear(); TS_MS.set(ts, (v = Date.parse(ts))); }
+  return v;
+}
 function nearestByTs(sortedRows, targetTs) {
   if (!sortedRows.length) return undefined;
-  const targetTime = new Date(targetTs).getTime();
+  const targetTime = tsMs(targetTs);
   let lo = 0, hi = sortedRows.length - 1;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    if (new Date(sortedRows[mid].ts).getTime() < targetTime) lo = mid + 1;
+    if (tsMs(sortedRows[mid].ts) < targetTime) lo = mid + 1;
     else hi = mid;
   }
   if (lo > 0) {
     const a = sortedRows[lo], b = sortedRows[lo - 1];
-    const da = Math.abs(new Date(a.ts).getTime() - targetTime);
-    const db = Math.abs(new Date(b.ts).getTime() - targetTime);
+    const da = Math.abs(tsMs(a.ts) - targetTime);
+    const db = Math.abs(tsMs(b.ts) - targetTime);
     return db < da ? b : a;
   }
   return sortedRows[lo];
@@ -2995,7 +3003,7 @@ const UPSET_JUMP_IDLE_MS = 45 * 60 * 1000;
 const UPSET_LINEUP_SMALL = 4; // a smaller lineup-only move still resets (see below)
 function upsetResetFlags(rows, homeRows) {
   const lineupTimes = lineupChangeTimes(rows);
-  const away = rows.filter((r) => !r.is_home).sort((a, b) => new Date(a.ts) - new Date(b.ts));
+  const away = rows.filter((r) => !r.is_home).sort((a, b) => tsMs(a.ts) - tsMs(b.ts));
   const moved = (x, y) => Math.abs(Number(x) - Number(y)) >= 0.5;
   let lastScoreChange = -Infinity; // nothing has scored yet (fallback only)
   // Returns, per home row: 'skip' (nothing has scored yet, so the number is
@@ -3718,31 +3726,6 @@ function getBandGradients(chart, homeColor, awayColor) {
   return cache;
 }
 
-// Builds a vertical canvas gradient for a chart segment's win-probability
-// fill -- fully colored at that team's own 100% (the top of the chart
-// for home, the bottom for away, since the shared y-axis is always
-// home's own percentage), fading to fully transparent by the 50% line.
-// Replaces the old approach (a flat color whose ALPHA scaled with each
-// segment's distance from 50), which could look mottled or banded on a
-// choppy line -- lots of small segments, each independently landing on
-// a slightly different alpha, rather than one smooth continuous fade.
-// Computed fresh from the chart's current y-scale pixel mapping every
-// time a segment is drawn: CanvasGradient objects are cheap to create,
-// and the scale's pixel layout isn't actually known until Chart.js is
-// mid-render anyway, so there's no earlier point this could be
-// precomputed once and cached.
-function segmentFillGradient(segmentCtx, homeColor, awayColor) {
-  const chart = segmentCtx.chart;
-  const yScale = chart.scales.y;
-  const above = midY(segmentCtx) >= 50;
-  const color = above ? homeColor : awayColor;
-  const yEdge = yScale.getPixelForValue(above ? 100 : 0);
-  const yMid = yScale.getPixelForValue(50);
-  const gradient = chart.ctx.createLinearGradient(0, yEdge, 0, yMid);
-  gradient.addColorStop(0, colorWithAlpha(color, 0.38));
-  gradient.addColorStop(1, colorWithAlpha(color, 0));
-  return gradient;
-}
 
 function latestPct(rows) {
   const homeRow = rows.filter((r) => r.is_home).sort((a, b) => new Date(b.ts) - new Date(a.ts))[0];
@@ -3754,24 +3737,6 @@ function latestRow(rows, isHome) {
 }
 
 // ============================== KICKOFF COUNTDOWN ==============================
-// Shows a countdown to the CURRENT week's first kickoff, disappears once
-// that kickoff has happened, then reappears counting down to the NEXT
-// week's first kickoff once every matchup in the current week is Final.
-//
-// The frontend has never had access to real NFL kickoff times -- that
-// data only ever existed inside the poller's own logic (see
-// poller/lib/espnClient.js's fetchNflGameStatusMap), computed in memory
-// and never persisted to Supabase. Rather than change the poller, this
-// calls ESPN's PUBLIC scoreboard endpoint directly from the browser --
-// the same one the poller itself uses, and the exact same "earliest
-// kickoff across every event that week" computation, so a Wednesday
-// opener or any other unusual scheduling is handled identically to how
-// the poller's own plotting-window gate handles it. This endpoint needs
-// no league cookies (unlike the private fantasy API), but if it ever
-// blocks cross-origin browser requests, every failure path below just
-// hides the countdown rather than surfacing an error -- this is a
-// nice-to-have, not core functionality.
-const NFL_SCOREBOARD_URL = 'https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard';
 const weekStartCache = {}; // `${year}-${week}` -> Date | null
 
 async function fetchWeekStart(year, week) {
@@ -4739,7 +4704,6 @@ function renderNeedleCard(rows, home, away, allDone) {
 
 function updateNeedleCard(entry, rows, home, away, allDone) {
   const homePct = latestPct(rows);
-  const prevHomePct = entry.prevHomePct;
   entry.prevHomePct = homePct;
   const verdict = needleVerdict(homePct, home, away);
   const card = entry.el;
@@ -5633,7 +5597,6 @@ function updateEspnCard(entry, rows, home, away, allDone) {
     chart.data.datasets[0].data = band.upper;
     chart.data.datasets[1].data = band.lower;
   }
-  const prevHomePct = chart._state.currentHomePct;
   const newHomePct = latestPct(rows);
   chart._state.currentHomePct = newHomePct;
   chart.options.scales.x.max = maxX;
@@ -6597,11 +6560,17 @@ async function loadMatchups(opts = {}) {
   try { return await loadMatchupsInner(Object.assign({}, opts, { skel: empty })); }
   finally { clearTimeout(timer); clearSkeletonCards(); }
 }
+// Which rebuild of the cards is under way (0: none). The cards go up one at a time with a breath between, so the page
+// never freezes while a week's charts are drawn; a newer rebuild takes over from an older one.
+let buildRun = 0, building = 0;
+function stopBuild() { buildRun++; building = 0; } // (something else is taking the space over)
 async function loadMatchupsInner({ preserveCharts = false, skel = false } = {}) {
   const leagueId = leagueSelect.value;
   const year = Number(yearSelect.value);
   const week = Number(weekSelect.value);
   if (!leagueId || !year || !week) return;
+  // (picked another week or league while this one was still loading: that one's on its way, and this one's too late)
+  const stale = () => leagueSelect.value !== leagueId || Number(yearSelect.value) !== year || Number(weekSelect.value) !== week;
 
   if (!preserveCharts && !skel) statusEl.textContent = 'Loading...';
 
@@ -6615,12 +6584,14 @@ async function loadMatchupsInner({ preserveCharts = false, skel = false } = {}) 
     }
     return; // don't wipe an existing view over a transient refresh error
   }
+  if (stale()) return;
 
   await loadTwoWeek(leagueId, year, week, byMatchup);
 
   // The theme is looked up here (cached, and awaited again below) so the
   // recap's holiday names are right on the very first render of a week.
   const recapTheme = await determineSeasonalTheme(year, week);
+  if (stale()) return;
   renderRecapBanner(byMatchup, teamInfo, recapTheme, `Week ${week}`);
 
   {
@@ -6734,6 +6705,7 @@ async function loadMatchupsInner({ preserveCharts = false, skel = false } = {}) 
   renderFestMeteor(currentSeasonalTheme);
 
   if (Object.keys(byMatchup).length === 0) {
+    stopBuild();
     updateChampionshipStage(false, {});
     const viewToggleEl = document.getElementById('viewToggle');
     if (viewToggleEl) viewToggleEl.hidden = false;
@@ -6754,11 +6726,13 @@ async function loadMatchupsInner({ preserveCharts = false, skel = false } = {}) 
   // normal graph views, and reverts to them automatically the moment this
   // same check comes back false on a later poll (once games start).
   const powerPicksWeekStart = await fetchWeekStart(year, week);
+  if (stale()) return;
   const reallyPregame = !!powerPicksWeekStart && Date.now() < powerPicksWeekStart.getTime();
   const isPowerPicksWeek = debugForcePowerPicks || reallyPregame;
   const viewToggleEl = document.getElementById('viewToggle');
   if (viewToggleEl) viewToggleEl.hidden = isPowerPicksWeek;
   if (isPowerPicksWeek) {
+    stopBuild();
     // (title week before kickoff: the banner with the two finalists and the big countdown)
     updateChampionshipStage(reallyPregame && championshipWeekActive && !!championshipTeams, byMatchup, championshipTeams, championshipWeekText(week, tierInfo));
     // debugForcePowerPicks can force this view on over a week that's
@@ -6776,6 +6750,7 @@ async function loadMatchupsInner({ preserveCharts = false, skel = false } = {}) 
   // hypothetical pairing, same reason Power Picks above takes over the
   // whole area rather than going through that path.
   if (viewMode === 'whatif') {
+    stopBuild();
     await renderWhatIfView(byMatchup, teamInfo);
     return;
   }
@@ -6837,7 +6812,13 @@ async function loadMatchupsInner({ preserveCharts = false, skel = false } = {}) 
       ? tierInfo.order.filter((id) => byMatchup[id])
       : Object.keys(byMatchup);
 
-    for (const matchupId of matchupOrder) {
+    const run = (building = ++buildRun);
+    let drawn = 0;
+    try { for (const matchupId of matchupOrder) {
+      if (drawn++ && !document.hidden) {
+        await new Promise((r) => setTimeout(r));
+        if (run !== buildRun) return;
+      }
       const rows = byMatchup[matchupId];
       const homeRow = rows.find((r) => r.is_home);
       const awayRow = rows.find((r) => !r.is_home);
@@ -6854,9 +6835,11 @@ async function loadMatchupsInner({ preserveCharts = false, skel = false } = {}) 
       applyTwoWeek(card, rows, home, away, allDone);
       matchupsEl.appendChild(card);
       if (entry) charts[matchupId] = entry;
-    }
+    } } finally { if (run === buildRun) building = 0; }
     return;
   }
+
+  if (building) return; // (still going up, with this same data)
 
   // Incremental update: same matchup set as before (true on every routine
   // 30s refresh) -- update each existing card in place.

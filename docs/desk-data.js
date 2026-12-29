@@ -23,16 +23,11 @@
   const sb = window.supabase.createClient(url, anonKey);
   const NFL_SB = 'https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard';
   const REG_SEASON_END_BASE = 17;
-  const PAGE = 1000;
 
-  async function fetchAll(build) {
-    const out = [];
-    for (let from = 0; ; from += PAGE) {
-      const { data, error } = await build(from, from + PAGE - 1);
-      if (error) throw error;
-      out.push(...(data || []));
-      if (!data || data.length < PAGE) return out;
-    }
+  // The first page alone (most fit in it), then the rest four at a time. many: there'll be several, so four from the start.
+  async function fetchAll(build, many) {
+    const page = async (n) => { for (let t = 0; ; t++) { const { data, error } = await build(n * 1000, n * 1000 + 999); if (!error) return data || []; if (t) throw error; await new Promise((r) => setTimeout(r, 900)); } }; // (a busy moment: once more)
+    const out = []; for (let n = 0, k = many ? 4 : 1; ; n += k, k = 4) { const got = await Promise.all(Array.from({ length: k }, (_, i) => page(n + i))); for (const g of got) { for (const r of g) out.push(r); if (g.length < 1000) return out; } }
   }
   const optional = async (p) => { try { const r = await p; return r.error ? null : r.data; } catch (e) { return null; } };
 
@@ -43,9 +38,33 @@
 
   function studioFor(name) { return /family/i.test(name || '') ? 'casual' : 'pro'; }
 
+  // Asking ahead: whatever's going to be wanted is asked for as soon as it's known what to ask, and waits here until its turn.
+  // Coming back to the desk, that's all of it at once: which league is in which week is remembered from last time (and if it's
+  // moved on since, what was asked for goes unused and the right thing is fetched).
+  const pre = new Map(), HINT = 'deskWeek1';
+  const start = (key, ask) => { if (!pre.has(key)) { const p = Promise.resolve(ask()); p.catch(() => {}); pre.set(key, { p, at: Date.now() }); } }, take = (key, ask) => { const q = pre.get(key); pre.delete(key); return q && Date.now() - q.at < 45000 ? q.p.catch(() => ask()) : ask(); };
+  const ASK = {
+    leagues: () => sb.from('leagues').select('id, slug, name, playoff_spots, reseed_weeks').order('name').then((r) => r),
+    teams: () => sb.from('teams').select('id, league_id, espn_team_name, team_settings(color, display_name, emoji, logo_url)').then((r) => r),
+    latest: (id) => sb.from('snapshot_summary').select('year, week').eq('league_id', id).order('year', { ascending: false }).order('week', { ascending: false }).limit(1).then((r) => r),
+    summary: (id, y) => fetchAll((a, b) => sb.from('snapshot_summary').select('year, week, matchup_id, team_id, is_home, actual_score, expected_score, win_prob, all_starters_done, ts, pregame_win_prob, pregame_expected_score').eq('league_id', id).eq('year', y).order('week').range(a, b)),
+    schedule: (id, y) => optional(sb.from('schedule').select('week, home_team_id, away_team_id').eq('league_id', id).eq('year', y)),
+    scores: (id, y, w, from) => fetchAll((a, b) => { let q = sb.from('snapshots').select('id, matchup_id, team_id, is_home, ts, actual_score, expected_score, win_prob, all_starters_done').eq('league_id', id).eq('year', y).eq('week', w); if (from) q = q.gte('ts', from); return q.order('ts').order('id').range(a, b); }, !from),
+    newer: (id, y, w) => sb.from('snapshot_summary').select('week').eq('league_id', id).eq('year', y).gt('week', w).limit(1).then((r) => r),
+    lineups: (id, y, w) => sb.from('lineups').select('team_id, players, updated_at').eq('league_id', id).eq('year', y).eq('week', w).then((r) => r),
+    events: (id, y, w, after) => sb.from('player_events').select('id, team_id, ts, player_id, player_name, position, pro_team, kind, points, delta, detail').eq('league_id', id).eq('year', y).eq('week', w).gt('id', after).order('id').limit(500).then((r) => r),
+    moves: (id) => sb.from('transactions').select('espn_id, ts, kind, team_id, items').eq('league_id', id).order('ts', { ascending: false }).limit(30).then((r) => r),
+  };
+  const ahead = (what, ...a) => start(what + a.join(), () => ASK[what](...a)), get = (what, ...a) => take(what + a.join(), () => ASK[what](...a));
+  const week1 = (id, y, w) => { ahead('summary', id, y); ahead('schedule', id, y); ahead('scores', id, y, w, null); ahead('newer', id, y, w); ahead('lineups', id, y, w); ahead('events', id, y, w, 0); ahead('moves', id); };
+  function early() {
+    ahead('leagues'); ahead('teams'); start('nfl', () => fetch(NFL_SB).then((r) => r.json()));
+    try { for (const [id, y, w] of JSON.parse(localStorage.getItem(HINT) || '[]')) { ahead('latest', id); week1(id, y, w); } } catch (e) { /* (the first time here, or a private window) */ }
+  }
+
   async function init() {
-    const { data, error } = await sb.from('leagues').select('id, slug, name, playoff_spots, reseed_weeks').order('name');
-    if (error) throw error;
+    ahead('teams'); const { data, error } = await get('leagues');
+    if (error) throw error; const teams = get('teams'); teams.catch(() => {});
     for (const l of data || []) {
       leagues.push({
         id: l.id, slug: l.slug, name: l.name, studio: studioFor(l.name),
@@ -56,17 +75,16 @@
         standings: [], odds: new Map(), seen: new Map(), firstLoad: true,
       });
     }
-    await Promise.all(leagues.map(loadLeague));
+    await Promise.all(leagues.map((L) => loadLeague(L, teams)));
+    try { localStorage.setItem(HINT, JSON.stringify(leagues.filter((L) => L.year).map((L) => [L.id, L.year, L.week]))); } catch (e) { /* (private window) */ } for (const k of [...pre.keys()]) if (k !== 'nfl') pre.delete(k);
     return leagues;
   }
 
-  async function loadLeague(L) {
-    const [teams, latest] = await Promise.all([
-      sb.from('teams').select('id, espn_team_name, team_settings(color, display_name, emoji, logo_url)').eq('league_id', L.id),
-      sb.from('snapshot_summary').select('year, week').eq('league_id', L.id).order('year', { ascending: false }).order('week', { ascending: false }).limit(1),
-    ]);
+  async function loadLeague(L, everyone) {
+    const [teams, latest] = await Promise.all([everyone, get('latest', L.id).then((r) => { const q = r.data && r.data[0]; if (q) week1(L.id, q.year, q.week); return r; })]);
     if (teams.error) throw teams.error;
     for (const t of teams.data || []) {
+      if (t.league_id !== L.id) continue;
       const s = t.team_settings || {};
       L.teams[t.id] = { id: t.id, design: window.DeskLooks ? DeskLooks.design(t.id) : '', name: s.display_name || t.espn_team_name, color: s.color || '#1a3fa0', emoji: s.emoji || '', logoUrl: s.logo_url || '' };
     }
@@ -75,11 +93,8 @@
     L.year = row.year; L.week = row.week;
     const size = Math.pow(2, Math.ceil(Math.log2(Math.max(2, L.playoffSpots))));
     L.regEnd = REG_SEASON_END_BASE - Math.round(Math.log2(size));
-    const [summary, schedule] = await Promise.all([
-      fetchAll((a, b) => sb.from('snapshot_summary').select('year, week, matchup_id, team_id, is_home, actual_score, expected_score, win_prob, all_starters_done, ts, pregame_win_prob, pregame_expected_score').eq('league_id', L.id).eq('year', L.year).order('week').range(a, b)),
-      optional(sb.from('schedule').select('week, home_team_id, away_team_id').eq('league_id', L.id).eq('year', L.year)),
-    ]);
-    L.summary = summary; L.schedule = schedule || [];
+    const [summary, schedule] = await Promise.all([get('summary', L.id, L.year), get('schedule', L.id, L.year)]);
+    L._sumAt = Date.now(); L.summary = summary; L.schedule = schedule || [];
     // ESPN's saved schedule only covers the regular season, so its last week is
     // the real cutoff (leagues differ); fall back to the bracket-size default.
     // The regular season runs through the later of the last pre-scheduled week
@@ -104,12 +119,7 @@
     const now = Date.now(); let from = L.lastTs;
     if (!L.fullAt || now - L.fullAt > 2 * 3600 * 1000) { L.series = new Map(); L.lastTs = null; from = null; L.fullAt = L.backAt = now; }
     else if (L.lastTs && now - L.backAt > 10 * 60 * 1000) { from = new Date(Date.parse(L.lastTs) - 30 * 60000).toISOString(); L.backAt = now; }
-    const rows = await fetchAll((a, b) => {
-      let q = sb.from('snapshots').select('id, matchup_id, team_id, is_home, ts, actual_score, expected_score, win_prob, all_starters_done')
-        .eq('league_id', L.id).eq('year', year).eq('week', week);
-      if (from) q = q.gte('ts', from);
-      return q.order('ts').order('id').range(a, b);
-    });
+    const next = get('newer', L.id, year, week), rows = await get('scores', L.id, year, week, from);
     for (const r of rows) {
       const key = r.matchup_id + '|' + r.team_id;
       if (!L.series.has(key)) L.series.set(key, []);
@@ -121,7 +131,7 @@
       if (!L.lastTs || r.ts > L.lastTs) L.lastTs = r.ts;
     }
     // A brand-new week started (the poller wrote its first rows): move to it.
-    const { data: newer } = await sb.from('snapshot_summary').select('week').eq('league_id', L.id).eq('year', year).gt('week', week).limit(1);
+    const { data: newer } = await next;
     if (newer && newer.length) { L.week = newer[0].week; L.series.clear(); L.lastTs = null; L.fullAt = 0; L.lineups.clear(); L.events = []; L.lastEventId = 0; L.seen.clear(); L.firstLoad = true; return refreshLeague(L); }
 
     buildMatchups(L);
@@ -194,8 +204,7 @@
   async function refreshPlayers(L) {
     if (!L.lineupsOk) return;
     const [lu, ev] = await Promise.all([
-      sb.from('lineups').select('team_id, players, updated_at').eq('league_id', L.id).eq('year', L.year).eq('week', L.week),
-      sb.from('player_events').select('id, team_id, ts, player_id, player_name, position, pro_team, kind, points, delta, detail').eq('league_id', L.id).eq('year', L.year).eq('week', L.week).gt('id', L.lastEventId).order('id').limit(500),
+      get('lineups', L.id, L.year, L.week), get('events', L.id, L.year, L.week, L.lastEventId),
     ]);
     if (lu.error || ev.error) {
       const e = lu.error || ev.error;
@@ -421,7 +430,6 @@
           flags.add('comeback'); if (lead === dogPre) flags.add('upset');
           out.push({ ...base, kind: 'comeback', priority: 2, low: tr.low, rise: tr.rise, prePct: lead === dogPre ? dogPrePct : Math.round(Math.max(m.pre, 100 - m.pre)) });
         }
-        const fresh = tr.recent >= 8 || tr.ledFor < 60 * 60 * 1000;
         const us = upsetState(m);
         if (us) {
           const ep = us.eps[us.eps.length - 1];
@@ -510,7 +518,7 @@
     if (L.txnOk === false) return;
     if (L._txnAt && Date.now() - L._txnAt < 2 * 60 * 1000) return;
     L._txnAt = Date.now();
-    const r = await sb.from('transactions').select('espn_id, ts, kind, team_id, items').eq('league_id', L.id).order('ts', { ascending: false }).limit(30);
+    const r = await get('moves', L.id);
     if (r.error) { if (r.error.code === 'PGRST205' || r.error.code === '42P01') L.txnOk = false; return; }
     const first = !L.txns;
     const known = new Set((L.txns || []).map((t) => t.espn_id));
@@ -525,7 +533,7 @@
   const redZone = (sit, hs, as) => { const y = Number(sit.yardLine), p = String(sit.possession || ''), toGo = !(y > 0 && y < 100) ? null : p === String(hs.tid) ? 100 - y : p === String(as.tid) ? y : null; return toGo != null ? toGo <= 20 : !!sit.isRedZone; };
   async function refreshNfl() {
     try {
-      const j = await (await fetch(NFL_SB)).json();
+      const j = await take('nfl', () => fetch(NFL_SB).then((r) => r.json()));
       const games = (j.events || []).map((e) => {
         const c = (e.competitions && e.competitions[0]) || {};
         const side = (ha) => { const t = (c.competitors || []).find((x) => x.homeAway === ha) || {}; return { abbr: t.team && t.team.abbreviation, name: t.team && t.team.shortDisplayName, score: Number(t.score || 0), color: t.team && t.team.color ? '#' + t.team.color : '#666', alt: t.team && t.team.alternateColor ? '#' + t.team.alternateColor : '#ffffff', city: t.team && t.team.location, logo: t.team && t.team.logo, tid: t.team && t.team.id }; };
@@ -615,7 +623,7 @@
 
   window.DeskData = {
     upsetState,
-    sb, init, leagues, refreshLeague, refreshNfl, refreshNews, news, nfl, isNight, skyNow, anyLive,
+    sb, early, init, leagues, refreshLeague, refreshNfl, refreshNews, news, nfl, isNight, skyNow, anyLive,
     on: (fn) => listeners.push(fn),
     team: (L, id) => L.teams[id] || { name: 'Unknown', color: '#888' },
     pointsLeft, driveDetail,

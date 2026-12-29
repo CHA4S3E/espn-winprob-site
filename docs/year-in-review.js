@@ -643,8 +643,6 @@ function buildUpsetCropChart(homeWinProbs, episode) {
   }
   if (localTriggerIdx >= 0 && localTriggerIdx < croppedHome.length && localTriggerIdx !== localPeakIdx) {
     const triggerFavoritePct = episode.favoriteSide === 'home' ? croppedHome[localTriggerIdx] : 100 - croppedHome[localTriggerIdx];
-    const triggerActualSide = croppedHome[localTriggerIdx] >= 50 ? 'home' : 'away';
-    const triggerColor = triggerActualSide === 'home' ? homeColor : awayColor;
     html += `
       <circle cx="${xPos(localTriggerIdx)}" cy="${yPos(croppedHome[localTriggerIdx])}" r="4" fill="#ff8a3d" class="yir-marker-outline" stroke-width="1.5"/>
       <text x="${xPos(localTriggerIdx)}" y="${yPos(croppedHome[localTriggerIdx]) + 16}" font-size="10" fill="#ff8a3d" text-anchor="middle">Triggered ${triggerFavoritePct.toFixed(0)}%</text>
@@ -1049,14 +1047,6 @@ function computeConsistency(standings) {
 // ============================================================
 // Nail-biter count: games decided by under a threshold, per team.
 // ============================================================
-function computeNailBiters(standings, threshold = 5) {
-  const counts = standings.map((s) => ({
-    teamId: s.teamId,
-    count: s.resultsByWeek.filter(r => Math.abs(r.ownScore - r.oppScore) < threshold).length,
-  }));
-  if (!counts.length) return null;
-  return [...counts].sort((a, b) => b.count - a.count)[0];
-}
 
 // ============================================================
 // Toughest / luckiest schedule: each team's average OPPONENT score,

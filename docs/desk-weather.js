@@ -104,7 +104,7 @@
   const dig = (o, ...ks) => ks.reduce((v, k) => (v == null ? v : v[k]), o);
   function week(name, year, wk) { return past(name, year, wk, dig(window.DeskWxSnow, where.get(norm(name)), year, wk)); }
   function past(name, year, week, other) {
-    const k = where.get(norm(name)), q = other || window.DeskWxPast && DeskWxPast[k] && DeskWxPast[k][year] && DeskWxPast[k][year][week - 1], f = FIRST[year]; if (!q) return null;
+    const k = where.get(norm(name)), q = other || window.DeskWxPast && DeskWxPast[k] && DeskWxPast[k][year] && DeskWxPast[k][year][week - 1]; if (!q) return null;
     const w = { t: 0, sky: true, temp: q[0], cloud: q[1], kind: [null, 'rain', 'snow'][q[2]], hard: q[3], fog: q[4], wind: q[5], from: q[6], ground: q[7] ? clamp(0.35 + q[7] * 2.54 / 12) : q[2] === 2 && q[0] <= 33 ? 0.3 + q[3] * 0.35 : 0 };
     if (q[8]) w.thunder = true; if (other) w.when = q[9] || ''; return Object.assign(w, { town: TOWNS[k] ? TOWNS[k].town : NAMES[k], words: words(w), day: dayOf(year, week) });
   }

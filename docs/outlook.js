@@ -296,9 +296,6 @@ function renderTeamIcon(team) {
   if (team.emoji) return `<span>${team.emoji}</span>`;
   return '';
 }
-function getCssVar(name) {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-}
 
 // ============================================================
 function lastCompletedWeek(rows) {
@@ -375,7 +372,6 @@ const openTeams = new Set();
 const outlookCache = new Map(); // `${week}|${sims}` -> results
 
 function nextPow2(n) { let p = 1; while (p < n) p *= 2; return p; }
-function seededMean(arr) { return arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0; }
 
 // ---------- data ----------
 async function loadLeagues() {

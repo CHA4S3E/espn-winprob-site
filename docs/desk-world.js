@@ -48,7 +48,6 @@
     see(p, cam) { const z = this.depth(p, cam); if (z > 0 && z < this.min) this.min = z; } };
   const ease = (u) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
   const easeOut = (u) => 1 - Math.pow(1 - u, 3);
-  const easeIn = (u) => u * u * u;
   const backOut = (u) => { const c = 1.7; return 1 + (c + 1) * Math.pow(u - 1, 3) + c * Math.pow(u - 1, 2); };
   // speed ramp: quick -> slow through the middle -> quick (0..1 -> 0..1)
   // cubic Hermite: from a (velocity va) to b (velocity vb) over u in [0, 1]; velocities are per unit u
@@ -84,14 +83,6 @@
     const cv = document.createElement('canvas'); cv.width = 2; cv.height = 512; const x = cv.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 512);
     stops.forEach(([o, c]) => g.addColorStop(o, c)); x.fillStyle = g; x.fillRect(0, 0, 2, 512);
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
-  }
-  function fieldTex(THREE, color) {
-    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128; const x = cv.getContext('2d');
-    for (let i = 0; i < 10; i++) { x.fillStyle = i % 2 ? '#3f8a35' : '#4a9a3d'; x.fillRect(i * 25.6, 0, 25.6, 128); }
-    x.strokeStyle = 'rgba(255,255,255,.85)'; x.lineWidth = 2; x.strokeRect(10, 8, 236, 112);
-    for (let i = 1; i < 10; i++) { x.beginPath(); x.moveTo(10 + i * 23.6, 8); x.lineTo(10 + i * 23.6, 120); x.stroke(); }
-    x.fillStyle = color; x.fillRect(10, 8, 24, 112); x.fillRect(222, 8, 24, 112);
-    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
   }
 
   // A map in its own units: projection, extruded land, ribbons along lines, scatter tests.
@@ -236,16 +227,6 @@
   // A patchwork of farm fields (golden stubble, plowed brown, green pasture, pale hay) in tilted
   // blocks with dark hedgerows between them. Returns how much of a field covers (x, z) and its color.
   const FIELDS = ['#80a04a', '#86a64e', '#7a9a46', '#8ea852', '#8a9c55', '#93a05a', '#7c9848', '#958f62', '#84a04c']; // late-fall fields as bright as the grass around them: hay, fading green, harvested stubble
-  function fieldAt(NZ, x, z, cell, out) {
-    const ang = NZ.n(x * 0.08, z * 0.08) * 1.4, ca = Math.cos(ang), sa = Math.sin(ang), u = (x * ca - z * sa) / cell, v = (x * sa + z * ca) / (cell * 0.7);
-    const iu = Math.floor(u), iv = Math.floor(v), fu = u - iu, fv = v - iv;
-    const hsh = Math.sin(iu * 91.7 + iv * 47.3) * 43758.5453, k = hsh - Math.floor(hsh);
-    const edge = Math.min(fu, 1 - fu, fv, 1 - fv); // 0 at the hedgerow
-    out.setStyle(FIELDS[Math.floor(k * FIELDS.length)]).convertSRGBToLinear();
-    // stripes of plowing / mowing inside each field
-    out.multiplyScalar(0.93 + 0.07 * Math.sin((k > 0.5 ? fu : fv) * 40));
-    return edge < 0.05 ? -1 : 1; // -1: hedgerow
-  }
 
   // The ground's look painted into one big texture (fields, hedgerows, canopy, town/country,
   // rock) -- per pixel, so edges are crisp; per-vertex color was ~1.6 km apart and smeared.
@@ -616,48 +597,6 @@
     mat.customProgramCacheKey = () => 'foliage3' + (pine ? 'P' : 'B');
     return mat;
   }
-  // A broadleaf tree built like a hand-modeled stylized one: hundreds of leaf-shaped cards layered
-  // like shingles over a domed crown, each hanging tip-down, lighter at the tip and shaded where the
-  // row above overlaps it; a solid dome behind them so nothing shows through. Returns geometries for
-  // the cards (alpha-cut with leafCardTex) and the inner dome. About 0.6 across, crown centered at 0.
-  let LEAF_TEX = null;
-  function leafCardTex(THREE) {
-    if (LEAF_TEX) return LEAF_TEX;
-    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 192; const x = cv.getContext('2d');
-    // a pointed leaf: tip down (v=0 at the tip), a soft midrib, lighter toward the tip
-    const gr = x.createLinearGradient(0, 0, 0, 192); gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.6, '#f2f2f2'); gr.addColorStop(1, '#d4d4d4'); x.fillStyle = gr;
-    x.beginPath(); x.moveTo(64, 190); x.bezierCurveTo(4, 150, 2, 60, 64, 4); x.bezierCurveTo(126, 60, 124, 150, 64, 190); x.fill();
-    x.strokeStyle = 'rgba(120,120,120,0.55)'; x.lineWidth = 3; x.beginPath(); x.moveTo(64, 186); x.lineTo(64, 20); x.stroke();
-    x.lineWidth = 1.5; for (let k = 0; k < 5; k++) { const y = 160 - k * 28; x.beginPath(); x.moveTo(64, y); x.lineTo(30, y - 22); x.moveTo(64, y); x.lineTo(98, y - 22); x.stroke(); }
-    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.flipY = false; LEAF_TEX = t; return t;
-  }
-  function cardTree(THREE, seed, nCards = 340) {
-    const r = rng(seed), pos = [], uv = [], col = [], idx = [], cn = [], v = new THREE.Vector3(), nrm = new THREE.Vector3(), down = new THREE.Vector3(), side = new THREE.Vector3();
-    const RX = 0.56, RY = 0.46, CY = 0.04;
-    for (let k = 0; k < nCards; k++) {
-      // spread over the dome (golden-angle spiral), denser at the edges where the silhouette is
-      const t = (k + 0.5) / nCards, yy = lerp(0.99, -0.62, Math.pow(t, 1.25)), ring = Math.sqrt(Math.max(0, 1 - yy * yy)), a = k * 2.39996 + r() * 0.4;
-      v.set(Math.cos(a) * ring * RX, yy * RY + CY, Math.sin(a) * ring * RX); nrm.set(v.x / (RX * RX), (v.y - CY) / (RY * RY), v.z / (RX * RX)).normalize();
-      // the card hangs tip-down along the surface, tilted out like a shingle
-      // near the top there's no "down" along the surface: those leaves lie flat, pointing any way round
-      down.set(0, -1, 0).addScaledVector(nrm, nrm.y); if (down.lengthSq() < 0.04) { const ra = r() * 6.283; down.set(Math.cos(ra), 0, Math.sin(ra)).addScaledVector(nrm, -nrm.dot(down)); } down.normalize();
-      side.crossVectors(nrm, down).normalize();
-      const L = 0.18 + r() * 0.07, Wd = L * (0.62 + r() * 0.12), tilt = (0.12 + r() * 0.18) * Math.min(1, ring * 1.6), rot = (r() - 0.5) * 0.6; // shingled close to the crown; flatter still near the top
-      const d2 = down.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(nrm, Math.sin(tilt)).applyAxisAngle(nrm, rot), s2 = side.clone().applyAxisAngle(nrm, rot);
-      const base = v.clone().addScaledVector(nrm, 0.012).addScaledVector(d2, -L * 0.3); // the stem end sits up under the row above
-      const o = pos.length / 3, corners = [[-0.5, 1], [0.5, 1], [0.5, 0], [-0.5, 0]], cN = new THREE.Vector3().crossVectors(d2, s2).normalize(); if (cN.dot(nrm) < 0) cN.negate();
-      const shade = (0.74 + 0.3 * Math.min(1, (v.y + 0.3) / 0.75)) * (0.82 + r() * 0.34), sun = Math.max(0, nrm.y) * 0.2;
-      for (const [cu, cl] of corners) { const p2 = base.clone().addScaledVector(s2, cu * Wd).addScaledVector(d2, (1 - cl) * L); pos.push(p2.x, p2.y, p2.z); uv.push(cu + 0.5, cl); cn.push(cN.x, cN.y, cN.z); const tip = 1 - cl;
-        col.push(Math.min(1.3, shade * (0.92 + 0.1 * tip) + sun), Math.min(1.3, shade * (0.92 + 0.1 * tip) + sun * 0.85), Math.min(1.3, shade * (0.92 + 0.08 * tip) + sun * 0.3)); }
-      idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
-    }
-    const cards = new THREE.BufferGeometry(); cards.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cards.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); cards.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); cards.setIndex(idx); cards.computeVertexNormals();
-    // normals from the dome, not the cards (so leaves light like the crown, not like flat paper)
-    { const np = cards.attributes.position, nn = cards.attributes.normal; for (let i = 0; i < np.count; i++) { nrm.set(np.getX(i) / (RX * RX), (np.getY(i) - CY) / (RY * RY), np.getZ(i) / (RX * RX)).normalize().multiplyScalar(0.6).add(new THREE.Vector3(cn[i * 3], cn[i * 3 + 1], cn[i * 3 + 2]).multiplyScalar(0.4)).normalize(); nn.setXYZ(i, nrm.x, nrm.y, nrm.z); } } // mostly the crown's light, part each leaf's own tilt: leaves catch the sun one by one
-    const dome = new THREE.SphereGeometry(1, 28, 18); dome.scale(RX * 0.93, RY * 0.93, RX * 0.93); dome.translate(0, CY, 0);
-    { const dp = dome.attributes.position, dc = []; for (let i = 0; i < dp.count; i++) { const k2 = 0.3 + 0.22 * Math.min(1, (dp.getY(i) + 0.3) / 0.75); dc.push(k2, k2, k2); } dome.setAttribute('color', new THREE.Float32BufferAttribute(dc, 3)); }
-    return { cards, dome };
-  }
   // a trunk like the reference's: thick, tapering, flaring into roots at the ground (unit height)
   function trunkGeo(THREE) { const pr = [[0.16, 0], [0.11, 0.04], [0.085, 0.12], [0.07, 0.5], [0.06, 1]].map(([a, b2]) => new THREE.Vector2(a, b2)); const g = new THREE.LatheGeometry(pr, 10); g.translate(0, -0.5, 0); return g; }
   // ---- trees, take three: modeled like a stylized game tree, with distance-based detail ----
@@ -1027,7 +966,7 @@
       x.save(); x.fillStyle = 'rgba(255,255,255,.92)'; x.font = '900 40px Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
       for (const [ex, rot] of [[L - yd / 2, -Math.PI / 2], [Rr + yd / 2, Math.PI / 2]]) { x.save(); x.translate(ex, h / 2); x.rotate(rot); x.fillText(abbr, 0, 0); x.restore(); } x.restore();
       for (let k = 0; k <= 12; k++) { const lx = L + k * yd; x.lineWidth = k === 6 ? 5 : 3; x.beginPath(); x.moveTo(lx, T); x.lineTo(lx, B); x.stroke(); for (let m = 1; m < 5; m++) { const hx = lx + m * yd / 5; if (k < 12) { x.beginPath(); x.moveTo(hx, h / 2 - 40); x.lineTo(hx, h / 2 - 30); x.moveTo(hx, h / 2 + 30); x.lineTo(hx, h / 2 + 40); x.stroke(); } } }
-      x.fillStyle = 'rgba(255,255,255,.85)'; x.font = '700 22px Arial, sans-serif'; x.textAlign = 'center'; for (let k = 1; k < 12; k++) if (k % 2 === 0) { const n = 10 * (k <= 6 ? k / 2 : 6 - (k - 6) / 2) * 2 / 2; x.fillText(String(Math.min(50, (k <= 6 ? k : 12 - k) * 10)), L + k * yd, T + 30); x.fillText(String(Math.min(50, (k <= 6 ? k : 12 - k) * 10)), L + k * yd, B - 30); }
+      x.fillStyle = 'rgba(255,255,255,.85)'; x.font = '700 22px Arial, sans-serif'; x.textAlign = 'center'; for (let k = 1; k < 12; k++) if (k % 2 === 0) {  x.fillText(String(Math.min(50, (k <= 6 ? k : 12 - k) * 10)), L + k * yd, T + 30); x.fillText(String(Math.min(50, (k <= 6 ? k : 12 - k) * 10)), L + k * yd, B - 30); }
       x.beginPath(); x.arc(w / 2, h / 2, 46, 0, 6.283); x.fillStyle = hex; x.fill(); x.lineWidth = 5; x.strokeStyle = '#fff'; x.stroke(); x.fillStyle = '#fff'; x.font = '900 34px Arial, sans-serif'; x.textBaseline = 'middle'; x.fillText(abbr.slice(0, 3), w / 2, h / 2 + 2);
     });
     fieldMap.wrapS = THREE.ClampToEdgeWrapping; fieldMap.repeat.x = 1;
@@ -1141,7 +1080,6 @@
         ticks.push((s) => fw(s)); }
     };
     const searchlight = (x, z, ph, c = 0xfff2d0) => { const m = softBeam(THREE, c, 0, 1.1); m.opacity = (night ? 0.5 : 0.16) * (big ? 0.3 : 1); const b = new THREE.Mesh(new THREE.ConeGeometry(R * (big ? 0.09 : 0.13), R * 3.4, 24, 1, true), m); b.geometry.translate(0, R * 1.7, 0); const piv = new THREE.Group(); piv.position.set(x, R * 0.1, z); piv.add(b); g.add(piv); ticks.push((s) => { b.rotation.z = Math.sin(s * 0.7 + ph) * 0.45; piv.rotation.y = s * 0.3 + ph; }); };
-    const cloud = (y, rad, c, parent) => { const cg = new THREE.Group(); const cm = M(c, { roughness: 1 }); for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(rad * (0.8 + (i % 3) * 0.2), 24, 16), cm); m.position.set((i % 3 - 1) * rad * 1.3, (i % 2) * rad * 0.3, (Math.floor(i / 3) - 1) * rad * 0.8); m.scale.y = 0.62; cg.add(m); } cg.position.y = y; (parent || g).add(cg); return cg; };
     const dn = String(team.design || name), v = (re) => re.test(dn); // (by the team's own design, so a new name changes nothing)
     let kit = 'classic', wall = null;
     if (v(/gunner/i)) kit = 'fortress'; else if (v(/conquer/i)) kit = 'castle'; else if (v(/crusader/i)) kit = 'crusade'; else if (v(/raider/i)) kit = 'viking'; else if (v(/crab/i)) kit = 'crab'; else if (v(/aqua/i)) kit = 'fountains';
@@ -1499,8 +1437,7 @@
   // Lay out each spot's stadiums so none overlap (each other or another spot's)
   // and every one sits fully on land: a row around the spot, nudged as needed.
   function layoutSpots(spots, P, onLand, R, reach = 0) { // reach: also keep solid land out to this many R all round (where the props stand)
-    const out = [], GAP = R * 4.3, // room for each venue's prop crowd (out to ~2.2 R at final size) between neighbors
-      _g = 0, fits = (x, z) => out.every((p) => Math.hypot(p.x - x, p.z - z) >= GAP) && [0, 1, 2, 3, 4, 5, 6, 7].every((k) => onLand(x + Math.cos(k * 0.785) * R * 1.15, z + Math.sin(k * 0.785) * R * 0.9))
+    const out = [], GAP = R * 4.3, fits = (x, z) => out.every((p) => Math.hypot(p.x - x, p.z - z) >= GAP) && [0, 1, 2, 3, 4, 5, 6, 7].every((k) => onLand(x + Math.cos(k * 0.785) * R * 1.15, z + Math.sin(k * 0.785) * R * 0.9))
         && (!reach || [...Array(16).keys()].every((k) => onLand(x + Math.cos(k * 0.3927) * R * reach, z + Math.sin(k * 0.3927) * R * reach)));
     for (const s of spots) {
       const c = P(s.lat, s.lon), n = s.ids.length;
@@ -1638,7 +1575,6 @@
     const nearSpot = (x, z, d) => spotPts.some((p) => Math.hypot(p.x - x, p.z - z) < d);
     const roadPtsB = []; for (const [ls, w] of [[lanes, 0.045], [lanes1, 0.025]]) for (const ln of ls) for (let d = 0; d < ln.len; d += 0.02) { const p = ln.at(d); roadPtsB.push([p.x, p.z, w]); }
     const onRoadB = (x, z, rr) => roadPtsB.some(([px, pz, w]) => Math.abs(px - x) < w + rr && Math.abs(pz - z) < w + rr && Math.hypot(px - x, pz - z) < w + rr);
-    const nearRoad = (x, z) => lanes.some((ln) => { for (let d = 0; d < ln.len; d += 0.08) { const p = ln.at(d); if (Math.abs(p.x - x) < 0.05 && Math.abs(p.z - z) < 0.05) return true; } return false; });
     const [lon0, lat0, lon1, lat1] = B.box, pa = map.P(lat0, lon0), pb = map.P(lat1, lon1);
     const trees = [], houses = [], roofs = [], windows = [], chimneys = [];
     // woods: tree cover follows a soft noise field, so there are dense stands and open clearings
@@ -2049,7 +1985,7 @@
       const tone = (x, z) => { const i = Math.max(0, Math.min(1199, Math.floor((x - BOX.x0) / 0.05))), j = Math.max(0, Math.min(919, Math.floor((z - BOX.z0) / 0.05))), o = (j * 1200 + i) * 4; return [td[o] / 255, td[o + 1] / 255, td[o + 2] / 255]; };
       const CANOPY = ['#6a9a3a', '#c8862e', '#d0652c', '#e0a03a', '#e8c14a', '#b84a2a', '#7fa83f', '#d98a32'].map((h) => new THREE.Color(h).convertSRGBToLinear());
       const fc = new THREE.Color(), HEDGE = new THREE.Color('#3f5a2a').convertSRGBToLinear();
-      const BEACH = new THREE.Color(night ? '#a89f84' : '#e0d5b0').convertSRGBToLinear(), russet = new THREE.Color('#a8682e'), gold = new THREE.Color('#c9a043'), rock = new THREE.Color('#8b8a7a'), deep = new THREE.Color('#4f6e3a'); if (!night) for (const k of [russet, gold, rock, deep]) k.convertSRGBToLinear(); const _dl = 0, c = new THREE.Color(), t = new THREE.Color();
+      const BEACH = new THREE.Color(night ? '#a89f84' : '#e0d5b0').convertSRGBToLinear(), russet = new THREE.Color('#a8682e'), gold = new THREE.Color('#c9a043'), rock = new THREE.Color('#8b8a7a'), deep = new THREE.Color('#4f6e3a'); if (!night) for (const k of [russet, gold, rock, deep]) k.convertSRGBToLinear(); const c = new THREE.Color(), t = new THREE.Color();
       let v = 0;
       for (let j = 0; j <= NZc; j++) for (let i = 0; i <= NX; i++, v++) {
         const x = BOX.x0 + W * i / NX, z = BOX.z0 + D * j / NZc, h = Hgt(x, z);
@@ -2658,7 +2594,7 @@
       const BOE = V(BO.x - 0.5, Y + 0.85, BO.z + 3.0), SMV = V(SM.x - 0.4, Y + 0.9, SM.z + 2.4);
       // Dover from the south, looking north at its two; then the camera keeps that same northward gaze as it
       // slides west toward Springfield
-      const DVE = V(DO.x - 0.4, Y + 0.8, DO.z + 2.6), oR = 2.6, oH = Y + 0.9, OD = 3.4, TAU = Math.PI * 2, aA = 0;
+      const DVE = V(DO.x - 0.4, Y + 0.8, DO.z + 2.6), oH = Y + 0.9;
       // Springfield: no loop -- the camera eases in on Abby's from the south-east, gazing at it, drifts slowly
       // west past it while it lands, then hops on to State College
       const HD = 3.0, LD = 1.8, P1 = V(SP.x + 1.0, oH, SP.z + 2.8), vS = V(-0.55, 0, -0.08), P2 = P1.clone().add(vS.clone().multiplyScalar(LD));

@@ -268,14 +268,6 @@
     for (let i = 0; i < S * S; i++) dist[i] = Math.sqrt(dist[i]);
     return dist;
   }
-  function chamfer(dist, S) {
-    const D = Math.SQRT2;
-    for (let y = 0; y < S; y++) for (let xx = 0; xx < S; xx++) { const i = y * S + xx; let v = dist[i]; if (!v) continue;
-      if (xx > 0) v = Math.min(v, dist[i - 1] + 1); if (y > 0) { v = Math.min(v, dist[i - S] + 1); if (xx > 0) v = Math.min(v, dist[i - S - 1] + D); if (xx < S - 1) v = Math.min(v, dist[i - S + 1] + D); } dist[i] = v; }
-    for (let y = S - 1; y >= 0; y--) for (let xx = S - 1; xx >= 0; xx--) { const i = y * S + xx; let v = dist[i]; if (!v) continue;
-      if (xx < S - 1) v = Math.min(v, dist[i + 1] + 1); if (y < S - 1) { v = Math.min(v, dist[i + S] + 1); if (xx < S - 1) v = Math.min(v, dist[i + S + 1] + D); if (xx > 0) v = Math.min(v, dist[i + S - 1] + D); } dist[i] = v; }
-    return dist;
-  }
   // Sharp relief without artifacts. The logo is simplified to its k main
   // colors (k-means), stray pixels are cleaned up (a majority filter), and
   // regions smaller than minArea are ignored -- so edges only form where real

@@ -55,7 +55,7 @@
   const day = (land, d) => clamp(d < 182 ? d - land.cold : d + land.cold, 1, 366);
 
   function make(THREE, X) {
-    const { OV, inst, rng, cvs, tex, std, roads, dot } = X, g = new THREE.Group(), N = 1024, S = 1400, u = N / S, c = N / 2, box = new THREE.BoxGeometry(1, 1, 1), pyr = new THREE.ConeGeometry(1, 1, 4), cone = new THREE.ConeGeometry(1, 1, 7); pyr.rotateY(Math.PI / 4); /* (square to the house under it) */
+    const { OV, inst, rng, cvs, tex, std, roads } = X, g = new THREE.Group(), N = 1024, S = 1400, u = N / S, c = N / 2, box = new THREE.BoxGeometry(1, 1, 1), pyr = new THREE.ConeGeometry(1, 1, 4), cone = new THREE.ConeGeometry(1, 1, 7); pyr.rotateY(Math.PI / 4); /* (square to the house under it) */
     const col = cvs(N, N, () => {}), msk = document.createElement('canvas'); msk.width = msk.height = N; const cx = col.getContext('2d'), mx = msk.getContext('2d', { willReadFrequently: true }), colT = tex(col), mskT = new THREE.CanvasTexture(msk); mskT.anisotropy = 8;
     // (and the same again for the country beyond, drawn coarser, out to where the haze takes it)
     const FS = 4600, fu = N / FS, fcol = cvs(N, N, () => {}), fmsk = document.createElement('canvas'); fmsk.width = fmsk.height = N; const fx = fcol.getContext('2d'), fmx = fmsk.getContext('2d', { willReadFrequently: true }), fcolT = tex(fcol), fmskT = new THREE.CanvasTexture(fmsk); fmskT.anisotropy = 8; let sc = u; const woodC = { value: new THREE.Vector3(0.02, 0.05, 0.02) }, woodD = { value: new THREE.Vector3(0.02, 0.05, 0.02) };

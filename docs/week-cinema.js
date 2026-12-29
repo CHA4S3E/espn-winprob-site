@@ -37,7 +37,7 @@
   function cresize() { cdpr = Math.min(window.devicePixelRatio || 1, 2); CW = window.innerWidth; CH = window.innerHeight; cc.width = Math.round(CW * cdpr); cc.height = Math.round(CH * cdpr); cx.setTransform(cdpr, 0, 0, cdpr, 0, 0); }
   window.addEventListener('resize', () => { if (cine && cine.classList.contains('on')) cresize(); });
 
-  let mi = 0, tt = 0, running = false, speedMul = 1, hold = 0, evPtr = 0, camZoom = 1, vignette = 0, slowShown = 0, finishedAt = 0, endState = null;
+  let mi = 0, tt = 0, running = false, speedMul = 1, hold = 0, evPtr = 0, camZoom = 1, vignette = 0, endState = null;
   const cBursts = [], cRipples = [];
   const stats = []; let MATCHUPS = [], WEEK = '';
   let capEl;
@@ -93,7 +93,7 @@
     showCap(ev, ev.w >= 0.7 || ev.big);
     capUntil = performance.now() + 1500 + ev.w * 2200;
     if (ev.big) { cBursts.push({ t0: performance.now() + 140, sparks: mkSparks(60), kind: 'lead', color: '#ffffff', scale: k * 1.3, noTag: true }); }
-    if (ev.kind === 'final') { const hw = m.p[NP - 1] >= 50; $('wc_capK').textContent = 'Final'; }
+    if (ev.kind === 'final') {  $('wc_capK').textContent = 'Final'; }
     if (ev.kind === 'final') { stats.push({ m, big: m.events.find((e) => e.big), slow: m.stat.slow }); }
   }
   function mkSparks(n) { const a = []; for (let i = 0; i < n; i++) { const an = Math.random() * 6.28, s = 0.6 + Math.random() * 2.8; a.push({ vx: Math.cos(an) * s, vy: Math.sin(an) * s - 0.8, r: 1 + Math.random() * 2, hot: Math.random() < 0.4 }); } return a; }
@@ -144,7 +144,7 @@
   }
   function finalCard(m) {
     if ($('wc_cFinal').classList.contains('show')) return;
-    const fin = m.score[NP - 1], hw = m.homeWon, wn = hw ? m.h : m.a, ls = hw ? m.a : m.h;
+    const fin = m.score[NP - 1], hw = m.homeWon, wn = hw ? m.h : m.a;
     const flips = m.events.filter((e) => e.kind === 'lead').length;
     const big = m.events.find((e) => e.big);
     $('wc_cFinalBox').innerHTML = `<p style="letter-spacing:.2em;text-transform:uppercase;font-size:12px">Final &middot; ${mi + 1} of ${MATCHUPS.length}</p><h2 style="color:${wn.color}">${wn.name} wins</h2><div class="big"><span style="color:${m.h.color}">${fin.h.toFixed(1)}</span> <span style="color:var(--muted)">&ndash;</span> <span style="color:${m.a.color}">${fin.a.toFixed(1)}</span></div><p>${flips} lead change${flips === 1 ? '' : 's'}${m.events.some((e) => e.kind === 'upset') ? ' &middot; Upset Watch triggered' : ''}</p><p>Biggest moment: ${big ? big.label : '-'}</p>`;
