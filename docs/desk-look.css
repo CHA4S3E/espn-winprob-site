@@ -307,3 +307,18 @@
 #lk body.hero .gm-mid b { font-size: 76px; text-transform: var(--k-tt); } #lk[data-studio="casual"] body.hero .gm-mid b { font-size: 64px; }
 #lk #np { display: none; }
 #lk[data-studio="casual"] body.hero .gm-mid span { font-size: 23px; letter-spacing: .03em; }
+#lk .lede-nx { height: 100%; box-sizing: border-box; }
+/* a look back: a strip along the bottom, and the old stadium has the rest of the picture */
+#lk .fb-strip { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 34px; margin: 0 48px; padding: 10px 26px 10px 28px; border-radius: var(--k-r2); background: linear-gradient(90deg, color-mix(in srgb, var(--c) 58%, #06090f), rgba(6,9,15,.88)); color: #fff; }
+#lk .fb-strip > div { grid-column: 1; grid-row: 1 / 3; display: flex; align-items: center; gap: 18px; white-space: nowrap; } #lk .fb-strip .ic { width: 84px; height: 78px; font-size: 70px; flex: none; margin: -4px 0; } #lk .fb-strip b { font: 800 italic 40px/1 var(--font-head); text-transform: var(--k-tt); } #lk .fb-strip strong { font: 800 44px/1 var(--k-num); } #lk .fb-strip i { font: 600 28px/1 var(--font-body); font-style: normal; color: rgba(255,255,255,.8); }
+#lk .fb-strip small, #lk .fb-strip em { grid-column: 2; text-align: right; font: 700 25px/1.15 var(--font-body); font-style: normal; color: #fff; } #lk .fb-strip em { font-weight: 600; font-size: 24px; color: rgba(255,255,255,.85); }
+#lk[data-studio="casual"] .fb-strip b { font-style: normal; font-size: 32px; } #lk[data-studio="casual"] .fb-strip strong { font-size: 37px; } #lk[data-studio="casual"] .fb-strip small, #lk[data-studio="casual"] .fb-strip em { font-size: 21px; }
+#lk body.hero.back #stage::before { background: linear-gradient(0deg, rgba(var(--k-bg),.9) 0, rgba(var(--k-bg),.5) 22%, rgba(var(--k-bg),0) 40%), linear-gradient(180deg, rgba(var(--k-bg),.4), rgba(var(--k-bg),0) 18%); }
+/* each side's chance, clear of the logos: said in the bar, at its own end */
+#lk body.hero .lede-bar:not(.hse-bar) { position: relative; height: 54px; margin: 46px 72px 0; border-radius: var(--k-r); box-shadow: 0 12px 30px rgba(0,0,0,.45); } #lk body.hero .lede-bar:not(.hse-bar) i { min-width: 0; position: static; } #lk body.hero .lede-bar:not(.hse-bar) i + i { border-left: 4px solid #fff; }
+#lk body.hero .lede-bar:not(.hse-bar) b { position: absolute; left: 20px; top: 0; padding: 0; font: 800 42px/54px var(--k-num); text-shadow: 0 2px 8px rgba(0,0,0,.8); white-space: nowrap; } #lk body.hero .lede-bar:not(.hse-bar) i + i b { left: auto; right: 20px; } #lk body.hero .lede-bar:not(.hse-bar) b::after { content: ' to win'; font: 700 26px/1 var(--font-body); }
+#lk[data-studio="casual"] body.hero .lede-t b { font-size: 40px; }
+/* a game still to be played: both teams it could be, one above the other */
+#lk .lede-nx.two { flex-direction: column; justify-content: center; gap: 6px; padding: 18px 34px !important; } #lk .lede-nx.two .nx-t { display: grid; grid-template-columns: 190px minmax(0, 1fr); align-items: center; justify-items: start; gap: 24px; width: 100%; } #lk .lede-nx.two .nx-t .ic, #lk body.hero .lede-nx.two .nx-t .ic { width: 190px; height: 160px; font-size: 150px; margin: 0; } #lk .lede-nx.two .nx-t b { font-size: 50px !important; text-align: left; } #lk[data-studio="casual"] .lede-nx.two .nx-t b { font-size: 40px !important; }
+#lk[data-studio="casual"] .mvp-row .mv-t b { font-size: 21px; white-space: normal; line-height: 1; } #lk .mvp-row .mv-t b { overflow: visible; text-overflow: clip; }
+#lk:not([data-studio="casual"]) .cl-s { font-size: 19px; letter-spacing: .03em; } #lk:not([data-studio="casual"]) .cl-t b { font-size: 29px; }

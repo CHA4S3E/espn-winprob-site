@@ -2693,7 +2693,7 @@
       if (fieldSet(L)) return null;
       const rows = L.standings.filter((r) => L.odds.get(r.id) && L.odds.get(r.id).status);
       if (!rows.length) return null;
-      const LABEL = { clinched: ['Clinched', 'ok'], clinch_with_win: ['Clinches with a win', 'go'], win_or_out: ['Must win', 'warn'], alive: ['Alive', 'mid'], eliminated: ['Eliminated', 'out'] };
+      const LABEL = { clinched: ['Clinched', 'ok'], clinch_with_win: ['Win and in', 'go'], win_or_out: ['Must win', 'warn'], alive: ['Alive', 'mid'], eliminated: ['Eliminated', 'out'] };
       const html = `<div class="cl-grid">${rows.map((r) => {
         const o = L.odds.get(r.id), t = T(L, r.id), [lab, cls] = LABEL[o.status] || ['', 'mid'];
         const ar = (L.actualRec && L.actualRec.get(r.id)) || r; // real record from finished games, not "if it ended now"
@@ -3183,10 +3183,12 @@
       const hw = g.sa > g.sb, w = hw ? g.a : g.b, l = hw ? g.b : g.a, ws = Math.max(g.sa, g.sb), ls = Math.min(g.sa, g.sb), d = ws - ls, dT = d.toFixed(d < 1 ? 2 : 1), over = main.two ? ' over two weeks' : '';
       const nmH = (k) => { const t = anyTeam(L, k, g.year); return `<span style="color:${esc(t.color)}">${esc(t.name)}</span>`; }, nmT = (k) => anyTeam(L, k, g.year).name;
       const say = (A, B, b1, b2) => (main.kind === 'title' ? `${A} beat ${B} for the title, ${b1}${fmt(ws)}–${fmt(ls)}${b2}` : main.kind === 'high' ? `${A} dropped ${b1}${fmt(ws)}${b2} on ${B}${over}` : main.kind === 'blow' ? `${A} crushed ${B} by ${b1}${dT}${b2}${over}` : main.kind === 'shoot' ? `${A} outlasted ${B}, ${b1}${fmt(ws)}–${fmt(ls)}${b2}` : `${A} ${d < 5 ? 'edged' : 'beat'} ${B} by ${b1}${dT}${b2}${over}`);
-      const past = { year: g.year, week: g.week, home: g.a, away: g.b, hs: g.sa, as: g.sb }, renamed = [w, l].map((k) => (L.teams[k] && nmT(k) !== T(L, k).name ? T(L, k) : null)).find(Boolean), home0 = anyTeam(L, g.a, g.year), wx = window.DeskWeather && DeskWeather.week ? DeskWeather.week(home0.design || home0.name, g.year, g.week) : null;
+      const past = { year: g.year, week: g.week, home: g.a, away: g.b, hs: g.sa, as: g.sb }, renamed = [w, l].map((k) => (L.teams[k] && nmT(k) !== T(L, k).name ? T(L, k) : null)).find(Boolean), home0 = anyTeam(L, g.a, g.year), wx = window.DeskWeather && DeskWeather.week ? DeskWeather.week(home0.design || home0.name, g.year, g.week) : null; past.when = wx ? wx.when : undefined;
       const side = pool.filter((x) => x !== main && x.g.week === g.week).slice(0, 2).map((x) => { const q = x.g, a = q.sa > q.sb; return `<div class="fb-s"><small>${q.year} · Week ${q.week}</small><div>${esc(anyTeam(L, a ? q.a : q.b, q.year).name)} beat ${esc(anyTeam(L, a ? q.b : q.a, q.year).name)}, ${fmt(Math.max(q.sa, q.sb))}–${fmt(Math.min(q.sa, q.sb))}</div></div>`; }).join('');
       const eye = /WEEK/.test(main.eye) && !/THIS WEEK/.test(main.eye) ? main.eye : `${main.eye} · WEEK ${g.week}`;
-      const html = `<div class="fb-main" style="--c:${esc(anyTeam(L, w, g.year).color)}"><small>${esc(eye)}</small><div class="fb-who">${[w, l].map((k, i) => `${i ? '<i>vs</i>' : ''}${icon(anyTeam(L, k, g.year))}`).join('')}<span class="yr">${g.year}</span></div><div class="fb-t">${say(nmH(w), nmH(l), '<b>', '</b>')}</div>${renamed ? `<div class="fb-now">${icon(renamed)}<span>Known today as <b>${esc(renamed.name)}</b></span></div>` : ''}${wx ? `<div class="fb-wx">${esc(wx.town)}, that ${wx.when === undefined ? 'Sunday' : wx.when || 'week'}: <b>${esc(wx.words)}</b>${wx.ground > 0.3 && wx.kind !== 'snow' ? ', snow on the ground' : ''}</div>` : ''}</div>
+      const [W, X] = [w, l].map((k) => anyTeam(L, k, g.year)), was = renamed && [w, l].find((k) => L.teams[k] && nmT(k) !== T(L, k).name), note = renamed ? `${esc(nmT(was))} are ${esc(renamed.name)} today` : wx ? `${esc(wx.town)}, that ${wx.when === undefined ? 'Sunday' : wx.when || 'week'}: ${esc(wx.words)}${wx.ground > 0.3 && wx.kind !== 'snow' ? ', snow on the ground' : ''}` : '';
+      // (over the picture: a strip along the bottom, who and by how much, and the stadium has the rest)
+      const html = lookBack({ past }) && setOn() ? `<div class="fb-strip" style="--c:${esc(W.color)}"><small>${esc(eye)}</small><div>${icon(W)}<b>${esc(W.name)}</b><strong>${fmt(ws)}</strong><i>${d < 0.005 ? 'tied' : 'beat'}</i><strong>${fmt(ls)}</strong><b>${esc(X.name)}</b>${icon(X)}</div>${note ? `<em>${note}</em>` : ''}</div>` : `<div class="fb-main" style="--c:${esc(anyTeam(L, w, g.year).color)}"><small>${esc(eye)}</small><div class="fb-who">${[w, l].map((k, i) => `${i ? '<i>vs</i>' : ''}${icon(anyTeam(L, k, g.year))}`).join('')}<span class="yr">${g.year}</span></div><div class="fb-t">${say(nmH(w), nmH(l), '<b>', '</b>')}</div>${renamed ? `<div class="fb-now">${icon(renamed)}<span>Known today as <b>${esc(renamed.name)}</b></span></div>` : ''}${wx ? `<div class="fb-wx">${esc(wx.town)}, that ${wx.when === undefined ? 'Sunday' : wx.when || 'week'}: <b>${esc(wx.words)}</b>${wx.ground > 0.3 && wx.kind !== 'snow' ? ', snow on the ground' : ''}</div>` : ''}</div>
         <div class="fb-side">${side}</div>`;
       const n = L.year - g.year, when = main.kind === 'met' ? (/^LAST/.test(main.eye) ? `The last time these two met, in ${g.year}` : `These two, back in ${g.year}`) : main.kind === 'title' ? `The ${g.year} championship` : /THIS WEEK/.test(main.eye) ? `${n === 1 ? 'One year' : n + ' years'} ago this week` : `Week ${g.week}, ${g.year}`, t0 = say(nmT(w), nmT(l), '', '');
       const line = voice(L) === 'pro' ? `${when}: ${t0}.` : `Flashback! ${when}: ${t0}.`;
@@ -4025,7 +4027,7 @@
     const P = seg.past, id = `past:${P.year}:${P.home}:${P.away}`, moved = !setAir || setAir.m !== id; if (moved) setAir = { L: L.id, m: id, t: null, was: setAir && setAir.was !== undefined ? setAir.was : setAir };
     const h = pastTeam(L, P.home, P.year), a = pastTeam(L, P.away, P.year), wx = window.DeskWeather && DeskWeather.week ? DeskWeather.week(h.design || h.name, P.year, P.week) : null; // (the weather there was: at 1 that Sunday, or in the snowiest hour of that week's games)
     sceneSeg = seg; DeskSet.graphics(null); DeskSet.emblems(false); DeskSet.tense(false);
-    sceneReady = DeskSet.game({ title: '', past: P.year, home: h, away: a, final: true, wp: P.hs >= P.as ? 100 : 0, crowd: null, hs: P.hs, as: P.as, sky: 'day', am: false, day: wx ? wx.day : null, warm: L.studio !== 'pro', arrive: 'gate', wx });
+    sceneReady = DeskSet.game({ title: '', past: P.year, home: h, away: a, final: true, wp: P.hs >= P.as ? 100 : 0, crowd: null, hs: P.hs, as: P.as, sky: tapeWhen(P).night ? 'night' : 'day', am: false, day: wx ? wx.day : null, warm: L.studio !== 'pro', arrive: 'gate', wx, prep: () => DeskSet.celeAhead(P.hs >= P.as ? h : a, P.hs >= P.as) });
     if (animate && moved) { const r = endRest(); Promise.resolve(sceneReady).then(() => { if (r && r.after) r.after(); const still = () => setOn() && (currentSeg === seg || scenePlaced === seg) && setAir && setAir.m === id, won = P.hs >= P.as;
       /* (in through the gate, the winners' own celebration, and up into the stands; tape cuts from one to the next, no flying about) */ setTimeout(() => { if (!still()) return; DeskSet.shot(won ? 'tdL' : 'tdR', { cut: true }); DeskSet.celebrate(won ? h : a, won); }, 4600); setTimeout(() => { if (still()) DeskSet.shot('upper', { cut: true }); }, 14900); }); }
   }
@@ -4036,7 +4038,8 @@
   function readySoon() {
     if (!setOn() || !cur || !DeskSet.prep) return; const of = (L) => gamesOf(L).filter((m) => m.home != null && m.away != null && L.teams[m.home] && L.teams[m.away]).sort((a, b) => gameWeight(L, b) - gameWeight(L, a)).map((m) => ({ host: setTeam(L, homeOf(m)), home: setTeam(L, m.home), away: setTeam(L, m.away), L, m }));
     const a = of(cur), b = leagues.filter((L) => L !== cur && L.year && L.teams).flatMap(of), out = []; while (a.length || b.length) out.push(...a.splice(0, 2), ...b.splice(0, 1)); const seen = new Set();
-    DeskSet.prep([...out, ...out.slice(0, 6).map(({ L, m }) => ({ host: setTeam(L, m.away) }))].filter((w) => !seen.has(w.host.id) && seen.add(w.host.id)));
+    let tape = null; if (!bowlOn() && quietNow(cur)) try { tape = SEGMENTS.flashback(cur); } catch (e) { /* (none to show) */ } if (tape && tape.past) out.splice(1, 0, { host: pastTeam(cur, tape.past.home, tape.past.year), past: true, L: cur, m: null }); // (the next look back's stadium too)
+    DeskSet.prep([...out, ...out.filter((w) => w.m).slice(0, 6).map(({ L, m }) => ({ host: setTeam(L, m.away) }))].filter((w) => !seen.has(w.host.id) && seen.add(w.host.id)));
   }
   function setScene(seg, animate) {
     if (!setOn() || !cur || filming) return; const L = cur, all = gamesOf(L), live = all.filter((m) => inPlay(L, m));
@@ -4065,9 +4068,16 @@
   // story's big cards, and right out of focus behind anything with numbers to read.
   // (a look back is a full picture too: that season's stadium is the point of it)
   const lookBack = (seg) => !!seg.past && !D.nfl.games.some((g) => g.state === 'in'), big = (seg) => HERO.has(seg.key) || lookBack(seg);
-  // ...off an old tape, with that game's date on it the way a camcorder put it there (kickoff was 1 PM that Sunday)
+  // When a look back is set: 1 PM that Sunday, unless its weather is another day's (P.when: see DeskWeather.week). Monday's and
+  // Thursday's games are at night; on a holiday or a Saturday they were on all day, so it's only the date
+  function tapeWhen(P) {
+    const sun = window.DeskWeather && DeskWeather.sunday ? DeskWeather.sunday(P.year, P.week) : null; if (!sun) return { date: null, time: '', night: false }; if (P.when === undefined) return { date: sun, time: 'PM 1:00', night: false };
+    const off = { Wednesday: -4, Thursday: -3, Friday: -2, Saturday: -1, Sunday: 0, Monday: 1, Tuesday: 2 }[P.when]; if (off == null) return { date: sun, time: '', night: false };
+    const date = new Date(+sun + off * 86400000), xmas = date.getUTCMonth() === 11 && date.getUTCDate() === 25, turkey = P.when === 'Thursday' && date.getUTCMonth() === 10 && date.getUTCDate() >= 22 && date.getUTCDate() <= 28, night = (P.when === 'Monday' || P.when === 'Thursday') && !xmas && !turkey; return { date, time: night ? 'PM 8:15' : '', night };
+  }
+  // ...off an old tape, with that game's date on it the way a camcorder put it there, up under the name plate: the card comes up from the bottom
   const camcorder = (() => { let of = null; return (P) => { const id = P ? `${P.year}|${P.week}|${P.home}` : null; if (id === of || !window.DeskSet || !DeskSet.tape) return; of = id; if (!P) return DeskSet.tape(null);
-    const d = window.DeskWeather && DeskWeather.sunday ? DeskWeather.sunday(P.year, P.week) : null; DeskSet.tape(d ? [['PM 1:00', 30, 208], [`${['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'][d.getUTCMonth()]}. ${String(d.getUTCDate()).padStart(2, ' ')} ${d.getUTCFullYear()}`, 30, 234]] : [[String(P.year), 30, 234]]); }; })();
+    const k = tapeWhen(P), d = k.date; DeskSet.tape(d ? [...(k.time ? [[k.time, 30, 60]] : []), [`${['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'][d.getUTCMonth()]}. ${String(d.getUTCDate()).padStart(2, ' ')} ${d.getUTCFullYear()}`, 30, k.time ? 86 : 60]] : [[String(P.year), 30, 60]]); }; })();
   const quietFor = (seg) => (seg.key === 'house' || seg.key === 'twset' || seg.key === 'champion' || seg.key === 'weather' || seg.key === 'snowfall' || lookBack(seg) ? 0 : HERO.has(seg.key) ? (/^(lead|second|third)$/.test(seg.key) ? 0.2 : 0.42) : 1);
   // The room it takes: a story or the house has the whole picture; everything else is a pane of glass on the left with the
   // rundown beside it, every time, so a panel only ever comes or goes with the kind of screen it belongs to.
