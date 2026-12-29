@@ -306,3 +306,4 @@
 #lk .gm-bar b { position: absolute; left: 22px; top: 0; font: 800 46px/60px var(--k-num); color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.7); white-space: nowrap; } #lk .gm-bar b.r { left: auto; right: 22px; } #lk .gm-bar small { font: 700 28px/1 var(--font-body); }
 #lk body.hero .gm-mid b { font-size: 76px; text-transform: var(--k-tt); } #lk[data-studio="casual"] body.hero .gm-mid b { font-size: 64px; }
 #lk #np { display: none; }
+#lk[data-studio="casual"] body.hero .gm-mid span { font-size: 23px; letter-spacing: .03em; }
