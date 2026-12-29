@@ -49,5 +49,67 @@
         const go = 50 + (cur.m.wp - 50) * ease((t - 1.3) / 1.6); now += (go - now) * (t < 3.2 ? 1 : 0.06); cells(Math.max(1, Math.min(99, now))); },
       free() { g.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); X.mats.forEach((m) => m.dispose()); own.forEach((x) => x.dispose()); } };
   }
-  window.DeskAR = { build };
+  // ---- the rest of what stands on the field. What they share: the lamps, the shell, a face to draw on, and coming up out of the grass
+  function kit(THREE, o) {
+    const X = window.DeskProps.tools(THREE, 'ar2', { col: o.home.lit, night: o.night }), own = [], keep = (x) => own[own.push(x) - 1], g = new THREE.Group(), lum = o.night ? 0.95 : 1;
+    const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = keep(new THREE.CanvasTexture(c)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return { c, x: c.getContext('2d'), t, w, h }; };
+    const lamps = (t, nx, ny) => { const m = keep(new THREE.MeshBasicMaterial({ map: t, toneMapped: false, color: new THREE.Color().setScalar(lum) })); m.onBeforeCompile = (q) => { q.fragmentShader = LED + q.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>\n diffuseColor.rgb *= led(vMapUv, vec2(${nx}., ${ny}.));`); }; m.customProgramCacheKey = () => `ar${nx}x${ny}`; return m; };
+    const say = (x, s, X2, Y, p, w, c = '#fff', al = 'center') => { let q = p; for (x.font = HEAD(q); q > 14 && x.measureText(s).width > w; q -= 2) x.font = HEAD(q - 2); x.textAlign = al; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.strokeStyle = 'rgba(3,5,10,.7)'; x.lineWidth = q * 0.07; x.strokeText(s, X2, Y + q * 0.05); x.fillStyle = c; x.fillText(s, X2, Y + q * 0.05); return q; };
+    const shell = keep(new THREE.MeshStandardMaterial({ color: 0x0b0e15, metalness: 0.5, roughness: 0.34 })), glow = (c, k = 1) => keep(new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar((o.night ? 1.3 : 1) * k), toneMapped: false }));
+    // a picture with nothing round it, standing up: an emblem, a player
+    const stand = (im, w, h) => { const c = canvas(Math.min(1024, im.width || 512), Math.min(1024, im.height || 512)), k = Math.min(c.w / im.width, c.h / im.height); c.x.drawImage(im, (c.w - im.width * k) / 2, (c.h - im.height * k) / 2, im.width * k, im.height * k); const m = keep(new THREE.MeshBasicMaterial({ map: c.t, transparent: true, alphaTest: 0.35, side: THREE.DoubleSide, toneMapped: false, color: new THREE.Color().setScalar(o.night ? 0.92 : 1) })), a = im.width / im.height, W = Math.min(w, h * a), p = new THREE.Mesh(new THREE.PlaneGeometry(W, W / a), m); p.userData.h = W / a; return p; };
+    // soft shade on the grass
+    const sh = canvas(128, 128), rg = sh.x.createRadialGradient(64, 64, 4, 64, 64, 64); rg.addColorStop(0, 'rgba(0,0,0,.66)'); rg.addColorStop(0.55, 'rgba(0,0,0,.28)'); rg.addColorStop(1, 'rgba(0,0,0,0)'); sh.x.fillStyle = rg; sh.x.fillRect(0, 0, 128, 128);
+    const shade = keep(new THREE.MeshBasicMaterial({ map: sh.t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 })), under = (x, z, w, d) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, d), shade); p.rotation.x = -Math.PI / 2; p.position.set(x, 0.09, z); p.renderOrder = 1; g.add(p); };
+    const mix = (c, to, k) => '#' + new THREE.Color(c).lerp(new THREE.Color(to), k).getHexString();
+    return { X, g, keep, canvas, lamps, say, shell, glow, stand, shade, under, mix, free() { g.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); X.mats.forEach((m) => m.dispose()); own.forEach((x) => x.dispose()); } };
+  }
+  const ease = (u) => { u = Math.max(0, Math.min(1, u)); return 1 - Math.pow(1 - u, 3); }, lin = (a, b, t) => a + (b - a) * t;
+
+  // The table, as columns: a column a team, as tall as its wins, its badge standing on top. rows: [{ color, im, rec, v (0 to 1) }], first place first
+  function race(THREE, o) {
+    const K = kit(THREE, o), { X, g, canvas, lamps, say, shell, glow, stand, under, mix } = K, { box } = X, n = o.rows.length, half = n / 2, gap = o.title ? 6.4 : 0, step = o.title ? 4.75 : Math.min(6.4, 66 / n), W = Math.min(4.7, step - 0.75), z = o.title ? -3 : -1, cols = [];
+    o.rows.forEach((q, i) => {
+      const h = 5.7 + 11.6 * q.v, k = i - (n - 1) / 2, x = k * step + Math.sign(k || 1) * gap, p = new THREE.Group(), PX = 256, PY = Math.round(PX * h / W), f = canvas(PX, PY), hi = mix(q.color, '#05070c', 0.12), lo = mix(q.color, '#05070c', 0.72), edge = glow(mix(q.color, '#ffffff', 0.32));
+      const b = new THREE.Mesh(box(W, h, W, 0.18), shell); b.position.y = h / 2; b.castShadow = true; p.add(b);
+      const gr = f.x.createLinearGradient(0, 0, 0, PY); gr.addColorStop(0, hi); gr.addColorStop(1, lo); f.x.fillStyle = gr; f.x.fillRect(0, 0, PX, PY); f.x.fillStyle = 'rgba(255,255,255,.12)'; f.x.fillRect(0, 0, PX, 10);
+      say(f.x, q.rec, PX / 2, 78, 118, PX - 26); say(f.x, String(i + 1), PX / 2, PY - 74, 128, PX - 40, 'rgba(255,255,255,.9)'); f.t.needsUpdate = true;
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.5, h - 0.5), lamps(f.t, 64, Math.round(64 * h / W))); face.position.set(0, h / 2, W / 2 + 0.03); p.add(face);
+      const c2 = canvas(8, 128), g2 = c2.x.createLinearGradient(0, 0, 0, 128); g2.addColorStop(0, mix(q.color, '#05070c', 0.42)); g2.addColorStop(1, mix(q.color, '#05070c', 0.85)); c2.x.fillStyle = g2; c2.x.fillRect(0, 0, 8, 128); const sm = K.keep(new THREE.MeshBasicMaterial({ map: c2.t, toneMapped: false })); for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.5, h - 0.5), sm); e.rotation.y = s * Math.PI / 2; e.position.set(s * (W / 2 + 0.03), h / 2, 0); p.add(e); const l = new THREE.Mesh(box(0.13, h - 0.3, 0.13, 0.03), edge); l.position.set(s * (W / 2 - 0.02), h / 2, W / 2 - 0.02); p.add(l); }
+      const cap = new THREE.Mesh(box(W + 0.3, 0.26, W + 0.3, 0.08), edge); cap.position.y = h + 0.1; p.add(cap);
+      if (q.im) { const e = stand(q.im, Math.min(6, step + 0.2), 5.6); e.position.set(0, h + 0.28 + e.userData.h / 2, 0.4); e.rotation.y = -x * 0.006; p.add(e); }
+      p.position.set(x, 0, z); g.add(p); under(x, z, W * 2, W * 1.9); cols.push({ p, h: h + 7, i });
+    });
+    return { g, set() {}, tick(t, gone) { const back = 1 - gone * gone; for (const { p, h, i } of cols) { const e = ease((t - 0.2 - (n - 1 - i) * 0.13) / 1.5) * back; p.position.y = -(1 - e) * h; p.visible = e > 0.002; } K.shade.opacity = ease((t - 0.2) / 1.6) * back; }, free: K.free };
+  }
+
+  // The win chance, the whole field: each team's color washed over the grass up to where the chance runs out, a wall of light
+  // there, and the number lying on each side. The yard lines show through: the 50 is even.
+  function field(THREE, o) {
+    const K = kit(THREE, o), { g, canvas, say, mix, X } = K, C = [o.home, o.away].map((t) => new THREE.Color('#' + t.lit.getHexString())), now = { v: 50 }; let m0 = null;
+    const wash = K.keep(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, uniforms: { a: { value: C[0] }, b: { value: C[1] }, k: { value: 0 }, on: { value: 0 }, lum: { value: o.night ? 0.8 : 0.95 } },
+      vertexShader: 'varying vec2 p; void main() { p = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: 'varying vec2 p; uniform vec3 a, b; uniform float k, on, lum; void main() { float s = step(k, p.x), d = abs(p.x - k), w = fwidth(p.x) + .02; vec3 c = mix(a, b, s); float dir = mix(1., -1., s), u = fract((p.x * dir - abs(p.y) * .55) / 12.), ch = smoothstep(.0, .06, u) * (1. - smoothstep(.44, .5, u)); float al = .34 + .13 * ch + .3 * exp(-d * .16); float reach = smoothstep(50.6 * on, 50.6 * on - 5., abs(p.x)); al *= reach * smoothstep(26.6, 26.2, abs(p.y)); vec3 col = c * (lum + .5 * exp(-d * .5)); float ln = 1. - smoothstep(.34, .34 + w, d); gl_FragColor = vec4(mix(col, vec3(1.25), ln), max(al, ln * reach)); #include <colorspace_fragment>\n }' }));
+    wash.fragmentShader = wash.fragmentShader.replace('; #include', ';\n#include'); const pl = new THREE.Mesh(new THREE.PlaneGeometry(101.4, 53.3), wash); pl.rotation.x = -Math.PI / 2; pl.position.y = 0.11; pl.renderOrder = 2; g.add(pl);
+    // the wall at the line: brightest at the grass, gone by head height of a giant
+    const wall = K.keep(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { a: { value: C[0] }, b: { value: C[1] }, on: { value: 0 }, lum: { value: o.night ? 0.75 : 0.95 } }, vertexShader: 'varying vec2 u; void main() { u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 u; uniform vec3 a, b; uniform float on, lum; void main() { float f = pow(1. - u.y, 2.2) * smoothstep(0., .03, u.x) * smoothstep(1., .97, u.x); gl_FragColor = vec4(mix(mix(a, b, .5), vec3(1.), .55) * f * lum * on, 1.); }' })), wm = new THREE.Mesh(new THREE.PlaneGeometry(53, 6.5), wall); wm.rotation.y = Math.PI / 2; wm.position.y = 3.35; wm.renderOrder = 3; g.add(wm);
+    // what lies on each side: the team's badge and its number, square to the camera's side of the field
+    const sides = [o.home, o.away].map((t, i) => { const c = canvas(1024, 1024), mt = K.keep(new THREE.MeshBasicMaterial({ map: c.t, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8, color: new THREE.Color().setScalar(o.night ? 0.95 : 1.02) })), p = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), mt); p.rotation.x = -Math.PI / 2; p.position.y = 0.14; p.renderOrder = 4; g.add(p); return { c, p, mt, t, i }; }); let drawn = '';
+    function draw(v) { const k = Math.round(v); if (String(k) === drawn) return; drawn = String(k); for (const { c, t, i } of sides) { const { x, w, h } = c; x.clearRect(0, 0, w, h); if (t.im) { const q = 520 / Math.max(t.im.width, t.im.height); x.save(); x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = 26; x.drawImage(t.im, w / 2 - t.im.width * q / 2, 290 - t.im.height * q / 2, t.im.width * q, t.im.height * q); x.restore(); } x.save(); x.shadowColor = 'rgba(0,0,0,.5)'; x.shadowBlur = 22; say(x, `${i ? 100 - k : k}%`, w / 2, 770, 430, w - 40); x.restore(); c.t.needsUpdate = true; } }
+    return { g, set(m) { m0 = m; }, tick(t, gone) { if (!m0) return; const back = 1 - gone * gone, go = 50 + (Math.max(2, Math.min(98, m0.wp)) - 50) * ease((t - 1.4) / 2.2); now.v = t < 4 ? go : now.v + (go - now.v) * 0.05; const X0 = now.v - 50; wash.uniforms.k.value = X0; wash.uniforms.on.value = ease((t - 0.1) / 1.5) * back; wall.uniforms.on.value = ease((t - 0.7) / 1) * back; wm.position.x = X0; draw(Math.abs(now.v - m0.wp) < 0.6 || m0.wp < 2 || m0.wp > 98 ? m0.wp : now.v);
+        for (const s of sides) { const a = s.i ? X0 : -50, b = s.i ? 50 : X0, w = b - a, k = Math.min(1, w / 33); s.p.position.x = s.i ? Math.max((a + b) / 2, 24) : Math.min((a + b) / 2, -24); /* (clear of what's at midfield) */ s.p.scale.setScalar(Math.max(0.001, k)); s.p.visible = w > 13; s.mt.opacity = ease((t - 0.8) / 1) * back; } }, free: K.free };
+  }
+
+  // The best three players, on stands: rows: [{ im, name, sub, pts, color, em }], the best first (he stands in the middle, tallest)
+  function stars(THREE, o) {
+    const K = kit(THREE, o), { X, g, canvas, lamps, say, shell, glow, stand, under, mix } = K, { box } = X, L = o.rows.slice(0, 3), at = o.title ? [[-17.5, 1, 6.6], [14.6, -3, 5], [27.6, 5, 3.8]] : [[0, 1, 6.8], [-18, -2, 5], [18, -2, 4]], W = [15, 11.4, 11.4], up = [];
+    L.forEach((q, i) => { const [x, z, h] = at[i], w = W[i], p = new THREE.Group(), f = canvas(1024, Math.round(1024 * h / w)), hi = mix(q.color, '#05070c', 0.14), lo = mix(q.color, '#05070c', 0.66), edge = glow(mix(q.color, '#ffffff', 0.32)), b = new THREE.Mesh(box(w, h, 6.5, 0.25), shell); b.position.y = h / 2; b.castShadow = true; p.add(b);
+      const gr = f.x.createLinearGradient(0, 0, f.w, f.h); gr.addColorStop(0, hi); gr.addColorStop(1, lo); f.x.fillStyle = gr; f.x.fillRect(0, 0, f.w, f.h); f.x.fillStyle = 'rgba(255,255,255,.14)'; f.x.fillRect(0, 0, f.w, 12); const nm = String(q.name).toUpperCase(); say(f.x, nm, f.w / 2, f.h * 0.3, f.h * 0.42, f.w - 70); say(f.x, `${Number(q.pts).toFixed(1)} POINTS`, f.w / 2, f.h * 0.72, f.h * 0.36, f.w - 70, '#ffe08a'); f.t.needsUpdate = true;
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.6, h - 0.6), lamps(f.t, 256, Math.round(256 * h / w))); face.position.set(0, h / 2, 3.28); p.add(face); for (const s of [-1, 1]) { const l = new THREE.Mesh(box(0.16, h - 0.3, 0.16, 0.04), edge); l.position.set(s * (w / 2 - 0.02), h / 2, 3.23); p.add(l); } const cap = new THREE.Mesh(box(w + 0.35, 0.3, 6.85, 0.1), edge); cap.position.y = h + 0.1; p.add(cap); let top = h;
+      if (q.em) { const e = stand(q.em, w * 0.5, w * 0.5); e.position.set(-w * 0.31, h + 0.3 + e.userData.h / 2, -1.6); p.add(e); } if (q.im) { const e = stand(q.im, w * 1.18, w * 0.86); e.position.set(q.em ? w * 0.08 : 0, h + 0.24 + e.userData.h / 2, 0.8); p.add(e); top += e.userData.h; }
+      p.position.set(x, 0, z); p.rotation.y = -x * 0.012; g.add(p); under(x, z, w * 1.5, 13); up.push({ p, h: top + 3, i }); });
+    return { g, set() {}, tick(t, gone) { const back = 1 - gone * gone; for (const { p, h, i } of up) { const e = ease((t - 0.2 - (L.length - 1 - i) * 0.55) / 1.4) * back; p.position.y = -(1 - e) * h; p.visible = e > 0.002; } K.shade.opacity = ease((t - 0.3) / 1.4) * back; }, free: K.free };
+  }
+  const KINDS = { race, field, stars };
+  window.DeskAR = { build: (THREE, o) => (KINDS[o.kind] || build)(THREE, o) };
 })();

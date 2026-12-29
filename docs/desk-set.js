@@ -527,6 +527,9 @@
     adIn: { p: [-46, 40, 66], q: [-17, 25, 52], l: [0, 12, 0], fov: 46, sec: 5 }, adTurn: { p: [-42, 14, 38], q: [8, 18, 53], l: [0, 14, 0], fov: 46, sec: 6, dof: 0.7 }, adNear: { p: [14, 16, 41], q: [-8, 17, 39], l: [0, 14, 0], fov: 48, sec: 6.5, dof: 0.85 }, adEnd: { p: [3, 16, 48], q: [0, 17, 53], l: [0, 13, 0], fov: 46, sec: 7, dof: 0.75 },
     // (round the graphics on the field)
     arL: { p: [-36, 14, 47], q: [-12, 16, 53], l: [0, 8.6, 0], fov: 44, sec: 13, dof: 0.42 }, arR: { p: [36, 14, 47], q: [12, 16, 53], l: [0, 8.6, 0], fov: 44, sec: 13, dof: 0.42 },
+    // (wider, for the table; and the length of the field from the stands, for the win chance)
+    arWL: { p: [-40, 18, 58], q: [-13, 21, 64], l: [0, 11.5, 0], fov: 44, sec: 13, dof: 0.3 }, arWR: { p: [40, 18, 58], q: [13, 21, 64], l: [0, 11.5, 0], fov: 44, sec: 13, dof: 0.3 },
+    arFL: { p: [-34, 40, 64], q: [-8, 46, 66], l: [0, 1, 0], fov: 50, sec: 13 }, arFR: { p: [34, 40, 64], q: [8, 46, 66], l: [0, 1, 0], fov: 50, sec: 13 },
     /* (the sky over the place, for the fireworks: from outside with the whole building under them, and up from the grass) */ works: { p: [-52, 34, 300], q: [44, 52, 288], l: [0, 92, 0], fov: 50, out: 1, sec: 12 }, worksIn: { p: [-15, 9, 27], q: [9, 13, 24], l: [0, 66, -70], fov: 66, sec: 9 },
     trophy: { p: [-20, 13, 19], q: [4, 11, 25], l: [0, 15, 0], fov: 50, sec: 9, dof: 0.8 },
     prize: { p: [-26, 13, 27], q: [-17, 12, 33], l: [-10, 7.6, -6], fov: 55, sec: 12, dof: 0.6 }, /* (the trophy, off to the right with room beside it) */
@@ -712,9 +715,10 @@
   let ar = null, arT0 = 0, arOut = 0, arTk = 0;
   function dropArQuiet() { if (ar) ar.free(); ar = null; arOut = 0; if (eyes) eyes.rt.forEach((t) => t.dispose()); eyes = null; feedV = 0; }
   function dropAr() { if (ar) { scene.remove(ar.g); ar.free(); } ar = null; arOut = 0; }
-  async function graphics(notes) {
-    const tk = ++arTk; if (!notes) { if (ar && !arOut) arOut = now; return false; } if (!running || still || !match || !match.away || !window.DeskProps) return false; if (ar && !arOut && ar.of === match.home.id + match.away.id) { ar.notes = notes; return true; } // (already standing: only what they say changes)
-    try { if (!window.DeskAR) await script('desk-ar.js?v=4'); if (tk !== arTk) return null; if (!running || !match || !match.away) return false; dropAr(); const m = match, side = (t, c) => ({ name: t.name, design: t.design, color: t.color, im: t.im, lit: c.clone() }); ar = DeskAR.build(THREE, { home: side(m.home, U.uA.value), away: side(m.away, U.uB.value), night, title: !!m.title, FY }); ar.notes = notes; ar.of = m.home.id + m.away.id; ar.g.position.y = FY; ar.set({ wp: m.wp, hs: m.hs, as: m.as, final: m.final, notes, big: m.bowl && m.bowl.big, bowl: !!m.bowl }); ar.tick(9, 0); scene.add(ar.g); gl.compile(scene, cam); ar.tick(0, 0); arT0 = now; wasHidden = true; return true; } catch (e) { console.warn('graphics', e); dropAr(); return false; }
+  // (o.kind: race, the table; field, the win chance over the whole field; stars, the best players. Without one: a screen for each team)
+  async function graphics(notes, o = {}) {
+    const tk = ++arTk; if (!notes) { if (ar && !arOut) arOut = now; return false; } if (!running || still || !match || !match.away || !window.DeskProps) return false; if (ar && !arOut && ar.of === match.home.id + match.away.id && ar.kind === (o.kind || '')) { ar.notes = notes; return true; } // (already standing: only what they say changes)
+    try { if (!window.DeskAR) await script('desk-ar.js?v=5'); const rows = o.rows ? await Promise.all(o.rows.map(async (q) => ({ ...q, color: hexOf(lit(q.color)), im: q.img ? await img(q.img) : null, em: q.emblem ? await img(q.emblem) : null }))) : null; if (tk !== arTk) return null; if (!running || !match || !match.away) return false; dropAr(); const m = match, side = (t, c) => ({ name: t.name, design: t.design, color: t.color, im: t.im, lit: c.clone() }); ar = DeskAR.build(THREE, { home: side(m.home, U.uA.value), away: side(m.away, U.uB.value), night, title: !!m.title, FY, kind: o.kind, rows }); ar.notes = notes; ar.kind = o.kind || ''; ar.of = m.home.id + m.away.id; ar.g.position.y = FY; ar.set({ wp: m.wp, hs: m.hs, as: m.as, final: m.final, notes, big: m.bowl && m.bowl.big, bowl: !!m.bowl }); ar.tick(9, 0); scene.add(ar.g); gl.compile(scene, cam); ar.tick(0, 0); arT0 = now; wasHidden = true; return true; } catch (e) { console.warn('graphics', e); dropAr(); return false; }
   }
   // The big boards take the house cameras: the crowd, the sideline, the field. Drawn small, a few times a second, and
   // only while a board could be seen. (Two pictures, turn about, since a camera can catch a board that's showing it.)
