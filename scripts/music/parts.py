@@ -81,3 +81,30 @@ def chords(): # what the harmony is and for how long: (at, length, the bass note
             root=next((q for q in sorted(pc,key=lambda q:q!=low%12) if (q+7)%12 in pc and ((q+3)%12 in pc or (q+4)%12 in pc)),low%12); out.append((at,ln,low,40+(root-40)%12,b['mode']))
     return out
 def drive(x,k,cab=4600): y=np.tanh(x/(rms(x)*3)*k)*rms(x); return signal.sosfilt(signal.butter(3,cab,'lp',fs=SR,output='sos'),y,axis=0).astype(np.float32) # an amp being pushed, and its speaker
+def drumline(clash=True): # snares, tenors, a bass drum and hand cymbals: a line on the move, not a kit
+    P=R+'vsco/VSCO 1 Percussion/'; DY=['ppp','pp','p','mp','mf','f','ff','fff']
+    def grab(pat,rx):
+        out={}
+        for f in sorted(glob.glob(P+pat)):
+            q=re.search(rx,os.path.basename(f))
+            if not q: continue
+            x,sr=sf.read(f,dtype='float32',always_2d=True); x=x if x.shape[1]==2 else np.repeat(x,2,1); x=x if sr==SR else signal.resample_poly(x,SR//100,sr//100,axis=0).astype(np.float32); w=np.abs(x).max(1); on=int(np.argmax(w>w.max()*.12)); out.setdefault(DY.index(q[1]),[]).append(x[max(0,on-60):]/w.max())
+        return out
+    SN=grab('drums/snare/drum3_marching/*',r'snare3_(p+|mp|f+)_'); SN.setdefault(6,[]).extend(grab('drums/snare/drum3_marching/*',r'rimshot_(f+)_').get(6,[])); BD=grab('drums/bass/*',r'^bdrum_(p+|mp|f+)_\d'); TN=grab('drums/tenor/tenor_higher/*',r'tenorH_(p+|m[pf]|f+)_'); CL={k:v for k,v in grab('varMetal/Cymbals/clash/*',r'hit_(p+|mp|f+)_loose').items()}; CT=grab('varMetal/Cymbals/clash/*',r'hit_(f+)_(?:very)?tight'); prev={}
+    def hit(b,S,at,v,g,pan=0.,det=0.,cut=None,jit=.004,t=0.):
+        ks=sorted(S); k=min(ks,key=lambda q:abs(q-(v*7))); near=[(q,i) for q in ks if abs(q-k)<=1 for i in range(len(S[q]))]; c=[z for z in near if z!=prev.get(b)] or near; z=c[rng.integers(len(c))]; prev[b]=z; y=S[z[0]][z[1]]; r=2**(det/12); n=int(min(len(y),(cut or 6.)*SR*r)/r)-2; i=np.arange(n)*r; j=i.astype(int); y=y[j]+(y[j+1]-y[j])*(i-j)[:,None].astype(np.float32)
+        if cut: y=y*np.minimum(1,np.linspace(6,0,len(y)))[:,None].astype(np.float32)
+        add(b,y.astype(np.float32),T(at)+rng.normal(0,jit)+t,g*v**1.6,pan)
+    for e in A('drums'):
+        k,v,at=e['inst'],e['v']*LIFT[e['mode']],e['at']
+        if k=='snare':
+            for s in range(3): # three of them, never quite together
+                hit('snare',SN,at,np.clip(v*rng.uniform(.92,1.06),.08,1),.6,(-.35,.05,.4)[s],rng.normal((-.5,0,.6)[s],.12),.5,.005)
+            if v>.8 and at%8==4: hit('snare',SN,at,.3,.6,.1,0,.3,.002,-.028) # (a flam)
+        elif k=='kick': hit('bd',BD,at,np.clip(v*.85,.1,1),1.,0,rng.normal(0,.05),1.6)
+        elif k in('tomh','tomm','toml'): hit('tom',TN,at,np.clip(v,0,1),.8,{'tomh':.35,'tomm':.1,'toml':-.25}[k],{'tomh':1.5,'tomm':-1,'toml':-4}[k],.8)
+        elif k=='crash': hit('clash',CL,at,min(1,v),1.,-.1)
+    if clash:
+        for bi,b in enumerate(bars[:-3]):
+            if b['mode'] in 'ft':
+                for i in (4,12): hit('clash',CT,bi*16+i,.62 if b['mode']=='f' else .74,.5,-.1,0,.45)

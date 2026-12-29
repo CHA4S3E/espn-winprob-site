@@ -42,7 +42,7 @@ def finish():
         l,r1,r2=LV[k]; x=x*(10**(l/20)/rms(x)); stems[k]=x; print('%-6s'%k,'peak %.2f'%np.abs(x).max())
         dry+=x; a+=x*r1*2.2; h+=x*r2*1.5
     np.savez(R+NAME+'_stems.npz',**{k:v[::1].astype(np.float16) for k,v in stems.items()})
-    drums=sum(stems[k] for k in('kick','snare','over','cym','tom','tamb')); dry+=squash(drums,-30,6,.004,.1)*.55  # a squeezed copy tucked under
+    drums=sum(stems[k] for k in('kick','snare','over','cym','tom','tamb') if k in stems); dry+=squash(drums,-30,6,.004,.1)*.55  # a squeezed copy tucked under
     m=dry+eq(wet(a,small),('hp',160,0,0))+eq(wet(h,hall),('hp',220,0,0),('lp',9500,0,0))
     m=eq(m,('hp',28,0,0),('pk',300,.7,-1.),('hs',7000,.7,3.5)); m=squash(m,-15,1.8,.025,.16); m=np.tanh(m*1.15)/1.05
     n=int(3*SR); m[-n:]*=np.linspace(1,0,n)[:,None]**1.5; sf.write(R+NAME+'_new.wav',m/np.abs(m).max()*.9,SR,subtype='FLOAT')

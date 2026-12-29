@@ -45,6 +45,11 @@ B['upr']=('vsco/Keys/Upright Piano/*',r'dyn(?P<v>\d)_rr(?P<r>\d)_(?P<i>\d+)')
 B['gst']=('karoryfer_black-and-green-guitars/Samples/green/stac/*',r'staccato_'+n+r'_rr(?P<r>\d)')
 B['vsp']=('vsco/Strings/Violin Section/Spic/*',N+r'_v(?P<v>\d)_rr(?P<r>\d)')
 B['csp']=('vsco/Strings/Cello Section/spic/*',N+r'_v(?P<v>\d)(?:_rr?(?P<r>\d))?')
+B['tub']=('vsco/Brass/Tuba/sus/*',N+r'_v(?P<v>\d)_rr(?P<r>\d)')
+B['tbs']=('vsco/Brass/Tuba/stac/*',N+r'_v(?P<v>\d)_rr?(?P<r>\d)')
+B['pic']=('vsco/Woodwinds/Piccolo/Sus/*',r'_'+N+r'(?:_|\.|s)')
+B['pis']=('vsco/Woodwinds/Piccolo/Stac/*',r'_'+N+r'(?:_|\.|s)')
+B['cla']=('vsco/Woodwinds/Clarinet/susLong/*',N+r'_v(?P<v>\d)')
 VN={'bass':['pp','p','f','ff'],'egt':['p','mf','f']}
 def get(k):
     L=load(k,*B[k])
