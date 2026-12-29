@@ -36,13 +36,13 @@ if 'glk' in Z: Z['glk']=eq(Z['glk'],('hp',600,0,0),('lp',9000,0,0))
 #        level(dB)  room  hall
 LV={'kick':(-15.5,.05,0),'snare':(-17.5,.16,.07),'over':(-21.5,.12,.05),'cym':(-28.5,.04,.02),'tom':(-17,.15,.08),'tamb':(-31.5,.1,.1),'swell':(-28,0,.2),'bass':(-17.5,.02,0),'gtr':(-23.5,.14,.05),'str':(-24.5,.05,.42),'horn':(-24.5,.05,.42),'solo':(-17.0,.08,.24),'brass':(-21.8,.08,.28),'hits':(-20.5,.1,.26),'glk':(-32,0,.35)}
 def finish():
-    open(R+NAME+'_lead.txt','w').write(str(LEAD))
+    open(R+NAME+('_long' if os.environ.get('LONG') else '')+'_lead.txt','w').write(str(LEAD))
     dry=np.zeros((LEN,2),np.float32); a=dry.copy(); h=dry.copy(); stems={}
     for k,x in Z.items():
         l,r1,r2=LV[k]; x=x*(10**(l/20)/rms(x)); stems[k]=x; print('%-6s'%k,'peak %.2f'%np.abs(x).max())
         dry+=x; a+=x*r1*2.2; h+=x*r2*1.5
-    np.savez(R+NAME+'_stems.npz',**{k:v[::1].astype(np.float16) for k,v in stems.items()})
+    if not os.environ.get('LONG'): np.savez(R+NAME+'_stems.npz',**{k:v[::1].astype(np.float16) for k,v in stems.items()})
     drums=sum(stems[k] for k in('kick','snare','over','cym','tom','tamb') if k in stems); dry+=squash(drums,-30,6,.004,.1)*.55  # a squeezed copy tucked under
     m=dry+eq(wet(a,small),('hp',160,0,0))+eq(wet(h,hall),('hp',220,0,0),('lp',9500,0,0))
     m=eq(m,('hp',28,0,0),('pk',300,.7,-1.),('hs',7000,.7,3.5)); m=squash(m,-15,1.8,.025,.16); m=np.tanh(m*1.15)/1.05
-    n=int(3*SR); m[-n:]*=np.linspace(1,0,n)[:,None]**1.5; sf.write(R+NAME+'_new.wav',m/np.abs(m).max()*.9,SR,subtype='FLOAT')
+    n=int(3*SR); m[-n:]*=np.linspace(1,0,n)[:,None]**1.5; sf.write(R+NAME+('_long.wav' if os.environ.get('LONG') else '_new.wav'),m/np.abs(m).max()*.9,SR,subtype='FLOAT')

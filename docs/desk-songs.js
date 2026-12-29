@@ -267,6 +267,23 @@
     if (!w.on.some(([a, b]) => within(h, a, b))) return Math.min(...w.on.map(([a, b]) => off(h, a, b))) < 1 ? 0.2 : 0.03;
     const b = w.best, d = b && b[0] > b[1] && h < b[1] ? (day + 6) % 7 : day; return b && within(h, b[0], b[1]) && (!b[3] || b[3].includes(d)) ? b[2] : 1; // (after midnight is still last night)
   }
-  const api = { SONGS, GROOVES: G, FORM, WHEN, suits };
+  // Pieces recorded on real instruments, in docs/songs: seconds before the first bar, bars, version (written by scripts/music/publish.py)
+  const RECORDED = {
+    'auld-lang-syne': [0.25, 46, 1],
+    'blue-chip': [0.827, 46, 1],
+    'chess-match': [0.25, 46, 1],
+    'city-grid': [0.838, 46, 1],
+    'confetti': [0.875, 46, 1],
+    'front-page': [0.767, 47, 1],
+    'gameday-parade': [0.786, 47, 1],
+    'one-trophy': [0.932, 46, 1],
+    'red-eye': [0.25, 46, 1],
+    'sunday-kickoff': [0.75, 47, 1],
+    'two-minute-drill': [0.726, 47, 1],
+    'under-the-lights': [0.902, 46, 1],
+    'walk-to-midfield': [0.25, 46, 1],
+  };
+
+  const api = { SONGS, GROOVES: G, FORM, WHEN, suits, RECORDED };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else window.DeskSongs = api;
 })();

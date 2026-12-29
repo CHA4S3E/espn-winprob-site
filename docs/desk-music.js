@@ -1,7 +1,8 @@
 // desk-music.js -- the News Desk's band: arranges and plays the songbook (desk-songs.js) with the
 // instruments from desk-synth.js, plus the stings that punctuate the show.
 //
-// No audio files. Each piece is a written tune; every time it comes round the band plays it differently
+// Pieces that have been recorded on real instruments (BOOK.RECORDED, made by scripts/music) are played from docs/songs.
+// The rest are played here from their notes: every time one comes round the band plays it differently
 // (another road map, key and lead instrument). The desk's mood shapes it as it goes: ghost notes drop out
 // when things are calm, percussion fills in when games are close. All the stings are built on one signature,
 // four notes (5 1 2 5) that also end every song, in the key of whatever is playing.
@@ -14,7 +15,8 @@
   'use strict';
   const BOOK = window.DeskSongs, HERE = (document.currentScript && document.currentScript.src || '').replace(/[^/]*$/, ''), SYNTH = HERE + 'desk-synth.js?v=2';
   const STYLES = { 'pro-day': 'Studio Daylight', 'pro-night': 'Primetime', 'casual-day': 'Front Porch', 'casual-night': 'Couch Lo-Fi', champ: 'Championship Anthem' };
-  let ctx = null, master, comp, limiter, toneLP, musicBus, duckGain, sfxBus, revSend, dlySend, dlyNode, strips = {};
+  let ctx = null, master, comp, limiter, toneLP, musicBus, recBus, duckGain, sfxBus, revSend, dlySend, dlyNode, strips = {};
+  const REC_GAIN = 0.62; // (measured: brings a recording, -16 LUFS, level with the band)
   let running = false, timer = null, waiting = false, waitFrom = 0, volume = 0.55;
   let styleKey = 'pro-day', pending = null, song = null, next = null, step = 0, nextStepTime = 0, late = 0;
   const rand = (a, b) => a + Math.random() * (b - a), pick = (a) => a[Math.floor(Math.random() * a.length)], clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -59,8 +61,11 @@
   const OCT = { horn: -12, glock: 12, nylon: 0, brass: 0 }; // where an instrument sits when it has the tune
   const ROLE = { mel: [0.6, 0], mel2: [0.34, 0.12], comp: [0.26, -0.28], comp2: [0.19, 0.32], pad: [0.15, 0], bass: [0.4, 0], ctr: [0.17, -0.18], fill: [0.21, 0.38], timp: [0.34, 0.1], drums: [1, 0] };
 
+  const NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'], unplayable = new Set(); // (unplayable: recordings that wouldn't load, so they're played from their notes)
   // ---------------------------------------------------------------- arranging: a song + a road map -> every note of it
   function arrange(def, o = {}) {
+    const rec = !o.notes && BOOK.RECORDED && BOOK.RECORDED[def.id]; // [seconds before its first bar, how many bars, version]
+    if (rec && !unplayable.has(def.id)) { const ton = chordOf(def.tonic); return { def, rec: { lead: rec[0], key: 'rec|' + def.id + '|' + rec[2] }, bars: Array.from({ length: rec[1] }, () => ({ sec: { mode: 'm' }, ev: [] })), meter: def.meter || 16, tempo: def.bpm, swing: 0, root: ton.root, minor: ton.minor, keyName: NAMES[ton.root] + (ton.minor ? ' minor' : ' major'), form: 'recorded' }; }
     const M = def.meter || 16, sh = o.shift != null ? o.shift : pick(def.shifts), map = (o.form || pick(def.forms || BOOK.FORM[def.form])).split(/\s+/), band = def.band, bars = [], G = BOOK.GROOVES[def.groove];
     const ch = {}, tune = {}; for (const s in def.chords) { ch[s] = def.chords[s].split('|').map((b) => b.trim().split(/\s+/).map(chordOf)); tune[s] = tuneOf(def.tune[s], M); }
     const chordAt = (s, b, i) => { const c = ch[s][b % ch[s].length]; return c[Math.min(c.length - 1, Math.floor(i / M * c.length))]; };
@@ -149,7 +154,7 @@
       if (band.timp && big) { for (const z of slots) if (z.at % M === 0) put(z.at, 'timp', near(z.c.bass, 43, 38, 49), 6, 0.8, 'timp'); for (let j = 0; j < 4; j++) put(end + M - 4 + j, 'timp', near(slotAt(end + M - 1).c.bass, 43, 38, 49), 1, 0.35 + j * 0.15, 'timp'); }
     });
     for (const b of bars) b.ev.sort((a, c) => a.i - c.i);
-    const NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'], root = ((tonic + sh) % 12 + 12) % 12;
+    const root = ((tonic + sh) % 12 + 12) % 12;
     return { def, bars, meter: M, tempo: def.bpm, swing: def.swing || 0, root, minor: ton.minor, keyName: NAMES[root] + (ton.minor ? ' minor' : ' major'), form: map.join(' ') };
   }
 
@@ -163,9 +168,14 @@
     if (!window.DeskSynth) { const s = document.createElement('script'); s.src = SYNTH; s.onload = local; document.head.appendChild(s); return; }
     const go = () => { const k = localQ.shift(); if (k) { const [n, m, r] = k.split('|'); let v = null; try { v = window.DeskSynth.make(n, m ? Number(m) : null, Number(r)); } catch (e) { /* left out */ } keep(k, v); } setTimeout(go, localQ.length ? 12 : 300); }; go();
   }
+  // A recording: fetched and unpacked off to the side. If it can't be had, the piece is played from its notes instead
+  function fetchRec(key) {
+    const [, id, ver] = key.split('|'); return fetch(HERE + 'songs/' + id + '.mp3?v=' + ver).then((q) => { if (!q.ok) throw new Error(q.status); return q.arrayBuffer(); }).then((b) => (ctx || new OfflineAudioContext(2, 1, 44100)).decodeAudioData(b)).then((b) => { asked.delete(key); store.set(key, { b }); })
+      .catch((e) => { console.warn('song', id, e); asked.delete(key); unplayable.add(id); const again = (q) => { const z = arrange(q.def, { shift: 0 }); z.style = q.style; ask(needs(z)); return z; }; if (next && next.rec && next.def.id === id) next = again(next); if (song && song.rec && song.def.id === id && !song.on) { song = again(song); step = 0; } });
+  }
   function ask(keys) {
     for (const key of keys) {
-      if (store.has(key) || asked.has(key)) continue; asked.set(key, 1); const [name, m, rr] = key.split('|');
+      if (store.has(key) || asked.has(key)) continue; asked.set(key, 1); if (key.startsWith('rec|')) { fetchRec(key); continue; } const [name, m, rr] = key.split('|');
       if (!worker && !localQ) {
         const fall = () => { worker = null; localQ = [...asked.keys()]; local(); };
         try { const ids = new Map(); worker = new Worker(SYNTH); worker.ids = ids; worker.onmessage = (e) => { keep(ids.get(e.data.id), e.data); ids.delete(e.data.id); }; worker.onerror = () => { if (worker) { worker.terminate(); fall(); } }; } catch (e) { fall(); continue; }
@@ -173,7 +183,7 @@
       if (worker) { const id = ++nId; worker.ids.set(id, key); worker.postMessage({ id, name, midi: m ? Number(m) : null, rr: Number(rr) }); } else localQ.push(key);
     }
   }
-  function needs(s) { if (s.needs) return s.needs; const k = new Set(); for (const b of s.bars) for (const e of b.ev) { if (DRUMS.has(e.inst)) for (let r = 0; r < (TAKES[e.inst] || 1); r++) k.add(keyOf(e.inst, 0, r)); else k.add(keyOf(e.inst, e.m)); } return (s.needs = [...k]); }
+  function needs(s) { if (s.needs) return s.needs; if (s.rec) return (s.needs = [s.rec.key]); const k = new Set(); for (const b of s.bars) for (const e of b.ev) { if (DRUMS.has(e.inst)) for (let r = 0; r < (TAKES[e.inst] || 1); r++) k.add(keyOf(e.inst, 0, r)); else k.add(keyOf(e.inst, e.m)); } return (s.needs = [...k]); }
   const ready = (s) => needs(s).every((k) => store.has(k));
   // what the stings use, always at hand
   const CORE = []; { const add = (n, a, b) => { for (let m = a; m <= b; m += 6) CORE.push(keyOf(n, m)); }; for (const d of ['whoosh', 'whooshd', 'boom', 'crash', 'swell', 'kick', 'snare', 'hat', 'clap', 'rim', 'tomh', 'tomm', 'toml', 'taiko', 'roll', 'snap', 'tamb', 'hato']) CORE.push(keyOf(d, 0, 0)); add('brass', 42, 78); add('trumpet', 60, 84); add('strings', 42, 78); add('horn', 42, 66); add('celesta', 66, 90); add('marimba', 54, 90); add('uke', 54, 78); add('timp', 36, 48); add('pbass', 30, 48); add('piano', 42, 78); }
@@ -191,6 +201,7 @@
     master.connect(comp); comp.connect(limiter); limiter.connect(c.destination);
     musicBus = c.createGain(); musicBus.gain.value = 0.62; toneLP = c.createBiquadFilter(); toneLP.type = 'lowpass'; toneLP.frequency.value = 15000; toneLP.Q.value = 0.5; duckGain = c.createGain(); duckGain.gain.value = 1;
     const air = c.createBiquadFilter(), low = c.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 2600; air.gain.value = 4.5; low.type = 'lowshelf'; low.frequency.value = 95; low.gain.value = -2; musicBus.connect(low); low.connect(air); air.connect(toneLP); toneLP.connect(duckGain); duckGain.connect(master);
+    recBus = c.createGain(); recBus.gain.value = REC_GAIN; recBus.connect(duckGain); // (recordings are mixed already: straight past the tone controls)
     sfxBus = c.createGain(); sfxBus.gain.value = 0.55; sfxBus.connect(master);
     // the room: a few early reflections, then a tail that gets darker as it fades
     const sr = c.sampleRate, len = Math.round(sr * 2.4), ir = c.createBuffer(2, len, sr);
@@ -241,16 +252,25 @@
     mem.push(got.id); while (mem.length > Math.max(1, Math.min(all.length - 2, now - 2))) mem.shift(); // (never twice running, and the hour's own songs come round again before one from the wrong end of the day does)
     const s = arrange(got); s.style = key; return s;
   }
-  function begin(s) { song = s; next = null; step = 0; song.e = mood(); tune(); tidy(); }
+  // Start a recording so that its first bar falls where the count says (it has a drum fill or a breath before it)
+  let playing = null;
+  function startRec(t) {
+    const s = store.get(song.rec.key), six = 15 / song.tempo; song.on = true; if (!s) return; const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = s.b; src.connect(g); g.connect(recBus);
+    if (step) { const at = song.rec.lead + step * six; if (at >= s.b.duration) return; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + 0.4); src.start(t, at); } else { src.start(t); nextStepTime = t + song.rec.lead; }
+    const me = (playing = { src, g }); src.onended = () => { src.disconnect(); g.disconnect(); if (playing === me) playing = null; };
+  }
+  function endRec(t, sec) { if (!playing) return; const { src, g } = playing; playing = null; g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, sec / 3); src.stop(t + sec * 1.5); }
+  function begin(s, t) { if (playing && song && step < song.bars.length * song.meter) endRec(t, 0.9); /* (cut short: the studio changed. At its end it rings out by itself) */ song = s; next = null; step = 0; song.e = mood(); tune(); tidy(); }
   function tune() { // set the board for this song
     const six = 15 / song.tempo, d = song.def.band.dly; dlyNode.delayTime.value = Math.min(1.4, six * 3); for (const k in strips) if (strips[k].dly) strips[k].dly.gain.value = d ? 0.2 : 0;
   }
 
   function scheduleStep(t) {
     const M = song.meter; let bi = Math.floor(step / M), i = step % M;
-    if (i === 0 && pending && next && next.style === pending && ready(next)) { styleKey = pending; pending = null; begin(next); return scheduleStep(t); } // (the studio changed: the new band comes in on the bar line)
-    if (bi >= song.bars.length) { if (next && ready(next) && !pending) { begin(next); return scheduleStep(t); } if (!next) { next = choose(pending || styleKey); ask(needs(next)); } return; }
-    if (i === 0) { song.e = mood(); toneLP.frequency.setTargetAtTime(Math.min(17000, (song.def.tone || 14500) * (0.86 + song.e * 0.3)), t, 0.4); if (!next && bi >= song.bars.length - 10) { next = choose(styleKey); ask(needs(next)); } }
+    if (i === 0 && pending && next && next.style === pending && ready(next)) { styleKey = pending; pending = null; begin(next, t); return scheduleStep(t); } // (the studio changed: the new band comes in on the bar line)
+    if (bi >= song.bars.length) { if (next && ready(next) && !pending) { begin(next, t); return scheduleStep(t); } if (!next) { next = choose(pending || styleKey); ask(needs(next)); } return; }
+    if (i === 0) { song.e = mood(); toneLP.frequency.setTargetAtTime(Math.min(17000, (song.def.tone || 14500) * (0.86 + song.e * 0.3)), t, 0.4); if (!next && bi >= song.bars.length - 16) { next = choose(styleKey); ask(needs(next)); } }
+    if (song.rec) { if (!song.on) startRec(t); return; }
     const six = 15 / song.tempo, e = song.e, tt = t + (i % 2 ? six * song.swing * 2 : 0), tr = song.def.trim || 1;
     for (const n of song.bars[bi].ev) {
       if (n.i !== i) continue; let v = n.v; const dr = n.role === 'drums';
@@ -346,7 +366,7 @@
     running = true; pending = null; next = null; song = wish || choose(styleKey); wish = null; song.style = styleKey; step = 0; waiting = true; waitFrom = ctx.currentTime; ask(needs(song)); ask(CORE); if (!held) { duckGain.gain.cancelScheduledValues(ctx.currentTime); duckGain.gain.setValueAtTime(1, ctx.currentTime); }
     master.gain.setTargetAtTime(volume, ctx.currentTime, 0.3); timer = setInterval(tick, 100); tick();
   }
-  function stop() { running = false; clearInterval(timer); if (ctx) master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.2); }
+  function stop() { running = false; clearInterval(timer); if (ctx) endRec(ctx.currentTime + 0.6, 0.3); if (ctx) master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.2); }
   function setStyle(studio, daypart, champ) {
     const key = champ ? 'champ' : (studio === 'casual' ? 'casual' : 'pro') + '-' + (daypart === 'night' ? 'night' : 'day');
     if (!running) { styleKey = key; return; }
@@ -396,15 +416,18 @@
 
   // ---- test hooks: play something into a file-like buffer, faster than real time (needs desk-synth.js on the page)
   async function _render(o) { // { song, seconds, from (bar), form, energy } or { sting, style, root } or { bed }
-    const keepAll = { ctx, master, comp, limiter, toneLP, musicBus, duckGain, sfxBus, revSend, dlySend, dlyNode, strips, song, next, step, running, waiting, styleKey, energy, held };
+    { const d = BOOK.SONGS.find((q) => q.id === o.song), k = d && !o.notes && needs(arrange(d, { shift: 0 }))[0]; if (k && k.startsWith('rec|') && !store.get(k)) await fetchRec(k); }
+    const keepAll = { ctx, master, comp, limiter, toneLP, musicBus, recBus, duckGain, sfxBus, revSend, dlySend, dlyNode, strips, song, next, step, running, waiting, styleKey, energy, held };
     const make = (keys) => { for (const k of keys) if (!store.get(k)) { const [n, m, r] = k.split('|'); keep(k, window.DeskSynth.make(n, m ? Number(m) : null, Number(r))); } };
     try {
       const sr = 44100, oc = new OfflineAudioContext(2, Math.round(sr * o.seconds), sr); ctx = null; buildGraph(oc); master.gain.value = 0.8; energy = o.energy != null ? o.energy : 0.55; held = false;
-      const def = BOOK.SONGS.find((s) => s.id === o.song) || BOOK.SONGS.find((s) => s.style === (o.style || 'pro-day')); song = arrange(def, { shift: o.shift != null ? o.shift : 0, form: o.form }); song.style = def.style; styleKey = def.style; step = 0; if (o.only) for (const b of song.bars) b.ev = b.ev.filter((e) => e.role === o.only); next = song; running = true; waiting = false;
+      const def = BOOK.SONGS.find((s) => s.id === o.song) || BOOK.SONGS.find((s) => s.style === (o.style || 'pro-day')); song = arrange(def, { shift: o.shift != null ? o.shift : 0, form: o.form, notes: o.notes }); song.style = def.style; styleKey = def.style; step = 0; if (o.only) for (const b of song.bars) b.ev = b.ev.filter((e) => e.role === o.only); next = song; running = true; waiting = false;
       if (o.sting || o.bed) { make(CORE); if (o.sting === 'thunder') thunder(1); else if (o.sting) sting(o.sting); else bed(o.bed); }
+      else if (song.rec) { // (round again if it's wanted for longer than it lasts, each time as the last one rings out)
+        const every = song.rec.lead + song.bars.length * song.meter * 15 / song.tempo; for (let t = 0.05; t < o.seconds; t += every) { song.on = false; step = 0; startRec(t); } playing = null; }
       else { make(needs(song)); song.e = energy; for (const b of song.bars) for (const e of b.ev) strip(e.role, e.inst); tune(); next = null; step = (o.from || 0) * song.meter; next = { style: 'x', needs: ['none'] }; let t = 0.05; while (t < o.seconds && step < song.bars.length * song.meter) { scheduleStep(t); t += 15 / song.tempo; step++; } }
       return await oc.startRendering();
-    } finally { ({ ctx, master, comp, limiter, toneLP, musicBus, duckGain, sfxBus, revSend, dlySend, dlyNode, strips, song, next, step, running, waiting, styleKey, energy, held } = keepAll); }
+    } finally { ({ ctx, master, comp, limiter, toneLP, musicBus, recBus, duckGain, sfxBus, revSend, dlySend, dlyNode, strips, song, next, step, running, waiting, styleKey, energy, held } = keepAll); }
   }
   // The weather outside, very quietly under the music: rain as it falls, wind that comes and goes. Two loops of noise, made once.
   // Thunder a long way off: a low roll that swells and tumbles away over five or six seconds. Never a crack.

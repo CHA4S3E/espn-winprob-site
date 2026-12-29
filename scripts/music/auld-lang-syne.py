@@ -20,9 +20,9 @@ pluck([dict(e,len=e['len']*1.1) for e in vs if e['bn']>=4]+up([dict(e,len=e['len
 line(cho,'solo',Player(.006,.008),.06,.95); line(up(cho,0,.85),'brass',Player(.013,.01),-.28,.6,5); line(up(cho,-12),'brass',Player(.012,.01),.33,.75,0,low=True); horns(up(end,-12),0,.8); horns(lh,0,1.)
 bow(end,'vln','lead',Player(.006,.009),1.,-.35); bow(up(end,-12),'vla','lead',Player(.008,.01),.8,.25)
 # two acoustic guitars, a bass, strings a long way back
-st=[x for x in at_groups(co) if x[1][0]['mode'] in 'ft' or x[0]>=128 and x[1][0]['mode']=='m' and x[0]%4==0 or x[0]>=END]; strum(st); bassline(A('bass'),.95); pad_strings(top=False,modes='iumdfte',gain=.8); horns([e for e in A('ctr') if e['mode']=='f'],0,.5)
+st=[x for x in at_groups(co) if x[1][0]['mode'] in 'ft' or x[1][0]['mode']=='m' and x[1][0]['bn']>=4 and x[0]%4==0 or x[0]>=END]; strum(st); bassline(A('bass'),.95); pad_strings(top=False,modes='iumdfte',gain=.8); horns([e for e in A('ctr') if e['mode']=='f'],0,.5)
 bells(A('fill'),1.); bells(up([e for e in end if e['len']>=4],0,.8),.9)
-timpani([dict(e,m=e['m']+(12 if e['m']<41 else 0),v=min(1.,e['v']*.85)) for e in A('timp') if e['mode']=='t']+roll(20*16-4,4,48,.3,.85)+[dict(m=41+12,v=.8,at=END)])
+timpani([dict(e,m=e['m']+(12 if e['m']<41 else 0),v=min(1.,e['v']*.85)) for e in A('timp') if e['mode']=='t']+roll(next(i for i,b in enumerate(bars) if b['mode']=='t')*16-4,4,48,.3,.85)+[dict(m=41+12,v=.8,at=END)])
 exec(open(HERE+'drums.py').read())
 kit('side','snare_14/sidestick/top','snare_14/sidestick/oh')
 exec(open(HERE+'mixdown.py').read())

@@ -42,7 +42,11 @@ timpani([dict(e,m=e['m']+(12 if e['m']<41 else 0),v=min(1.,e['v']*(.8 if e['mode
 ev=[e for e in ev if e['role']!='drums' or e['at']>=64 and (e['mode']=='t' or e['inst'] in('swell','crash'))]
 exec(open(HERE+'drums.py').read()); exec(open(HERE+'mixdown.py').read()); hall=room(3.2,.04,.95,3)
 # it starts small and grows the whole way
-steps=[(0,.62),(64,.66),(128,.76),(190,.86),(200,.95),(318,1.),(326,1.14),(END,1.1),(END+16,.95)]; grow=np.interp((np.arange(LEN)/SR-LEAD)/S16,[a for a,_ in steps],[b for _,b in steps]).astype(np.float32)[:,None]
+steps=[]; WAY=0
+for bi,b in enumerate(bars):
+    if b['b']: continue
+    n=b['n']*16; at=bi*16; steps+={'m':[(at,.62 if bi==0 else .66),(at+n-1,.62 if bi==0 else .8)],'f':[(at,.95),(at+n-1,1.)],'t':[(at+4,1.14),(at+n-1,1.14)],'e':[(at,1.1),(at+16,.95)]}[b['mode']]
+grow=np.interp((np.arange(LEN)/SR-LEAD)/S16,[a for a,_ in steps],[b for _,b in steps]).astype(np.float32)[:,None]
 for k in Z: Z[k]=Z[k]*grow
 Z['gtune']=echo(squash(eq(Z['gtune'],('hp',120,0,0),('pk',330,1.,-2),('pk',2600,.8,4),('hs',5000,.8,3)),-26,2.5,.02,.25),6,.5,.5,3200); Z['arp']=echo(eq(Z['arp'],('hp',220,0,0)),3,.45,.6,2600); Z['pno']=squash(eq(Z['pno'],('hp',60,0,0),('pk',300,1.,-3),('hs',4500,.8,4)),-28,2.6,.02,.25); Z['cel']=eq(Z['cel'],('hp',75,0,0),('pk',300,.9,-1.)); Z['horn']=eq(Z['horn'],('hp',110,0,0),('pk',350,.9,-1.5),('hs',2500,.7,5)); Z['lead']=eq(Z['lead'],('hp',150,0,0),('hs',5500,.8,3)); Z['spic']=eq(Z['spic'],('hp',110,0,0),('hs',5000,.8,3)); Z['tuba']=eq(Z['tuba'],('hp',35,0,0)); Z['upb']=eq(Z['upb'],('hp',36,0,0),('pk',800,.9,2)); Z['timp']=eq(Z['timp'],('hp',50,0,0),('hs',1500,.7,4)); Z['giant']=eq(Z['giant'],('hp',38,0,0),('pk',75,1.,2),('hs',1800,.7,5))
 LV.update({'gtune':(-18.3,.08,.34),'arp':(-27.,.06,.34),'pno':(-20.5,.1,.2),'cel':(-21.,.05,.4),'horn':(-18.5,.05,.38),'lead':(-19.5,.05,.38),'solo':(-20.,.06,.3),'brass':(-21.5,.05,.32),'spic':(-25.,.08,.24),'str':(-24.,.05,.42),'upb':(-19.5,.05,.05),'tuba':(-24.,.05,.2),'timp':(-22.,.05,.3),'giant':(-21.,.08,.26),'kick':(-21.,.06,.05),'snare':(-22.,.16,.2),'over':(-24.,.12,.12),'cym':(-30.,.06,.08),'glk':(-32.,0,.45)})

@@ -1,7 +1,14 @@
 import json, sys, numpy as np, soundfile as sf, glob, os, re
 from scipy import signal
 from lib import *
-rng=np.random.default_rng(11); song=json.load(open(R+NAME+'_song.json')); S16=15/song['tempo']; bars=song['bars']; LEAD=.25+(4*S16 if 'HOOK' in globals() and not globals().get('GENTLE') else 0)
+# LONG=1: the whole song, for the site: the verse and the chorus twice before the last one (played again, not copied)
+def longer(bars):
+    if not os.environ.get('LONG'): return bars
+    import copy; at=[i for i,b in enumerate(bars) if b['b']==0]; sec=[bars[a:z] for a,z in zip(at,at[1:]+[len(bars)])]; k=[x[0]['mode'] for x in sec]; assert k==['i','m','f','t','e'],k
+    first=copy.deepcopy(sec[2])
+    for b in first: b['ev']=[e for e in b['ev'] if e['inst']!='swell']
+    return sec[0]+copy.deepcopy(sec[1])+first+sec[1]+sec[2]+sec[3]+sec[4]
+rng=np.random.default_rng(11); song=json.load(open(R+NAME+'_song.json')); S16=15/song['tempo']; bars=longer(song['bars']); LEAD=.25+(4*S16 if 'HOOK' in globals() and not globals().get('GENTLE') else 0)
 LEN=int((len(bars)*16*S16+LEAD+3.2)*SR); buses={}
 def bus(n): return buses.setdefault(n,np.zeros((LEN,2),np.float32))
 I={k:get(k) for k in KEYS}
@@ -55,7 +62,7 @@ def opening():
     for b,e in written(HOOK): bars[b]['ev'].append(e)
     if globals().get('GENTLE'): return # (a quiet song just starts)
     bars[0]['ev']+=[D(-4,'snare',.8),D(-3,'snare',.45),D(-2,'tomh',.8),D(-1,'toml',.85),D(0,'crash',.85)]; bars[3]['ev']+=[D(12,'snare',.75),D(13,'snare',.5),D(14,'tomh',.8),D(15,'toml',.9)]; bars[4]['ev']+=[D(0,'crash',.65)]
-if 'HOOK' in globals(): opening(); json.dump(dict(song,bars=bars),open(R+NAME+'_played.json','w')) # (what's really played, for check.py)
+if 'HOOK' in globals(): opening(); json.dump(dict(song,bars=bars),open(R+NAME+('_long' if os.environ.get('LONG') else '')+'_played.json','w')) # (what's really played, for check.py)
 ev=[]
 for bi,b in enumerate(bars):
     for e in b['ev']: ev.append(dict(e,at=bi*16+e['i'],bar=bi,mode=b['mode'],bn=b['b'],n=b['n']))

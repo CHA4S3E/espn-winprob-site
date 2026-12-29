@@ -1,11 +1,12 @@
 # The songs, on real instruments
 
-Makes a finished recording of a song from `docs/desk-songs.js`, played on recorded instruments. Nothing on the site uses these yet.
+Makes a finished recording of a song from `docs/desk-songs.js`, played on recorded instruments. The site plays the ones in `docs/songs`; the rest it still plays from their notes.
 
 1. `node export.js front-page` writes the song's notes and how the site plays it now.
 2. `MUSIC_DIR=folder python3 front-page.py` plays and mixes it (`numpy`, `scipy`, `soundfile`).
-3. `ship.py front-page` makes the old and new mp3s, both at the same measured loudness (-16 LUFS).
-4. `check.py` compares each instrument with the written notes, and the parts with each other. `check-held.py` measures the average pitch of long notes with vibrato.
+3. When it's right: `LONG=1 python3 front-page.py` makes the full version, and `publish.py front-page` puts it on the site.
+4. `ship.py front-page` makes the old and new mp3s, both at the same measured loudness (-16 LUFS).
+5. `check.py` compares each instrument with the written notes, and the parts with each other. `check-held.py` measures the average pitch of long notes with vibrato.
 
 `lib.py` reads the recordings, `setup.py` holds the timing and touch, `parts.py` the players, `drums.py` the drummer, `mixdown.py` the mix. Each song has its own file saying who plays what.
 
