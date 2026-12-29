@@ -30,6 +30,7 @@ def load(name,pat,rx,octv=None):
         mono=x.mean(1); pk=np.abs(mono).max(); on=int(np.argmax(np.abs(mono)>pk*.04)); on=max(0,on-int(.004*sr)); x=x[on:on+int(4.5*sr)]; mono=x.mean(1)
         en=np.sqrt(signal.fftconvolve(mono**2,np.ones(441)/441,'same').clip(0)); w=en[int(.08*sr):int(.9*sr)]; atk=float(np.argmax(en>en[:int(.5*sr)].max()*.5))/sr
         b=f0fine(mono,sr,e); votes.append(max(b)[1]); out.append(dict(e=e,b=b,x=x,sr=sr,v=int(g.get('v') or 1),rr=int(g.get('r') or 1),rms=float(np.sqrt((w**2).mean()) if len(w) else en.max()),atk=atk,f=os.path.basename(f)))
+    assert out,'no recordings matched for '+name
     oc=octv if octv is not None else max(set(votes),key=votes.count); vals=sorted({s['v'] for s in out})
     for s in out: s['m']=s['e']+12*oc; s['c']=float([b for b in s['b'] if b[1]==oc][0][2]); s['v']=vals.index(s['v']); del s['b']
     pickle.dump(out,open(cf,'wb')); print(name,len(out),'octave',oc,'votes',{v:votes.count(v) for v in set(votes)},'midi',min(s['m'] for s in out),max(s['m'] for s in out),'layers',len(vals),'cents',sorted(int(s['c']) for s in out)[::max(1,len(out)//8)],'atk %.3f'%np.median([s['atk'] for s in out]),flush=True); return out
@@ -59,7 +60,8 @@ B['bst']=('vsco/Woodwinds/Bassoon/stac/*',N+r'_v(?P<v>\d)_rr(?P<r>\d)')
 B['bsv']=('vsco/Woodwinds/Bassoon/vib/*',N+r'_v(?P<v>\d)')
 B['emi']=('karoryfer_emilyguitar/notes/*',r'^'+n+r'_(?P<vn>pp|p|mp|mf|f|ff)_rr(?P<r>\d)')
 B['hrp']=('vsco/Strings/Harp/*',N+r'(?:_|\.)')
-VN={'emi':['p','mp','mf','f'],'ubs':['p','m','f'],'bass':['pp','p','f','ff'],'egt':['p','mf','f']}
+B['svn']=('vsco/Strings/Solo Violin/Arco Vib/*',N+r'_(?P<vn>p|f)\.')
+VN={'svn':['p','f'],'emi':['p','mp','mf','f'],'ubs':['p','m','f'],'bass':['pp','p','f','ff'],'egt':['p','mf','f']}
 def steady(s): # a section with vibrato: its average pitch over the whole note, not wherever one moment caught it
     x=s['x'].mean(1); sr=s['sr']; f0=440*2**((s['m']-69)/12); n=1<<17; c=[]
     for a in np.arange(.25,min(len(x)/sr-.2,3.),.1):
@@ -77,11 +79,11 @@ def get(k):
     if k in ('csp','vsp','cpz','vpz','gst') and 'st' not in L[0]:
         for s in L: s['c'],s['st']=brief(s),1
         pickle.dump(L,open(R+'cache_'+k+'.pkl','wb')); print(k,'settled')
-    if k in ('vln','vla','vc') and 'st' not in L[0]:
+    if k in ('vln','vla','vc','svn') and 'st' not in L[0]:
         for s in L: s['c'],s['st']=steady(s),1
         pickle.dump(L,open(R+'cache_'+k+'.pkl','wb')); print(k,'steadied',sorted(round(s['c']) for s in L))
     if k in VN:
-        for s in L: s['v']=VN[k].index(re.search('_('+'|'.join(sorted(VN[k],key=len,reverse=True))+')(?:_|[a-d]\\.)',s['f'])[1])
+        for s in L: s['v']=VN[k].index(re.search('_('+'|'.join(sorted(VN[k],key=len,reverse=True))+')(?:_|[a-d]?\\.)',s['f'])[1])
     return L
 if __name__=='__main__':
     import sys; [get(k) for k in sys.argv[1:]]
