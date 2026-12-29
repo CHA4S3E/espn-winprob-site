@@ -20,7 +20,7 @@
   const rng = (s) => () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
   let THREE, W, host, canvas, gl, scene, cam, raf = 0, running = false, held = false, still = false, forced = false, warm = false, night = true, sky = 'night', am = false; // (night: the lights are on, from dusk to dawn)
   let U = null, base = null, env = null, home = null, away = null, place = null, match = null, vibes = new Map(), curVibe = null, tier = 0, best = 0, fansMesh, glints;
-  const CELE = 'desk-cele.js?v=10', FWS = 'desk-fireworks.js?v=1';
+  const CELE = 'desk-cele.js?v=11', FWS = 'desk-fireworks.js?v=1';
   const TIERS = [{ px: 2560, fine: 1, aa: 4 }, { px: 1920, fine: 1, aa: 4 }, { px: 1600, fine: 0.9, aa: 4 }, { px: 1366, fine: 0.8, aa: 4 }, { px: 1152, fine: 0.65, aa: 4 }, { px: 960, fine: 0.5, aa: 2 }]; // (what gives way on a slow machine is how many dots the stadium is drawn with, sharpened back up to the size of the screen; never what's in it)
 
   // (a download that fails is tried again a few times: one bad moment on the network shouldn't cost the stadiums for the day)
@@ -493,7 +493,7 @@
     // (the spotlight film's three: one real camera move each, all the way through in `sec`, easing to a stop)
     filmGate: { p: [-60, 13, 207], q: [22, 25, 182], l: [0, 42, 40], fov: 46, out: 1, sec: 5 }, filmHigh: { p: [-150, 136, 262], q: [34, 104, 226], l: [0, 20, 0], fov: 42, out: 1, sec: 5.2 }, filmBowl: { p: [-26, 84, 60], q: [8, 62, 54], l: [0, 6, -8], fov: 58, sec: 6 },
     // (a touchdown: the end zone it was scored in, high enough in the picture that the banner sits under it)
-    tdL: { p: [-13, 25, 15], q: [-17, 20, -7], l: [-55, 10, 0], fov: 50, sec: 9 }, tdR: { p: [13, 25, -15], q: [17, 20, 7], l: [55, 10, 0], fov: 50, sec: 9 },
+    tdL: { p: [-14, 15.5, 13], q: [-18, 12, -6], l: [-55, 7.6, 0], fov: 50, sec: 9 }, tdR: { p: [14, 15.5, -13], q: [18, 12, 6], l: [55, 7.6, 0], fov: 50, sec: 9 },
     // (the lead changing hands, and a final: both halves of the house and the far stand)
     flip: { p: [-10, 34, 66], q: [8, 38, 62], l: [0, 24, -40], fov: 62, sec: 7 }, finL: { p: [30, 30, 56], q: [16, 36, 58], l: [-34, 22, -40], fov: 58, sec: 9 }, finR: { p: [-30, 30, 56], q: [-16, 36, 58], l: [34, 22, -40], fov: 58, sec: 9 },
     // (introductions: low on the grass, looking back at the tunnel)
@@ -654,14 +654,14 @@
   function endCele() { if (!cele) return; scene.remove(cele.g); cele.free(); cele = null; }
   async function celebrate(team, side) {
     if (!running || still || !team || !window.DeskProps) return false; try { if (!window.DeskCele) await script(CELE); if (window.DeskPast) DeskPast.install(); if (/^(fireworks|blast)/.test(DeskCele.kitOf(team.design || team.name)) && !window.DeskFireworks) await script(FWS); } catch (e) { return false; } if (!running) return false; endCele();
-    try { const c = DeskCele.build(THREE, DeskCele.kitOf(team.design || team.name), { col: lit(team.color), night, uPx: U.uPx }); c.g.position.set(side ? -55 : 55, FY, 0); c.g.rotation.y = side ? 0 : Math.PI; c.tick(0.5); scene.add(c.g); gl.compile(scene, cam); c.tick(0); c.t0 = now + 0.05; cele = c; } catch (e) { console.warn('celebration', e); endCele(); return false; }
+    try { const c = DeskCele.build(THREE, DeskCele.kitOf(team.design || team.name), { col: lit(team.color), night, uPx: U.uPx, gl }); c.g.position.set(side ? -55 : 55, FY, 0); c.g.rotation.y = side ? 0 : Math.PI; c.tick(0.5); scene.add(c.g); gl.compile(scene, cam); c.tick(0); c.t0 = now + 0.05; cele = c; } catch (e) { console.warn('celebration', e); endCele(); return false; }
     wasHidden = true; hype(team.color, side, false); base.screens.moment({ kind: 'td', side: side ? 1 : 0, dur: 9 }); return true; // (wasHidden: the moment it takes to build isn't a slow frame)
   }
 
   // Introductions: the tunnel at that team's end, lit up (desk-cele.js). Resolves to when each player's photo is due.
   async function introduce(team, side, n) {
     if (!running || still || !team || !window.DeskProps) return null; try { if (!window.DeskCele) await script(CELE); if (window.DeskPast) DeskPast.install(); } catch (e) { return null; } if (!running) return null; endCele();
-    try { const c = DeskCele.build(THREE, DeskCele.kitOf(team.design || team.name), { col: lit(team.color), night, uPx: U.uPx, intro: n }); c.g.position.set(side ? -55 : 55, FY, 0); c.g.rotation.y = side ? 0 : Math.PI; c.tick(1); scene.add(c.g); gl.compile(scene, cam); c.tick(0); c.t0 = now + 0.05; cele = c; wasHidden = true; return { at: c.at, dur: c.dur }; } catch (e) { console.warn('intro', e); endCele(); return null; }
+    try { const c = DeskCele.build(THREE, DeskCele.kitOf(team.design || team.name), { col: lit(team.color), night, uPx: U.uPx, gl, intro: n }); c.g.position.set(side ? -55 : 55, FY, 0); c.g.rotation.y = side ? 0 : Math.PI; c.tick(1); scene.add(c.g); gl.compile(scene, cam); c.tick(0); c.t0 = now + 0.05; cele = c; wasHidden = true; return { at: c.at, dur: c.dur }; } catch (e) { console.warn('intro', e); endCele(); return null; }
   }
 
   // The championship: this building, dressed for it (desk-title.js). It comes down again when the show goes anywhere else.
