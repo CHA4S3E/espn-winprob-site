@@ -18,6 +18,7 @@ A plan only. Nothing on the site uses it yet.
 - **Matchups.** Each week the fantasy teams are paired off in one of their stadiums, one from each league as far as the numbers
   allow. These are for show: the cup goes on total points. In the last week, first plays second, third plays fourth, and so on.
 - **The cup.** Most points over the three weeks. A tie goes to the best single week.
+- **One prize.** The cup is the only one: nothing for the better league.
 - **Kept apart.** None of it touches records, standings, win chances or history.
 
 ## Tried on the 2026 preseason
@@ -73,5 +74,4 @@ players looked" needs it to read rosters once a day after each draft.
 ## To decide
 
 1. Does the winner get anything besides the trophy? (Suggestion: a small badge by their name until week 1.)
-2. Is there also a prize for the better league, by average points per team? (Suggestion: yes, just for bragging.)
-3. When does each league draft?
+2. When does each league draft?

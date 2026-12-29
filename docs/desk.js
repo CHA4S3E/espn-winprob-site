@@ -3912,7 +3912,7 @@
     return out;
   }
 
-  function stopRecap() { if (!recapPlayer) return; recapPlayer.stop(); recapPlayer = null; filming = false; filmEnd = 0; setAir = null; const el = $('recapFilm'); if (el) { el.id = ''; el.className = 'recap-out'; setTimeout(() => el.remove(), 600); } if (setOn()) DeskSet.energy(0.3); } // (the stadium goes back to the show; the next screen says where)
+  function stopRecap() { if (!recapPlayer) return; recapPlayer.stop(); recapPlayer = null; filming = false; filmEnd = 0; setAir = null; const el = $('recapFilm'); if (el) { el.id = ''; el.className = 'recap-out'; setTimeout(() => el.remove(), 600); } if (setOn()) { DeskSet.energy(0.3); if (window.DeskFx && DeskFx.party) DeskSet.festive(partyNow(), { soon: true }); } } // (the stadium goes back to the show; the next screen says where)
   // Scores that changed since the last draw roll up to the new number (with a
   // quick flash in the team's color) instead of just swapping.
   const dykSeen = new Set(); // "did you know?" facts already on air this session
@@ -4803,7 +4803,7 @@
     el.lastChild.onclick = () => window.open(RecapVideo.url(o), '_blank', 'noopener'); // (made on its own page, so the show goes on)
     if (setOn()) { DeskSet.graphics(null); DeskSet.tense(false); } filming = true; sceneSeg = null;
     if (M.play && RecapVideo.songFor) M.play(RecapVideo.songFor(show));
-    return (recapPlayer = RecapVideo.play(el.firstChild, show, { onScene: (k) => { if (!k) setTimeout(() => el.classList.add('show'), 120); }, onLine: (t) => say(t), onCue: (c) => M.sting(c), onEnd }));
+    return (recapPlayer = RecapVideo.play(el.firstChild, show, { dress: true, onScene: (k) => { if (!k) setTimeout(() => el.classList.add('show'), 120); }, onLine: (t) => say(t), onCue: (c) => M.sting(c), onEnd }));
   }
 
   // ------------------------------------------------------------------ handoff
@@ -5749,7 +5749,7 @@
   const partyNow = () => (bowlOn() ? { kind: 'bowl', level: { 2: 2, 3: 3, 5: 4 }[DeskBowl.games.length ? Math.max(...DeskBowl.games.map((g) => g.week)) : 1] || 1 } : DeskFx.party());
   // (the season's lineups first: who hosts what, and the points for byes, come from them. Nothing is scored without them; a failed read is tried again with the next refresh)
   const bowlLu = new Map(), bowlAvgs = () => Promise.all(leagues.map(async (L) => { if (bowlLu.has(L.id)) return; const r = await D.sb.from('lineups').select('team_id, week, players').eq('league_id', L.id).eq('year', L.year); if (r.error || !(r.data || []).length) throw new Error('season lineups'); bowlLu.set(L.id, r.data); }));
-  const bowlLoad = () => { if (bowlOn() || (window.DeskBowl && leagues.length && leagues.every((L) => seasonOver(L)))) bowlAvgs().then(() => DeskBowl.refresh(DeskBowl.yearFor(leagues[0]))).then(() => { if (!bowlTk && bowlOn()) { bowlTk = true; rebuildTicker(); renderSide(); replanRest(); } if (bowlOn() && window.DeskSet && DeskSet.festive) DeskSet.festive(partyNow()); bowlCheck(); }).catch(() => {}); }; // (the ticker, the rundown and what's coming up switch over as soon as the bowls load)
+  const bowlLoad = () => { if (bowlOn() || (window.DeskBowl && leagues.length && leagues.every((L) => seasonOver(L)))) bowlAvgs().then(() => DeskBowl.refresh(DeskBowl.yearFor(leagues[0]))).then(() => { if (!bowlTk && bowlOn()) { bowlTk = true; rebuildTicker(); renderSide(); replanRest(); } if (bowlOn() && window.DeskSet && DeskSet.festive && !recapPlayer) DeskSet.festive(partyNow()); bowlCheck(); }).catch(() => {}); }; // (the ticker, the rundown and what's coming up switch over as soon as the bowls load)
   async function refreshAll() {
     let ok = true;
     await Promise.all([D.refreshNfl(), ...leagues.map((L) => D.refreshLeague(L).catch((e) => { ok = false; console.warn('refresh failed', L.slug, e); }))]);
@@ -5881,7 +5881,7 @@
     }, 9000);
     // A crowned champion gets the film when the channel starts, the first time on this device.
     setTimeout(() => { for (const L of leagues) { const b = bracketOf(L); if (b && b.phase === 'champion' && (lock === L.id || (lock === 'auto' && !sidelined(L)))) { const k = `deskCrowned:${L.id}:${L.year}`; try { if (localStorage.getItem(k) === String(b.champion)) continue; localStorage.setItem(k, String(b.champion)); } catch (e) { /* private mode: every time */ } champFinale(L, b.champion, true); break; } } }, 4000);
-    if (window.DeskFx) { DeskFx.onOnline = refreshAll; DeskFx.onHoliday = () => { if (cur) applyStudio(cur); if (window.DeskSet && DeskSet.festive) DeskSet.festive(partyNow()); }; }
+    if (window.DeskFx) { DeskFx.onOnline = refreshAll; DeskFx.onHoliday = () => { if (cur) applyStudio(cur); if (window.DeskSet && DeskSet.festive && !recapPlayer) DeskSet.festive(partyNow()); }; } // (a film's dressed for its own week)
     rebuildTicker(); requestAnimationFrame(tickerFrame);
     segPlan = planFor(cur); segIdx = 0; coldOpen().then(nextSegment); // (the day's first load opens cold, then the show)
     setInterval(tickClock, 1000); tickClock();
