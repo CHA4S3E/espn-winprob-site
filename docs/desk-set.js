@@ -493,7 +493,7 @@
     // (the spotlight film's three: one real camera move each, all the way through in `sec`, easing to a stop)
     filmGate: { p: [-60, 13, 207], q: [22, 25, 182], l: [0, 42, 40], fov: 46, out: 1, sec: 5 }, filmHigh: { p: [-150, 136, 262], q: [34, 104, 226], l: [0, 20, 0], fov: 42, out: 1, sec: 5.2 }, filmBowl: { p: [-26, 84, 60], q: [8, 62, 54], l: [0, 6, -8], fov: 58, sec: 6 },
     // (a touchdown: the end zone it was scored in, high enough in the picture that the banner sits under it)
-    tdL: { p: [-14, 15.5, 13], q: [-18, 12, -6], l: [-55, 7.6, 0], fov: 50, sec: 9 }, tdR: { p: [14, 15.5, -13], q: [18, 12, 6], l: [55, 7.6, 0], fov: 50, sec: 9 },
+    tdL: { p: [-13, FY + 16, 13], q: [-17, FY + 12.6, -6], l: [-55, FY + 8, 0], fov: 50, sec: 9 }, tdR: { p: [13, FY + 16, -13], q: [17, FY + 12.6, 6], l: [55, FY + 8, 0], fov: 50, sec: 9 },
     // (the lead changing hands, and a final: both halves of the house and the far stand)
     flip: { p: [-10, 34, 66], q: [8, 38, 62], l: [0, 24, -40], fov: 62, sec: 7 }, finL: { p: [30, 30, 56], q: [16, 36, 58], l: [-34, 22, -40], fov: 58, sec: 9 }, finR: { p: [-30, 30, 56], q: [-16, 36, 58], l: [34, 22, -40], fov: 58, sec: 9 },
     // (introductions: low on the grass, looking back at the tunnel)
