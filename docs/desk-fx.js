@@ -1,8 +1,7 @@
 // desk-fx.js -- things that make the News Desk behave like a real TV channel.
 //
-//  * Holiday sets: season-look.js (shared with the rest of the site) decides
-//    whether this is Halloween / Thanksgiving / Christmas / cold-snap week
-//    from the real NFL schedule and sets html[data-seasonal-theme]. Here both
+//  * Holiday sets: week-plan.js says which weeks wear what (Halloween,
+//    Thanksgiving, Christmas, a cold snap), and the desk says which week it's on. Both
 //    studios get dressed for it: accent colors (desk.html CSS), a show-name
 //    tag, and leaves / bats / snow drifting behind the panels.
 //  * Keeps the screen awake (Wake Lock API) for a whole game day.
@@ -20,9 +19,12 @@
     'coldsnap-pre': { tag: { pro: 'Cold Snap', casual: 'Bundle Up' }, kind: 'ice', n: 34 },
     'coldsnap-post': { tag: { pro: 'Cold Snap', casual: 'Bundle Up' }, kind: 'ice', n: 34 },
   };
-  const theme = () => root.dataset.seasonalTheme || (new URLSearchParams(location.search).get('holiday')) || null;
-  // Month-long set dressing, separate from the holiday weeks above: October gets
-  // pumpkins and a few drifting leaves, December a garland with lights, wreaths
+  let weekIs = null; // ({ year, week }: the week the desk is on, told by the desk; until then nothing's up)
+  const asked = new URLSearchParams(location.search), debug = (k) => { try { return localStorage.getItem('winProbDebug' + k + 'Week') === 'true'; } catch (e) { return false; } }, /* (the Display page's own switches, for trying a look) */ forced = asked.get('holiday') || (debug('Thanksgiving') ? 'thanksgiving' : debug('Christmas') ? 'christmas' : debug('Halloween') ? 'halloween' : debug('ColdSnapPre') || debug('ColdSnapPost') ? 'coldsnap-pre' : null), forcedDecor = asked.get('decor');
+  const planned = () => (weekIs ? WeekPlan(weekIs.year, weekIs.week) : null);
+  const theme = () => { if (forced) return HOLIDAY[forced] ? forced : forced === 'coldsnap' ? 'coldsnap-pre' : null; if (forcedDecor) return null; const p = planned(); return p && p.big ? (p.kind === 'coldsnap' ? 'coldsnap-pre' : p.kind) : null; };
+  // Lighter set dressing for the weeks around the holidays (week-plan.js): fall gets
+  // pumpkins and a few drifting leaves, winter a garland with lights, wreaths
   // and a little snow on the panels. Nothing here names a holiday -- the holiday
   // week (Halloween / Christmas) still brings its own show name, colors and FX
   // on top. ?decor=autumn|winter|off overrides the month (for testing).
@@ -30,8 +32,8 @@
   function decor() {
     const q = new URLSearchParams(location.search).get('decor');
     if (q) return { october: 'autumn', december: 'winter' }[q] || (DECOR[q] ? q : null);
-    const m = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'numeric' }).format(new Date()));
-    return m === 10 ? 'autumn' : m === 12 ? 'winter' : null;
+    if (forced) return forced === 'halloween' ? 'autumn' : /christmas/.test(forced) ? 'winter' : null;
+    const p = planned(); return !p ? null : ['autumn', 'halloween'].includes(p.kind) ? 'autumn' : ['winter', 'christmas', 'coldsnap'].includes(p.kind) ? 'winter' : null;
   }
   const pumpkin = (x, y, r, hue, stem) => {
     const w = r * 1.25, ribs = [-0.62, -0.3, 0.3, 0.62].map((k) => `<ellipse cx="${x + k * w}" cy="${y}" rx="${w * 0.42}" ry="${r}" fill="url(#dk-pk${hue})"/>`).join('');
@@ -69,14 +71,14 @@
       return g + `<path d="M${cx} ${cy + r * 0.78} l${-r * 0.42} ${-r * 0.2} v${r * 0.4}z M${cx} ${cy + r * 0.78} l${r * 0.42} ${-r * 0.2} v${r * 0.4}z" fill="#c4202c"/><circle cx="${cx}" cy="${cy + r * 0.78}" r="${r * 0.11}" fill="#9e1822"/>`;
     };
     const cap = (x, y, w) => { let d = `M${x} ${y + 2}`; for (let i = 0; i <= 24; i++) { const xi = x + (w * i) / 24, bump = (i % 2 ? 7 : 3) + ((i * 7) % 5); d += ` Q${(xi - w / 48).toFixed(1)} ${y - bump} ${xi.toFixed(1)} ${y + 1}`; } return `<path${y < 400 ? ' class="dk-cap"' : ''} d="${d} L${x + w} ${y + 9} Q${x + w * 0.7} ${y + 14} ${x + w * 0.45} ${y + 9} Q${x + w * 0.2} ${y + 15} ${x} ${y + 9}Z" fill="#f4f8ff" opacity=".93"/>`; };
-    return `<svg class="dk-layer dk-under" viewBox="0 0 1920 1080" width="1920" height="1080">${rope}${lights}</svg>` +
+    return `<svg class="dk-layer dk-under" viewBox="0 0 1920 1080" width="1920" height="1080">${theme() === 'christmas' ? rope + lights : ''}</svg>` +
       `<svg class="dk-layer" viewBox="0 0 1920 1080" width="1920" height="1080">${wreath(800, 54, 30)}${wreath(1120, 54, 30)}${cap(56, 131, 1190)}${cap(1298, 131, 566)}${cap(56, 853, 1808)}</svg>`;
   }
   let decorBuilt = null;
   function applyDecor(d) {
     root.dataset.decor = d || '';
-    if (decorBuilt === d) return;
-    decorBuilt = d;
+    const as = d + '|' + (theme() || ''); if (decorBuilt === as) return;
+    decorBuilt = as;
     document.querySelectorAll('.dk-layer').forEach((el) => el.remove());
     const frame = document.getElementById('frame');
     if (!d || !frame) return;
@@ -203,7 +205,9 @@
     weather,
     holidayTag: (studio) => { const h = HOLIDAY[theme()]; return h ? h.tag[studio === 'casual' ? 'casual' : 'pro'] : ''; },
     // what the stadiums are dressed for: the holiday in its own week, and the season the rest of the month
-    party: () => { const th = theme(), d = decor(); if (HOLIDAY[th]) return { kind: th.replace(/-.*/, ''), big: true }; return d === 'winter' ? { kind: 'christmas', big: false } : d === 'autumn' ? { kind: 'autumn', big: false } : null; },
+    party: () => { const th = theme(), d = decor(); if (HOLIDAY[th]) return { kind: th.replace(/-.*/, ''), big: true }; return d === 'winter' ? { kind: 'winter', big: false } : d === 'autumn' ? { kind: 'autumn', big: false } : null; },
+    // the week whose games are next or on now (the desk says)
+    week(year, week) { if (weekIs && weekIs.year === year && weekIs.week === week) return; weekIs = { year, week }; applyHoliday(); if (window.DeskFx.onHoliday) window.DeskFx.onHoliday(); },
     holiday: theme, applyHoliday, wake, resize, refreshResult, onOnline: null, onHoliday: null,
   };
   applyHoliday(); wake();

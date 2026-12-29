@@ -43,7 +43,7 @@
     e62a85d6: { 2026: { name: "Sasa's Stormtroopers", logo: 'stormtroopers-2026', color: '#6491be' } },
     d1646220: { 2026: { name: "Jason's Scary Team", logo: 'scary-2026', color: '#732891' } },
     // (these are history whatever the year: nothing they look like now but this)
-    '75f817e1': { 2024: { logo: 'hoplites-2024' } }, '263ecd34': { 2024: { logo: 'team-2024' } }, '6e10e5a9': { 9999: { logo: 'gollagoats' } },
+    '75f817e1': { 2024: { logo: 'hoplites-2024', old: "'24" } }, '263ecd34': { 2024: { logo: 'team-2024', old: "'24" } }, '6e10e5a9': { 9999: { logo: 'gollagoats' } },
   };
   const key = (id) => String(id == null ? '' : id).replace(/^legacy:/, '').slice(0, 8), past = (id) => /^legacy:/.test(String(id));
   const design = (id) => TEAMS[key(id)] || '';

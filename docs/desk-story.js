@@ -76,7 +76,7 @@
       const top = parts[0] || { kind: 'final', v: 6, h: po ? (ctx.next ? `Through to the ${ctx.next}` : 'Champions') : `Won by ${f1(margin)}` };
       const extra = parts.slice(1).reduce((t, p) => t + p.v * 0.35, 0);
       const more = [top.kind !== 'comeback' && low.v < 45 ? `win chance was once ${pc(low.v)}` : '', top.kind !== 'photo' && margin < 10 ? `won by ${gapTxt(margin)}` : ''].filter(Boolean)[0];
-      return Object.assign(base, { kind: top.kind, side: w, loser: l, margin, low, flips: nf, window: win, headline: top.h, sub: `${N(w)} beat ${N(l)}, ${f1(scoreOf(w))}–${f1(scoreOf(l))}${more ? ` · ${more}` : ''}`, score: (top.v + extra) * weight });
+      return Object.assign(base, { kind: top.kind, side: w, loser: l, margin, low, flips: nf, window: win, angles: (parts.length ? parts : [top]).map((p) => ({ kind: p.kind, h: p.h })), headline: top.h, sub: `${N(w)} beat ${N(l)}, ${f1(scoreOf(w))}–${f1(scoreOf(l))}${more ? ` · ${more}` : ''}`, score: (top.v + extra) * weight });
     }
 
     // still being played
