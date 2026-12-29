@@ -1,7 +1,7 @@
 import json, sys, numpy as np, soundfile as sf, glob, os, re
 from scipy import signal
 from lib import *
-rng=np.random.default_rng(11); song=json.load(open(R+NAME+'_song.json')); S16=15/song['tempo']; bars=song['bars']; LEAD=.25
+rng=np.random.default_rng(11); song=json.load(open(R+NAME+'_song.json')); S16=15/song['tempo']; bars=song['bars']; LEAD=.25+(4*S16 if 'HOOK' in globals() else 0)
 LEN=int((len(bars)*16*S16+LEAD+3.2)*SR); buses={}
 def bus(n): return buses.setdefault(n,np.zeros((LEN,2),np.float32))
 I={k:get(k) for k in KEYS}
@@ -35,6 +35,26 @@ def add(b,y,t,g=1.,pan=0.):
 def tone(y,lo): return signal.sosfilt(signal.butter(1,min(lo,20000),'lp',fs=SR,output='sos'),y,axis=0).astype(np.float32)
 def shape(y,sec,a,b,c): # how a held note moves: from, through, to
     n=len(y); h=max(2,int(sec*SR)); t=np.arange(n)/h; return y*np.interp(t,[0,.3,.85,1.2],[a,b,c,c*.9])[:,None].astype(np.float32)
+# ---- the opening: a drum fill, then the whole band from the first beat, with a hook of its own (HOOK: four bars, written like the
+# tunes in desk-songs.js). The site's own opening is one instrument by itself, which on real ones sounds like nobody else turned up
+PCS={'C':0,'D':2,'E':4,'F':5,'G':7,'A':9,'B':11}
+def written(text,role='hook',v=.95):
+    out=[]
+    for b,bar in enumerate(text.split('|')):
+        at=0; ln=4
+        for tok in bar.split():
+            nm,_,l=tok.partition(':'); ln=int(l) if l else ln
+            if nm!='r': out.append((b,dict(i=at,inst='hook',m=PCS[nm[0]]+{'#':1,'b':-1}.get(nm[1],0)+12*(int(nm[-1])+1),len=ln,v=v,role=role,tag=None)))
+            at+=ln
+        assert at==16,(b,at)
+    return out
+def opening():
+    v0=next(i for i,b in enumerate(bars) if b['mode']=='m'); D=lambda i,k,v:dict(i=i,inst=k,m=None,len=1,v=v,role='drums',tag=None)
+    for b in range(4):
+        keep=[e for e in bars[b]['ev'] if e['role'] in('pad',)]; bars[b]['ev']=keep+[dict(e) for e in bars[v0+b]['ev'] if e['role'] in('bass','comp') or e['role']=='drums' and not(b==3 and e['i']>=12 and e['inst']!='kick') and e['inst']!='crash']; bars[b]['mode']='m'
+    for b,e in written(HOOK): bars[b]['ev'].append(e)
+    bars[0]['ev']+=[D(-4,'snare',.8),D(-3,'snare',.45),D(-2,'tomh',.8),D(-1,'toml',.85),D(0,'crash',.85)]; bars[3]['ev']+=[D(12,'snare',.75),D(13,'snare',.5),D(14,'tomh',.8),D(15,'toml',.9)]; bars[4]['ev']+=[D(0,'crash',.65)]
+if 'HOOK' in globals(): opening()
 ev=[]
 for bi,b in enumerate(bars):
     for e in b['ev']: ev.append(dict(e,at=bi*16+e['i'],bar=bi,mode=b['mode'],bn=b['b'],n=b['n']))

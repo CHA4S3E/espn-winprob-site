@@ -1,9 +1,10 @@
 from lib import *; import sys; HERE=os.path.dirname(os.path.abspath(__file__))+'/'
-NAME='front-page'; KEYS=['upr','egt','gtr','bass','vln','vla','vc','hsus','glk']
+NAME='front-page'; HOOK='D5:2 G5 B5:4 A5:2 G5 D5:4 | E5:2 G5 B5:4 A5:2 G5 E5:4 | E5:2 G5 C6:4 B5:2 G5 E5:4 | D5:4 F#5 A5:8'; KEYS=['upr','egt','gtr','bass','vln','vla','vc','hsus','glk']
 exec(open(HERE+'setup.py').read()); exec(open(HERE+'parts.py').read())
 for s in I['upr']: s['c']=0. if abs(s['c'])>18 else s['c']
 comp=A('comp'); mel=A('mel','piano'); big=A('mel','lead')+[dict(e,v=e['v']*1.15) for e in A('mel2','lead')]
 # the piano: the tune on top, the left hand under it. In the choruses it only fills out the chords
+hk=A('hook'); piano(hk+[dict(e,m=e['m']-12,v=e['v']*.7) for e in hk],'pno',Player(.0,.006),1.05,.12); bow([e for e in hk if e['at']>=32],'vln','lead',Player(.004,.008),.7,-.25)
 piano(mel,'pno',Player(.0,.006),1.05,.12)
 low=[]
 for at,c in at_groups(comp):
@@ -18,7 +19,7 @@ horns([e for e in big if e['mode'] in 'te'],-12,.8)
 # the picked guitar
 pk=A('comp2'); pluck([dict(e,len=max(3,e['len']*1.7)) for e in pk],'egt','egt',Player(.003,.006),.9,.55)
 # acoustic guitars for the choruses
-strum([x for x in at_groups([e for e in comp if e['mode'] in 'fte'])])
+strum([x for x in at_groups([e for e in comp if e['mode'] in 'fte' or e['at']<64])])
 bassline(A('bass')); pad_strings(top=True,modes='iumd'); pad_strings(top=False,modes='fte',gain=.9)
 bow(A('ctr'),'vc','cel',Player(.006,.01),.9,.42); bells(A('fill'),.8)
 exec(open(HERE+'drums.py').read())

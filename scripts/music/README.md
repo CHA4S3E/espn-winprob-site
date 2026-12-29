@@ -7,7 +7,7 @@ Makes a finished recording of a song from `docs/desk-songs.js`, played on record
 3. `ship.py front-page` makes the old and new mp3s, both at the same measured loudness (-16 LUFS).
 4. `check.py` compares each instrument with the written notes, and the parts with each other.
 
-`lib.py` reads the recordings, `setup.py` holds the timing and touch, `parts.py` the players, `drums.py` the drummer, `mixdown.py` the mix. Each song has its own file saying who plays what. `sunday-kickoff.py` came first and stands on its own.
+`lib.py` reads the recordings, `setup.py` holds the timing and touch, `parts.py` the players, `drums.py` the drummer, `mixdown.py` the mix. Each song has its own file saying who plays what.
 
 The recordings aren't kept here. All are public domain (CC0), cloned from GitHub into `MUSIC_DIR`:
 

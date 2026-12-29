@@ -36,6 +36,7 @@ if 'glk' in Z: Z['glk']=eq(Z['glk'],('hp',600,0,0),('lp',9000,0,0))
 #        level(dB)  room  hall
 LV={'kick':(-15.5,.05,0),'snare':(-17.5,.16,.07),'over':(-21.5,.12,.05),'cym':(-28.5,.04,.02),'tom':(-17,.15,.08),'tamb':(-31.5,.1,.1),'swell':(-28,0,.2),'bass':(-17.5,.02,0),'gtr':(-23.5,.14,.05),'str':(-24.5,.05,.42),'horn':(-24.5,.05,.42),'solo':(-17.0,.08,.24),'brass':(-21.8,.08,.28),'hits':(-20.5,.1,.26),'glk':(-32,0,.35)}
 def finish():
+    open(R+NAME+'_lead.txt','w').write(str(LEAD))
     dry=np.zeros((LEN,2),np.float32); a=dry.copy(); h=dry.copy(); stems={}
     for k,x in Z.items():
         l,r1,r2=LV[k]; x=x*(10**(l/20)/rms(x)); stems[k]=x; print('%-6s'%k,'peak %.2f'%np.abs(x).max())
