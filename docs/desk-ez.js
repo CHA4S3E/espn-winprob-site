@@ -320,5 +320,5 @@
   function word(x, team, str, w, h) { const z = look(team), k = h / 6.5; if (w > 800 && z.fit) w *= z.fit; x.save(); x.scale(k, k); letters(x, z, str, w / k, 6.5, 0); x.restore(); }
   // (a team with only a photo for a logo: in its stadium an emblem of its own goes wherever a logo would)
   const crests = new Map(), crest = (team) => { if (!team) return null; const z = look(team); if (!z.crest) return null; const k = nick({ name: team.design || team.name }); if (!crests.has(k)) { const c = document.createElement('canvas'); c.width = c.height = 900; const x = c.getContext('2d'); x.translate(450, 450); x.scale(64, 64); z.crest(x); crests.set(k, c); } return crests.get(k); };
-  window.EndZones = { crest, more: (l) => { TEAMS.unshift(...l); }, kit: { W, X0, Y0, fill, poly, line, disc, ring, at, ends, star, rays, vgrad, glow, each, curve, dots, leafy, rng, path }, fonts, draw, look, art, word, mark: painted, has: (n) => TEAMS.some(([re]) => re.test(n)) };
+  window.EndZones = { crest, more: (l) => { TEAMS.unshift(...l); }, kit: { W, X0, Y0, fill, poly, line, disc, ring, at, ends, star, rays, vgrad, glow, each, curve, dots, leafy, rng, path, racket }, fonts, draw, look, art, word, mark: painted, has: (n) => TEAMS.some(([re]) => re.test(n)) };
 })();
