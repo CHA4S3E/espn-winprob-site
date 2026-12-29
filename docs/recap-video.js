@@ -323,9 +323,9 @@
   // ================================================================ the stage: the stadiums, or a drawn backdrop without them
   function stageOf(show, o = {}) {
     const D = window.DeskSet, K = LOOK[show.o.studio] || LOOK.pro; let shot = 'crowd', q = 0, pic = null, t = 0, tint = [K.bg[0], K.bg[0]], live = !!(D && D.on && D.on() && D.drive && !D.calm());
-    // (the season it was, and the weather there was over that stadium at kickoff on the week's Sunday; ?wx=snow or ?season=fall to try one)
+    // (the season it was, and the weather there was over that stadium at 1 on the week's Sunday, or in the snowiest hour of its games; ?wx=snow or ?season=fall to try one)
     const X = window.DeskWeather, ask = new URLSearchParams(location.search), sky = show.finals && !show.champion ? ['gold', 'day', 'dusk'][(show.o.week + (show.o.studio === 'casual' ? 1 : 0)) % 3] : K.sky, last = show.o.week || (show.L && show.L.week);
-    const air = (m) => { const w = m.week || last, nm = m.home.design || m.home.name; return !X || !X.recall ? { wx: null } : { wx: ask.get('wx') ? X.of(nm) : X.past(nm, show.o.year, w), day: ask.get('season') ? null : X.dayOf(show.o.year, w) }; };
+    const air = (m) => { const w = m.week || last, nm = m.home.design || m.home.name; return !X || !X.recall ? { wx: null } : { wx: ask.get('wx') ? X.of(nm) : X.week(nm, show.o.year, w), day: ask.get('season') ? null : X.dayOf(show.o.year, w) }; };
     const st = { get live() { return live; }, cues: [], dead: false,
       cue(n) { st.cues.push(n); },
       async go(m, name, x = {}) { tint = [m.home.color, (m.away || m.home).color]; shot = name; q = x.quiet || 0; if (!live || st.dead) return; if (D.advert) D.advert(null); D.emblems(false); D.tense(false); await D.game({ ...m, sky, am: false, ...air(m), warm: show.o.studio === 'casual', arrive: name, cut: true }); for (let i = 0, n = st.been ? 30 : 60; i < n && !st.dead; i++) { await new Promise((r) => setTimeout(r, 90)); if (!D.dressed || D.dressed()) break; } /* (the season's lights and the title dressing go up just after) */ st.been = true; if (st.dead) return; D.shot(name, { cut: true }); D.quiet(q); D.energy(x.energy == null ? 0.4 : x.energy); D.advance(0.5); },
