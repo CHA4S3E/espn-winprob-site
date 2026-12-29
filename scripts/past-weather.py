@@ -3,6 +3,7 @@
 # Reads NOAA's public archives (no key): hourly airport records and daily snow depths, downloaded first into a folder:
 #   https://noaa-ghcnh-pds.s3.amazonaws.com/hourly/access/by-year/<year>/parquet/GHCNh_USW000<station>_<year>.parquet  -> <station>-<year>.parquet
 #   https://noaa-ghcn-pds.s3.amazonaws.com/csv/by_station/USW000<station>.csv                                         -> d-<station>.csv
+#   https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?dates=<year>&seasontype=2&week=<week>       -> sb-<year>-<week>.json (when the games were)
 # then: python3 scripts/past-weather.py <folder> docs/desk-wxpast.js      (needs pyarrow)
 # For another season, add its first Sunday to S. Towns only: nothing here says where in a town anyone is.
 import pyarrow.parquet as q,sys,glob,json,datetime as dt,re,collections,os
@@ -72,6 +73,33 @@ for t,ss in T.items():
       if best: best=best[:7]+[round(g/25.4,1)]
       L.append(best)
     out[t][y]=L
+# For the weekly recaps: a week that had more snow while its games were on than it did at 1 PM that Sunday. Every hour of every
+# game that week, Thursday to Monday and any day between, and the snowiest one is kept: { town: { year: { week: row } } }
+score=lambda b: (1+b[3] if b[2]==2 else 0)+min(b[7],6)/6
+def hour(ss,t,h):
+  for s in ss:
+    A=[]
+    for d in {(h+dt.timedelta(minutes=m)).date() for m in(-36,36)}:
+      for o in load(s,d.year).get((d.month,d.day),[]):
+        at=dt.datetime(d.year,d.month,d.day,int(o['Hour']),int(o['Minute']))
+        m=re.search(r'\b(METAR|SPECI|K[A-Z]{3} \d{6}Z).*',str(o['REM'] or ''))
+        if m and abs((at-h).total_seconds())<=2160: A.append((abs((at-h).total_seconds()),o,m.group(0).split(' RMK')[0]))
+    A.sort(key=lambda x:x[0]);num=lambda k:next((float(o[k]) for _,o,_ in A if o[k] not in(None,'')),None)
+    if not A or num('temperature') is None: continue
+    sn=[m.group(1) for _,_,b in A for m in[re.search(r' ([+-]?)(?:SH|BL|DR|FZ|TS)*(?:SN|PL)',b)] if m and not re.search(r' (?:BL|DR)SN',b)]
+    fall=len(sn)*2>=len(A);cc=[SK[x] for x in re.findall(r'\b(CLR|SKC|FEW|SCT|BKN|OVC|VV)(?=\d|\b)',A[0][2])];vis=num('visibility');wd=num('wind_direction')
+    g=next((snow[(z,h2)] for h2 in[(h-dt.timedelta(hours=5)).strftime('%Y%m%d')] for z in SN[t] if (z,h2) in snow),0)
+    return [round(num('temperature')*9/5+32),round(max(max(cc) if cc else 1,.85 if fall else 0),2),2 if fall else 0,round(sum({'-':.35,'':.65,'+':1}[x] for x in sn)/len(sn),2) if fall else 0,round(max(0,1-vis/9),2) if vis is not None and vis<7 else 0,round((num('wind_speed') or 0)*2.237),int(wd) if wd is not None and wd<=360 else 270,round(g/25.4,1)]
+  return None
+snowy={}
+for t,ss in T.items():
+  for y in S:
+    for w in range(1,19):
+      p=f'{D}/sb-{y}-{w}.json'
+      if w>len(out[t][y]) or not out[t][y][w-1] or not os.path.exists(p): continue
+      hs=sorted({dt.datetime.strptime(e['date'],'%Y-%m-%dT%H:%MZ').replace(minute=0)+dt.timedelta(hours=i) for e in json.load(open(p))['events'] for i in range(1,4)})
+      L=[b for b in(hour(ss,t,h) for h in hs) if b];top=max(L,key=score,default=None);sun=out[t][y][w-1]
+      if top and score(top)>score(sun)+.05: snowy.setdefault(t,{}).setdefault(y,{})[w]=top
 miss=[(t,y,i+1) for t in out for y in out[t] for i,b in enumerate(out[t][y]) if not b or b[1] is None]
 print('missing',miss)
 row=lambda b: None if not b or b[1] is None else [b[0],b[1],b[2],b[3],b[4],b[5],b[6],b[7]]
@@ -85,4 +113,5 @@ window.DeskWxPast = {
 for t in out:
   js+="  "+t+": {\n"+"".join(f"    {y}: "+json.dumps([row(b) for b in out[t][y]],separators=(',',':'))+",\n" for y in out[t])+"  },\n"
 js+="};\n"
+js+="// (for the weekly recaps: the snowiest hour of that week's games, where that was snowier than Sunday at 1)\nwindow.DeskWxSnow = {\n"+"".join(f"  {t}: "+json.dumps(v,separators=(",",":")).replace('"',"")+",\n" for t,v in snowy.items())+"};\n"
 open(sys.argv[2],'w').write(js)
