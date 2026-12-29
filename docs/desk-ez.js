@@ -5,7 +5,7 @@
 //   EndZones.fonts()                          -> promise: the letterings are loaded (or given up on)
 //   EndZones.draw(ctx, team, logo, L, D)      -> paints L x D pixels centred on 0,0; the goal line is along the bottom
 (function () {
-  const TAU = Math.PI * 2, FONTS = ['Pirata One', 'Cinzel:wght@900', 'Black Ops One', 'Bangers', 'Orbitron:wght@900', 'Rye', 'Racing Sans One', 'Abril Fatface', 'Saira Stencil One', 'Squada One', 'Creepster', 'Graduate', 'Limelight', 'Righteous', 'Trade Winds', 'New Rocker', 'Texturina:wght@900', 'Playfair Display:wght@900', 'Cinzel Decorative:wght@900', 'Marcellus', 'Lobster'];
+  const TAU = Math.PI * 2, FONTS = ['Pirata One', 'Cinzel:wght@900', 'Black Ops One', 'Bangers', 'Orbitron:wght@900', 'Rye', 'Racing Sans One', 'Abril Fatface', 'Saira Stencil One', 'Squada One', 'Creepster', 'Graduate', 'Limelight', 'Righteous', 'Trade Winds', 'New Rocker', 'Texturina:wght@900', 'Playfair Display:wght@900', 'Cinzel Decorative:wght@900', 'Marcellus', 'Oswald:wght@700', 'Lobster'];
   let loading = null;
   function fonts() {
     if (loading) return loading; const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?' + FONTS.map((f) => 'family=' + f.replace(/ /g, '+')).join('&') + '&display=swap';
@@ -300,7 +300,7 @@
   function letters(x, z, str, w, capH, rise) {
     const s = str.toUpperCase().replace(/ /g, z.gap || ' '), F = 100; x.save(); x.scale(1 / F, 1 / F); x.font = z.f.replace('1px', F * 6 + 'px') + ', "Arial Narrow", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.lineJoin = 'round'; x.miterLimit = 2;
     const m = x.measureText(s), cap = x.measureText('H').actualBoundingBoxAscent || F * 4.2, ky = capH * F / cap, kx = Math.min(w * F / (z.mid === 2 ? Math.max(m.width, m.actualBoundingBoxLeft + m.actualBoundingBoxRight) : m.width), ky * (z.sq || 1.3)), y = Math.min(ky, kx * 2.1); x.scale(kx, y); const b = (z.mid === 1 ? (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2 : cap / 2) - rise * F / y - (z.mid === 1 ? F * 0.19 / y : 0), U = F * 0.1, lw = (v) => v * F / Math.sqrt(kx * y);
-    if (z.mid) x.translate((m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2 - F * 0.25 / kx, 0); // (centered by what's drawn, tails and shadow and all, not by the line it's written on)
+    if (z.mid) x.translate((m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2 - (z.flat ? 0 : F * 0.25 / kx), 0); // (centered by what's drawn, tails and shadow and all, not by the line it's written on)
     // back to front: the block shadow, the wide outline, the coloured rim, the dark edge, the fill
     x.strokeStyle = z.drop; x.lineWidth = lw(1.02); for (let i = 7; i >= 1; i--) x.strokeText(s, i * U * 0.85 / kx, b + i * U * 0.75 / y); x.strokeStyle = z.edge; x.strokeText(s, 0, b); x.strokeStyle = z.rim; x.lineWidth = lw(0.72); x.strokeText(s, 0, b); x.strokeStyle = z.edge; x.lineWidth = lw(0.3); x.strokeText(s, 0, b);
     const g = x.createLinearGradient(0, b - cap, 0, b); g.addColorStop(0, z.ink); g.addColorStop(0.5, z.ink); g.addColorStop(0.52, z.ink2); g.addColorStop(1, z.ink2); x.fillStyle = g; x.fillText(s, 0, b); x.restore();
