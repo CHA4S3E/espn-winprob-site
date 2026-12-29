@@ -66,8 +66,6 @@ button.main { background: #1f6fff; border-color: transparent; } #big { font-size
   function go() {
     if (player) player.stop(); paused = false; msg(null); music(true); player = RecapVideo.play($('cv'), show, { dress: true, onCue: (c) => { if (M && M.running) M.sting(c); }, onTime: (a, b) => { $('time').firstElementChild.style.width = Math.min(100, a / b * 100) + '%'; }, onEnd: () => { player = null; label(); setTimeout(() => { if (!player) music(false); }, 1500); msg(name(), show.o.name, 'Watch again'); } }); ready(true); label();
   }
-  // the crowd, from wherever the camera is
-  setInterval(() => { const D = window.DeskSet; if (!M || !M.crowd || !D || !D.hear || !D.on || !D.on()) return; if (!D.onsound) D.onsound = (k, share) => M.react(k, share); M.crowd({ ...D.hear(), on: !!player && !paused && !document.hidden, live: true }); }, 600);
   $('big').onclick = $('again').onclick = go; $('play').onclick = () => { if (!player) return go(); paused = player.pause(); music(!paused); label(); };
   $('sound').onclick = () => { sound = !sound; $('sound').textContent = sound ? 'Sound on' : 'Sound off'; music(sound && !!player && !paused); };
   $('save').onclick = async () => {

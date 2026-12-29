@@ -4118,7 +4118,6 @@
     stars: (L) => { if (bowlOn()) return null; const all = []; for (const [tid, ps] of L.lineups) for (const p of ps) if (!p.bench && p.pts > 0) all.push({ p, tid }); const top = all.sort((a, b) => b.p.pts - a.p.pts).slice(0, 3); if (top.length < 3 || top[2].p.pts < 8) return null;
       return { put: { kind: 'stars', rows: top.map(({ p, tid }) => { const s = setTeam(L, tid), src = /src="([^"]+)"/.exec(headshot(p.id, p.tm, 'hs')); return { color: s.color, emblem: s.cut || s.logo, img: src ? src[1] : '', name: p.n, pts: p.pts }; }) }, head: voice(L) === 'pro' ? 'The best three this week' : 'This week’s superstars', sub: top.map(({ p, tid }) => `${lastOf(p.n)}, ${T(L, tid).name}`).join(' · '), line: `${top[0].p.n} leads the week with ${fmt(top[0].p.pts)}.` }; },
   };
-  let crowdOn = true; try { crowdOn = localStorage.getItem('deskCrowd') !== '0'; } catch (e) { /* (on) */ } // (the people in the stadium, to listen to: their own switch)
   const lastOf = (n) => { const w = String(n || '').split(' '); return /D\/ST/.test(n) || w.length < 2 ? n : w.slice(1).join(' '); };
   const standTurn = new Map(); // league -> whose turn it is
   const arView = (seg) => ({ race: ['arWL', 'arWR'], field: ['arFL', 'arFR'] })[seg.on] || ['arL', 'arR'];
@@ -4140,7 +4139,7 @@
     };
     let ok = false; try { ok = await go(document.documentElement.dataset.lite ? 2 : undefined); } finally { setComing = false; } if (!ok) { h.remove(); return; }
     document.documentElement.dataset.set = 'on'; setMood(0.4); if (cur) applyStudio(cur); refreshSegment(); if (currentSeg) { setLayout(currentSeg); setScene(currentSeg, true); } else setScene({ key: 'open' }, false); // (still in the open: the first matchup's stadium is behind it)
-    const wx = () => { const n = window.DeskWeather && DeskSet.where && DeskSet.where(); if (n) DeskSet.weather(DeskWeather.of(n)); }; setInterval(snowCheck, 60000); setTimeout(snowCheck, 20000); if (M.weather) setInterval(() => { M.weather(document.hidden || !DeskSet.sound ? {} : DeskSet.sound()); }, 1500); /* (rain and wind, quietly, while the stadium's in the picture) */ if (M.crowd && DeskSet.hear) { DeskSet.onsound = (k, share) => { if (crowdOn) M.react(k, share); }; DeskSet.onset = (k) => { if (k) setTimeout(() => M.sting(k), 150); }; setInterval(() => { const h = DeskSet.hear(); M.crowd({ ...h, on: h.on && crowdOn, live: D.anyLive() || filming }); }, 600); } wx(); // (it can change while we're there)
+    const wx = () => { const n = window.DeskWeather && DeskSet.where && DeskSet.where(); if (n) DeskSet.weather(DeskWeather.of(n)); }; setInterval(snowCheck, 60000); setTimeout(snowCheck, 20000); if (M.weather) setInterval(() => { M.weather(document.hidden || !DeskSet.sound ? {} : DeskSet.sound()); }, 1500); /* (rain and wind, quietly, while the stadium's in the picture) */ DeskSet.onset = (k) => { if (k) setTimeout(() => M.sting(k), 150); }; wx(); // (it can change while we're there)
     readySoon(); setInterval(readySoon, 20000);
     setInterval(() => { if (setOn()) { if (!recapPlayer) wx(); DeskSet.hold(!!document.querySelector('#champFx.on, #kickFx.on, #kickFx.show, #champFx.show')); } }, 5000);
   }
@@ -5941,7 +5940,6 @@
     const startSound = () => { M.start(); M.setStyle(cur.studio, night() ? 'night' : 'day'); gate.hidden = true; $('btnSound').textContent = '◉ Sound'; if (window.DeskFx) DeskFx.wake(); renderTop(); };
     gate.onclick = startSound;
     $('btnSound').onclick = () => { if (M.running) { M.stop(); $('btnSound').textContent = '○ Sound'; } else startSound(); };
-    const crowdLab = () => { $('btnCrowd').textContent = (crowdOn ? '◉' : '○') + ' Crowd'; }; crowdLab(); $('btnCrowd').onclick = () => { crowdOn = !crowdOn; try { localStorage.setItem('deskCrowd', crowdOn ? '1' : '0'); } catch (e) { /* (for this visit, then) */ } crowdLab(); };
     $('vol').oninput = (e) => M.setVolume(e.target.value / 100);
     $('studioLock').onchange = async (e) => { lock = e.target.value; if (lock !== 'auto') { const L = leagues.find((x) => x.id === lock); if (L && L !== cur) await handoff(L); } };
     $('btnDemo').onclick = demoEvent;
