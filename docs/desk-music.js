@@ -12,7 +12,7 @@
 //   DeskMusic.setVolume(0..1), DeskMusic.stop(), DeskMusic.nowPlaying()
 (function () {
   'use strict';
-  const BOOK = window.DeskSongs, HERE = (document.currentScript && document.currentScript.src || '').replace(/[^/]*$/, ''), SYNTH = HERE + 'desk-synth.js?v=3';
+  const BOOK = window.DeskSongs, HERE = (document.currentScript && document.currentScript.src || '').replace(/[^/]*$/, ''), SYNTH = HERE + 'desk-synth.js?v=2';
   const STYLES = { 'pro-day': 'Studio Daylight', 'pro-night': 'Primetime', 'casual-day': 'Front Porch', 'casual-night': 'Couch Lo-Fi', champ: 'Championship Anthem' };
   let ctx = null, master, comp, limiter, toneLP, musicBus, duckGain, sfxBus, revSend, dlySend, dlyNode, strips = {};
   let running = false, timer = null, waiting = false, waitFrom = 0, volume = 0.55;
@@ -52,9 +52,9 @@
     lead: [0.5, 0.26, 0.12, 'h'], flute: [0.72, 0.34, 0.12, 'h'], clar: [0.72, 0.26, 0.09, 'h'], whistle: [0.58, 0.32, 0.1, 'h'], organ: [0.6, 0.2, 0.07, 'h'], synp: [0.6, 0.26, 0.12],
     upright: [1.05, 0.06, 0.09], fbass: [1, 0.04, 0.07], pbass: [0.92, 0.04, 0.05], synb: [0.95, 0.03, 0.06], sub: [1.1, 0.02, 0.1],
     kick: [0.36, 0.02], kicks: [0.34, 0.05], snare: [0.27, 0.14], snarel: [0.24, 0.14], brush: [0.24, 0.14], rim: [0.24, 0.2], clap: [0.26, 0.22], snap: [0.24, 0.24], hat: [0.17, 0.03, 0.2], hato: [0.15, 0.05, 0.2], ride: [0.14, 0.1, -0.3], crash: [0.22, 0.2, -0.2], shaker: [0.17, 0.05, -0.35], tamb: [0.14, 0.12, 0.35], sleigh: [0.15, 0.16, 0.3],
-    tomh: [0.3, 0.2, 0.25], tomm: [0.3, 0.2, 0], toml: [0.32, 0.2, -0.3], taiko: [0.36, 0.32, 0], boom: [0.5, 0.35, 0], swell: [0.2, 0.25, 0], whoosh: [0.24, 0.25, 0], whooshd: [0.24, 0.25, 0], roll: [0.26, 0.18, 0], shing: [0.2, 0.32, 0.1], pop: [0.24, 0.2, 0],
+    tomh: [0.3, 0.2, 0.25], tomm: [0.3, 0.2, 0], toml: [0.32, 0.2, -0.3], taiko: [0.36, 0.32, 0], boom: [0.5, 0.35, 0], swell: [0.2, 0.25, 0], whoosh: [0.24, 0.25, 0], whooshd: [0.24, 0.25, 0], roll: [0.26, 0.18, 0],
   };
-  const DRUMS = new Set(['kick', 'kicks', 'snare', 'snarel', 'brush', 'rim', 'clap', 'snap', 'hat', 'hato', 'ride', 'crash', 'shaker', 'tamb', 'sleigh', 'tomh', 'tomm', 'toml', 'taiko', 'boom', 'swell', 'whoosh', 'whooshd', 'roll', 'shing', 'pop']);
+  const DRUMS = new Set(['kick', 'kicks', 'snare', 'snarel', 'brush', 'rim', 'clap', 'snap', 'hat', 'hato', 'ride', 'crash', 'shaker', 'tamb', 'sleigh', 'tomh', 'tomm', 'toml', 'taiko', 'boom', 'swell', 'whoosh', 'whooshd', 'roll']);
   const TAKES = { hat: 3, shaker: 3, snare: 3, snarel: 2, brush: 2, kick: 2, kicks: 2, rim: 2, clap: 2, snap: 2, ride: 2, tamb: 2, sleigh: 3 }; // (a few takes of each hit, so a pattern never machine-guns)
   const OCT = { horn: -12, glock: 12, nylon: 0, brass: 0 }; // where an instrument sits when it has the tune
   const ROLE = { mel: [0.6, 0], mel2: [0.34, 0.12], comp: [0.26, -0.28], comp2: [0.19, 0.32], pad: [0.15, 0], bass: [0.4, 0], ctr: [0.17, -0.18], fill: [0.21, 0.38], timp: [0.34, 0.1], drums: [1, 0] };
@@ -176,7 +176,7 @@
   function needs(s) { if (s.needs) return s.needs; const k = new Set(); for (const b of s.bars) for (const e of b.ev) { if (DRUMS.has(e.inst)) for (let r = 0; r < (TAKES[e.inst] || 1); r++) k.add(keyOf(e.inst, 0, r)); else k.add(keyOf(e.inst, e.m)); } return (s.needs = [...k]); }
   const ready = (s) => needs(s).every((k) => store.has(k));
   // what the stings use, always at hand
-  const CORE = []; { const add = (n, a, b) => { for (let m = a; m <= b; m += 6) CORE.push(keyOf(n, m)); }; for (const d of ['whoosh', 'whooshd', 'boom', 'crash', 'swell', 'kick', 'snare', 'hat', 'clap', 'rim', 'tomh', 'tomm', 'toml', 'taiko', 'roll', 'snap', 'tamb', 'hato', 'shing', 'pop']) CORE.push(keyOf(d, 0, 0)); add('brass', 42, 78); add('trumpet', 60, 84); add('strings', 42, 78); add('horn', 42, 66); add('celesta', 66, 90); add('marimba', 54, 90); add('uke', 54, 78); add('timp', 36, 48); add('pbass', 30, 48); add('piano', 42, 78); }
+  const CORE = []; { const add = (n, a, b) => { for (let m = a; m <= b; m += 6) CORE.push(keyOf(n, m)); }; for (const d of ['whoosh', 'whooshd', 'boom', 'crash', 'swell', 'kick', 'snare', 'hat', 'clap', 'rim', 'tomh', 'tomm', 'toml', 'taiko', 'roll', 'snap', 'tamb', 'hato']) CORE.push(keyOf(d, 0, 0)); add('brass', 42, 78); add('trumpet', 60, 84); add('strings', 42, 78); add('horn', 42, 66); add('celesta', 66, 90); add('marimba', 54, 90); add('uke', 54, 78); add('timp', 36, 48); add('pbass', 30, 48); add('piano', 42, 78); }
   const coreSet = new Set(CORE);
   function tidy() { const want = new Set([...(song ? needs(song) : []), ...(next ? needs(next) : [])]); for (const k of store.keys()) if (!want.has(k) && !coreSet.has(k)) store.delete(k); }
   function find(inst, m) { const s = store.get(keyOf(inst, m)); if (s) return [s, m - grid(m)]; for (let d = 3; d <= 9; d += 3) for (const q of [d, -d]) { const r = store.get(srcOf(inst) + '|' + (grid(m) + q) + '|0'); if (r) return [r, m - grid(m) - q]; } return null; }
@@ -279,7 +279,7 @@
     const t = ctx.currentTime; duckGain.gain.cancelScheduledValues(t); duckGain.gain.setTargetAtTime(to, t, 0.08); duckGain.gain.setTargetAtTime(1, t + seconds, 0.6);
   }
   // [how long the music makes way, how far down it goes] -- tuned phrases need it nearly out, a tick doesn't
-  const DUCK = { cut: [0.3, 0.6], card: [1, 0.3], kickoff: [6, 0.05], primetime: [7.5, 0.05], tick: [0.4, 0.7], champIntro: [4.4, 0.06], champion: [5, 0.05], jingle: [1.8, 0.12], replay: [1.4, 0.3], record: [3.4, 0.1], breaking: [3.4, 0.08], upset: [3.4, 0.08], final: [3.2, 0.12], td: [1.9, 0.22], bad: [1.8, 0.25], lead: [2, 0.2], handoff: [2.4, 0.3], alert: [1.2, 0.4], bump: [0.6, 0.6], dev: [1, 0.4], race: [2.6, 0.45], field: [2.2, 0.45], stars: [2.2, 0.4], plate: [0.7, 0.6], stamp: [1.6, 0.25], open: [6, 0.08] };
+  const DUCK = { cut: [0.3, 0.6], card: [1, 0.3], kickoff: [6, 0.05], primetime: [7.5, 0.05], tick: [0.4, 0.7], champIntro: [4.4, 0.06], champion: [5, 0.05], jingle: [1.8, 0.12], replay: [1.4, 0.3], record: [3.4, 0.1], breaking: [3.4, 0.08], upset: [3.4, 0.08], final: [3.2, 0.12], td: [1.9, 0.22], bad: [1.8, 0.25], lead: [2, 0.2], handoff: [2.4, 0.3], alert: [1.2, 0.4], bump: [0.6, 0.6], dev: [1, 0.4], stamp: [1.6, 0.25], open: [6, 0.08] };
   function sting(kind) {
     if (!running || !ctx || waiting) return;
     const t = ctx.currentTime + 0.03, pro = styleKey.startsWith('pro') || styleKey === 'champ', casual = !pro, pc = song ? song.root : 0, R = pc <= 5 ? 60 + pc : 48 + pc, third = song && song.minor ? 3 : 4;
@@ -309,12 +309,7 @@
       case 'replay': D('whooshd', 0, 0.9, 0.5); N(lead, 0.42, R + 7, 0.14, 0.75); N(lead, 0.57, R + 2, 0.14, 0.7); N(lead, 0.72, R, 0.5, 0.8); D('rim', 0.42, 0.7); break; // (the signature running backwards)
       case 'cut': D('kick', 0, 0.75); D('hat', 0, 0.8); D('rim', 0.01, 0.45); break;
       case 'card': D('whoosh', 0, 0.8, 0.46); D('boom', 0.45, 0.6); D('snare', 0.45, 0.5); ch(0.45, [-12, -5, 2, 7], 0.5, 0.55, 'brass'); break;
-      // the graphics package's own sounds, a set for each league: Branford's steel and low brass, Family's wood and strings
-      case 'bump': if (casual) { D('pop', 0.1, 0.55); N('marimba', 0.2, R + 14, 0.2, 0.6); N('marimba', 0.31, R + 19, 0.3, 0.62); } else { D('whoosh', 0, 0.42, 0.34); D('shing', 0.27, 0.8); D('tomh', 0.27, 0.35); N('celesta', 0.3, R + 14, 0.25, 0.4); N('celesta', 0.4, R + 19, 0.45, 0.45); } break; // between screens: a breath and the signature's last two notes
-      case 'plate': if (casual) { D('pop', 0, 0.6); N('uke', 0.07, R + 7, 0.3, 0.6); } else { D('whoosh', 0, 0.55, 0.26); D('shing', 0.2, 0.9); D('tomh', 0.2, 0.45); } break; // a name comes on
-      case 'race': [0, 2, 4, 7, 9, 12, 14, 16, 19, 21].forEach((iv, i) => N(casual ? 'marimba' : 'celesta', 0.35 + i * 0.15, R + iv, 0.16, 0.3 + i * 0.035)); D('swell', 0, 0.55, 1.9); if (casual) { ch(1.95, [0, 4, 7, 12], 0.9, 0.55, 'uke'); D('pop', 1.95, 0.8); D('tamb', 1.95, 0.6); } else { ch(1.95, [-12, -5, 2, 7], 0.9, 0.5, 'brass'); D('boom', 1.95, 0.6); D('shing', 1.95, 0.7); } break; // the columns come up, first place last
-      case 'field': D('whooshd', 0, 0.6, 1.3); N(casual ? 'piano' : 'strings', 0.1, R - 5, 1.4, 0.4); N(casual ? 'piano' : 'strings', 0.7, R + 2, 1.4, 0.45); N(casual ? 'marimba' : 'horn', 1.35, R + 7, 1, 0.65); D(casual ? 'pop' : 'shing', 1.35, 0.7); D('boom', 1.35, 0.25); break; // the color runs out over the grass, to where it stops
-      case 'stars': [[0.25, -5], [0.85, 2], [1.45, 7]].forEach(([a, iv], i) => { D(casual ? 'pop' : 'tomm', a, 0.5 + i * 0.15); ch(a, casual ? [iv, iv + 4, iv + 7] : [iv - 12, iv - 5, iv], i === 2 ? 1 : 0.35, 0.42 + i * 0.08); }); D(casual ? 'tamb' : 'shing', 1.45, 0.7); D('kick', 1.45, 0.7); break; // third, second, first
+      case 'bump': D('whoosh', 0, 0.4, 0.42); N('celesta', 0.26, R + 14, 0.3, 0.5); N('celesta', 0.36, R + 19, 0.5, 0.55); break; // between segments: a breath and the signature's last two notes
       case 'dev': D('rim', 0, 0.7); D('rim', 0.12, 0.55); N(lead, 0.24, R + 2, 0.12, 0.65); N(lead, 0.38, R + 7, 0.4, 0.75); break;
       case 'stamp': D('boom', 0, 0.6); D('clap', 0, 0.6); D('snare', 0, 0.6); ch(0.04, [-12, -5, 0, 4], 0.9, 0.5); N(lead, 0.04, R + 7, 0.8, 0.6); break;
       case 'open': { // the cold open: strings gather under the title, the signature lands on it

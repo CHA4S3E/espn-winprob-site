@@ -396,11 +396,10 @@
   const songFor = (show) => { if (show.song) return show.song; if (show.champion) return 'confetti'; const set = TUNES[(show.holiday || {}).kind] || TUNES.any, L = set[show.o.studio === 'casual' ? 'casual' : 'pro']; return L[show.o.week % L.length]; };
   // the sound, mixed ahead of time: a song from the desk's songbook, dipped under each sting
   async function mix(show, cues, sec) {
-    if (!window.DeskMusic || !DeskMusic._render) return null; if (!window.DeskSynth) await script('desk-synth.js?v=3'); const song = await DeskMusic._render({ song: songFor(show), seconds: Math.ceil(sec), energy: 0.7 }), names = [...new Set(cues.map((c) => c.n))], fx = {};
+    if (!window.DeskMusic || !DeskMusic._render) return null; if (!window.DeskSynth) await script('desk-synth.js?v=2'); const song = await DeskMusic._render({ song: songFor(show), seconds: Math.ceil(sec), energy: 0.7 }), names = [...new Set(cues.map((c) => c.n))], fx = {};
     for (const n of names) { try { fx[n] = await DeskMusic._render({ sting: n, style: show.o.studio === 'casual' ? 'casual-day' : 'pro-night', seconds: 5 }); } catch (e) { /* that one's left out */ } await new Promise((r) => setTimeout(r)); }
     const oc = new OfflineAudioContext(2, Math.ceil(48000 * sec), 48000), g = oc.createGain(); g.connect(oc.destination); const s = oc.createBufferSource(); s.buffer = song; s.connect(g); s.start(0); g.gain.setValueAtTime(0.0001, 0); g.gain.linearRampToValueAtTime(0.85, 0.4);
-    for (const c of cues) { const b = fx[c.n]; if (!b) continue; const q = oc.createBufferSource(), k = oc.createGain(); q.buffer = b; k.gain.value = 0.8; q.connect(k); k.connect(oc.destination); q.start(c.t); if (c.n !== 'tick') { g.gain.setTargetAtTime(0.4, Math.max(0.45, c.t), 0.06); g.gain.setTargetAtTime(0.85, Math.max(0.45, c.t) + 1.5, 0.5); } } g.gain.setTargetAtTime(0.0001, sec - 1.6, 0.45);
-    return oc.startRendering();
+    for (const c of cues) { const b = fx[c.n]; if (!b) continue; const q = oc.createBufferSource(), k = oc.createGain(); q.buffer = b; k.gain.value = 0.8; q.connect(k); k.connect(oc.destination); q.start(c.t); if (c.n !== 'tick') { g.gain.setTargetAtTime(0.4, Math.max(0.45, c.t), 0.06); g.gain.setTargetAtTime(0.85, Math.max(0.45, c.t) + 1.5, 0.5); } } g.gain.setTargetAtTime(0.0001, sec - 1.6, 0.45); return oc.startRendering();
   }
   // Every frame is drawn and encoded in turn, so a slow computer takes longer and the film is still smooth.
   async function save(show, o = {}) {
