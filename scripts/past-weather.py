@@ -73,7 +73,7 @@ for t,ss in T.items():
       if best: best=best[:7]+[round(g/25.4,1)]
       L.append(best)
     out[t][y]=L
-# For the weekly recaps: a week that had more snow while its games were on than it did at 1 PM that Sunday. Every hour of every
+# For the weekly recaps and flashbacks: a week that had more snow while its games were on than it did at 1 PM that Sunday. Every hour of every
 # game that week, Thursday to Monday and any day between, and the snowiest one is kept: { town: { year: { week: row } } }
 score=lambda b: (1+b[3] if b[2]==2 else 0)+min(b[7],6)/6
 def hour(ss,t,h):
@@ -89,7 +89,7 @@ def hour(ss,t,h):
     sn=[m.group(1) for _,_,b in A for m in[re.search(r' ([+-]?)(?:SH|BL|DR|FZ|TS)*(?:SN|PL)',b)] if m and not re.search(r' (?:BL|DR)SN',b)]
     fall=len(sn)*2>=len(A);cc=[SK[x] for x in re.findall(r'\b(CLR|SKC|FEW|SCT|BKN|OVC|VV)(?=\d|\b)',A[0][2])];vis=num('visibility');wd=num('wind_direction')
     g=next((snow[(z,h2)] for h2 in[(h-dt.timedelta(hours=5)).strftime('%Y%m%d')] for z in SN[t] if (z,h2) in snow),0)
-    return [round(num('temperature')*9/5+32),round(max(max(cc) if cc else 1,.85 if fall else 0),2),2 if fall else 0,round(sum({'-':.35,'':.65,'+':1}[x] for x in sn)/len(sn),2) if fall else 0,round(max(0,1-vis/9),2) if vis is not None and vis<7 else 0,round((num('wind_speed') or 0)*2.237),int(wd) if wd is not None and wd<=360 else 270,round(g/25.4,1)]
+    return [round(num('temperature')*9/5+32),round(max(max(cc) if cc else 1,.85 if fall else 0),2),2 if fall else 0,round(sum({'-':.35,'':.65,'+':1}[x] for x in sn)/len(sn),2) if fall else 0,round(max(0,1-vis/9),2) if vis is not None and vis<7 else 0,round((num('wind_speed') or 0)*2.237),int(wd) if wd is not None and wd<=360 else 270,round(g/25.4,1),0,(h-dt.timedelta(hours=5)).strftime('%A')]
   return None
 snowy={}
 for t,ss in T.items():
@@ -113,5 +113,5 @@ window.DeskWxPast = {
 for t in out:
   js+="  "+t+": {\n"+"".join(f"    {y}: "+json.dumps([row(b) for b in out[t][y]],separators=(',',':'))+",\n" for y in out[t])+"  },\n"
 js+="};\n"
-js+="// (for the weekly recaps: the snowiest hour of that week's games, where that was snowier than Sunday at 1)\nwindow.DeskWxSnow = {\n"+"".join(f"  {t}: "+json.dumps(v,separators=(",",":")).replace('"',"")+",\n" for t,v in snowy.items())+"};\n"
+js+="// (for the weekly recaps and flashbacks: the snowiest hour of that week's games, where that was snowier than Sunday at 1; its last two are thunder and the day it was)\nwindow.DeskWxSnow = {\n"+"".join(f"  {t}: "+re.sub(r'"(\d+)":',r'\1:',json.dumps(v,separators=(",",":")))+",\n" for t,v in snowy.items())+"};\n"
 open(sys.argv[2],'w').write(js)

@@ -5,8 +5,8 @@
 //     (thunder: true when there's a thunderstorm there)
 //   DeskWeather.ahead(name, when)   the forecast for the three hours from then: { town, temp, kind, hard, thunder, cloud, wind, pop (% chance), say }
 //   DeskWeather.past(name, year, week)   the same for a past Sunday's kickoff, with `day`, the day of the year it was
-//   DeskWeather.week(name, year, week)   for a weekly recap: past(), or the snowiest hour of that week's games (any day, Thursday
-//                                   to Monday) if that was snowier. Real weather either way
+//   DeskWeather.week(name, year, week)   for a weekly recap or a flashback: past(), or the snowiest hour of that week's games (any day, Thursday
+//                                   to Monday) if that was snowier; `when` is that day then ('Monday'). Real weather either way
 //   DeskWeather.recall(year, week)  a week too new for that file: fetches it, and past() has it from then on
 //   DeskWeather.start()             reads it now and every 15 minutes
 //
@@ -98,7 +98,7 @@
     const o = hs.map((h) => fromCode({ temperature_2m: h[0], weather_code: h[1], cloud_cover: h[3], wind_speed_10m: h[4] })).sort((a, b) => rank(b) - rank(a))[0]; o.temp = hs[0][0]; o.wind = Math.max(...hs.map((h) => h[4] || 0)); o.pop = Math.max(...hs.map((h) => h[2] || 0)); delete o.t; delete o.from; if (o.kind && o.pop < 20) { o.kind = null; o.hard = 0; o.thunder = o.mix = false; } // (hardly any chance of it: just the sky, then)
     return Object.assign(o, { town: TOWNS[k].town, say: say(o), rank: rank(o) });
   }
-  // how it was there at 1 PM that Sunday, for a flashback (desk-wxpast.js), and which day of the year that was
+  // how it was there at 1 PM that Sunday (desk-wxpast.js), and which day of the year that was
   const FIRST = { 2024: [8, 8], 2025: [8, 7], 2026: [8, 13] }, NAMES = { wilmington: 'Wilmington, NC', bangor: 'Bangor, ME' };
   const sunday = (year, week) => (FIRST[year] ? new Date(Date.UTC(year, FIRST[year][0], FIRST[year][1] + (week - 1) * 7)) : null);
   const dig = (o, ...ks) => ks.reduce((v, k) => (v == null ? v : v[k]), o);
@@ -106,12 +106,12 @@
   function past(name, year, week, other) {
     const k = where.get(norm(name)), q = other || window.DeskWxPast && DeskWxPast[k] && DeskWxPast[k][year] && DeskWxPast[k][year][week - 1], f = FIRST[year]; if (!q) return null;
     const w = { t: 0, sky: true, temp: q[0], cloud: q[1], kind: [null, 'rain', 'snow'][q[2]], hard: q[3], fog: q[4], wind: q[5], from: q[6], ground: q[7] ? clamp(0.35 + q[7] * 2.54 / 12) : q[2] === 2 && q[0] <= 33 ? 0.3 + q[3] * 0.35 : 0 };
-    if (q[8]) w.thunder = true; return Object.assign(w, { town: TOWNS[k] ? TOWNS[k].town : NAMES[k], words: words(w), day: dayOf(year, week) });
+    if (q[8]) w.thunder = true; if (other) w.when = q[9] || ''; return Object.assign(w, { town: TOWNS[k] ? TOWNS[k].town : NAMES[k], words: words(w), day: dayOf(year, week) });
   }
   function dayOf(year, week) { const f = FIRST[year]; if (!f) return null; const day = Math.round((Date.UTC(year, f[0], f[1] + (week - 1) * 7) - Date.UTC(year, 0, 0)) / 86400000); return day > 366 ? day - 365 : day; }
   // A week that's only just been played isn't in that file yet (a weekly recap goes up on Tuesday): get it, into the same table.
   // The airports' own reports go back about a week; Open-Meteo has the last three months, and how much snow was lying.
-  const KEY3 = 'deskWxRecall2', early = new Set(), snowy = (q) => (q[2] === 2 ? 1 + q[3] : 0) + Math.min(q[7] || 0, 6) / 6; // (early: weeks looked at before their last game was over)
+  const KEY3 = 'deskWxRecall3', early = new Set(), snowy = (q) => (q[2] === 2 ? 1 + q[3] : 0) + Math.min(q[7] || 0, 6) / 6; // (early: weeks looked at before their last game was over)
   // when that week's games were on: every hour of them
   async function gameHours(year, week, t0) {
     let ks = []; try { ks = ((await get(`https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?dates=${year}&seasontype=2&week=${week}`)).events || []).map((e) => Date.parse(e.date)).filter((t) => Math.abs(t - t0) < 6 * 86400000); } catch (e) { /* (the usual times, then) */ }
@@ -129,7 +129,7 @@
     if (Date.now() - from < 7 * 86400000 || age < 7 * 86400000) await Promise.all(ks.map(async (k) => { for (const s of TOWNS[k].st) { try { const mid = (from + to) / 2, /* (in two halves: it stops at 500 reports, and some airports send one every five minutes) */ r = await Promise.all([[from, mid], [mid, to]].map(([a, b]) => get(`https://api.weather.gov/stations/${s}/observations?start=${stamp(a)}&end=${stamp(b)}`))), l = r.flatMap((q) => q.features || []).map((f) => read(f.properties, true)).filter((w) => w && w.temp != null), sun = near(l, t0, 40 * 60000, 3 * 3600000); if (sun.length && sun.some((w) => w.sky)) { got[k] = l; return; } } catch (e) { /* (the next one) */ } } }));
     (await deepP).forEach((x, i) => { const h = x && x.hourly, k = ks[i]; if (!h || !k || !h.time) return; model[k] = h.time.map((t, j) => (h.temperature_2m[j] == null ? null : { ...fromCode({ temperature_2m: h.temperature_2m[j], weather_code: h.weather_code[j], cloud_cover: h.cloud_cover[j], wind_speed_10m: h.wind_speed_10m[j], wind_direction_10m: h.wind_direction_10m[j] }), t: t * 1000 })).filter(Boolean); deep[k] = new Map(h.time.map((t, j) => { const n = ((h.snow_depth || [])[j] || 0) * 39.4; return [t * 1000, n < 0.3 ? 0 : n]; })); });
     const keep = {}; for (const k of ks) { const l = got[k] || model[k]; if (!l) continue; const lying = (t) => (deep[k] && deep[k].get(Math.floor(t / 3600000) * 3600000)) || 0, sun = near(l, t0, 40 * 60000, got[k] ? 3 * 3600000 : 2 * 3600000); if (!sun.length) continue; const q = row(sun, lying(t0)); let top = null;
-      for (const t of on) { const a = near(l, t, 36 * 60000, 36 * 60000), sn = a.filter((w) => w.kind === 'snow'); if (!a.length) continue; const z = row(a.filter((w) => w.kind !== (sn.length * 2 >= a.length ? 'rain' : 'snow')), lying(t)); if (!top || snowy(z) > snowy(top)) top = z; }
+      for (const t of on) { const a = near(l, t, 36 * 60000, 36 * 60000), sn = a.filter((w) => w.kind === 'snow'); if (!a.length) continue; const z = row(a.filter((w) => w.kind !== (sn.length * 2 >= a.length ? 'rain' : 'snow')), lying(t)); if (!top || snowy(z) > snowy(top)) { top = z; top[9] = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'long' }).format(new Date(t)); } }
       const sn = top && snowy(top) > snowy(q) + 0.05 ? top : null; keep[k] = [q, sn]; put(k, q, sn); }
     if (all) early.delete(id); else early.add(id);
     if (all && Object.keys(keep).length) try { const a = { ...kept, [id]: { ...(kept[id] || {}), ...keep } }, ids = Object.keys(a).slice(-6); localStorage.removeItem('deskWxRecall'); localStorage.setItem(KEY3, JSON.stringify(Object.fromEntries(ids.map((q) => [q, a[q]])))); } catch (e) { /* (private window) */ }
