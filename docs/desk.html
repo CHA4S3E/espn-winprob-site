@@ -229,6 +229,7 @@ canvas.chart { width: 100%; display: block; }
 .sb .row .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sb .row .s { font-variant-numeric: tabular-nums; }
 .sb .row.lead .n { color: var(--c); }
+.nx-up { height: 100%; display: flex; flex-direction: column; gap: 14px; } .nx-up .grid-sb { flex: 1; min-height: 0; } .nx-h { display: flex; justify-content: space-between; align-items: baseline; font: var(--head-style) var(--head-weight) 34px var(--font-head); color: var(--accent); } .lede-nx > small { font: 600 21px/1.3 var(--font-body); } .nx-h span { font: 600 20px var(--font-body); color: var(--muted); }
 .sb .meta { display: flex; justify-content: space-between; font: 600 18px var(--font-body); color: var(--muted); margin-top: 8px; letter-spacing: .04em; }
 .bk-live.idle { background: #3a465e; } .sb .meta .st-live { color: var(--hot); font-weight: 800; } .sb .meta .st-final { color: var(--fg); font-weight: 800; }
 table.st { width: 100%; border-collapse: collapse; font: 600 22px var(--font-body); }
@@ -795,7 +796,7 @@ html:not([data-lite]) #stage, html:not([data-lite]) .card, html:not([data-lite])
 @keyframes rollFlash { 0%, 30% { color: var(--c, var(--accent)); text-shadow: 0 0 26px var(--c, var(--accent)); transform: scale(1.07); } 100% { transform: none; } }
 @media (prefers-reduced-motion: reduce) { #aurora i, #segLabel.lbl-in { animation: none; } }
 
-/* ---- holiday sets (season-look.js sets html[data-seasonal-theme]; desk-fx.js sets data-holiday) ---- */
+/* ---- holiday sets (week-plan.js says what each week wears; desk-fx.js sets data-holiday) ---- */
 #sl_canvas, #sl_fx, #sl_frost { display: none !important; } /* the site-wide particles; the desk draws its own inside the TV */
 #holidayFx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
 /* ---- the set, alive: the background glow follows the show's energy (brighter when it's busy, dimmer late at
@@ -1763,11 +1764,11 @@ html[data-set="on"] body.house.ar :is(.hse-row, .hse-bar) { visibility: hidden; 
   <a href="index.html" style="color:#fff;text-decoration:none;padding:7px 10px">✕</a>
 </div>
 <script src="config.js"></script>
-<script src="season-look.js?v=6"></script>
+<script src="week-plan.js?v=1"></script>
 <script src="desk-lines.js?v=22"></script>
 <script src="desk-songs.js?v=4"></script>
 <script src="desk-music.js?v=18"></script>
-<script src="desk-fx.js?v=11"></script>
+<script src="desk-fx.js?v=12"></script>
 <script src="upset-watch.js?v=1"></script>
 <script src="desk-looks.js?v=2"></script>
 <script src="desk-data.js?v=34"></script>
@@ -1776,7 +1777,7 @@ html[data-set="on"] body.house.ar :is(.hse-row, .hse-bar) { visibility: hidden; 
 <script src="desk-playoffs.js?v=5"></script>
 <script src="desk-bowl.js?v=5"></script>
 <script src="desk-sites.js?v=5"></script>
-<script src="desk-story.js?v=7"></script>
+<script src="desk-story.js?v=8"></script>
 <script src="desk-day.js?v=1"></script>
 <script src="desk-weather.js?v=6"></script>
 <script src="desk-wxpast.js?v=1"></script>
@@ -1786,7 +1787,7 @@ html[data-set="on"] body.house.ar :is(.hse-row, .hse-bar) { visibility: hidden; 
 <script src="desk-stats.js?v=6"></script>
 <script src="desk-logo3d.js?v=24"></script>
 <script src="desk-cine.js?v=5"></script>
-<script src="recap-video.js?v=13"></script>
+<script src="recap-video.js?v=14"></script>
 <script src="season-film.js?v=5"></script>
 <script src="desk.js?v=236"></script>
 </body>

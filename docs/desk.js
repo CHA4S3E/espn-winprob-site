@@ -1445,7 +1445,27 @@
   }
   const thin = (arr, n) => (arr.length <= n ? arr : Array.from({ length: n }, (_, i) => arr[Math.round(i * (arr.length - 1) / (n - 1))]));
   const TD_KIND = { pass_td: 'TD pass', rush_td: 'rushing TD', rec_td: 'TD catch' };
-  const flashSeen = new Set(); // (flashback moments already told, so the next one is different)
+  // Old tapes: every moment from the seasons before this one worth pulling out again. This week in those years, the last
+  // times this week's opponents met (or next week's, once this one's done), title games, and the league's biggest nights.
+  // The one that's gone longest without being shown comes out next (kept in the browser, so a reload doesn't start over).
+  const tapeLog = (() => { let m = {}; try { m = JSON.parse(localStorage.getItem('deskTapes') || '{}') || {}; } catch (e) { m = {}; } return { at: (k) => m[k] || 0, put: (k) => { m[k] = Date.now(); const ks = Object.keys(m); if (ks.length > 400) for (const o of ks.sort((a, b) => m[a] - m[b]).slice(0, 100)) delete m[o]; try { localStorage.setItem('deskTapes', JSON.stringify(m)); } catch (e) { /* (private window) */ } } }; })();
+  let tapeAt = Date.now() - 8 * 60000, tapeLeft = 0; const TAPE_GAP = 15 * 60000; // (the first a few minutes in, then about every quarter of an hour)
+  const tapeMemo = new WeakMap();
+  function tapes(L) {
+    const bk = window.DeskRecords && DeskRecords.book(L); if (!bk) return []; const wk = L.week, ms = nextMs(L) || L.matchups, key = `${L.year}|${wk}|${ms.map((m) => m.id).join()}|${bk.games.length}`, c = tapeMemo.get(L); if (c && c.k === key) return c.v;
+    const one = new Set(bk.single || bk.games), out = new Map(), pw = Math.max(1, (L.regEnd || 14) + 1), add = (g, w, kind, eye, score) => { const id = `${g.year}|${g.week}|${g.a}`, x = out.get(id); if (!x || x.score < score) out.set(id, { id, kind, eye, score, g, two: !one.has(g) }); };
+    const old = bk.games.filter((g) => g.year < L.year && g.a && g.b && g.sa !== g.sb), by = (l, f) => l.slice().sort((a, b) => f(b) - f(a))[0], gap = (g) => Math.abs(g.sa - g.sb), top = (g) => Math.max(g.sa, g.sb), ago = (y) => (L.year - y === 1 ? 'ONE YEAR AGO' : L.year - y === 2 ? 'TWO YEARS AGO' : `${L.year - y} YEARS AGO`);
+    const hl = window.DeskStats && DeskStats.hall ? DeskStats.hall(L) : null; for (const y of new Set(old.map((g) => g.year))) {
+      const all = old.filter((g) => g.year === y), now = all.filter((g) => g.week === wk), single = all.filter((g) => one.has(g)), end = Math.max(...all.map((g) => g.week));
+      if (now.length) { const e = `${ago(y)} THIS WEEK`; add(by(now, top), 0, 'high', e, 5); add(by(now, (g) => -gap(g)), 0, 'close', e, 5); add(by(now, gap), 0, 'blow', e, 4); }
+      if (single.length > 6) { const e = `${y} · WEEK `; for (const [f, k, v] of [[top, 'high', 3], [(g) => -gap(g), 'close', 3], [gap, 'blow', 2], [(g) => g.sa + g.sb, 'shoot', 3]]) for (const g of single.slice().sort((a, b) => f(b) - f(a)).slice(0, 3)) add(g, 0, k, e + g.week, v); }
+      const ch = hl ? hl.years.find((x) => x.year === y) : null, pod = ch && ch.podium; if (pod && pod[0] && pod[1]) { const g = all.find((x) => x.week >= Math.min(end, pw) && [x.a, x.b].includes(pod[0]) && [x.a, x.b].includes(pod[1])); if (g) add(g, 0, 'title', `THE ${y} CHAMPIONSHIP`, 6); }
+    }
+    for (const m of ms) for (const g of old.filter((x) => (x.a === m.home && x.b === m.away) || (x.a === m.away && x.b === m.home)).slice(-3)) add(g, 0, 'met', `${bk.games.some((x) => (x.year > g.year || (x.year === g.year && x.week > g.week)) && [x.a, x.b].includes(m.home) && [x.a, x.b].includes(m.away)) ? 'THESE TWO BEFORE' : 'LAST TIME THEY MET'} · ${g.year}`, 7);
+    const v = [...out.values()]; tapeMemo.set(L, { k: key, v }); return v;
+  }
+  // time for a tape: nothing on in the NFL and none of our games moving, and it's been a while
+  const tapeDue = (L) => setOn() && !bowlOn() && quietNow(L) && Date.now() - tapeAt > TAPE_GAP && !!SEGMENTS.flashback(L);
   const lastShown = new Map(), lastSpot = new Map(); // lastSpot: the game the previous spotlight featured, per league
   function heat(m) {
     if (m.done) return -100;
@@ -1507,10 +1527,27 @@
   }
   // ---- the story desk: what leads, and when that changes
   const storyLock = new Map(), storyTurn = new Map(), storyAired = new Map(); let fvPin = null, bigFieldAt = 0;
+  // A finished game is news the night it ends. After that it fades, by the day and by how often it's been told, and when
+  // it does come back it's with something else about it: who won it for them, then what it means next.
+  const endMemo = new WeakMap();
+  function endedAt(m) {
+    const s = m.series || [], z = s[s.length - 1], c = endMemo.get(m); if (!z) return null; if (c && c.n === s.length) return c.v;
+    let i = s.length - 1; while (i > 0 && Math.abs(s[i - 1].hs - z.hs) < 0.005 && Math.abs(s[i - 1].as - z.as) < 0.005 && Math.abs(s[i - 1].wp - z.wp) < 0.05) i--; const v = s[i].t; endMemo.set(m, { n: s.length, v }); return v;
+  }
+  const toldKey = (L, m) => `deskTold|${L.id}|${L.year}|${L.week}|${m.id}`, toldOf = (L, m) => { try { return Number(localStorage.getItem(toldKey(L, m))) || 0; } catch (e) { return 0; } };
+  const hoursOld = (m) => { const t = endedAt(m); return t ? Math.max(0, (Date.now() - t) / 3600000) : 0; };
+  const fade = (h, n) => (h < 14 ? 1 : Math.max(0.1, Math.pow(0.5, 0.4 + (h - 14) / 24))) * Math.max(0.4, Math.pow(0.86, Math.max(0, n - 2)));
+  function aged(L, st) {
+    if (st.state !== 'done' || st.half || !st.angles) return st; const h = hoursOld(st.m), n = toldOf(L, st.m); st.old = h; st.score *= fade(h, n); if (n < 2) return st;
+    const w = st.side, N = T(L, w).name, ang = st.angles.slice(), sc = w === st.m.home ? st.m.hs : st.m.as, star = (L.lineups.get(w) || []).filter((p) => !p.bench && Number(p.pts) > 0).sort((a, b) => b.pts - a.pts)[0];
+    if (star && sc > 0) ang.push({ kind: 'star', h: `${star.n}: ${fmt(star.pts)} for the winners`, sub: `${Math.round(star.pts / sc * 100)}% of ${N}’s ${fmt(sc)} · beat ${T(L, st.loser).name}, ${fmt(sc)}–${fmt(w === st.m.home ? st.m.as : st.m.hs)}` });
+    const nx = (nextMs(L) || []).find((x) => String(x.home) === String(w) || String(x.away) === String(w)); if (nx) { const o = T(L, String(nx.home) === String(w) ? nx.away : nx.home).name; ang.push({ kind: 'next', h: `${N} get ${o} next`, sub: `After beating ${T(L, st.loser).name}, ${fmt(sc)}–${fmt(w === st.m.home ? st.m.as : st.m.hs)}` }); }
+    const a = ang[Math.floor((n - 1) / 2) % ang.length]; if (!a || a.h === st.headline) return st; return Object.assign(st, { headline: a.h, sub: a.sub || st.sub, key: `${st.key}|${a.kind}`, told: n });
+  }
   const storyRank = (L) => { if (!window.DeskStory || !L || !L.matchups.length) return [];
     const br = bracketOf(L), pairs = playoffPairs(L), nr = br && br.curRound ? br.rounds[br.curRound.index + 1] : null;
     try { return DeskStory.rank(L, { inPlay: (m) => inPlay(L, m), resting: (m) => halfway(L, m), playoff: (m) => (pairs ? isPlayoffM(L, m) : null), seedOf: (id) => br && br.seedOf.get(id), next: nr ? nr.name.toLowerCase() : '', toPlay: br && br.curRound && br.curRound.weeks.some((w) => w > L.week) ? `Week ${Math.max(...br.curRound.weeks)}` : '',
-      left: (id) => (L.lineups.get(id) || []).filter((p) => !p.bench && p.g !== 'post' && D.pointsLeft(p) > 0.05), scored: (id) => (L.lineups.get(id) || []).filter((p) => !p.bench && Number(p.pts) > 0).map((p) => ({ n: p.n, pts: Number(p.pts), live: p.g === 'in' })).sort((a, b) => b.pts - a.pts), name: (id) => T(L, id).name, games: D.nfl.games, pro: proKey, now: Date.now() }); } catch (e) { console.warn('stories skipped', e); return []; } };
+      left: (id) => (L.lineups.get(id) || []).filter((p) => !p.bench && p.g !== 'post' && D.pointsLeft(p) > 0.05), scored: (id) => (L.lineups.get(id) || []).filter((p) => !p.bench && Number(p.pts) > 0).map((p) => ({ n: p.n, pts: Number(p.pts), live: p.g === 'in' })).sort((a, b) => b.pts - a.pts), name: (id) => T(L, id).name, games: D.nfl.games, pro: proKey, now: Date.now() }).map((st) => aged(L, st)).sort((a, b) => b.score - a.score); } catch (e) { console.warn('stories skipped', e); return []; } };
   // The nth story of the block. The lead is settled when it airs and its follow-ups stay on that game (with fresh numbers).
   // When the biggest story isn't a live game, each visit leads with the next of the top three, so the desk doesn't open the same way all day.
   function storyFor(L, n, fresh) {
@@ -1532,6 +1569,7 @@
     return { key, matchup: m, back, rim: [h.color, a.color], title: back ? 'Back to this one' : key === 'lead' ? (live ? 'The big story now' : 'The big story') : live ? 'Also happening' : 'Also this week', html, dur: key === 'lead' ? 12000 : 10500, line: arc && quiet && !back ? `${arc.line} ${st.sub}.` : `${st.sub}.`, story: st,
       after(first) { const h2 = document.querySelector('#segBody .lede h2'); if (h2) for (let f = 96; f > 56 && h2.scrollHeight > f * 0.98 * 2 + 40; f -= 6) h2.style.fontSize = f - 6 + 'px'; // (a long one gets smaller, never a third line)
         if (first && live) dayTell(L, m);
+        if (first && done) { try { localStorage.setItem(toldKey(L, m), String(toldOf(L, m) + 1)); } catch (e) { /* (private window) */ } }
         if (key === 'lead' && first) { storyLock.set(L.id, { id: m.id, at: Date.now() }); storyAired.set(L.id, { key: st.key, id: m.id, score: st.score, at: Date.now() }); } } };
   }
   // The story moved (another game took over, or the same one turned): bring the new lead in next. Only while games are
@@ -1844,8 +1882,20 @@
   }
   const darkAt = (L, id) => skyNow(L, id).sky === 'night';
   // this week's stadiums by town: who's at home there, and the weather there now
+  // Once every game of a week is final, the games that count are the next ones: the bracket's in the playoffs, the
+  // schedule's before that. (Pairs the league hasn't settled yet aren't guessed at.) null while the week's still going.
+  const nextMemo = new WeakMap();
+  function nextMs(L) {
+    if (!L || !L.year || bowlOn() || !L.matchups.length || !L.matchups.every((m) => m.done || halfway(L, m))) return null;
+    const br = bracketOf(L), wk = L.week + 1, k = [L.year, L.week, L.schedule && L.schedule.length, br && br.phase, L.matchups.map((m) => m.hs + '-' + m.as).join()].join('|'), c = nextMemo.get(L); if (c && c.k === k) return c.v;
+    const made = (a, b, po) => ({ id: `next:${wk}:${a}:${b}`, week: wk, ahead: true, po, home: a, away: b, hs: null, as: null, hx: null, ax: null, wp: 50, pre: 50, done: false, series: [] });
+    let v = null; const rd = br && br.rounds.find((r) => r.weeks.includes(wk)), known = rd ? rd.games.filter((g) => !g.bye && g.a != null && g.b != null) : [];
+    if (known.length && L.week >= L.regEnd) v = known.map((g) => { const m = L.matchups.find((x) => halfway(L, x) && [x.home, x.away].includes(g.a) && [x.home, x.away].includes(g.b)); if (m) return m; const hi = (br.seedOf.get(g.a) || 99) <= (br.seedOf.get(g.b) || 99); return made(hi ? g.a : g.b, hi ? g.b : g.a, true); });
+    else if (wk <= L.regEnd && !(L.reseedWeeks || []).includes(wk)) { const s = (L.schedule || []).filter((x) => x.week === wk && L.teams[x.home_team_id] && L.teams[x.away_team_id]); if (s.length) v = s.map((x) => made(x.home_team_id, x.away_team_id, false)); }
+    nextMemo.set(L, { k, v }); return v;
+  }
   function wxTowns(L) {
-    const by = new Map(), ms = L.matchups.filter((m) => m.home != null && m.away != null && L.teams[m.home] && L.teams[m.away]), title = finalOf(L);
+    const by = new Map(), ms = (nextMs(L) || L.matchups).filter((m) => m.home != null && m.away != null && L.teams[m.home] && L.teams[m.away]), title = finalOf(L);
     for (const m of (title ? ms.filter((x) => x.id === title.id) : []).concat(poFirst(L, ms))) { const id = homeOf(m), w = homeWx(L, id), k = window.DeskWeather ? DeskWeather.town(T(L, id).design || T(L, id).name) : null; if (!k) continue; if (!by.has(k)) by.set(k, { k, id, w, ms: [] }); const q = by.get(k); if (!q.ms.includes(m)) q.ms.push(m); }
     return [...by.values()];
   }
@@ -3131,26 +3181,18 @@
     },
     // On this day: one moment from this same week in a past season, told big, and two more alongside.
     flashback(L) {
-      const TW = window.DeskStats && DeskStats.thisWeek(L); if (!TW || !TW.years.length) return null;
-      const moments = [];
-      for (const y of TW.years) { const ago = L.year - y.year;
-        if (y.high) moments.push({ y: y.year, ago, k: 'high', a: y.high.k, b: y.high.o, s: y.high.s, os: y.high.os, text: (A, B) => `${A} dropped <b>${fmt(y.high.s)}</b> on ${B}${y.two ? ' over two weeks' : ''}` });
-        if (y.close) moments.push({ y: y.year, ago, k: 'close', a: y.close.k, b: y.close.o, s: y.close.s, os: y.close.os, text: (A, B) => `${A} ${y.close.s - y.close.os < 5 ? 'edged' : 'beat'} ${B} by <b>${(y.close.s - y.close.os).toFixed(y.close.s - y.close.os < 1 ? 2 : 1)}</b>` });
-        if (y.blow) moments.push({ y: y.year, ago, k: 'blow', a: y.blow.k, b: y.blow.o, s: y.blow.s, os: y.blow.os, text: (A, B) => `${A} crushed ${B} by <b>${fmt(y.blow.s - y.blow.os)}</b>` }); }
-      if (!moments.length) return null;
-      const fresh = moments.filter((x) => !flashSeen.has(L.id + x.y + x.k)), pool = fresh.length ? fresh : moments, main = pool[Math.floor(Math.random() * pool.length)];
-      const nm = (k, y) => { const t = anyTeam(L, k, y); return `<span style="color:${esc(t.color)}">${esc(t.name)}</span>`; };
-      const side = moments.filter((x) => x !== main).slice(0, 2);
-      // (where it was played: the home team's, whoever won)
-      const bk = window.DeskRecords && DeskRecords.book(L), g = bk && bk.games.find((x) => x.year === main.y && x.week === TW.week && ((x.a === main.a && x.b === main.b) || (x.a === main.b && x.b === main.a))), past = g ? { year: main.y, week: TW.week, home: g.a, away: g.b, hs: g.sa, as: g.sb } : { year: main.y, week: TW.week, home: main.a, away: main.b, hs: main.s, as: main.os };
-      const renamed = [main.a, main.b].map((k) => (L.teams[k] && anyTeam(L, k, main.y).name !== T(L, k).name ? T(L, k) : null)).find(Boolean);
-      const home0 = anyTeam(L, past.home, main.y), wx = window.DeskWeather && DeskWeather.past ? DeskWeather.past(home0.design || home0.name, main.y, TW.week) : null;
-      const agoTxt = (n) => (n === 1 ? 'ONE YEAR AGO' : n === 2 ? 'TWO YEARS AGO' : `${n} YEARS AGO`) + ' THIS WEEK';
-      const html = `<div class="fb-main" style="--c:${esc(anyTeam(L, main.a, main.y).color)}"><small>${agoTxt(main.ago)} · WEEK ${TW.week}</small><div class="fb-who">${[main.a, main.b].map((k, i) => `${i ? '<i>vs</i>' : ''}${icon(anyTeam(L, k, main.y))}`).join('')}<span class="yr">${main.y}</span></div><div class="fb-t">${main.text(nm(main.a, main.y), nm(main.b, main.y))}</div>${renamed ? `<div class="fb-now">${icon(renamed)}<span>Known today as <b>${esc(renamed.name)}</b></span></div>` : ''}${wx ? `<div class="fb-wx">${esc(wx.town)}, that Sunday: <b>${esc(wx.words)}</b>${wx.ground > 0.3 && wx.kind !== 'snow' ? ', snow on the ground' : ''}</div>` : ''}</div>
-        <div class="fb-side">${side.map((x) => `<div class="fb-s"><small>${x.y} · Week ${TW.week}</small><div>${x.text(nm(x.a, x.y), nm(x.b, x.y))}</div></div>`).join('')}</div>`;
-      const A = anyTeam(L, main.a, main.y).name, B = anyTeam(L, main.b, main.y).name;
-      const line = voice(L) === 'pro' ? `${main.ago === 1 ? 'One year' : main.ago + ' years'} ago this week: ${main.text(A, B).replace(/<[^>]+>/g, '')}.` : `Flashback! ${main.text(A, B).replace(/<[^>]+>/g, '')}. Remember that?`;
-      return { key: 'flashback', title: Lines.segmentTitle('flashback', voice(L)), html, dur: past && setOn() ? 19000 : 15000, line, past, after() { flashSeen.add(L.id + main.y + main.k); } };
+      const pool = tapes(L); if (!pool.length) return null; const rank = (x) => { const a = tapeLog.at(L.id + x.id); return a ? a : -x.score * 1e6 - (x.r = x.r || Math.random()) * 2.5e6; }, main = pool.slice().sort((a, b) => rank(a) - rank(b))[0], g = main.g;
+      const hw = g.sa > g.sb, w = hw ? g.a : g.b, l = hw ? g.b : g.a, ws = Math.max(g.sa, g.sb), ls = Math.min(g.sa, g.sb), d = ws - ls, dT = d.toFixed(d < 1 ? 2 : 1), over = main.two ? ' over two weeks' : '';
+      const nmH = (k) => { const t = anyTeam(L, k, g.year); return `<span style="color:${esc(t.color)}">${esc(t.name)}</span>`; }, nmT = (k) => anyTeam(L, k, g.year).name;
+      const say = (A, B, b1, b2) => (main.kind === 'title' ? `${A} beat ${B} for the title, ${b1}${fmt(ws)}–${fmt(ls)}${b2}` : main.kind === 'high' ? `${A} dropped ${b1}${fmt(ws)}${b2} on ${B}${over}` : main.kind === 'blow' ? `${A} crushed ${B} by ${b1}${dT}${b2}${over}` : main.kind === 'shoot' ? `${A} outlasted ${B}, ${b1}${fmt(ws)}–${fmt(ls)}${b2}` : `${A} ${d < 5 ? 'edged' : 'beat'} ${B} by ${b1}${dT}${b2}${over}`);
+      const past = { year: g.year, week: g.week, home: g.a, away: g.b, hs: g.sa, as: g.sb }, renamed = [w, l].map((k) => (L.teams[k] && nmT(k) !== T(L, k).name ? T(L, k) : null)).find(Boolean), home0 = anyTeam(L, g.a, g.year), wx = window.DeskWeather && DeskWeather.past ? DeskWeather.past(home0.design || home0.name, g.year, g.week) : null;
+      const side = pool.filter((x) => x !== main && x.g.week === g.week).slice(0, 2).map((x) => { const q = x.g, a = q.sa > q.sb; return `<div class="fb-s"><small>${q.year} · Week ${q.week}</small><div>${esc(anyTeam(L, a ? q.a : q.b, q.year).name)} beat ${esc(anyTeam(L, a ? q.b : q.a, q.year).name)}, ${fmt(Math.max(q.sa, q.sb))}–${fmt(Math.min(q.sa, q.sb))}</div></div>`; }).join('');
+      const eye = /WEEK/.test(main.eye) && !/THIS WEEK/.test(main.eye) ? main.eye : `${main.eye} · WEEK ${g.week}`;
+      const html = `<div class="fb-main" style="--c:${esc(anyTeam(L, w, g.year).color)}"><small>${esc(eye)}</small><div class="fb-who">${[w, l].map((k, i) => `${i ? '<i>vs</i>' : ''}${icon(anyTeam(L, k, g.year))}`).join('')}<span class="yr">${g.year}</span></div><div class="fb-t">${say(nmH(w), nmH(l), '<b>', '</b>')}</div>${renamed ? `<div class="fb-now">${icon(renamed)}<span>Known today as <b>${esc(renamed.name)}</b></span></div>` : ''}${wx ? `<div class="fb-wx">${esc(wx.town)}, that Sunday: <b>${esc(wx.words)}</b>${wx.ground > 0.3 && wx.kind !== 'snow' ? ', snow on the ground' : ''}</div>` : ''}</div>
+        <div class="fb-side">${side}</div>`;
+      const n = L.year - g.year, when = main.kind === 'met' ? (/^LAST/.test(main.eye) ? `The last time these two met, in ${g.year}` : `These two, back in ${g.year}`) : main.kind === 'title' ? `The ${g.year} championship` : /THIS WEEK/.test(main.eye) ? `${n === 1 ? 'One year' : n + ' years'} ago this week` : `Week ${g.week}, ${g.year}`, t0 = say(nmT(w), nmT(l), '', '');
+      const line = voice(L) === 'pro' ? `${when}: ${t0}.` : `Flashback! ${when}: ${t0}.`;
+      return { key: 'flashback', title: /THIS WEEK/.test(main.eye) ? Lines.segmentTitle('flashback', voice(L)) : voice(L) === 'pro' ? 'From the archives' : 'Old tapes', html, dur: setOn() ? 19000 : 15000, line, past, after(first) { if (first) { tapeLog.put(L.id + main.id); tapeAt = Date.now(); } } };
     },
     // Season arcs: the stretches that turned a season around -- "6-1 since Week 8" -- with each week as a dot.
     arcs(L) {
@@ -3583,6 +3625,17 @@
       const line = done ? `${T(L, me).name} ${opp ? `get ${T(L, opp).name} next` : 'wait to see who’s next'}: ${nr.name}, ${wk}.` : `The winner ${opp ? `gets ${T(L, opp).name}` : 'moves on'}: ${nr.name}, ${wk}.`;
       return { key: 'leadnext', matchup: m, rim: opp ? [T(L, ids[0]).color, T(L, opp).color] : null, title: done ? 'What’s next' : 'What it’s for', html, dur: 11000, line, story: st };
     },
+    // what's coming: next week's games, once this week's are all final
+    nextup(L) {
+      const ms = nextMs(L); if (!ms || !ms.length) return null; const br = bracketOf(L), po = ms[0].po, rd = po && br ? br.rounds.find((r) => r.weeks.includes(L.week + 1)) : null, pro = voice(L) === 'pro', row = (id) => (L.standings || []).find((x) => String(x.id) === String(id)), avg = (id) => { const x = row(id), g = x && x.games; return g && g.length ? g.reduce((t, v) => t + v, 0) / g.length : null; };
+      const last3 = (id) => { const x = row(id), g = x && x.games; return g && g.length >= 3 ? g.slice(-3).reduce((t, v) => t + v, 0) / 3 : null; }, bits = (id) => { const x = row(id), sd = po && br.seedOf.get(id); return [sd ? `${sd} seed` : '', x ? `${x.w}-${x.l}${x.t ? '-' + x.t : ''}` : ''].filter(Boolean).join(' · '); };
+      const eye = rd ? `${rd.name} · Week ${L.week + 1}` : `Week ${L.week + 1}`, close = ms.map((m) => ({ m, d: Math.abs((avg(m.home) || 0) - (avg(m.away) || 0)) })).sort((a, b) => a.d - b.d)[0].m;
+      const card = (id) => { const t = T(L, id), a = avg(id), l = last3(id); return `<div class="lede-nx" style="--c:${esc(t.color)}">${icon(t)}<b>${esc(t.name)}</b><em>${esc(bits(id))}</em>${a ? `<small>${fmt(a)} a week${l ? `, ${fmt(l)} over the last three` : ''}</small>` : ''}</div>`; };
+      const cell = (m) => `<div class="sb">${[m.home, m.away].map((id) => { const t = T(L, id); return `<div class="row" style="--c:${esc(t.color)}">${icon(t)}<span class="n">${esc(t.name)}</span><span class="s">${avg(id) ? fmt(avg(id)) : ''}</span></div>`; }).join('')}<div class="meta"><span>${esc(bits(m.home))}</span><span>${esc(bits(m.away))}</span></div></div>`;
+      const html = ms.length === 1 ? `<div class="lede lede-next"><div class="lede-eye">${esc(eye)}</div><div class="lede-vs">${card(ms[0].home)}<i>vs</i>${card(ms[0].away)}</div></div>` : `<div class="nx-up"><div class="nx-h">${esc(eye)}<span>average points a week</span></div><div class="grid-sb">${ms.slice(0, 6).map(cell).join('')}</div></div>`;
+      const nm = (m) => `${T(L, m.home).name} and ${T(L, m.away).name}`, line = ms.length === 1 ? `Next: ${nm(ms[0])}${rd ? `, in the ${rd.name.toLowerCase()}` : ''}.` : ms.length === 2 ? `Next: ${nm(ms[0])}, then ${nm(ms[1])}.` : pro ? `Next week’s matchups. The closest on paper: ${nm(close)}.` : `Here’s who’s playing next week! Keep an eye on ${nm(close)}.`;
+      return { key: 'nextup', matchup: ms.length === 1 ? ms[0] : null, title: pro ? 'Looking ahead' : 'Coming up next week', html, dur: ms.length > 2 ? 16000 : 13000, line };
+    },
     // ---- the field, full screen: the live drive with the matchup it matters to across the top
     bigfield(L, keep) {
       const f = keep ? { m: keep, d: fieldFor(L, [keep]) } : fieldPick(L); if (!f || (!f.d && !keep)) return null; const m = f.m, h = T(L, m.home), a = T(L, m.away), left = (id) => (L.lineups.get(id) || []).filter((p) => !p.bench && p.g !== 'post' && D.pointsLeft(p) > 0.05).length, cr = fieldCredit(L, m);
@@ -3763,7 +3816,7 @@
       between: ['scoreboard', 'need', 'outcomes', 'leverage', 'pstar', 'focus', 'scenarios', 'stakes', 'wpall', 'benchwatch', 'projections', 'news', 'standings', 'spotlight', 'transactions', 'records', 'leaders', 'comebacks'],
       whip: ['spotlight', 'whip', 'swing', 'gamecast', 'scoreboard', 'leverage', 'spotlight', 'pstar', 'need', 'whip', 'wpall', 'gamecast', 'outcomes', 'spotlight', 'nfl', 'players', 'whip', 'benchwatch', 'news'],
       showdown: ['scenarios', 'outcomes', 'leverage', 'spotlight', 'stakes', 'need', 'gamecast', 'wpall', 'scenarios', 'leverage', 'benchwatch', 'clinch', 'outcomes', 'scoreboard', 'gamecast'],
-      awards: ['reportcards', 'recap', 'wpall', 'benchwatch', 'standings', 'clinch', 'drama', 'lineupiq', 'comebacks', 'leaders', 'moves', 'records', 'projections', 'transactions', 'rundown', 'news'],
+      awards: ['reportcards', 'recap', 'nextup', 'wpall', 'benchwatch', 'standings', 'clinch', 'drama', 'lineupiq', 'comebacks', 'leaders', 'moves', 'records', 'projections', 'transactions', 'rundown', 'news'],
     };
     // Fri-Sat (and any 'between' stretch early in the week): half look-back at what's been banked, half look-ahead
     if (mode === 'between' && playedShare(L) < NEED_SHARE) PLANS.between = ['scoreboard', 'players', 'pstar', 'nfl', 'preview', 'picks', 'news', 'focus', 'projections', 'spotlight', 'standings', 'transactions', 'records', 'leaders'];
@@ -3808,7 +3861,7 @@
     // the stories open the block, in order; everything else supports them. While games are on, the season-long and
     // history segments go to the back of the line (they still come round, a few a block).
     // the title game's coming (or between its days): the show builds up to it, after the stories of the week that decided who's in it
-    if (finalOf(L) && !bowlOn() && !D.nfl.games.some((g) => g.state === 'in')) { const own = CHAMP.plan(L, plan, (k) => !!(SEGMENTS[k] && SEGMENTS[k](L))); if (own) return isChamp(L) ? own : storyChain(L).slice(0, 2).concat(own); }
+    if (finalOf(L) && !bowlOn() && !D.nfl.games.some((g) => g.state === 'in')) { const own = CHAMP.plan(L, plan, (k) => !!(SEGMENTS[k] && SEGMENTS[k](L))); if (own) return isChamp(L) ? own : storyChain(L).filter((k) => k !== 'nextup').slice(0, 2).concat(own); }
     const chain = storyChain(L), CORE = chain.length ? 5 : BLOCK_CORE, TAIL = chain.length ? 4 : BLOCK_TAIL;
     if (chain.length) { plan = plan.filter((k) => !chain.includes(k) && k !== 'story'); if (liveNow) plan = plan.filter((k) => !SLOW.has(k)).concat(plan.filter((k) => SLOW.has(k))); }
     if (plan.length > CORE + TAIL) {
@@ -3828,6 +3881,8 @@
     const was = storyAired.get(L.id); if (!replanning && !isChamp(L) && was && was.id === top.m.id && Date.now() - was.at < 15 * 60000) { const o = storyRank(L).find((x) => x.m.id !== was.id && x.kind !== 'lock'); if (o && o.score >= top.score * 0.5) top = o; }
     storyLock.set(L.id, { id: top.m.id, at: Date.now() }); // (the whole chain is planned around one game)
     const has = (k) => SEGMENTS[k](L) !== null;
+    // (a day on from the last final, the show looks ahead: last week's story opens one block in three, and on its own)
+    if (top.state === 'done' && !top.half && top.old > 26) return (storyTurn.get(L.id) || 0) % 3 === 2 ? ['lead'] : has('nextup') ? ['nextup'] : [];
     return ['lead'].concat(['leadwp', 'leadwho', 'leadnext'].filter(has), ['second', 'third'].filter(has));
   }
   const BLOCK_CORE = 8, BLOCK_TAIL = 6, tailOff = new Map();
@@ -4197,6 +4252,8 @@
     if (segIdx === 0 && phaseOf(cur) === 'championship') await champIntro(cur);
     if (bowlOn() && DeskBowl.ready && SITES && SITES.due(cur)) { const L = cur; await SITES.show(L); clearTimeout(segTimer); if (L !== cur) return void (segTimer = setTimeout(nextSegment, 500)); segPlan = segPlan.filter((k, i) => i < segIdx || k !== 'bowlsites'); segPlan.splice(segIdx, 0, 'bowlsites'); }
     if (setOn() && ++sinceHouse > 6 && !STORY_NEXT.has(segPlan[segIdx]) && Date.now() - houseAt > 110000) { sinceHouse = 0; houseAt = Date.now(); segPlan.splice(segIdx, 0, 'house'); }
+    // (between games and between weeks: an old tape every so often, a couple of moments off it back to back)
+    if (!STORY_NEXT.has(segPlan[segIdx]) && segPlan[segIdx] !== 'flashback' && tapeDue(cur)) { segPlan = segPlan.filter((k, i) => i < segIdx || k !== 'flashback'); segPlan.splice(segIdx, 0, ...Array(Math.min(2, tapes(cur).length)).fill('flashback')); }
     const key = segPlan[segIdx++];
     const seg = SEGMENTS[key](cur), prevSeg = lastPick && lastPick.league === cur.id ? lastPick.seg : currentSeg; // (the last one picked: what's on screen lags while a transition plays)
     if (!seg) return nextSegment();
@@ -5675,6 +5732,11 @@
   // (what each player usually scores: his average over the season's weeks he played, from the saved lineups, in that league's scoring)
   const bowlAvg = new Map(); if (window.DeskBowl) DeskBowl.avgs = (L) => { const lu = bowlLu.get(L.id); if (!lu || !lu.length) return null; const was = bowlAvg.get(L.id); if (was && was.n === lu.length) return was.m; const sum = new Map(), seen = new Set(); for (const r of lu) for (const p of r.players || []) { const k = r.week + '|' + p.id; if (p.g !== 'post' || seen.has(k) || !(Number(p.pts) || Number(p.proj) > 0)) continue; seen.add(k); const o = sum.get(String(p.id)) || [0, 0]; o[0] += Number(p.pts) || 0; o[1]++; sum.set(String(p.id), o); } const m = new Map([...sum].map(([id, [t, n]]) => [id, t / n])); bowlAvg.set(L.id, { n: lu.length, m }); return m; };
   // what the stadiums are dressed for: bowl season's own decor while it's on, the time of year otherwise
+  // The week the place is dressed for: the one being played, or the next as soon as every game in every league is final
+  function dressWeek() {
+    if (!window.DeskFx || !DeskFx.week) return; const on = leagues.filter((L) => L.year && L.week && L.matchups.length); if (!on.length) return; const y = Math.max(...on.map((L) => L.year)), l = on.filter((L) => L.year === y), w = Math.max(...l.map((L) => L.week));
+    const done = l.filter((L) => L.week === w).every((L) => L.matchups.every((m) => m.done || halfway(L, m))) && !D.nfl.games.some((g) => g.state === 'in'); DeskFx.week(y, w + (done ? 1 : 0));
+  }
   const partyNow = () => (bowlOn() ? { kind: 'bowl', level: { 2: 2, 3: 3, 5: 4 }[DeskBowl.games.length ? Math.max(...DeskBowl.games.map((g) => g.week)) : 1] || 1 } : DeskFx.party());
   // (the season's lineups first: who hosts what, and the points for byes, come from them. Nothing is scored without them; a failed read is tried again with the next refresh)
   const bowlLu = new Map(), bowlAvgs = () => Promise.all(leagues.map(async (L) => { if (bowlLu.has(L.id)) return; const r = await D.sb.from('lineups').select('team_id, week, players').eq('league_id', L.id).eq('year', L.year); if (r.error || !(r.data || []).length) throw new Error('season lineups'); bowlLu.set(L.id, r.data); }));
@@ -5683,7 +5745,7 @@
     let ok = true;
     await Promise.all([D.refreshNfl(), ...leagues.map((L) => D.refreshLeague(L).catch((e) => { ok = false; console.warn('refresh failed', L.slug, e); }))]);
     try { await liveTick(); } catch (e) { console.warn('live layer', e); }
-    if (window.DeskFx) DeskFx.refreshResult(ok);
+    if (window.DeskFx) DeskFx.refreshResult(ok); dressWeek();
     D.refreshNews().catch(() => {});
     bowlLoad();
     for (const LL of leagues) for (const ps of LL.lineups.values()) for (const p of ps) { const k = LL.id + ':' + p.id, v = Number(p.pts) || 0, was = ptsSeen.get(k); if (was != null && Math.abs(v - was) >= 0.05) ptsDelta.set(k, { d: v - was, t: Date.now() }); ptsSeen.set(k, v); }
@@ -5706,7 +5768,7 @@
     if (c.key === 'house') { const m = findGame(cur, c.matchup.id); return m ? SEGMENTS.house(cur, m) : null; }
     if (c.key === 'payoff') return null; // (it plays once, as it happened)
     if (c.key === 'bigfield') { const m = cur.matchups.find((x) => x.id === c.matchup.id); return m ? SEGMENTS.bigfield(cur, m) : null; }
-    if (c.story) { const st = storyRank(cur).find((x) => x.m.id === c.story.m.id); return !st ? null : c.back ? storyCard(cur, st, c.key, c.back) : SEGMENTS[c.key](cur, st); }
+    if (c.story) { const st = storyRank(cur).find((x) => x.m.id === c.story.m.id); if (st && st.state === 'done' && c.story.headline) Object.assign(st, { headline: c.story.headline, sub: c.story.sub }); /* (told one way while it's up) */ return !st ? null : c.back ? storyCard(cur, st, c.key, c.back) : SEGMENTS[c.key](cur, st); }
     if (c.matchup) {
       const m = cur.matchups.find((x) => x.id === c.matchup.id && x.home === c.matchup.home);
       if (!m) return null;
@@ -5720,7 +5782,7 @@
   // rebuilt mid-segment -- some pick their content at random, and one is tied to a matchup, so a rebuild
   // would swap what's on screen halfway through.
   const REPLAYS = new Set(['story', 'lapse', 'curvelapse', 'race']); // (animated from the start every time they're shown)
-  const NO_REFRESH = new Set(['weather', 'snowfall', 'forecast', 'twclock', 'twset', 'twroad', 'twmet', 'twkeys', 'seasonfilm', 'awardsnight', 'garbage', 'chase', 'tendencies', 'flashback', 'arcs', 'pickups', 'whatif', 'cbmath', 'watching', 'halftime', 'pastodds', 'since', 'movers', 'momentum', 'drift', 'story', 'lapse', 'curvelapse', 'oddsday', 'race', 'recap', 'records', 'power', 'swap', 'form', 'mvps', 'positions', 'history', 'hall', 'dyk', 'breakdown', 'stakes', 'leaders', 'drama', 'comebacks', 'timing', 'lineupiq', 'projections', 'moves', 'reportcards', 'transactions', 'news']);
+  const NO_REFRESH = new Set(['nextup', 'weather', 'snowfall', 'forecast', 'twclock', 'twset', 'twroad', 'twmet', 'twkeys', 'seasonfilm', 'awardsnight', 'garbage', 'chase', 'tendencies', 'flashback', 'arcs', 'pickups', 'whatif', 'cbmath', 'watching', 'halftime', 'pastodds', 'since', 'movers', 'momentum', 'drift', 'story', 'lapse', 'curvelapse', 'oddsday', 'race', 'recap', 'records', 'power', 'swap', 'form', 'mvps', 'positions', 'history', 'hall', 'dyk', 'breakdown', 'stakes', 'leaders', 'drama', 'comebacks', 'timing', 'lineupiq', 'projections', 'moves', 'reportcards', 'transactions', 'news']);
   function refreshSegment() {
     const c = currentSeg;
     if (!c || busy || c.leagueId !== cur.id || NO_REFRESH.has(c.key) || !SEGMENTS[c.key]) return;
@@ -5777,7 +5839,7 @@
     if (pinned) { lock = pinned.id; $('studioLock').value = pinned.id; }
     // Start in the studio with the most going on.
     const busiest = pinned || leagues.slice().sort((a, b) => b.matchups.filter((m) => !m.done).length - a.matchups.filter((m) => !m.done).length)[0];
-    mode = computeMode();
+    dressWeek(); mode = computeMode();
     D.refreshNews().catch(() => {});
     applyStudio(busiest);
     $('loading').remove();
