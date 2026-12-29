@@ -15,7 +15,7 @@
 // don't report, comes from Open-Meteo, which also stands in for a town with no fresh report at all.
 // The forecast is the Weather Service's own, hour by hour for six and a half days; Open-Meteo's covers the days after that.
 // Towns only: nothing here says where in a town anyone is.
-// To try a look: desk.html?wx=snow (or rain, storm, fog, cloudy, clear, flurries).
+// To try a look: desk.html?wx=snow (or rain, storm, fog, cloudy, clear, flurries), and &temp=15 for any temperature.
 (function () {
   'use strict';
   const TOWNS = {
@@ -87,7 +87,7 @@
   }
   const TRY = { snow: { kind: 'snow', hard: 0.8, cloud: 1, ground: 0.95, temp: 27, wind: 12 }, flurries: { kind: 'snow', hard: 0.3, cloud: 0.85, ground: 0.4, temp: 31, wind: 6 }, rain: { kind: 'rain', hard: 0.6, cloud: 1, temp: 48, wind: 9 }, storm: { kind: 'rain', hard: 1, thunder: true, cloud: 1, temp: 61, wind: 28 }, fog: { fog: 0.85, cloud: 0.9, temp: 44, wind: 2 }, cloudy: { cloud: 1, temp: 41, wind: 8 }, clear: { cloud: 0, temp: 52, wind: 4 } };
   function of(name) {
-    const k = where.get(norm(name)); if (!k || !TOWNS[k]) return null; const q = TRY[new URLSearchParams(location.search).get('wx')]; if (q) return done(k, Object.assign({ t: Date.now(), sky: true, cloud: 0, fog: 0, kind: null, hard: 0, from: 270 }, q));
+    const k = where.get(norm(name)); if (!k || !TOWNS[k]) return null; const ask = new URLSearchParams(location.search), tf = ask.get('temp'), q = tf ? { cloud: 0.2, wind: 5, ...(TRY[ask.get('wx')] || {}), temp: Number(tf) } : TRY[ask.get('wx')]; if (q) return done(k, Object.assign({ t: Date.now(), sky: true, cloud: 0, fog: 0, kind: null, hard: 0, from: 270 }, q));
     const w = now[k]; return w && Date.now() - w.t < FRESH + 3600000 ? w : null;
   }
   // what's coming: the worst of the three hours from then, with the temperature as it starts (nothing past eight days, or gone stale)
