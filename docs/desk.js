@@ -96,8 +96,10 @@
   // (a team with no logo or emoji: its initials on a disc in its color, drawn so they fill whatever size the spot is)
   const iniOf = (n) => (String(n || '').split(/\s+/).map((w) => (w.match(/[\p{L}\p{N}]/u) || [''])[0]).join('').slice(0, 2) || '?').toUpperCase();
   const iniSvg = (ini, c) => `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="49" fill="${esc(c)}" stroke="rgba(128,140,165,.7)" stroke-width="2"/><text x="50" y="${ini.length > 1 ? 64 : 67}" text-anchor="middle" font-size="${ini.length > 1 ? 40 : 50}" fill="${/^#[0-9a-f]{6}$/i.test(c || '') && relLum(c) > 0.35 ? '#111' : '#fff'}">${esc(ini)}</text></svg>`;
+  // (its metal badge, when there's one of this very logo: an old season's logo stays as it was)
+  const cutOf = (t) => (window.Cine && Cine.ready && t.logoUrl ? Cine.clipOf(t, 'cutout') : null);
   function icon(t) {
-    if (t.logoUrl) return `<span class="ic" data-ini="${esc(iniOf(t.name))}" data-c="${esc(t.color)}"><img src="${esc(t.logoUrl)}" alt=""></span>`;
+    if (t.logoUrl) { const cut = cutOf(t); return `<span class="ic" data-t="${esc(String(t.id))}" data-ini="${esc(iniOf(t.name))}" data-c="${esc(t.color)}"><img${cut ? ' class="cut"' : ''} src="${esc(cut || t.logoUrl)}" alt=""></span>`; }
     if (t.emoji) return `<span class="ic">${esc(t.emoji)}</span>`;
     return `<span class="ic ini">${iniSvg(iniOf(t.name), t.color)}</span>`;
   }
@@ -111,6 +113,12 @@
     const src = Number(id) < 0 || id == null ? (tm ? `https://a.espncdn.com/i/teamlogos/nfl/500/${String(tm).toLowerCase()}.png` : '') : `https://a.espncdn.com/i/headshots/nfl/players/full/${id}.png`;
     const logo = Number(id) < 0 || id == null; /* (a D/ST: the team logo, fitted whole rather than cropped like a headshot) */
     return src ? `<img class="${cls || 'hs'}${logo ? ' hs-logo' : ''}" src="${src}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '';
+  }
+  // A player as the whole story: the picture, the points and the team's color.
+  const statBits = (st) => { st = st || {}; const o = []; if (st.passYds) o.push(`${fmt0(st.passYds)} passing yards`); if (st.passTd) o.push(`${st.passTd} passing TD`); if (st.rec) o.push(`${st.rec} catches`); if (st.recYds) o.push(`${fmt0(st.recYds)} yards`); if (st.rushYds && !st.recYds) o.push(`${fmt0(st.rushYds)} rushing yards`); if (st.recTd || st.rushTd) o.push(`${(st.recTd || 0) + (st.rushTd || 0)} TD`); return o.slice(0, st.passYds ? 2 : 3); };
+  function playerCard(p, team, bits, roll) {
+    const pre = p.g === 'pre' && !(p.pts > 0); return `<div class="kp-card" style="--c:${esc(team.color)}">${icon(team).replace('class="ic', 'class="ic kp-wm')}${headshot(p.id, p.tm, Number(p.id) < 0 ? 'kp-logo' : 'kp-hs')}
+      <div class="kp-pts"><b${roll ? ` data-roll="ps${esc(String(p.id))}"` : ''}>${fmt(pre ? p.proj || 0 : p.pts)}</b><span>${pre ? 'projected points' : p.g === 'in' ? 'points so far' : 'points'}</span></div><div class="kp-ft"><b>${esc(p.n)}</b><p>${icon(team)}${esc(team.name)}${bits.map((x) => `<em>${esc(x)}</em>`).join('')}</p></div></div>`;
   }
   // The playoff field is set: the regular season's over, or every team has clinched or been knocked out. From then on
   // there are no playoff odds to talk about -- no stakes, clinch watch, odds movers or odds columns; the bracket instead.
@@ -230,14 +238,14 @@
     root.dataset.studio = L.studio; root.dataset.daypart = night() ? 'night' : 'day';
     const ph = phaseOf(L), br = bracketOf(L);
     root.dataset.champ = ph === 'championship' || ph === 'champion' ? 'on' : '';
-    $('brandMark').textContent = shortName(L).toUpperCase();
+    $('brandMark').textContent = shortName(L);
     const tag = window.DeskFx ? DeskFx.holidayTag(L.studio) : '';
     const pro = L.studio === 'pro';
     const champName = ph === 'championship' ? (pro ? 'Championship Week' : 'The Big Game')
       : ph === 'champion' && br && br.champion ? `${L.year} Champions: ${T(L, br.champion).name}`
       : ph === 'playoffs' && br.curRound ? (pro ? `Playoffs \u00b7 ${br.curRound.name}` : `Playoff Time! \u00b7 ${br.curRound.name}`) : '';
     const mn = champName || modeName(L.studio);
-    $('brandShow').textContent = bowlOn() ? shortName(L) + ' Bowl Season' : shortName(L) + ' ' + (mn || showName(L)) + (tag && !champName ? ' \u00b7 ' + tag : '');
+    $('brandShow').textContent = bowlOn() ? 'Bowl season' : champName || (tag ? tag + ' \u00b7 ' : '') + (L.week ? `Week ${L.week}` : mn || showName(L));
     $('tickerLabel').textContent = L.studio === 'pro' ? 'SCORES' : 'THE SCOOP';
     $('anchorTag').innerHTML = L.studio === 'pro' ? 'The<br>Desk' : 'Couch<br>Talk';
     holidayMusic(); M.setStyle(L.studio, night() ? 'night' : 'day', root.dataset.champ === 'on'); musicMood();
@@ -1354,7 +1362,7 @@
     const nx = !field && !flSeg ? (nextUpGame() || crewStandby()) : null;
     $('otherStudio').hidden = !other && !field && !nx && !flSeg && !doneL;
     $('otherStudio').classList.toggle('field', !!(field || nx));
-    $('otherStudio').classList.toggle('flight', !!flSeg);
+    $('otherStudio').classList.toggle('flight', !!flSeg); document.body.classList.toggle('fld', !!(field || nx || flSeg));
     $('otherStudio').classList.toggle('champ', !field && !nx && !flSeg && !!doneL);
     if (document.body.classList.contains('bigf') && !field) { document.body.classList.remove('bigf'); if (currentSeg && currentSeg.key === 'bigfield' && !busy) { clearTimeout(segTimer); segTimer = setTimeout(nextSegment, 200); } } // (no field left to show: on with the show)
     if (field) fieldCard(drives, tds);
@@ -1377,20 +1385,9 @@
   }
 
   // ------------------------------------------------------------------ anchor line
-  let typeTimer = null;
-  function say(text) {
-    clearInterval(typeTimer);
-    const el = $('anchorText'); let i = 0;
-    const full = String(text || '');
-    el.classList.toggle('long', full.length > 125 && full.length <= 185); el.classList.toggle('xlong', full.length > 185); // (long lines shrink: three lines spilled over the bar)
-    el.innerHTML = '<span></span>';
-    const span = el.firstChild;
-    typeTimer = setInterval(() => {
-      i += Math.max(1, Math.round(full.length / 70));
-      span.textContent = full.slice(0, i);
-      if (i >= full.length) { clearInterval(typeTimer); }
-    }, 28);
-  }
+  // (what fits beside the emblem: whole sentences, never half of one)
+  const brief = (t, n) => { t = String(t || '').trim(); if (t.length <= n) return t; const x = t.match(/[^.!?]+(?:[.!?](?=\d)[^.!?]*)*[.!?]*\s*/g) || [t]; let o = ''; for (const p of x) { if (o && (o + p).trim().length > n) break; o += p; } return o.trim(); };
+  function say(text) { $('anchorText').textContent = brief(text, 150); } // (a screen's own line is beside its emblem: showFeat)
 
   // ------------------------------------------------------------------ segments
   // How interesting a game is right now: close, swinging, scoring, an upset brewing.
@@ -2101,7 +2098,7 @@
       const leftOf = (id) => { const st = (L.lineups.get(id) || []).filter((x) => !x.bench), on = st.filter((x) => x.g === 'in').length, n = st.filter((x) => x.g === 'pre').length; return [on ? `${on} on the field` : '', n ? `${n} still to play` : on ? '' : 'all done'].filter(Boolean).join(', '); };
       const hasPlayers = L.lineups.size > 0;
       const sit = gameSituation(L, m, h, a);
-      const side = (t, sc, px, k, up) => `<div class="gm-t ${k}${up || notYet ? '' : ' dn'}" style="--c:${esc(t.color)}">${icon(t)}<div class="gm-n"><b>${esc(t.name)}</b><span>Projected ${fmt(px)}${m.leg && m.leg.left ? ' this week' : ''}</span></div><div class="gm-s" data-roll="${esc(m.id)}${k}">${fmt(sc)}</div></div>`;
+      const side = (t, sc, px, k, up) => `<div class="gm-t ${k}${up || notYet ? '' : ' dn'}" style="--c:${esc(t.color)}">${icon(t)}<div class="gm-n"><b>${esc(t.name)}</b><span>${m.done ? '' : `Projected ${fmt(px)}`}</span></div><div class="gm-s" data-roll="${esc(m.id)}${k}">${fmt(sc)}</div></div>`;
       const html = `
         <div class="gm">
           ${sit ? `<div class="sit-tag ${sit.cls}"><b>${esc(sit.tag)}</b><span>${esc(sit.note)}</span></div>` : ''}
@@ -2161,12 +2158,12 @@
     standings(L) {
       if (!L.standings.length) return null;
       const rows = L.standings.slice(0, 12);
-      const odds = L.odds, oc = L.inSeason && !fieldSet(L); // (odds columns only while there's a race)
-      const html = `<table class="st"><thead><tr><th>#</th><th>Team</th><th class="num">Record</th><th class="num">Move</th><th class="num">PF</th>${oc ? '<th class="num">Playoff odds</th><th class="num">This week</th>' : ''}</tr></thead><tbody>${rows.map((r, i) => {
+      const odds = L.odds, oc = L.inSeason && !fieldSet(L), anyMv = rows.some((r) => r.was !== r.rank); // (odds columns only while there's a race; moves only when somebody has)
+      const html = `<table class="st"><thead><tr><th>#</th><th>Team</th><th class="num">Record</th>${anyMv ? '<th class="num">Move</th>' : ''}<th class="num">Points</th>${oc ? '<th class="num">Odds</th><th class="num">This week</th>' : ''}</tr></thead><tbody>${rows.map((r, i) => {
         const t = T(L, r.id), mv = r.was - r.rank, o = odds.get(r.id);
         const dd = o ? Math.round((o.now - o.pre) * 100) : 0;
         return `<tr class="${i === L.playoffSpots ? 'cut' : ''}"><td>${r.rank}</td><td><span style="color:${esc(t.color)};font-weight:800">${icon(t)} ${esc(t.name)}</span></td><td class="num">${r.w}-${r.l}${r.t ? '-' + r.t : ''}</td>
-          <td class="num ${mv > 0 ? 'mv-up' : mv < 0 ? 'mv-dn' : ''}">${mv > 0 ? '▲' + mv : mv < 0 ? '▼' + -mv : '–'}</td><td class="num">${Math.round(r.pf)}</td>
+          ${anyMv ? `<td class="num ${mv > 0 ? 'mv-up' : mv < 0 ? 'mv-dn' : ''}">${mv > 0 ? '▲' + mv : mv < 0 ? '▼' + -mv : '–'}</td>` : ''}<td class="num">${Math.round(r.pf).toLocaleString('en-US')}</td>
           ${oc ? `<td class="num">${o ? oddsText(o) : '–'}</td><td class="num ${dd > 0 ? 'mv-up' : dd < 0 ? 'mv-dn' : ''}">${dd > 0 ? '+' + dd : dd < 0 ? dd : '–'}</td>` : ''}</tr>`;
       }).join('')}</tbody></table>`;
       const movers = oc ? [...odds.entries()].map(([id, o]) => [id, o.now - o.pre]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])) : [];
@@ -2201,10 +2198,8 @@
       for (const LL of leagues) for (const [t2, ps] of LL.lineups) if (!(LL === L && t2 === tid) && ps.some((x) => x.id === p.id)) also.push(`${T(LL, t2).name}${LL !== L ? ` (${shortName(LL)})` : ''}${ps.find((x) => x.id === p.id).bench ? ' — bench' : ''}`);
       const pctOf = p.proj ? Math.min(250, Math.round((p.pts / p.proj) * 100)) : null, pro = voice(L) === 'pro';
       const html = `<div class="pstar" style="--c:${esc(team.color)}">
-        <div class="ps-hero">${headshot(p.id, p.tm, 'ps-hs')}<div class="ps-pts"><b data-roll="ps${esc(String(p.id))}">${fmt(p.pts)}</b><small>fantasy pts</small></div></div>
+        ${playerCard(p, team, [p.pos, p.tm].filter(Boolean), true)}
         <div class="ps-info">
-          <div class="ps-tag">${p.g === 'in' ? '<span class="live">LIVE</span>' : '<span class="fin">FINAL</span>'} ${esc(p.pos)} · ${esc(p.tm || '')}</div>
-          <div class="ps-name">${esc(p.n)}</div>
           ${line.length ? `<div class="ps-line">${line.slice(0, 5).map(([v, k]) => `<span><b>${esc(String(v))}</b>${esc(k)}</span>`).join('')}</div>` : ''}
           ${p.proj ? `<div class="ps-proj"><div class="ps-bar"><i style="width:${Math.min(100, pctOf / 2.5)}%"></i><em style="left:${100 / 2.5}%"></em></div><span>${pctOf}% of the ${fmt(p.proj)}-point projection</span></div>` : ''}
           <div class="ps-team">${icon(team)}<div><b>${esc(team.name)}</b><span>${share != null ? `${share}% of their ${fmt(teamPts)} points` : ''}${opp && wp != null ? ` · ${wp}% to beat ${esc(opp.name)}` : ''}</span></div></div>
@@ -2258,12 +2253,8 @@
       const dud = starters.filter((p) => p.g === 'post' && p.proj >= 8 && p.pts < p.proj * 0.6).sort((a, b) => a.pts / a.proj - b.pts / b.proj)[0];
       const bench = all.filter((p) => p.bench).sort((a, b) => b.pts - a.pts)[0];
       const onField = starters.filter((p) => p.g === 'in').length, toPlay = starters.filter((p) => p.g === 'pre').length;
-      const html = `<div class="players-top"><div>${top.map((p, i) => `<div class="prow"><div class="rk">${i + 1}</div>${headshot(p.id, p.tm, 'hs-md')}<div><b>${esc(p.n)}</b><span>${esc(p.pos)} · ${esc(p.tm || '')} · <span style="color:${esc(p.team.color)}">${esc(p.team.name)}</span>${p.g === 'in' ? ' · <b style="display:inline;color:var(--hot);font-size:14px">LIVE</b>' : ''}${p.g === 'pre' && !(p.pts > 0) && kick(p) ? ` · ${esc(kick(p))}` : ''}</span></div>${p.g === 'pre' && !(p.pts > 0) ? `<div class="pts proj">${fmt(p.proj || 0)}<small>PROJ</small></div>` : `<div class="pts">${fmt(p.pts)}</div>`}</div>${i + 1 === played.length && i < top.length - 1 ? `<div class="prow-sep">${voice(L) === 'pro' ? 'Still to play' : 'Still coming'}</div>` : ''}`).join('')}</div>
-        <div>
-          ${dud ? `<div class="callout"><small>${voice(L) === 'pro' ? 'Biggest letdown' : 'Took the week off'}</small><b>${headshot(dud.id, dud.tm, 'hs-sm')}${esc(dud.n)}</b><span>${fmt(dud.pts)} pts (projected ${fmt(dud.proj)}) · ${esc(dud.team.name)}</span></div>` : ''}
-          ${bench && bench.pts >= 8 ? `<div class="callout"><small>${voice(L) === 'pro' ? 'Left on the bench' : 'Bench regret'}</small><b>${headshot(bench.id, bench.tm, 'hs-sm')}${esc(bench.n)}</b><span>${fmt(bench.pts)} pts on ${esc(bench.team.name)}’s bench</span></div>` : ''}
-          <div class="callout"><small>${voice(L) === 'pro' ? 'On the field' : 'Playing right now'}</small><b>${onField} live · ${toPlay} to play</b><span>across ${esc(L.name)}</span></div>
-        </div></div>`;
+      const row = (p, i) => `<div class="prow"><div class="rk">${i + 1}</div>${headshot(p.id, p.tm, 'hs-md')}<div><b>${esc(p.n)}</b><span>${esc(p.pos)} · ${esc(p.tm || '')} · <span style="color:${esc(p.team.color)}">${esc(p.team.name)}</span>${p.g === 'in' ? ' · <b style="display:inline;color:var(--hot);font-size:14px">LIVE</b>' : ''}${p.g === 'pre' && !(p.pts > 0) && kick(p) ? ` · ${esc(kick(p))}` : ''}</span></div>${p.g === 'pre' && !(p.pts > 0) ? `<div class="pts proj">${fmt(p.proj || 0)}<small>PROJ</small></div>` : `<div class="pts">${fmt(p.pts)}</div>`}</div>${i + 1 === played.length && i < top.length - 1 ? `<div class="prow-sep">${voice(L) === 'pro' ? 'Still to play' : 'Still coming'}</div>` : ''}`;
+      const html = `<div class="players-top">${top[0] ? playerCard(top[0], top[0].team, statBits(top[0].st)) : '<div></div>'}<div class="kp-ls">${top.slice(1).map((p, i) => row(p, i + 1)).join('')}<div class="kp-ft2">${onField || toPlay ? `${onField} on the field, ${toPlay} still to play` : dud ? `Biggest letdown: ${esc(dud.n)}, ${fmt(dud.pts)} of a projected ${fmt(dud.proj)}` : ''}</div></div></div>`;
       const p = top[0];
       const line = p && p.g === 'pre' && !(p.pts > 0) ? (voice(L) === 'pro' ? `Nobody has played yet. ${p.n} carries the biggest projection: ${fmt(p.proj || 0)} for ${p.team.name}.` : `Nobody's played yet, but ${p.n} is projected for ${fmt(p.proj || 0)} for ${p.team.name}!`)
         : p ? (voice(L) === 'pro' ? `${p.n} leads all of ${L.name} with ${fmt(p.pts)} points for ${p.team.name}.` : `${p.n} is the star of the week so far: ${fmt(p.pts)} points for ${p.team.name}!`) : '';
@@ -2908,7 +2899,7 @@
       const row = (x) => { const t = T(L, x.id);
         return `<div class="mv-row"><span class="mv-t">${icon(t)}<b style="color:${esc(t.color)}">${esc(t.name)}</b></span><span class="mv-l">${wpSpark(x.line, t.color)}</span><b class="mv-now">${pctText(x.now)}</b><i class="mv-d ${x.d >= 0 ? 'up' : 'dn'}">${x.d >= 0 ? '▲' : '▼'}${Math.round(Math.abs(x.d))}</i></div>`; };
       const col = (title, xs, cls) => `<div class="mv-col"><div class="mv-h ${cls}">${title}</div>${xs.length ? xs.map(row).join('') : `<div class="mv-none">${pro ? 'None in the last hour' : 'Nobody!'}</div>`}</div>`;
-      const html = `<div class="mv-sub">Win % change over the last hour · the line is each team's day so far</div><div class="mv-cols">${col('▲ Rising', up, 'up')}${col('▼ Falling', dn, 'dn')}</div>`;
+      const html = `<div class="mv-sub">Win % change over the last hour</div><div class="mv-cols">${col('▲ Rising', up, 'up')}${col('▼ Falling', dn, 'dn')}</div>`;
       const a = up[0], b = dn[0];
       const line = pro ? `${a ? `Biggest riser in the last hour: ${T(L, a.id).name}, up ${Math.round(a.d)} points to ${pctText(a.now)}.` : ''}${b ? ` ${T(L, b.id).name} have dropped ${Math.round(-b.d)}.` : ''}`.trim()
         : `${a ? `${T(L, a.id).name} are surging, up ${Math.round(a.d)}!` : ''}${b ? ` ${T(L, b.id).name}... not so much.` : ''}`.trim();
@@ -3418,7 +3409,7 @@
           <line x1="0" x2="${W}" y1="${Y(x.avg).toFixed(1)}" y2="${Y(x.avg).toFixed(1)}" stroke="currentColor" stroke-width="2" stroke-dasharray="6 5" opacity=".7"/></svg>`; };
       const card = (x, hot) => { const t = T(L, x.id), st = x.streak && x.streak.n >= 2 ? `<i class="fm-st ${x.streak.kind}">${x.streak.kind}${x.streak.n}</i>` : '';
         return `<div class="fm-card" style="--c:${esc(t.color)}"><div class="fm-top">${icon(t)}<b style="color:${esc(t.color)}">${esc(t.name)}</b>${st}<span class="fm-d ${hot ? 'up' : 'dn'}">${x.delta >= 0 ? '+' : ''}${f1(x.delta)}</span></div><div class="fm-k">last 3: <b>${f1(x.last3)}</b> · season: ${f1(x.avg)}</div>${chart(x)}</div>`; };
-      const html = `<div class="fm-cols"><div><h4>${pro ? 'Heating up' : 'On fire ▲'}</h4>${F.hot.map((x) => card(x, true)).join('')}</div><div><h4>${pro ? 'Cooling off' : 'Ice cold ▼'}</h4>${F.cold.map((x) => card(x, false)).join('')}</div></div><div class="fm-key">Weekly scores (last three solid) · <span class="lgd-g">win</span> <span class="lgd-r">loss</span> · dashed: season average</div>`;
+      const html = `<div class="fm-cols"><div><h4>${pro ? 'Heating up' : 'On fire ▲'}</h4>${F.hot.map((x) => card(x, true)).join('')}</div><div><h4>${pro ? 'Cooling off' : 'Ice cold ▼'}</h4>${F.cold.map((x) => card(x, false)).join('')}</div></div><div class="fm-key">Weekly scores (last three solid) · dashed: season average</div>`;
       const h = F.hot[0], c = F.cold[0];
       const line = pro ? `${T(L, h.id).name} are the hottest team going: ${f1(h.last3)} a week over the last three, ${f1(h.delta)} above their season pace. ${T(L, c.id).name} have cooled the most.`
         : `${T(L, h.id).name} are cooking: ${f1(h.last3)} a week lately! ${T(L, c.id).name}... somebody check on them.`;
@@ -3598,11 +3589,13 @@
       return { key: 'leadwho', matchup: m, rim: groups.map((g) => T(L, g.id).color), title, html, dur: 13000, line, story: st };
     },
     // The house: nothing but the stadium, the two names, and the stands split at their chance to win
-    house(L, keep) {
-      if (!setOn()) return null; const m = keep || houseGame(L); if (!m) return null; if (m.bowl && m.bowl.show) return bowlHouse(L, m, keep); const h = T(L, m.home), a = T(L, m.away), beg = m.done || begun(L, m), up = m.wp >= 50 ? h : a, p = Math.max(m.wp, 100 - m.wp);
+    // ---- the stadium itself, with something standing on the field (desk-ar.js). A turn each: a screen for each team; the win
+    // chance over the whole field, while there's one; the table as columns; the week's best three players
+    house(L, keep, as) {
+      if (!setOn()) return null; let m = keep || houseGame(L); if (!m) { /* (every game a rout, and over: the table or the players, in the best one's stadium) */ m = bowlOn() ? null : L.matchups.find((x) => isPlayoffM(L, x)) || L.matchups[0]; if (as === undefined) { as = ['race', 'stars'].filter((k) => m && stands[k](L, m))[(standTurn.get(L.id) || 0) % 2]; if (!as) return null; } } if (!m) return null; if (m.bowl && m.bowl.show) return bowlHouse(L, m, keep); const on = as !== undefined ? as : standNext(L, m), set = on ? stands[on](L, m) : null; const h = T(L, m.home), a = T(L, m.away), beg = m.done || begun(L, m), up = m.wp >= 50 ? h : a, p = Math.max(m.wp, 100 - m.wp);
       const side = (t, sc, wp, cls) => `<div class="hse-t ${cls}" style="--c:${esc(t.color)}">${icon(t)}<div><b>${esc(t.name)}</b><em>${m.done ? (wp > 50 ? 'Winner' : 'Final') : `${pctText(wp)} of the house`}</em></div>${beg ? `<strong data-roll="hs${m.id}${cls}">${fmt(sc)}</strong>` : `<strong>${pctText(wp)}</strong>`}</div>`;
-      const html = `<div class="hse"><div class="hse-row">${side(h, m.hs, m.wp, 'l')}${side(a, m.as, 100 - m.wp, 'r')}</div><div class="lede-bar hse-bar"><i style="width:${m.wp}%;background:${esc(h.color)}"></i><i style="width:${100 - m.wp}%;background:${esc(a.color)}"></i></div></div>`;
-      return { key: 'house', matchup: m, rim: null, title: 'In the house', html, dur: 13000, line: m.done && Math.abs(m.hs - m.as) < 0.005 && Math.abs(m.wp - 50) < 20 ? `It finished level, ${fmt(m.hs)} each.` : m.done ? `${T(L, m.hs >= m.as ? m.home : m.away).name} take it, ${fmt(Math.max(m.hs, m.as))}–${fmt(Math.min(m.hs, m.as))}.` : p < 52 ? 'The house is split right down the middle.' : `${up.name} have ${pctText(p)} of the house. That’s their chance to win.`, after(first) { if (!first) return; houseSeen.set(L.id + m.id, Date.now()); } };
+      const html = `<div class="hse">${set ? `<div class="hse-top"><b>${esc(set.head)}</b><small>${esc(set.sub)}</small></div>` : ''}<div class="hse-row">${side(h, m.hs, m.wp, 'l')}${side(a, m.as, 100 - m.wp, 'r')}</div><div class="lede-bar hse-bar"><i style="width:${m.wp}%;background:${esc(h.color)}"></i><i style="width:${100 - m.wp}%;background:${esc(a.color)}"></i></div></div>`;
+      return { key: 'house', matchup: m, on: set ? on : '', put: set && set.put, rim: null, title: 'In the house', html, dur: set ? 14500 : 13000, line: set ? set.line : m.done && Math.abs(m.hs - m.as) < 0.005 && Math.abs(m.wp - 50) < 20 ? `It finished level, ${fmt(m.hs)} each.` : m.done ? `${T(L, m.hs >= m.as ? m.home : m.away).name} take it, ${fmt(Math.max(m.hs, m.as))}–${fmt(Math.min(m.hs, m.as))}.` : p < 52 ? 'The house is split right down the middle.' : `${up.name} have ${pctText(p)} of the house. That’s their chance to win.`, after(first) { if (!first) return; houseSeen.set(L.id + m.id, Date.now()); standTurn.set(L.id, STANDS.indexOf(set ? on : '') + 1); } };
     },
     leadnext(L, keep) {
       const st = keep || storyFor(L, 0), br = bracketOf(L); if (!st || !st.po || !br || !br.curRound) return null; const ri = br.curRound.index, nr = br.rounds[ri + 1]; if (!nr) return null;
@@ -3941,7 +3934,7 @@
   let setBack = false; // (the stadium on its way back up: the show stays laid out for it)
   let setComing = false; // (the stadium's on its way: nothing from before there was one goes on in the meantime)
   const setOn = () => !!(window.DeskSet && (DeskSet.on() || setBack));
-  const HERO = new Set(['weather', 'snowfall', 'twclock', 'twset', 'lead', 'second', 'third', 'leadnext', 'bowlwin', 'bowlchamp', 'payoff', 'tdround', ...(CALM ? ['spotlight', 'champLive'] : [])]), INSIDE = CALM ? ['upper', 'crowd', 'goal', 'sky', 'field', 'upperR', 'crowdN', 'goalR', 'bowl'] : ['upper', 'crowd', 'ez', 'goal', 'sky', 'boardL', 'field', 'ezL', 'upperR', 'crowdN', 'goalR', 'board', 'bowl'], HOUSE = CALM ? ['ezL', 'bowl', 'ez', 'crowd', 'upper'] : ['bowl', 'crowd', 'upper'];
+  const HERO = new Set(['weather', 'snowfall', 'twclock', 'twset', 'lead', 'second', 'third', 'leadnext', 'bowlwin', 'bowlchamp', 'payoff', 'tdround', ...(CALM ? ['spotlight', 'champLive', 'whip'] : [])]), INSIDE = CALM ? ['upper', 'crowd', 'goal', 'sky', 'field', 'upperR', 'crowdN', 'goalR', 'bowl'] : ['upper', 'crowd', 'ez', 'goal', 'sky', 'boardL', 'field', 'ezL', 'upperR', 'crowdN', 'goalR', 'board', 'bowl'], HOUSE = CALM ? ['ezL', 'bowl', 'ez', 'crowd', 'upper'] : ['bowl', 'crowd', 'upper'];
   const SHOT_FOR = { bigfield: 'sky', bowlwin: 'trophy', bowlchamp: 'trophy', leadwp: 'crowdN', leadwho: 'field', payoff: 'crowd', tdround: 'crowd', scoreboard: 'bowl', standings: 'high', bracket: 'high', nfl: 'high', champion: 'field' };
   let shotTurn = 0, houseTurn = 0, stillFor = 0, setAir = null, houseAt = 0, sinceHouse = 0; const houseSeen = new Map();
   // How each half of the house feels, from the matchup itself: still filling up before it starts; on its feet when it's close
@@ -4042,15 +4035,15 @@
     if (!m && !tid) { if (setAir && setAir.L === L.id) { if (setAir.m) m = all.find((x) => x.id === setAir.m) || (/^title:/.test(setAir.m) && (finalOf(L) || {}).m) || null; else tid = setAir.t; } if (!m && !tid) m = live[0] || all.find((x) => isPlayoffM(L, x)) || all[0] || null; }
     if (!m && titleAt(L, tid)) { m = titleAt(L, tid); tid = null; } /* (at the final's stadium: see titleAt) */
     if (!m && !tid) return; const moved = back || !setAir || setAir.L !== L.id || (m ? setAir.m !== m.id : setAir.t !== tid); setAir = { L: L.id, m: m ? m.id : null, t: tid };
-    const beg = m && (m.done || begun(L, m)); sceneReady = DeskSet.game(!m ? { ...alone(L, tid), ...(({ sky, am }) => ({ sky, am }))(skyNow(L, tid)), wx: wxAt(L, tid), warm: L.studio !== 'pro', arrive: seg.key === 'twset' ? seg.shot : undefined } : { ...dressOf(L, m), final: !!(m && m.done && !(m.bowl && m.bowl.show)), home: setTeam(L, m ? m.home : tid), away: m ? setTeam(L, m.away) : null, wp: m ? m.wp : 100, crowd: m ? crowdOf(L, m) : null, hs: beg ? m.hs : null, as: beg ? m.as : null, ...(({ sky, am }) => ({ sky, am }))(skyNow(L, m ? homeOf(m) : tid)), venue: m && homeOf(m) !== m.home ? setTeam(L, homeOf(m)) : undefined, wx: wxAt(L, m ? homeOf(m) : tid), warm: L.studio !== 'pro', arrive: seg.key === 'twset' ? seg.shot : seg.key === 'house' && m && !DeskSet.calm() ? 'arL' : undefined });
-    DeskSet.tense(!!seg.hold); sceneSeg = seg; if (seg.key === 'house' && m) { const at = seg; document.body.classList.toggle('ar', !!DeskSet.graphics && !DeskSet.calm()); DeskSet.emblems(false); Promise.resolve(sceneReady).then(() => (sceneSeg === at && !filming ? DeskSet.graphics(notesFor(L, m)) : null)).then((ok) => { if (ok === false && sceneSeg === at) { document.body.classList.remove('ar'); DeskSet.emblems(true); } }); } else { DeskSet.graphics(null); DeskSet.emblems(false); }
+    const beg = m && (m.done || begun(L, m)); sceneReady = DeskSet.game(!m ? { ...alone(L, tid), ...(({ sky, am }) => ({ sky, am }))(skyNow(L, tid)), wx: wxAt(L, tid), warm: L.studio !== 'pro', arrive: seg.key === 'twset' ? seg.shot : undefined } : { ...dressOf(L, m), final: !!(m && m.done && !(m.bowl && m.bowl.show)), home: setTeam(L, m ? m.home : tid), away: m ? setTeam(L, m.away) : null, wp: m ? m.wp : 100, crowd: m ? crowdOf(L, m) : null, hs: beg ? m.hs : null, as: beg ? m.as : null, ...(({ sky, am }) => ({ sky, am }))(skyNow(L, m ? homeOf(m) : tid)), venue: m && homeOf(m) !== m.home ? setTeam(L, homeOf(m)) : undefined, wx: wxAt(L, m ? homeOf(m) : tid), warm: L.studio !== 'pro', arrive: seg.key === 'twset' ? seg.shot : seg.key === 'house' && m && !DeskSet.calm() ? arView(seg)[0] : undefined });
+    DeskSet.tense(!!seg.hold); sceneSeg = seg; if (seg.key === 'house' && m) { const at = seg; document.body.classList.toggle('ar', !!DeskSet.graphics && !DeskSet.calm()); DeskSet.emblems(false); Promise.resolve(sceneReady).then(() => (sceneSeg === at && !filming ? DeskSet.graphics(notesFor(L, m), seg.put || {}) : null)).then((ok) => { if (ok === false && sceneSeg === at) { document.body.classList.remove('ar'); DeskSet.emblems(true); } }); } else { DeskSet.graphics(null); DeskSet.emblems(false); }
     if (moved) { const r = endRest(); if (r && r.after) Promise.resolve(sceneReady).then(r.after, r.after); }
     if (!animate || (!moved && Date.now() - filmEnd < 3000)) return; // (straight out of the film, the camera's already where it should be)
     const rest = endRest();
     // The camera is mostly still. It goes somewhere for a story or a look at the house, and otherwise only every third
     // screen, so what you're reading isn't competing with it.
     // (the painted end zones and the scoreboard only when nothing's in front of them: half a name behind a card is clutter)
-    const inn = () => (seg.key === 'house' ? (document.body.classList.contains('ar') ? ['arL', 'arR'][houseTurn++ % 2] : HOUSE[houseTurn++ % HOUSE.length]) : seg.shot || SHOT_FOR[seg.key] || INSIDE[shotTurn++ % INSIDE.length]);
+    const inn = () => (seg.key === 'house' ? (document.body.classList.contains('ar') ? arView(seg)[houseTurn++ % 2] : HOUSE[houseTurn++ % HOUSE.length]) : seg.shot || SHOT_FOR[seg.key] || INSIDE[shotTurn++ % INSIDE.length]);
     if (moved || DeskSet.isOut(DeskSet.at())) Promise.resolve(moved ? sceneReady : 0).then(() => setTimeout(() => { if (moved && currentSeg === seg && segDur - (Date.now() - segStarted) < 3500) return; /* (nearly over: the next screen goes in instead) */ if (setOn() && (currentSeg === seg || scenePlaced === seg) && DeskSet.isOut(DeskSet.at()) && !/^(standings|bracket|nfl)$/.test(seg.key)) DeskSet.shot(inn(), { mix: seg.key === 'house' }); }, moved ? (seg.key === 'house' ? 2500 : 5500) : 0)); // (a new venue: a few seconds of it from outside, counted from when it's up, then in)
     else if (seg.key === 'house') DeskSet.shot(inn(), { mix: true });
     else if (rest || seg.shot || SHOT_FOR[seg.key] || HERO.has(seg.key) || ++stillFor >= 3) { stillFor = 0; DeskSet.shot(inn(), { mix: !!(rest && rest.after) }); }
@@ -4066,15 +4059,50 @@
   const quietFor = (seg) => (seg.key === 'house' || seg.key === 'twset' || seg.key === 'champion' || seg.key === 'weather' || seg.key === 'snowfall' || lookBack(seg) ? 0 : HERO.has(seg.key) ? (/^(lead|second|third)$/.test(seg.key) ? 0.2 : 0.42) : 1);
   // The room it takes: a story or the house has the whole picture; everything else is a pane of glass on the left with the
   // rundown beside it, every time, so a panel only ever comes or goes with the kind of screen it belongs to.
+  // One emblem beside a screen: whose it is, or the first team on it. Screens about two teams, or with a lot on them, take
+  // the whole width instead.
+  const WIDE = new Set(['story', 'leadwp', 'leadwho', 'curvelapse', 'twroad', 'twmet', 'twkeys', 'nextup', 'tale', 'bracket', 'wpall', 'outcomes', 'nfl', 'gamecast', 'swing', 'players', 'pstar', 'scoreboard', 'preview', 'hall', 'history', 'news', 'reportcards', 'need', 'scenarios', 'seasonfilm', 'awardsnight', 'recap', 'champion', 'moves', 'breakdown', 'countdown', 'forecast', 'crewflight', 'bowlslate', 'bowlresults', 'bowlsites', 'cbmath', 'halftime', 'drama', 'comebacks', 'timing', 'lineupiq', 'projections', 'positions', 'leverage', 'laststand', 'pastodds', 'watching', 'tendencies']);
+  const namedIn = (t) => { let best = null; for (const id of Object.keys(cur.teams)) { const at = t.indexOf(T(cur, id).name); if (at >= 0 && (!best || at < best.at)) best = { id, at }; } return best && best.id; }; // (the first of this league's teams it mentions)
+  function featOf(seg) {
+    if (WIDE.has(seg.key) || !cur) return null; if (seg._ft !== undefined && seg._ftL === cur) return seg._ft; let id = seg.teamId != null && cur.teams[seg.teamId] ? seg.teamId : null;
+    if (id == null) id = namedIn(brief(seg.line, 150));
+    if (id == null) { const d = document.createElement('template'); d.innerHTML = seg.html || ''; for (const e of d.content.querySelectorAll('.ic[data-t]')) if (cur.teams[e.dataset.t]) { id = e.dataset.t; break; } }
+    if (id == null) { const m = setAir && setAir.L === cur.id && setAir.m ? cur.matchups.find((x) => x.id === setAir.m) : null; id = m ? homeOf(m) : setAir && setAir.L === cur.id && setAir.t != null ? setAir.t : (cur.standings || [])[0] ? cur.standings[0].id : null; }
+    seg._ftL = cur; return (seg._ft = id != null && cur.teams[id] ? id : null);
+  }
+  function showFeat(seg, animate) {
+    const el = $('feat'), id = document.body.classList.contains('feat') ? featOf(seg) : null; if (id == null) { el.dataset.t = ''; el.classList.remove('in'); return; }
+    const t = T(cur, id), src = (window.Cine && Cine.ready && Cine.clipOf(t, 'cutoutL')) || cutOf(t) || t.logoUrl || '';
+    if (el.dataset.t !== cur.id + id) { el.dataset.t = cur.id + id; el.innerHTML = `${src ? `<img src="${esc(src)}" alt="">` : ''}<b>${esc(t.name)}</b><p></p>`; } el.querySelector('p').textContent = brief(seg.line, 150);
+    if (animate) { el.classList.remove('in'); void el.offsetWidth; el.classList.add('in'); }
+  }
+  // Every row or card about a team goes on a plate in its color, and the pieces of a screen come on one after another.
+  const PLATE = '.prow, .pr-row, .pk-row, .ps-ld, .mvp-row > .mv-t, .bn-t, .dr-row > .mv-t, .gb-row > .mv-t, .ar-row > .mv-t, .lp-t, .od-row > .mv-t, .mv-row > .mv-t, .st-t, .mo-t, .cl, .bw-row, .ch-row, .ld, .pick-big, .fm-card, .dk-main, .dk-s, .wi-row, .tf-left, .ps-team, .ps-t, .td-c, .ww-c, .rc, .cm-row, .iq > span:first-child, .tm-row:not(.tm-head):not(.tm-lg) > span:first-child, .lede-nx, .lede-ch, .tt-head > div, table.st:not(.rec) tbody td:nth-child(2), .bk-slot:not(.empty)',
+    GROUND = '.iq, .tm-row:not(.tm-head):not(.tm-lg), .an-row, .mvp-row, .dr-row, .gb-row, .ar-row, .od-row, .mv-row, .tx, .mo-row, .st-row, .bn-row', ROWS = '.an-row, .iq, .tm-row, .rc, .cm-row, .pl, .ht-i, .prow, .pr-row, .pk-row, .mvp-row, .bn-row, .dr-row, .gb-row, .ar-row, .od-row, .mv-row, .tx, .mo-row, .st-row, .cl, .bw-row, .ch-row, .ha-f, .callout, .lede-pl, .tt-row, .ps-ld, tbody tr', CARDS = '.ld, .pick-big, .fm-card, .dk-main, .dk-s, .sb, .wa-c, .oc, .scn, .ng, .need, .hi-card, .ha-yr, .lede-nx, .lede-ch, .td-c, .ww-c, .wi-row, .kp-card, .tf-left, .bk-game';
+  function dress(body, animate) {
+    for (const e of body.querySelectorAll('.tx, .callout.rdn')) { const id = namedIn(e.textContent); if (id) { e.style.setProperty('--c', T(cur, id).color); e.classList.add('k-p'); } }
+    for (const e of body.querySelectorAll(PLATE)) { if (!e.style.getPropertyValue('--c')) { const i = e.querySelector('.ic[data-c]'), k = i ? i.dataset.c : ((e.querySelector('[style*="color:#"]') || { style: {} }).style.color || ''); if (k) e.style.setProperty('--c', k); } e.classList.add('k-p'); }
+    for (const e of body.querySelectorAll(GROUND)) e.classList.add('k-g');
+    if (animate && !reduceMotion()) for (const [q, c] of [[ROWS, 'k-n'], [CARDS, 'k-u']]) { const n = new Map(); for (const e of body.querySelectorAll(q)) { const p = e.closest('tbody') || e.parentElement, i = n.get(p) || 0; n.set(p, i + 1); e.style.setProperty('--n', Math.min(i, 14)); e.classList.add(c); } }
+  }
+  // Numbers count up to where they are, once, as they come on.
+  let rollT = 0;
+  function countUp(body) {
+    cancelAnimationFrame(rollT); if (reduceMotion()) return; const L = [];
+    for (const e of body.querySelectorAll('.pts, .mv-pts, .mv-now, .ld-big, .pk-v b, .lede-pl strong i, .dk-big, .dk-s b, .kp-pts b, .bn-l, .gb-v b, .wi-v b, .mv-pct, table.st:not(.rec) td.num, .tt-row > span')) { if (e.childElementCount || e.id || e.dataset.roll) continue; const t = e.textContent, m = /^([^\d]{0,2})(\d[\d,]*(?:\.\d+)?)([^\d]*)$/.exec(t); if (!m) continue; const to = parseFloat(m[2].replace(/,/g, '')); if (!(to > 1)) continue; L.push({ e, t, m, to, d: (m[2].split('.')[1] || '').length, c: /,/.test(m[2]), last: t }); }
+    if (!L.length) return; const t0 = performance.now() + 250, put = (x, v) => { const s = x.m[1] + (x.c ? v.toLocaleString('en-US', { minimumFractionDigits: x.d, maximumFractionDigits: x.d }) : v.toFixed(x.d)) + x.m[3]; if (x.e.textContent !== x.last) return void (x.off = true); x.e.textContent = x.last = s; };
+    for (const x of L) { x.e.style.minWidth = x.e.offsetWidth + 'px'; put(x, 0); }
+    const step = (now) => { const u = Math.min(1, Math.max(0, (now - t0) / 900)), k = 1 - Math.pow(1 - u, 3); for (const x of L) if (!x.off) { if (u < 1) put(x, x.to * k); else if (x.e.textContent === x.last) x.e.textContent = x.t; } if (u < 1) rollT = requestAnimationFrame(step); }; rollT = requestAnimationFrame(step);
+  }
   function setLayout(seg) {
-    const b = document.body, on = setOn(); b.classList.toggle('hero', on && big(seg)); b.classList.toggle('back', on && lookBack(seg)); camcorder(on && lookBack(seg) ? seg.past : null); b.classList.toggle('house', on && seg.key === 'house'); b.classList.toggle('rdoff', on && (big(seg) || seg.key === 'house'));
+    const b = document.body, on = setOn(), h = big(seg), wide = !h && seg.key !== 'house' && seg.key !== 'bigfield' && !featOf(seg); b.classList.toggle('hero', h); b.classList.toggle('wide', wide); b.classList.toggle('feat', !h && !wide && seg.key !== 'house' && seg.key !== 'bigfield'); b.classList.toggle('back', on && lookBack(seg)); camcorder(on && lookBack(seg) ? seg.past : null); b.classList.toggle('house', on && seg.key === 'house'); b.classList.toggle('rdoff', on && (big(seg) || seg.key === 'house'));
     if (seg.key !== 'house') b.classList.remove('ar'); if (on) DeskSet.quiet(CALM ? quietFor(seg) : 0);
   }
   // From one screen to the next: what's on lifts away, the camera's already moving, and the next one lands
   // (the new screen goes in as it comes into view, so its entrance and its charts play once, where they can be seen)
   async function flyCut(seg, swap) {
     if (busy) return swap(); busy = true; document.body.classList.add('away'); M.sting('bump');
-    try { await sleep(330); setScene(seg, true); await sleep(seg.key === 'house' ? 450 : 600); scenePlaced = seg; swap(); } finally { scenePlaced = null; document.body.classList.remove('away'); busy = false; }
+    try { await sleep(330); stopRecap(); /* (out of a film: until it's put away the stadium's still its, and wouldn't go anywhere) */ setScene(seg, true); await sleep(seg.key === 'house' ? 450 : 600); scenePlaced = seg; swap(); } finally { scenePlaced = null; document.body.classList.remove('away'); busy = false; }
   }
   let scenePlaced = null;
   // After a moment that had the whole picture, the camera goes back to a resting view -- but only if the show stays where it
@@ -4082,6 +4110,18 @@
   // (after: what to clear away once the camera has left it.)
   let resting = null; const restCamera = (name, after) => { endRest(); const r = resting = { after }; r.t = setTimeout(() => { if (resting !== r) return; resting = null; if (setOn() && !filming) DeskSet.shot(name, { mix: !!after }); if (after) after(); }, 2200); };
   function endRest() { const r = resting; resting = null; if (r) clearTimeout(r.t); return r; } // (the show's moving the camera itself)
+  // What stands on the field, and what there has to be for it to
+  const stands = {
+    field: (L, m) => (m.done || m.bowl || !m.away ? null : { put: { kind: 'field' }, head: 'The win chance', sub: `${T(L, m.home).name} vs ${T(L, m.away).name}`, line: `${T(L, m.wp >= 50 ? m.home : m.away).name} have ${pctText(Math.max(m.wp, 100 - m.wp))} of the field.` }),
+    race: (L) => { const st = (L.standings || []).slice(0, 12); if (st.length < 4 || !st.some((r) => r.w) || bowlOn()) return null; const w = st.map((r) => r.w + (r.t || 0) / 2), lo = Math.min(...w), hi = Math.max(...w), n = st.length, top = T(L, st[0].id).name;
+      return { put: { kind: 'race', rows: st.map((r, i) => { const s = setTeam(L, r.id); return { color: s.color, img: s.cut || s.logo, rec: `${r.w}-${r.l}${r.t ? '-' + r.t : ''}`, v: hi > lo ? 0.92 * (w[i] - lo) / (hi - lo) + 0.08 * (1 - i / n) : 1 - i / n }; }) }, head: L.inSeason ? 'The standings' : 'How the season ended', sub: `${L.name} · the taller, the more wins`, line: L.inSeason ? `${top} lead the way.` : `${top} finished on top.` }; },
+    stars: (L) => { if (bowlOn()) return null; const all = []; for (const [tid, ps] of L.lineups) for (const p of ps) if (!p.bench && p.pts > 0) all.push({ p, tid }); const top = all.sort((a, b) => b.p.pts - a.p.pts).slice(0, 3); if (top.length < 3 || top[2].p.pts < 8) return null;
+      return { put: { kind: 'stars', rows: top.map(({ p, tid }) => { const s = setTeam(L, tid), src = /src="([^"]+)"/.exec(headshot(p.id, p.tm, 'hs')); return { color: s.color, emblem: s.cut || s.logo, img: src ? src[1] : '', name: p.n, pts: p.pts }; }) }, head: voice(L) === 'pro' ? 'The best three this week' : 'This week’s superstars', sub: top.map(({ p, tid }) => `${lastOf(p.n)}, ${T(L, tid).name}`).join(' · '), line: `${top[0].p.n} leads the week with ${fmt(top[0].p.pts)}.` }; },
+  };
+  const lastOf = (n) => { const w = String(n || '').split(' '); return /D\/ST/.test(n) || w.length < 2 ? n : w.slice(1).join(' '); };
+  const standTurn = new Map(); // league -> whose turn it is
+  const arView = (seg) => ({ race: ['arWL', 'arWR'], field: ['arFL', 'arFR'] })[seg.on] || ['arL', 'arR'];
+  const STANDS = ['race', '', 'field', 'stars']; function standNext(L, m) { if (DeskSet.calm && DeskSet.calm()) return ''; const k = standTurn.get(L.id) || 0; for (let i = 0; i < STANDS.length; i++) { const o = STANDS[(k + i) % STANDS.length]; if (!o || stands[o](L, m)) return o; } return ''; } // (its turn is only used up once it's been on: the show asks ahead)
   const houseGame = (L) => { const last = lastPick && lastPick.league === L.id && lastPick.seg.matchup ? lastPick.seg.matchup.id : currentSeg && currentSeg.matchup ? currentSeg.matchup.id : null, ok = gamesOf(L).filter((m) => m.id !== last && !(m.wp <= 2 || m.wp >= 98 && !m.done)); const br = (m) => (!m.bowl || m.bowl.live ? 0 : m.bowl.started ? 2 : 1); return ok.sort((a, b) => (isPlayoffM(L, b) - isPlayoffM(L, a)) || br(a) - br(b) || (a.bowl && !a.bowl.started && !b.bowl.started ? a.bowl.g.date - b.bowl.g.date : 0) || (houseSeen.get(L.id + a.id) || 0) - (houseSeen.get(L.id + b.id) || 0) || Math.abs(a.wp - 50) - Math.abs(b.wp - 50))[0] || (isChamp(L) && L.matchups.find((m) => isPlayoffM(L, m))) || null; };
   async function startSet() {
     if (!window.DeskSet || params.get('set') === 'off' || PHONE) return; const forced = params.get('set') === 'on'; if (document.documentElement.dataset.lite && !forced) { const n = navigator.hardwareConcurrency || 8; if (n < 4 || /Mobile|iPhone|iPod/i.test(navigator.userAgent || '')) return; }
@@ -4120,7 +4160,7 @@
     // carried over (they blinked), and nothing plays its entrance again.
     if (!animate && body.shown === seg.html && !/<canvas/.test(seg.html)) { setRim(seg); return; }
     const had = new Map(); if (!animate) body.querySelectorAll('img').forEach((im) => { if (im.complete && im.naturalWidth) had.set(im.getAttribute('src'), (had.get(im.getAttribute('src')) || []).concat(im)); });
-    body.innerHTML = seg.html; body.shown = seg.html;
+    body.innerHTML = seg.html; body.shown = seg.html; dress(body, animate); showFeat(seg, animate);
     if (!animate) {
       body.querySelectorAll('img').forEach((im) => { const o = (had.get(im.getAttribute('src')) || []).shift(); if (o) { for (const a of [...o.attributes]) if (a.name !== 'src') o.removeAttribute(a.name); for (const a of im.attributes) if (a.name !== 'src') o.setAttribute(a.name, a.value); im.replaceWith(o); } });
       settle(body);
@@ -4135,7 +4175,7 @@
     }
     if (animate) { document.body.classList.remove('held'); body.classList.remove('seg-in', 'wait'); void body.offsetWidth; body.classList.add('seg-in'); sweep(); say(seg.line); }
     // On a refresh, draw charts right away so the old one never blinks out for a frame.
-    fitSegment(body);
+    body.classList.add('fit'); fitSegment(body); body.classList.remove('fit'); if (animate) countUp(body); // (measured where everything ends up, not on its way in)
     if (seg.after) { if (animate) requestAnimationFrame(() => seg.after(true)); else seg.after(false); }
     // remember where each game stood when the desk featured it (for "an hour ago we had them at...")
     if (animate && cur) { const ids = seg.matchup ? [seg.matchup.id] : seg.pinIds || []; for (const id of ids) { const m = cur.matchups.find((x) => x.id === id); if (m && !m.done) mentions.set(cur.id + ':' + m.id, { t: Date.now(), wp: m.wp }); } }
@@ -4181,13 +4221,13 @@
   const NO_FILL = new Set(['weather', 'snowfall', 'twclock', 'twset', 'twroad', 'twmet', 'twkeys', 'seasonfilm', 'awardsnight', 'house', 'payoff', 'tdround', 'lead', 'second', 'third', 'leadwp', 'leadwho', 'leadnext', 'bigfield', 'recap', 'crewflight', 'bracket', 'champion', 'champLive']);
   function fillSegment(body) {
     body.style.paddingTop = ''; if (!currentSeg || NO_FILL.has(currentSeg.key) || !body.children.length) return;
-    const pad = 26, used = () => Math.max(...[...body.children].map((c) => c.offsetTop + c.offsetHeight)) - pad, room = () => body.clientHeight - pad - 28;
+    const pad = 0, used = () => Math.max(...[...body.children].map((c) => c.offsetTop + c.offsetHeight)) - pad, room = () => body.clientHeight - 4;
     if (used() <= 0 || used() / room() > 0.8) return;
     const cut = () => [...body.querySelectorAll('*')].filter((el) => el.clientWidth && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible').length, cut0 = cut(), wide = () => body.scrollWidth > body.clientWidth + 1;
     // (and no bar squeezed to a stub by the fixed-width columns around it)
     const bars = [...body.querySelectorAll('[class*="bar"]')].map((el) => ({ el, w: el.offsetWidth })).filter((b) => b.w > 80), thin = (z) => bars.some((b) => b.el.offsetWidth * z < b.w * 0.8);
     for (let z = Math.min(1.5, Math.floor(room() / used() * 20) / 20); z >= 1.1; z -= 0.05) { body.style.zoom = z.toFixed(2); if (over2() || wide() || thin(z) || cut() > cut0) { body.style.zoom = ''; continue; } break; }
-    const gap = room() - used(); if (gap > 40) body.style.paddingTop = Math.round(pad + Math.min(70, gap * 0.4)) + 'px';
+    const gap = room() - used(); if (gap > 40) body.style.paddingTop = Math.round(Math.min(48, gap * 0.25)) + 'px';
     function over2() { return body.scrollHeight > body.clientHeight + 1 || used() > room(); }
   }
 
@@ -4356,7 +4396,7 @@
     if (filmOk() && !filming) { const named = story && ids.find((id) => T(L, id).name === story.vars.A); let ok = false; try { ok = await adFilm(L, ad, named || about); } finally { busy = false; } if (ok) return true; busy = true; }
     $('segLabel').textContent = L.studio === 'pro' ? 'A word from our sponsors' : 'Commercial break!';
     const body = $('segBody'); body.shown = null;
-    setRim(null); sweep();
+    setRim(null); sweep(); document.body.classList.remove('feat', 'hero', 'house', 'back'); document.body.classList.add('wide');
     body.innerHTML = `<div class="ad"><div class="ad-k">${L.studio === 'pro' ? 'Paid programming' : 'And now a word from\u2026'}</div><div class="ad-brand">${esc(ad.brand)}</div><div class="ad-tag">${esc(ad.tag)}</div><div class="ad-body">${esc(ad.body)}</div><div class="ad-fine">${esc(ad.fine)}</div></div>`;
     body.classList.remove('seg-in'); void body.offsetWidth; body.classList.add('seg-in');
     M.sting('jingle');
@@ -5769,7 +5809,7 @@
     let s = null;
     if (c.key === 'bowlroot') bowlRootN = Math.max(0, bowlRootN - 1); // (the same game)
     if (/^bowl/.test(c.key)) return SEGMENTS[c.key](cur);
-    if (c.key === 'house') { const m = findGame(cur, c.matchup.id); return m ? SEGMENTS.house(cur, m) : null; }
+    if (c.key === 'house') { const m = findGame(cur, c.matchup.id); return m ? SEGMENTS.house(cur, m, c.on || '') : null; }
     if (c.key === 'payoff') return null; // (it plays once, as it happened)
     if (c.key === 'bigfield') { const m = cur.matchups.find((x) => x.id === c.matchup.id); return m ? SEGMENTS.bigfield(cur, m) : null; }
     if (c.story) { const st = storyRank(cur).find((x) => x.m.id === c.story.m.id); if (st && st.state === 'done' && c.story.headline) Object.assign(st, { headline: c.story.headline, sub: c.story.sub }); /* (told one way while it's up) */ return !st ? null : c.back ? storyCard(cur, st, c.key, c.back) : SEGMENTS[c.key](cur, st); }

@@ -366,14 +366,26 @@
     return c;
   }
   // Largest outer contour (Moore-neighbour trace), simplified (Ramer-Douglas-Peucker).
-  function contour(m) {
-    const at = (x, y) => (x >= 0 && y >= 0 && x < N && y < N ? m[y * N + x] : 0);
-    const seen = new Uint8Array(N * N); let best = null;
+  // The outline grown by k all round, evenly (a round brush: a square one left curves with flat tops), on a sheet with room
+  // to spare past the logo's own edges, where a tall helmet's rim used to be cut off straight.
+  const ROOM = 32;
+  function grow(m, k) {
+    const M = N + ROOM * 2, out = new Uint8Array(M * M), spans = []; for (let y = -k; y <= k; y++) spans.push([y, Math.floor(Math.sqrt(k * k - y * y) + 0.35)]);
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      if (!at(x, y) || at(x - 1, y)) continue; const key = y * N + x; if (seen[key]) continue;
+      const i = y * N + x; if (!m[i]) continue; const c = (y + ROOM) * M + x + ROOM;
+      if (x && y && x < N - 1 && y < N - 1 && m[i - 1] && m[i + 1] && m[i - N] && m[i + N]) { out[c] = 1; continue; } // (well inside)
+      for (const [dy, w] of spans) out.fill(1, c + dy * M - w, c + dy * M + w + 1);
+    }
+    return out;
+  }
+  function contour(m, room = 0, fine = 2.2) {
+    const S = N + room * 2, at = (x, y) => (x >= 0 && y >= 0 && x < S && y < S ? m[y * S + x] : 0);
+    const seen = new Uint8Array(S * S); let best = null;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      if (!at(x, y) || at(x - 1, y)) continue; const key = y * S + x; if (seen[key]) continue;
       const pts = []; let cx = x, cy = y, dir = 0; const DX = [1, 1, 0, -1, -1, -1, 0, 1], DY = [0, 1, 1, 1, 0, -1, -1, -1];
-      for (let step = 0; step < N * N * 2; step++) {
-        pts.push([cx, cy]); seen[cy * N + cx] = 1;
+      for (let step = 0; step < S * S * 2; step++) {
+        pts.push([cx, cy]); seen[cy * S + cx] = 1;
         let found = false;
         for (let k = 0; k < 8; k++) { const d = (dir + 6 + k) % 8, nx = cx + DX[d], ny = cy + DY[d]; if (at(nx, ny)) { cx = nx; cy = ny; dir = d; found = true; break; } }
         if (!found || (cx === x && cy === y && pts.length > 2)) break;
@@ -388,14 +400,16 @@
       if (dmax > eps) { const l = rdp(pts.slice(0, idx + 1), eps), r = rdp(pts.slice(idx), eps); return l.slice(0, -1).concat(r); }
       return [a, b];
     };
-    let out = rdp(best, 2.2);
+    // (the grown outlines: the pixel steps are evened out along the line before it's drawn as a curve)
+    if (room) for (let pass = 0; pass < 3; pass++) { const n = best.length; best = best.map((_, i) => { let u = 0, v = 0; for (let k = -4; k <= 4; k++) { const q = best[(i + k + n) % n]; u += q[0]; v += q[1]; } return [u / 9, v / 9]; }); }
+    let out = rdp(best, fine);
     // Round off the pixel steps (Chaikin corner cutting, three times) so edges read as smooth curves.
     for (let it = 0; it < 3; it++) {
       const sm = [];
       for (let i = 0; i < out.length; i++) { const a = out[i], b = out[(i + 1) % out.length]; sm.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); }
       out = sm;
     }
-    return out;
+    return room ? out.map(([x, y]) => [x - room, y - room]) : out;
   }
 
   // ---------------------------------------------------------------- engine (built once)
@@ -573,8 +587,8 @@
       // rim hugs the main shape instead of swallowing them into a big slab.
       if (look.core && mk.m) mk.m = dilate(erode(mk.m, look.core), look.core);
       const pts = mk.square ? null : contour(mk.m);
-      const bandPts = mk.square ? null : contour(dilate(mk.m, look.bandGrow || 6)); // a team-color enamel ring around the logo
-      const rimPts = mk.square ? null : contour(dilate(mk.m, look.rimGrow || 16)); // the chrome rim: the outline grown evenly
+      const bandPts = mk.square ? null : contour(grow(mk.m, look.bandGrow || 6), ROOM, 0.3); // a team-color enamel ring around the logo
+      const rimPts = mk.square ? null : contour(grow(mk.m, look.rimGrow || 16), ROOM, 0.3); // the chrome rim: the outline grown evenly
       await idle();
       const toShape = (p, grow) => {
         const sh = new THREE.Shape();
