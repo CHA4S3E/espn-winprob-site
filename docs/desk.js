@@ -1362,7 +1362,7 @@
     const nx = !field && !flSeg ? (nextUpGame() || crewStandby()) : null;
     $('otherStudio').hidden = !other && !field && !nx && !flSeg && !doneL;
     $('otherStudio').classList.toggle('field', !!(field || nx));
-    $('otherStudio').classList.toggle('flight', !!flSeg); document.body.classList.toggle('fld', !!(field || nx || flSeg));
+    $('otherStudio').classList.toggle('flight', !!flSeg);
     $('otherStudio').classList.toggle('champ', !field && !nx && !flSeg && !!doneL);
     if (document.body.classList.contains('bigf') && !field) { document.body.classList.remove('bigf'); if (currentSeg && currentSeg.key === 'bigfield' && !busy) { clearTimeout(segTimer); segTimer = setTimeout(nextSegment, 200); } } // (no field left to show: on with the show)
     if (field) fieldCard(drives, tds);
@@ -1385,9 +1385,20 @@
   }
 
   // ------------------------------------------------------------------ anchor line
-  // (what fits beside the emblem: whole sentences, never half of one)
-  const brief = (t, n) => { t = String(t || '').trim(); if (t.length <= n) return t; const x = t.match(/[^.!?]+(?:[.!?](?=\d)[^.!?]*)*[.!?]*\s*/g) || [t]; let o = ''; for (const p of x) { if (o && (o + p).trim().length > n) break; o += p; } return o.trim(); };
-  function say(text) { $('anchorText').textContent = brief(text, 150); } // (a screen's own line is beside its emblem: showFeat)
+  let typeTimer = null;
+  function say(text) {
+    clearInterval(typeTimer);
+    const el = $('anchorText'); let i = 0;
+    const full = String(text || '');
+    el.classList.toggle('long', full.length > 125 && full.length <= 185); el.classList.toggle('xlong', full.length > 185); // (long lines shrink: three lines spilled over the bar)
+    el.innerHTML = '<span></span>';
+    const span = el.firstChild;
+    typeTimer = setInterval(() => {
+      i += Math.max(1, Math.round(full.length / 70));
+      span.textContent = full.slice(0, i);
+      if (i >= full.length) { clearInterval(typeTimer); }
+    }, 28);
+  }
 
   // ------------------------------------------------------------------ segments
   // How interesting a game is right now: close, swinging, scoring, an upset brewing.
@@ -4059,23 +4070,11 @@
   const quietFor = (seg) => (seg.key === 'house' || seg.key === 'twset' || seg.key === 'champion' || seg.key === 'weather' || seg.key === 'snowfall' || lookBack(seg) ? 0 : HERO.has(seg.key) ? (/^(lead|second|third)$/.test(seg.key) ? 0.2 : 0.42) : 1);
   // The room it takes: a story or the house has the whole picture; everything else is a pane of glass on the left with the
   // rundown beside it, every time, so a panel only ever comes or goes with the kind of screen it belongs to.
-  // One emblem beside a screen: whose it is, or the first team on it. Screens about two teams, or with a lot on them, take
-  // the whole width instead.
+  // Screens that were drawn for a wide picture (two teams side by side, a lot at once) are laid out bigger than the panel and
+  // brought down to fit it; the rest are at their own size
   const WIDE = new Set(['story', 'leadwp', 'leadwho', 'curvelapse', 'twroad', 'twmet', 'twkeys', 'nextup', 'tale', 'bracket', 'wpall', 'outcomes', 'nfl', 'gamecast', 'swing', 'players', 'pstar', 'scoreboard', 'preview', 'hall', 'history', 'news', 'reportcards', 'need', 'scenarios', 'seasonfilm', 'awardsnight', 'recap', 'champion', 'moves', 'breakdown', 'countdown', 'forecast', 'crewflight', 'bowlslate', 'bowlresults', 'bowlsites', 'cbmath', 'halftime', 'drama', 'comebacks', 'timing', 'lineupiq', 'projections', 'positions', 'leverage', 'laststand', 'pastodds', 'watching', 'tendencies']);
+  const zoomOf = () => (document.body.classList.contains('wide') ? 0.74 : document.body.classList.contains('hero') || document.body.classList.contains('house') || document.body.classList.contains('bigf') ? 1 : 0.94);
   const namedIn = (t) => { let best = null; for (const id of Object.keys(cur.teams)) { const at = t.indexOf(T(cur, id).name); if (at >= 0 && (!best || at < best.at)) best = { id, at }; } return best && best.id; }; // (the first of this league's teams it mentions)
-  function featOf(seg) {
-    if (WIDE.has(seg.key) || !cur) return null; if (seg._ft !== undefined && seg._ftL === cur) return seg._ft; let id = seg.teamId != null && cur.teams[seg.teamId] ? seg.teamId : null;
-    if (id == null) id = namedIn(brief(seg.line, 150));
-    if (id == null) { const d = document.createElement('template'); d.innerHTML = seg.html || ''; for (const e of d.content.querySelectorAll('.ic[data-t]')) if (cur.teams[e.dataset.t]) { id = e.dataset.t; break; } }
-    if (id == null) { const m = setAir && setAir.L === cur.id && setAir.m ? cur.matchups.find((x) => x.id === setAir.m) : null; id = m ? homeOf(m) : setAir && setAir.L === cur.id && setAir.t != null ? setAir.t : (cur.standings || [])[0] ? cur.standings[0].id : null; }
-    seg._ftL = cur; return (seg._ft = id != null && cur.teams[id] ? id : null);
-  }
-  function showFeat(seg, animate) {
-    const el = $('feat'), id = document.body.classList.contains('feat') ? featOf(seg) : null; if (id == null) { el.dataset.t = ''; el.classList.remove('in'); return; }
-    const t = T(cur, id), src = (window.Cine && Cine.ready && Cine.clipOf(t, 'cutoutL')) || cutOf(t) || t.logoUrl || '';
-    if (el.dataset.t !== cur.id + id) { el.dataset.t = cur.id + id; el.innerHTML = `${src ? `<img src="${esc(src)}" alt="">` : ''}<b>${esc(t.name)}</b><p></p>`; } el.querySelector('p').textContent = brief(seg.line, 150);
-    if (animate) { el.classList.remove('in'); void el.offsetWidth; el.classList.add('in'); }
-  }
   // Every row or card about a team goes on a plate in its color, and the pieces of a screen come on one after another.
   const PLATE = '.prow, .pr-row, .pk-row, .ps-ld, .mvp-row > .mv-t, .bn-t, .dr-row > .mv-t, .gb-row > .mv-t, .ar-row > .mv-t, .lp-t, .od-row > .mv-t, .mv-row > .mv-t, .st-t, .mo-t, .cl, .bw-row, .ch-row, .ld, .pick-big, .fm-card, .dk-main, .dk-s, .wi-row, .tf-left, .ps-team, .ps-t, .td-c, .ww-c, .rc, .cm-row, .iq > span:first-child, .tm-row:not(.tm-head):not(.tm-lg) > span:first-child, .lede-nx, .lede-ch, .tt-head > div, table.st:not(.rec) tbody td:nth-child(2), .bk-slot:not(.empty)',
     GROUND = '.iq, .tm-row:not(.tm-head):not(.tm-lg), .an-row, .mvp-row, .dr-row, .gb-row, .ar-row, .od-row, .mv-row, .tx, .mo-row, .st-row, .bn-row', ROWS = '.an-row, .iq, .tm-row, .rc, .cm-row, .pl, .ht-i, .prow, .pr-row, .pk-row, .mvp-row, .bn-row, .dr-row, .gb-row, .ar-row, .od-row, .mv-row, .tx, .mo-row, .st-row, .cl, .bw-row, .ch-row, .ha-f, .callout, .lede-pl, .tt-row, .ps-ld, tbody tr', CARDS = '.ld, .pick-big, .fm-card, .dk-main, .dk-s, .sb, .wa-c, .oc, .scn, .ng, .need, .hi-card, .ha-yr, .lede-nx, .lede-ch, .td-c, .ww-c, .wi-row, .kp-card, .tf-left, .bk-game';
@@ -4095,7 +4094,7 @@
     const step = (now) => { const u = Math.min(1, Math.max(0, (now - t0) / 900)), k = 1 - Math.pow(1 - u, 3); for (const x of L) if (!x.off) { if (u < 1) put(x, x.to * k); else if (x.e.textContent === x.last) x.e.textContent = x.t; } if (u < 1) rollT = requestAnimationFrame(step); }; rollT = requestAnimationFrame(step);
   }
   function setLayout(seg) {
-    const b = document.body, on = setOn(), h = big(seg), wide = !h && seg.key !== 'house' && seg.key !== 'bigfield' && !featOf(seg); b.classList.toggle('hero', h); b.classList.toggle('wide', wide); b.classList.toggle('feat', !h && !wide && seg.key !== 'house' && seg.key !== 'bigfield'); b.classList.toggle('back', on && lookBack(seg)); camcorder(on && lookBack(seg) ? seg.past : null); b.classList.toggle('house', on && seg.key === 'house'); b.classList.toggle('rdoff', on && (big(seg) || seg.key === 'house'));
+    const b = document.body, on = setOn(), h = big(seg), wide = !h && WIDE.has(seg.key); b.classList.toggle('hero', h); b.classList.toggle('wide', wide); b.classList.toggle('back', on && lookBack(seg)); camcorder(on && lookBack(seg) ? seg.past : null); b.classList.toggle('house', on && seg.key === 'house'); b.classList.toggle('rdoff', on && (big(seg) || seg.key === 'house'));
     if (seg.key !== 'house') b.classList.remove('ar'); if (on) DeskSet.quiet(CALM ? quietFor(seg) : 0);
   }
   // From one screen to the next: what's on lifts away, the camera's already moving, and the next one lands
@@ -4160,7 +4159,7 @@
     // carried over (they blinked), and nothing plays its entrance again.
     if (!animate && body.shown === seg.html && !/<canvas/.test(seg.html)) { setRim(seg); return; }
     const had = new Map(); if (!animate) body.querySelectorAll('img').forEach((im) => { if (im.complete && im.naturalWidth) had.set(im.getAttribute('src'), (had.get(im.getAttribute('src')) || []).concat(im)); });
-    body.innerHTML = seg.html; body.shown = seg.html; dress(body, animate); showFeat(seg, animate);
+    body.innerHTML = seg.html; body.shown = seg.html; dress(body, animate);
     if (!animate) {
       body.querySelectorAll('img').forEach((im) => { const o = (had.get(im.getAttribute('src')) || []).shift(); if (o) { for (const a of [...o.attributes]) if (a.name !== 'src') o.removeAttribute(a.name); for (const a of im.attributes) if (a.name !== 'src') o.setAttribute(a.name, a.value); im.replaceWith(o); } });
       settle(body);
@@ -4187,8 +4186,9 @@
   // Nothing on the stage gets cut off at the bottom: when a segment's content is taller than
   // the stage (a long team name wrapping, an extra situation tag, a big league), first shrink
   // its chart, then drop the last rows of its longest list, and only then scale it down a bit.
+  const zoomTo = (body, z) => { body.style.zoom = z === 1 ? '' : z.toFixed(3); body.style.setProperty('--z', z.toFixed(3)); }; // (--z: its own edges stay where they are)
   function fitSegment(body) {
-    body.style.zoom = ''; body.style.paddingTop = '';
+    const Z = zoomOf(); zoomTo(body, Z); body.style.paddingTop = '';
     // names that would end in "..." get a little smaller first (down to 78%), so a long
     // team name reads in full wherever it can
     for (const el of body.querySelectorAll('*')) {
@@ -4204,6 +4204,8 @@
       const h = c.offsetHeight, nh = Math.max(110, h - over() - 2);
       if (nh < h) c.style.height = nh + 'px';
     }
+    // a little smaller before anything's left out
+    for (let k = 0.97; over() > 1 && k >= 0.8; k -= 0.03) zoomTo(body, Z * k);
     const ROW = '.pl, .prow, .an-row, .cl, .iq, .tm-row, .rec-row, tbody > tr, .scn, .gc-fp';
     for (let guard = 0; guard < 40 && over() > 1; guard++) {
       const lists = new Map();
@@ -4213,20 +4215,20 @@
       if (!best) break;
       const rows = [...best.children].filter((r) => r.matches(ROW)); rows[rows.length - 1].remove();
     }
-    if (over() > 1) body.style.zoom = String(Math.max(0.78, (body.clientHeight - 2) / body.scrollHeight));
+    if (over() > 1) zoomTo(body, Z * 0.8 * Math.max(0.85, (body.clientHeight - 2) / body.scrollHeight));
   }
 
   // ...and nothing sits small at the top of an empty screen: content that leaves a fifth of the stage blank is scaled up
   // as far as it fits (no name cut short, nothing past the edge), and what's left over is shared above and below
   const NO_FILL = new Set(['weather', 'snowfall', 'twclock', 'twset', 'twroad', 'twmet', 'twkeys', 'seasonfilm', 'awardsnight', 'house', 'payoff', 'tdround', 'lead', 'second', 'third', 'leadwp', 'leadwho', 'leadnext', 'bigfield', 'recap', 'crewflight', 'bracket', 'champion', 'champLive']);
   function fillSegment(body) {
-    body.style.paddingTop = ''; if (!currentSeg || NO_FILL.has(currentSeg.key) || !body.children.length) return;
+    const Z = zoomOf(); body.style.paddingTop = ''; if (!currentSeg || NO_FILL.has(currentSeg.key) || !body.children.length) return;
     const pad = 0, used = () => Math.max(...[...body.children].map((c) => c.offsetTop + c.offsetHeight)) - pad, room = () => body.clientHeight - 4;
     if (used() <= 0 || used() / room() > 0.8) return;
     const cut = () => [...body.querySelectorAll('*')].filter((el) => el.clientWidth && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible').length, cut0 = cut(), wide = () => body.scrollWidth > body.clientWidth + 1;
     // (and no bar squeezed to a stub by the fixed-width columns around it)
     const bars = [...body.querySelectorAll('[class*="bar"]')].map((el) => ({ el, w: el.offsetWidth })).filter((b) => b.w > 80), thin = (z) => bars.some((b) => b.el.offsetWidth * z < b.w * 0.8);
-    for (let z = Math.min(1.5, Math.floor(room() / used() * 20) / 20); z >= 1.1; z -= 0.05) { body.style.zoom = z.toFixed(2); if (over2() || wide() || thin(z) || cut() > cut0) { body.style.zoom = ''; continue; } break; }
+    for (let z = Math.min(1.5, Math.floor(room() / used() * 20) / 20); z >= 1.1; z -= 0.05) { zoomTo(body, Z * z); if (over2() || wide() || thin(z) || cut() > cut0) { zoomTo(body, Z); continue; } break; }
     const gap = room() - used(); if (gap > 40) body.style.paddingTop = Math.round(Math.min(48, gap * 0.25)) + 'px';
     function over2() { return body.scrollHeight > body.clientHeight + 1 || used() > room(); }
   }
@@ -4396,7 +4398,7 @@
     if (filmOk() && !filming) { const named = story && ids.find((id) => T(L, id).name === story.vars.A); let ok = false; try { ok = await adFilm(L, ad, named || about); } finally { busy = false; } if (ok) return true; busy = true; }
     $('segLabel').textContent = L.studio === 'pro' ? 'A word from our sponsors' : 'Commercial break!';
     const body = $('segBody'); body.shown = null;
-    setRim(null); sweep(); document.body.classList.remove('feat', 'hero', 'house', 'back'); document.body.classList.add('wide');
+    setRim(null); sweep(); document.body.classList.remove('hero', 'house', 'back'); document.body.classList.add('wide');
     body.innerHTML = `<div class="ad"><div class="ad-k">${L.studio === 'pro' ? 'Paid programming' : 'And now a word from\u2026'}</div><div class="ad-brand">${esc(ad.brand)}</div><div class="ad-tag">${esc(ad.tag)}</div><div class="ad-body">${esc(ad.body)}</div><div class="ad-fine">${esc(ad.fine)}</div></div>`;
     body.classList.remove('seg-in'); void body.offsetWidth; body.classList.add('seg-in');
     M.sting('jingle');
