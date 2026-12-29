@@ -4074,7 +4074,7 @@
   // (the new screen goes in as it comes into view, so its entrance and its charts play once, where they can be seen)
   async function flyCut(seg, swap) {
     if (busy) return swap(); busy = true; document.body.classList.add('away'); M.sting('bump');
-    try { await sleep(330); setScene(seg, true); await sleep(seg.key === 'house' ? 450 : 600); scenePlaced = seg; swap(); } finally { scenePlaced = null; document.body.classList.remove('away'); busy = false; }
+    try { await sleep(330); stopRecap(); /* (out of a film: until it's put away the stadium's still its, and wouldn't go anywhere) */ setScene(seg, true); await sleep(seg.key === 'house' ? 450 : 600); scenePlaced = seg; swap(); } finally { scenePlaced = null; document.body.classList.remove('away'); busy = false; }
   }
   let scenePlaced = null;
   // After a moment that had the whole picture, the camera goes back to a resting view -- but only if the show stays where it

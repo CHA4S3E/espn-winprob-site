@@ -360,7 +360,7 @@
     const r = reel(canvas, show, st, { onScene: (k, s) => { if (stopped) return; if (o.onLine) o.onLine(s.line); if (o.onScene) o.onScene(k, s); } }), end = () => { if (stopped) return; stopped = true; st.end(); };
     const loop = async (now) => {
       if (stopped) return; if (paused || document.hidden) { last = 0; requestAnimationFrame(loop); return; } if (last && now - last < 30) { requestAnimationFrame(loop); return; }
-      const ms = last ? now - last : 33, on = await r.step(Math.min(0.25, ms / 1000), last ? ms : 0); last = performance.now() - now > 200 ? 0 : now; if (stopped) return;
+      const ms = last ? now - last : 33; let on = false; try { on = await r.step(Math.min(0.25, ms / 1000), last ? ms : 0); } catch (e) { console.warn('recap', e); } /* (if it can't go on it's over, and the show does: never a stopped picture) */ last = performance.now() - now > 200 ? 0 : now; if (stopped) return;
       for (const c of st.cues.splice(0)) if (o.onCue) o.onCue(c); if (o.onTime) o.onTime(r.at, show.duration); if (on) requestAnimationFrame(loop); else { end(); if (o.onEnd) o.onEnd(); }
     };
     requestAnimationFrame(loop); return { stop: end, pause(b) { paused = b == null ? !paused : !!b; return paused; }, get at() { return r.at; }, get live() { return st.live; } };
