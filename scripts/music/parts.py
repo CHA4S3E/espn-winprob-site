@@ -126,3 +126,16 @@ def giants(L,gain=1.): # drums the size of a person: L is (step, how hard)
     for f in fs: x,sr=sf.read(f,dtype='float32',always_2d=True); x=x if x.shape[1]==2 else np.repeat(x,2,1); w=np.abs(x).max(1); on=int(np.argmax(w>w.max()*.12)); S.append((2 if '_ff_' in f else 1 if '_f_' in f else 0,x[max(0,on-60):]/w.max(),sr))
     for at,v in L:
         for pan in (-.45,.4): z=[s for s in S if s[0]==(2 if v>.85 else 1 if v>.5 else 0)] or S; s=z[rng.integers(len(z))]; add('giant',render(dict(m=0,c=0,sr=s[2],x=s[1],g=1.,atk=0),rng.normal(-3 if pan<0 else -1,.15),2.2,.5,0,.0005),T(at)+rng.normal(0,.006),gain*v**1.4,pan)
+def reed(L,k,b,pl,gain,pan,oc=0,short=None,cut=9000,late=0.): # one wind player: joined notes slurred, held ones shaped, quick ones tongued (short: the set for those)
+    L=sorted(L,key=lambda e:e['at'])
+    for i,e in enumerate(L):
+        pv=L[i-1] if i else None; nx=L[i+1] if i+1<len(L) else None; sec=e['len']*S16; j=pv is not None and pv['at']+pv['len']>=e['at']-.01 and pv['m']!=e['m']; jn=nx is not None and nx['at']<=e['at']+e['len']+.01; q=short and sec<.32 and not j
+        s=pick(I[short if q else k],e['m']+oc,np.clip(e['v']*LIFT[e['mode']]*.75,0,1)); y=render(s,e['m']+oc,sec*(1.01 if jn else .88),.09 if jn else .2,.05 if j else 0,.04 if j else .005,rng.normal(0,3))
+        if sec>.6: y=shape(y,sec,.88,1.,.9)
+        add(b,tone(y,cut),T(e['at'])+late+pl()-(0 if j else min(.035,s['atk'])),gain*e['v']*LIFT[e['mode']],pan)
+WD={}
+def wood(at,v,pat='claves_mf*',gain=1.,pan=0.): # a click of real wood
+    if pat not in WD:
+        WD[pat]=[]
+        for f in sorted(glob.glob(R+'vsco/VSCO 1 Percussion/varWood/'+pat)): x,sr=sf.read(f,dtype='float32',always_2d=True); x=x if x.shape[1]==2 else np.repeat(x,2,1); w=np.abs(x).max(1); on=int(np.argmax(w>w.max()*.15)); WD[pat].append((x[max(0,on-40):]/w.max(),sr))
+    x,sr=WD[pat][rng.integers(len(WD[pat]))]; add('wood',render(dict(m=0,c=0,sr=sr,x=x,g=1.,atk=0),rng.normal(0,.08),.5,.1,0,.0003),T(at)+rng.normal(0,.002),gain*v,pan)

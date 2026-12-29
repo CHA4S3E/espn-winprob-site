@@ -55,7 +55,7 @@ def opening():
     for b,e in written(HOOK): bars[b]['ev'].append(e)
     if globals().get('GENTLE'): return # (a quiet song just starts)
     bars[0]['ev']+=[D(-4,'snare',.8),D(-3,'snare',.45),D(-2,'tomh',.8),D(-1,'toml',.85),D(0,'crash',.85)]; bars[3]['ev']+=[D(12,'snare',.75),D(13,'snare',.5),D(14,'tomh',.8),D(15,'toml',.9)]; bars[4]['ev']+=[D(0,'crash',.65)]
-if 'HOOK' in globals(): opening()
+if 'HOOK' in globals(): opening(); json.dump(dict(song,bars=bars),open(R+NAME+'_played.json','w')) # (what's really played, for check.py)
 ev=[]
 for bi,b in enumerate(bars):
     for e in b['ev']: ev.append(dict(e,at=bi*16+e['i'],bar=bi,mode=b['mode'],bn=b['b'],n=b['n']))

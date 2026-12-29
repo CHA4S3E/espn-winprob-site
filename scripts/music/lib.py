@@ -53,6 +53,10 @@ B['cla']=('vsco/Woodwinds/Clarinet/susLong/*',N+r'_v(?P<v>\d)')
 B['ubs']=('dsmolken_double-bass/pizz/*',r'^pizz_'+n+r'_(?P<vn>p|m|f)[a-d]\.')
 B['har']=('vsco/Brass/Trumpet/harmonM-sus/*',N+r'_v(?P<v>\d)')
 B['flu']=('vsco/Woodwinds/Flute/susvib/*',N+r'_v(?P<v>\d)')
+B['mar']=('vsco/Percussion/Marimba/*',r'Outrigger_'+N)
+B['cpz']=('vsco/Strings/Cello Section/pizzT/*',N+r'_v(?P<v>\d)_(?:rr|RR)?(?P<r>\d)')
+B['bst']=('vsco/Woodwinds/Bassoon/stac/*',N+r'_v(?P<v>\d)_rr(?P<r>\d)')
+B['bsv']=('vsco/Woodwinds/Bassoon/vib/*',N+r'_v(?P<v>\d)')
 VN={'ubs':['p','m','f'],'bass':['pp','p','f','ff'],'egt':['p','mf','f']}
 def steady(s): # a section with vibrato: its average pitch over the whole note, not wherever one moment caught it
     x=s['x'].mean(1); sr=s['sr']; f0=440*2**((s['m']-69)/12); n=1<<17; c=[]

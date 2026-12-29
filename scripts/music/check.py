@@ -1,6 +1,6 @@
 import json,sys,os,numpy as np,soundfile as sf
 from scipy import signal
-N=sys.argv[1]; S=json.load(open(N+'_song.json')); st=15/S['tempo']; z=np.load(N+'_stems.npz'); R=json.loads(sys.argv[2]); LEAD=float(open(N+'_lead.txt').read()); SW=S.get("swing",0)
+N=sys.argv[1]; S=json.load(open(N+('_played.json' if os.path.exists(N+'_played.json') else '_song.json'))); st=15/S['tempo']; z=np.load(N+'_stems.npz'); R=json.loads(sys.argv[2]); LEAD=float(open(N+'_lead.txt').read()); SW=S.get("swing",0)
 for k,ro in R.items():
     if k not in z: print(k,'MISSING'); continue
     x=z[k].astype(np.float32).mean(1); bad=[]; n=0; off=[]; at={}
