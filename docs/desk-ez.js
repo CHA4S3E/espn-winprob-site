@@ -5,7 +5,7 @@
 //   EndZones.fonts()                          -> promise: the letterings are loaded (or given up on)
 //   EndZones.draw(ctx, team, logo, L, D)      -> paints L x D pixels centred on 0,0; the goal line is along the bottom
 (function () {
-  const TAU = Math.PI * 2, FONTS = ['Pirata One', 'Cinzel:wght@900', 'Black Ops One', 'Bangers', 'Orbitron:wght@900', 'Rye', 'Racing Sans One', 'Abril Fatface', 'Saira Stencil One', 'Squada One', 'Creepster', 'Graduate', 'Limelight', 'Righteous', 'Trade Winds', 'New Rocker', 'Texturina:wght@900', 'Playfair Display:wght@900', 'Cinzel Decorative:wght@900', 'Lobster'];
+  const TAU = Math.PI * 2, FONTS = ['Pirata One', 'Cinzel:wght@900', 'Black Ops One', 'Bangers', 'Orbitron:wght@900', 'Rye', 'Racing Sans One', 'Abril Fatface', 'Saira Stencil One', 'Squada One', 'Creepster', 'Graduate', 'Limelight', 'Righteous', 'Trade Winds', 'New Rocker', 'Texturina:wght@900', 'Playfair Display:wght@900', 'Cinzel Decorative:wght@900', 'Marcellus', 'Lobster'];
   let loading = null;
   function fonts() {
     if (loading) return loading; const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?' + FONTS.map((f) => 'family=' + f.replace(/ /g, '+')).join('&') + '&display=swap';
