@@ -172,6 +172,9 @@
     taiko(sr) { const x = thump(1.1, sr, 120, 58, 0.04, 0.3); ring(x, sr, 148, 0.25, 0.4); mix(x, biquad(burst(0.2, sr, 0.03), sr, 'lp', 900), 0.8); return fade(drive(x, 1.5), sr, 0.3); },
     boom(sr) { const x = thump(2.2, sr, 95, 33, 0.09, 0.62); mix(x, biquad(burst(1.5, sr, 0.28), sr, 'lp', 260), 1.1); return fade(drive(x, 1.6), sr, 0.6); },
     swell(sr) { const x = metal(2, sr, 9, 400, 2400); return fade(env(x, sr, (t) => Math.pow(t / 2, 2.6)), sr, 0.03); },
+    // the graphics' own sounds: Branford's is a blade of steel, Family's a little wooden pop
+    shing(sr) { const x = buf(1.1, sr); for (const [f, a, t] of [[1180, 0.5, 0.14], [1865, 0.5, 0.2], [2790, 0.4, 0.24], [3920, 0.24, 0.22], [5240, 0.12, 0.16]]) { ring(x, sr, f * 0.997, a * 0.5, t); ring(x, sr, f * 1.004, a * 0.5, t * 1.15); } mix(x, biquad(burst(0.3, sr, 0.04), sr, 'bp', 3400, 0.8), 0.3); const n = Math.round(sr * 0.012); for (let i = 0; i < n; i++) x[i] *= i / n; return x; },
+    pop(sr) { const n = Math.round(sr * 0.16), x = new Float32Array(n); let p = 0; for (let i = 0; i < n; i++) { const t = i / sr; p += Math.PI * 2 * (260 + 420 * Math.min(1, t / 0.035)) / sr; x[i] = Math.sin(p) * Math.exp(-t / 0.028) * Math.min(1, t / 0.002); } return mix(x, biquad(burst(0.1, sr, 0.006), sr, 'bp', 1500, 1.4), 0.25); },
     whoosh(sr) { return sweep(sr, 260, 5200); }, whooshd(sr) { return sweep(sr, 4600, 240); },
     roll(sr) { const x = buf(2, sr); for (let k = 0; k < 44; k++) { const o = Math.round((k / 22 + nz() * 0.004) * sr), b = burst(0.16, sr, 0.045), g = 0.12 + 0.88 * Math.pow(k / 44, 1.7); for (let i = 0; i < b.length; i++) if (i + o >= 0 && i + o < x.length) x[i + o] += b[i] * g * (0.85 + rnd() * 0.3); } biquad(x, sr, 'hp', 420); biquad(x, sr, 'pk', 3200, 0.8, 4); return fade(x, sr, 0.03); },
   };
