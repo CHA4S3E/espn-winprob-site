@@ -18,3 +18,4 @@ The recordings aren't kept here. All are public domain (CC0), cloned from GitHub
 | `karoryfer_growlybass` | sfzinstruments/karoryfer.growlybass | bass guitar |
 | `karoryfer_shinyguitar` | sfzinstruments/karoryfer.shinyguitar | acoustic guitar |
 | `karoryfer_black-and-green-guitars` | sfzinstruments/karoryfer.black-and-green-guitars | electric guitar |
+| `dsmolken_double-bass` | sfzinstruments/dsmolken.double-bass | upright bass |

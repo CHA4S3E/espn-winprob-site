@@ -17,7 +17,7 @@ def hit(k,at,v,close,over,pan=0.,jit=.0035,lean=0.):
         y=x if x.shape[1]==2 else np.repeat(x,2,1); 
         if o[4]!=SR: y=signal.resample_poly(y,SR//100,o[4]//100,axis=0).astype(np.float32)
         w=np.abs(o[2]).max(1); on=int(np.argmax(w>w.max()*.15))*SR/o[4]/SR; add(b if b=='over' else k0(k),y/p,t-on,g*(.55+.45*v),pan if b=='close' else pan*.5)
-def k0(k): return {'kick':'kick','snare':'snare','rim':'snare'}.get(k,'cym' if k[:3]=='hat' or k=='crash' else 'tom')
+def k0(k): return {'kick':'kick','snare':'snare','rim':'snare','brush':'snare','side':'snare','ride':'cym'}.get(k,'cym' if k[:3]=='hat' or k=='crash' else 'tom')
 cr=[e['at'] for e in A('drums','crash')]
 for e in A('drums'):
     k,v,at=e['inst'],e['v'],e['at']; lf=LIFT[e['mode']]

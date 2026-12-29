@@ -50,7 +50,10 @@ B['tbs']=('vsco/Brass/Tuba/stac/*',N+r'_v(?P<v>\d)_rr?(?P<r>\d)')
 B['pic']=('vsco/Woodwinds/Piccolo/Sus/*',r'_'+N+r'(?:_|\.|s)')
 B['pis']=('vsco/Woodwinds/Piccolo/Stac/*',r'_'+N+r'(?:_|\.|s)')
 B['cla']=('vsco/Woodwinds/Clarinet/susLong/*',N+r'_v(?P<v>\d)')
-VN={'bass':['pp','p','f','ff'],'egt':['p','mf','f']}
+B['ubs']=('dsmolken_double-bass/pizz/*',r'^pizz_'+n+r'_(?P<vn>p|m|f)[a-d]\.')
+B['har']=('vsco/Brass/Trumpet/harmonM-sus/*',N+r'_v(?P<v>\d)')
+B['flu']=('vsco/Woodwinds/Flute/susvib/*',N+r'_v(?P<v>\d)')
+VN={'ubs':['p','m','f'],'bass':['pp','p','f','ff'],'egt':['p','mf','f']}
 def steady(s): # a section with vibrato: its average pitch over the whole note, not wherever one moment caught it
     x=s['x'].mean(1); sr=s['sr']; f0=440*2**((s['m']-69)/12); n=1<<17; c=[]
     for a in np.arange(.25,min(len(x)/sr-.2,3.),.1):
@@ -62,7 +65,7 @@ def get(k):
         for s in L: s['c'],s['st']=steady(s),1
         pickle.dump(L,open(R+'cache_'+k+'.pkl','wb')); print(k,'steadied',sorted(round(s['c']) for s in L))
     if k in VN:
-        for s in L: s['v']=VN[k].index(re.search('_('+'|'.join(sorted(VN[k],key=len,reverse=True))+')_',s['f'])[1])
+        for s in L: s['v']=VN[k].index(re.search('_('+'|'.join(sorted(VN[k],key=len,reverse=True))+')(?:_|[a-d]\\.)',s['f'])[1])
     return L
 if __name__=='__main__':
     import sys; [get(k) for k in sys.argv[1:]]

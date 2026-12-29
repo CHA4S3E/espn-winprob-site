@@ -1,7 +1,7 @@
 import json, sys, numpy as np, soundfile as sf, glob, os, re
 from scipy import signal
 from lib import *
-rng=np.random.default_rng(11); song=json.load(open(R+NAME+'_song.json')); S16=15/song['tempo']; bars=song['bars']; LEAD=.25+(4*S16 if 'HOOK' in globals() else 0)
+rng=np.random.default_rng(11); song=json.load(open(R+NAME+'_song.json')); S16=15/song['tempo']; bars=song['bars']; LEAD=.25+(4*S16 if 'HOOK' in globals() and not globals().get('GENTLE') else 0)
 LEN=int((len(bars)*16*S16+LEAD+3.2)*SR); buses={}
 def bus(n): return buses.setdefault(n,np.zeros((LEN,2),np.float32))
 I={k:get(k) for k in KEYS}
@@ -53,6 +53,7 @@ def opening():
     for b in range(4):
         keep=[e for e in bars[b]['ev'] if e['role'] in('pad',)]; bars[b]['ev']=keep+[dict(e) for e in bars[v0+b]['ev'] if e['role'] in('bass','comp') or e['role']=='drums' and not(b==3 and e['i']>=12 and e['inst']!='kick') and e['inst']!='crash']; bars[b]['mode']='m'
     for b,e in written(HOOK): bars[b]['ev'].append(e)
+    if globals().get('GENTLE'): return # (a quiet song just starts)
     bars[0]['ev']+=[D(-4,'snare',.8),D(-3,'snare',.45),D(-2,'tomh',.8),D(-1,'toml',.85),D(0,'crash',.85)]; bars[3]['ev']+=[D(12,'snare',.75),D(13,'snare',.5),D(14,'tomh',.8),D(15,'toml',.9)]; bars[4]['ev']+=[D(0,'crash',.65)]
 if 'HOOK' in globals(): opening()
 ev=[]
