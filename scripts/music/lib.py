@@ -61,7 +61,12 @@ B['bsv']=('vsco/Woodwinds/Bassoon/vib/*',N+r'_v(?P<v>\d)')
 B['emi']=('karoryfer_emilyguitar/notes/*',r'^'+n+r'_(?P<vn>pp|p|mp|mf|f|ff)_rr(?P<r>\d)')
 B['hrp']=('vsco/Strings/Harp/*',N+r'(?:_|\.)')
 B['svn']=('vsco/Strings/Solo Violin/Arco Vib/*',N+r'_(?P<vn>p|f)\.')
-VN={'svn':['p','f'],'emi':['p','mp','mf','f'],'ubs':['p','m','f'],'bass':['pp','p','f','ff'],'egt':['p','mf','f']}
+V='vcsl/Aerophones/Edge-blown Aerophones/'; W='vcsl/Aerophones/Free Aerophones/Harmonica-Hohner-Super64/Sustains/'; ID='vcsl/Idiophones/Struck Idiophones/'
+B['hmc']=(W+'Normal/*',r'_'+N+r'\.'); B['hmv']=(W+'Vib/*',r'_'+N+r'\.')
+B['oca']=(V+'Ocarina, Small/Sustain/*',r'ocarina_'+N+r'_'); B['ocs']=(V+'Ocarina, Small/Staccato/*',r'ocarina_'+N+r'_'); B['ocv']=(V+'Ocarina, Typical/Sustains/SusVib/*',r'SusVib_'+N+r'\.')
+B['mr3']=(ID+'Marimba/*',r'Outrigger_'+N+r'_(?P<vn>soft|med|loud)_'); B['vib']=(ID+'Vibraphone/Soft Mallets/*',r'soft_'+N+r'_v(?P<v>\d)')
+B['stk']=('vcsl/Chordophones/Composite Chordophones/Strumstick/Finger/*',r'Main_'+N+r'_vl(?P<v>\d)')
+VN={'mr3':['soft','med','loud'],'svn':['p','f'],'emi':['p','mp','mf','f'],'ubs':['p','m','f'],'bass':['pp','p','f','ff'],'egt':['p','mf','f']}
 def steady(s): # a section with vibrato: its average pitch over the whole note, not wherever one moment caught it
     x=s['x'].mean(1); sr=s['sr']; f0=440*2**((s['m']-69)/12); n=1<<17; c=[]
     for a in np.arange(.25,min(len(x)/sr-.2,3.),.1):

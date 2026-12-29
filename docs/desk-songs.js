@@ -276,6 +276,7 @@
     'confetti': [0.875, 46, 1],
     'front-page': [0.767, 47, 1],
     'gameday-parade': [0.786, 47, 1],
+    'long-road-home': [0.25, 46, 1],
     'one-trophy': [0.932, 46, 1],
     'red-eye': [0.25, 46, 1],
     'sunday-kickoff': [0.75, 47, 1],

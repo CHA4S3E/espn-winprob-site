@@ -150,3 +150,19 @@ def swells(L,gain=.7,b='chord'): # long brass chords that lean into the next one
 def tubas(L):
     for e in L: sec=e['len']*S16; s=pick(I['tub'],e['m'],.5); add('tuba',render(s,e['m'],min(sec,4)*.95,.15,0,.01),T(e['at'])-.03,e['v'],0)
 def roll(at,ln,m,v0,v1,step=.5): return [dict(m=m,v=v0+(v1-v0)*i*step/ln,at=at+i*step) for i in range(int(ln/step))] # for timpani()
+TP={}
+def tap(b,at,v,pat,gain=1.,pan=0.,det=0.,layers=None,jit=.004,late=0.,cut=None): # anything hit, shaken or clapped: pat under Struck Idiophones; layers: the words in the names, soft to loud
+    k=(pat,tuple(layers or ()))
+    if k not in TP:
+        TP[k]=[]
+        for f in sorted(glob.glob(R+'vcsl/Idiophones/Struck Idiophones/'+pat)):
+            x,sr=sf.read(f,dtype='float32',always_2d=True); x=x if x.shape[1]==2 else np.repeat(x,2,1); w=np.abs(x).max(1); on=int(np.argmax(w>w.max()*.12)); TP[k].append((next((i for i,q in enumerate(layers) if q in f),0) if layers else 0,x[max(0,on-60):]/w.max(),sr,f))
+        assert TP[k],pat
+    n=len(layers) if layers else 1; want=int(np.clip(round(v*n-.5),0,n-1)); c=[z for z in TP[k] if z[0]==want] or TP[k]; c=[z for z in c if z[3]!=last_tap.get(b)] or c; z=c[rng.integers(len(c))]; last_tap[b]=z[3]
+    add(b,render(dict(m=0,c=0,sr=z[2],x=z[1],g=1.,atk=0),det+rng.normal(0,.1),cut or 1.6,.12,0,.0004),T(at)+late+rng.normal(0,jit),gain*v**1.3,pan)
+last_tap={}
+def shake(at,v,gain=1.,pan=.35): tap('shk',at,v,'Shaker, Small/Mid_ShakerHighFaster_'+('Down' if at%2==0 else 'Up')+'*',gain,pan,0,None,.003,-.018)
+def claps(at,v,gain=1.): # a few pairs of hands
+    for pan,d in ((-.5,-.4),(.1,.2),(.55,.5)): tap('clp',at,v*rng.uniform(.85,1.05),'Claps/Clap_rr*',gain*.6,pan,d+rng.normal(0,.3),None,.009,-.004)
+CJ=dict(low=('Cajon/Cajon_hit3_*',('_p_','_mp_','_f_')),slap=('Cajon/Cajon_hit1_*',('_mp_','_f_','_fff_')),mid=('Cajon/Cajon_hit2_*',('_pp_','_mp_','_f_')))
+def box(what,at,v,gain=1.): tap('caj',at,v,CJ[what][0],gain,{'low':0,'slap':.08,'mid':-.06}[what],0,CJ[what][1])
