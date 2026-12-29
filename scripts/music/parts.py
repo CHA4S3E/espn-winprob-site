@@ -139,3 +139,8 @@ def wood(at,v,pat='claves_mf*',gain=1.,pan=0.): # a click of real wood
         WD[pat]=[]
         for f in sorted(glob.glob(R+'vsco/VSCO 1 Percussion/varWood/'+pat)): x,sr=sf.read(f,dtype='float32',always_2d=True); x=x if x.shape[1]==2 else np.repeat(x,2,1); w=np.abs(x).max(1); on=int(np.argmax(w>w.max()*.15)); WD[pat].append((x[max(0,on-40):]/w.max(),sr))
     x,sr=WD[pat][rng.integers(len(WD[pat]))]; add('wood',render(dict(m=0,c=0,sr=sr,x=x,g=1.,atk=0),rng.normal(0,.08),.5,.1,0,.0003),T(at)+rng.normal(0,.002),gain*v,pan)
+def echo(x,steps=3,fb=.42,mix=.5,cut=3200): # repeats that cross from one side to the other, duller each time; in time with the song
+    n=int(steps*S16*SR); out=x.copy(); w=x[:,::-1]*mix
+    for k in range(6):
+        w=np.vstack([np.zeros((n,2),np.float32),w[:-n]])*(1. if k==0 else fb); w=signal.sosfilt(signal.butter(1,[180,cut],'bp',fs=SR,output='sos'),w,axis=0).astype(np.float32); out+=w; w=w[:,::-1]
+    return out
