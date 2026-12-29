@@ -5,7 +5,7 @@
 //   EndZones.fonts()                          -> promise: the letterings are loaded (or given up on)
 //   EndZones.draw(ctx, team, logo, L, D)      -> paints L x D pixels centred on 0,0; the goal line is along the bottom
 (function () {
-  const TAU = Math.PI * 2, FONTS = ['Pirata One', 'Cinzel:wght@900', 'Black Ops One', 'Bangers', 'Orbitron:wght@900', 'Rye', 'Racing Sans One', 'Abril Fatface', 'Saira Stencil One', 'Squada One', 'Creepster', 'Graduate', 'Limelight', 'Righteous', 'Trade Winds', 'New Rocker', 'Texturina:wght@900', 'Playfair Display:wght@900', 'Lobster'];
+  const TAU = Math.PI * 2, FONTS = ['Pirata One', 'Cinzel:wght@900', 'Black Ops One', 'Bangers', 'Orbitron:wght@900', 'Rye', 'Racing Sans One', 'Abril Fatface', 'Saira Stencil One', 'Squada One', 'Creepster', 'Graduate', 'Limelight', 'Righteous', 'Trade Winds', 'New Rocker', 'Texturina:wght@900', 'Playfair Display:wght@900', 'Cinzel Decorative:wght@900', 'Lobster'];
   let loading = null;
   function fonts() {
     if (loading) return loading; const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?' + FONTS.map((f) => 'family=' + f.replace(/ /g, '+')).join('&') + '&display=swap';
@@ -313,5 +313,7 @@
   // (for the stadium's screens, desk-boards.js: the art with nothing on it, and any words in the team's lettering, `h` high)
   function art(x, team, L, D) { x.save(); x.beginPath(); x.rect(-L / 2, -D / 2, L, D); x.clip(); x.scale(L / W, D / H); look(team).bg(x); x.restore(); }
   function word(x, team, str, w, h) { const z = look(team), k = h / 6.5; if (w > 800 && z.fit) w *= z.fit; x.save(); x.scale(k, k); letters(x, z, str, w / k, 6.5, 0); x.restore(); }
-  window.EndZones = { more: (l) => { TEAMS.unshift(...l); }, kit: { W, X0, Y0, fill, poly, line, disc, ring, at, ends, star, rays, vgrad, glow, each, curve, dots, leafy, rng }, fonts, draw, look, art, word, mark: painted, has: (n) => TEAMS.some(([re]) => re.test(n)) };
+  // (a team with only a photo for a logo: in its stadium an emblem of its own goes wherever a logo would)
+  const crests = new Map(), crest = (team) => { if (!team) return null; const z = look(team); if (!z.crest) return null; const k = nick({ name: team.design || team.name }); if (!crests.has(k)) { const c = document.createElement('canvas'); c.width = c.height = 900; const x = c.getContext('2d'); x.translate(450, 450); x.scale(64, 64); z.crest(x); crests.set(k, c); } return crests.get(k); };
+  window.EndZones = { crest, more: (l) => { TEAMS.unshift(...l); }, kit: { W, X0, Y0, fill, poly, line, disc, ring, at, ends, star, rays, vgrad, glow, each, curve, dots, leafy, rng, path }, fonts, draw, look, art, word, mark: painted, has: (n) => TEAMS.some(([re]) => re.test(n)) };
 })();
