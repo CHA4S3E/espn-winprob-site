@@ -1,0 +1,57 @@
+# ---- parts any song can call on (exec'd after p1)
+def at_groups(L):
+    g={}
+    for e in L: g.setdefault(e['at'],[]).append(e)
+    return sorted(g.items())
+def chord_ends(): # the pedal comes up where the harmony moves
+    ts=sorted({e['at'] for e in ev if e['role']=='pad'}|{b*16 for b in range(len(bars)+1)}); return ts
+PED=chord_ends()
+def pedal(at): return next((t for t in PED if t>at),at+16)
+def piano(L,b,pl,gain,pan=0.,ped=True,soft=0.,lo=9000,spread=.006):
+    prev={}
+    for at,c in at_groups(L):
+        c=sorted(c,key=lambda e:e['m']); roll=abs(rng.normal(0,spread)); t=T(at)+pl()
+        for j,e in enumerate(c):
+            v=float(np.clip(e['v']*LIFT[e['mode']]*rng.uniform(.93,1.05)-soft,.1,1.1)); end=pedal(at) if ped else at+e['len']; sec=max(.12,(max(end,at+e['len'])-at)*S16-.03)
+            s=pick(I['upr'],e['m'],np.clip((v-.25)/.8,0,1)); y=render(s,e['m'],min(sec,4.),.14 if ped else .09,0,.0008); add(b,tone(y,lo*(.55+.5*v)),t+j*roll,gain*v**1.5,pan+(e['m']-64)*.007)
+def bow(L,k,b,pl,gain,pan,oct_=0,det=0.):
+    L=sorted(L,key=lambda e:e['at'])
+    for i,e in enumerate(L):
+        pv=L[i-1] if i else None; nx=L[i+1] if i+1<len(L) else None; sec=e['len']*S16; join=pv is not None and pv['at']+pv['len']>=e['at']-.01; m=e['m']+oct_; joins=nx is not None and nx['at']<=e['at']+e['len']+.01
+        v=float(np.clip(e['v']*LIFT[e['mode']]*(.92+.14*np.sin(np.pi*min(1,(e['at']%64)/56)))+(e['m']-76)*.006,.3,1.15)); s=pick(I[k],m,np.clip((v-.35)/.6,0,1)); off=min(.11,s['atk']*.75)
+        y=render(s,m,sec+(.05 if joins else -.02),.12 if joins else .3,off,.05 if join else .035,det+rng.normal(0,3))
+        if sec>.55: y=shape(y,sec,.9,.96,1.08 if sec>1.1 else 1.)
+        add(b,y,T(e['at'])+pl()-.03,gain*v**1.3,pan)
+def pluck(L,k,b,pl,gain,pan,hold=1.,lo=7000,vel=.8):
+    for e in sorted(L,key=lambda e:e['at']):
+        v=float(np.clip(e['v']*LIFT[e['mode']]*rng.uniform(.88,1.06)*(1.08 if e['at']%4==0 else .94),.1,1.1)); s=pick(I[k],e['m'],np.clip(v*vel,0,1)); add(b,tone(render(s,e['m'],e['len']*S16*hold,.07,0,.001,rng.normal(0,2)),lo),T(e['at'])+pl(),gain*v,pan)
+def grip(c):
+    pc={e['m']%12 for e in c}; out=[]
+    for o in (40,45,50,55,59,64):
+        q=[m for m in range(o,o+5) if m%12 in pc]
+        if q and (not out or q[0]>out[-1]): out.append(q[0])
+    return out
+def strum(st,b='gtr',k='gtr',gain=1.,pans=(-.78,.78),ring=2.6):
+    st=dict(st); ks=sorted(st)
+    for side,pan in enumerate(pans):
+        pl=Player(.002 if side else -.002,.006)
+        for i,at in enumerate(ks):
+            c=st[at]; g=grip(c); down=at%4==0 or at>=END; acc=c[0]['v']*(1. if down else .8)*LIFT[c[0]['mode']]*(1.12 if at%8==4 else 1)*rng.uniform(.93,1.06); nxt=ks[i+1] if i+1<len(ks) else at+14; sec=min((nxt-at)*S16*.98,ring) if at<END else 3.4
+            order=g if down else g[::-1][:4]; t=T(at)+pl()-.008; sp=.02 if at>=END else rng.uniform(.006,.010) if down else rng.uniform(.004,.007)
+            for j,m in enumerate(order): s=pick(I[k],m,np.clip(acc*.75,0,1)); add(b,render(s,m,sec,.05,0,.001,rng.normal(0,2)),t+j*sp,gain*acc*(.95 if j else .85)*(1-.06*j),pan)
+def bassline(L,short=.82):
+    bp=Player(.003,.004)
+    for e in sorted(L,key=lambda e:e['at']):
+        sec=e['len']*S16*(.95 if e['at']%4==0 else short); s=pick(I['bass'],e['m'],np.clip(.55*e['v']+(.12 if e['at']%16==0 else 0)+rng.normal(0,.05),0,1)); add('bass',render(s,e['m'],min(sec,3.),.06,0,.001),T(e['at'])+bp(),e['v']*rng.uniform(.94,1.04)*(1.05 if e['at']%16==0 else 1))
+def pad_strings(top=True,high=False,gain=1.,modes='imfudte'):
+    for at,c in at_groups([e for e in A('pad') if e['mode'] in modes]):
+        c=sorted(c,key=lambda e:e['m']); sec=c[0]['len']*S16; big=c[0]['mode'] in 'fte'; parts=[('vc',c[0]['m']-12,.45,.95),('vla',c[0]['m'],.2,.75),('vla',c[1]['m'],.28,.7)]+([('vln',c[-1]['m'],-.4,.8)] if top else [])+([('vln',c[-1]['m']+12,-.5,.6)] if high and big else [])
+        for k,m,pan,g in parts:
+            s=pick(I[k],m,.75 if big else .35); add('str',shape(render(s,m,sec+.06,.42,.05,.13,rng.normal(0,3)),sec,.86,1.,1.08 if (at//16)%4==3 else .94),T(at)-.09+rng.normal(0,.008),g*gain*(1. if big else .8),pan)
+def bells(L,gain=1.):
+    gp=Player(.004,.006)
+    for e in L: s=pick(I['glk'],e['m']+12,1); add('glk',render(s,e['m']+12,1.6,.5,0,.001),T(e['at'])+gp(),gain*e['v']*rng.uniform(.8,1),.45)
+def horns(L,oct_=0,gain=.85,b='horn'):
+    hp=Player(.008,.01)
+    for e in L:
+        m=e['m']+oct_; s=pick(I['hsus'],m,.55); sec=e['len']*S16; y=render(s,m,sec*.97,.2,0,.02,rng.normal(0,3)); add(b,shape(y,sec,.85,1.,.94),T(e['at'])+hp()-.035,gain*e['v'],-.42)

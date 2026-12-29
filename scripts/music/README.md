@@ -1,0 +1,19 @@
+# The songs, on real instruments
+
+Makes a finished recording of a song from `docs/desk-songs.js`, played on recorded instruments. Nothing on the site uses these yet.
+
+1. `node export.js front-page` writes the song's notes and how the site plays it now.
+2. `MUSIC_DIR=folder python3 front-page.py` plays and mixes it (`numpy`, `scipy`, `soundfile`).
+3. `check.py` compares each instrument with the written notes, and the parts with each other.
+
+`lib.py` reads the recordings, `setup.py` holds the timing and touch, `parts.py` the players, `drums.py` the drummer, `mixdown.py` the mix. Each song has its own file saying who plays what. `sunday-kickoff.py` came first and stands on its own.
+
+The recordings aren't kept here. All are public domain (CC0), cloned from GitHub into `MUSIC_DIR`:
+
+| Folder | From | For |
+| --- | --- | --- |
+| `vsco` | sgossner/VSCO-2-CE | piano, strings, brass, bells, cymbals, tambourine |
+| `karoryfer_big-rusty-drums` | sfzinstruments/karoryfer.big-rusty-drums | drums |
+| `karoryfer_growlybass` | sfzinstruments/karoryfer.growlybass | bass guitar |
+| `karoryfer_shinyguitar` | sfzinstruments/karoryfer.shinyguitar | acoustic guitar |
+| `karoryfer_black-and-green-guitars` | sfzinstruments/karoryfer.black-and-green-guitars | electric guitar |

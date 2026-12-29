@@ -1,0 +1,52 @@
+import numpy as np, soundfile as sf, glob, os, re, pickle
+from scipy import signal
+SR=44100; R=os.path.join(os.environ.get('MUSIC_DIR','.'),'')  # the folder the recordings and song files are in
+NN={'c':0,'c#':1,'db':1,'d':2,'d#':3,'eb':3,'e':4,'f':5,'f#':6,'gb':6,'g':7,'g#':8,'ab':8,'a':9,'a#':10,'bb':10,'b':11}
+def midi(n,o): return NN[n.lower()]+12*(int(o)+1)
+def f0fine(x,sr,exp):
+    a=int(.12*sr); y=x[a:a+int(1.1*sr)]
+    if len(y)<int(.12*sr): y=x[:int(.4*sr)]
+    n=1<<18; S=np.abs(np.fft.rfft(y*np.hanning(len(y)),n))+1e-9; best=[]
+    for oc in (-1,0,1,2):
+        c=np.arange(-70,71,2); f=440*2**((exp+12*oc-69+c/100)/12)
+        s=np.zeros(len(f)); H=[h for h in range(1,7) if f.max()*h<sr*.4]
+        for h in H:
+            s+=np.sqrt(np.interp(f*h*n/sr,np.arange(len(S)),S))
+        s/=len(H); 
+        # what lies between the partials counts against it
+        b=np.zeros(len(f))
+        for h in H: b+=np.sqrt(np.interp(f*(h-.5)*n/sr,np.arange(len(S)),S))
+        s=s-b/len(H); i=int(np.argmax(s)); best.append((s[i],oc,c[i]))
+    return best
+class Inst: pass
+def load(name,pat,rx,octv=None):
+    cf=R+'cache_'+name+'.pkl'
+    if os.path.exists(cf): return pickle.load(open(cf,'rb'))
+    out=[]; votes=[]
+    for f in sorted(glob.glob(R+pat)):
+        m=re.search(rx,os.path.basename(f))
+        if not m: continue
+        x,sr=sf.read(f,dtype='float32',always_2d=True); g=m.groupdict(); e=21+2*int(g['i']) if 'i' in g else midi(g['n'],g['o'])
+        mono=x.mean(1); pk=np.abs(mono).max(); on=int(np.argmax(np.abs(mono)>pk*.04)); on=max(0,on-int(.004*sr)); x=x[on:on+int(4.5*sr)]; mono=x.mean(1)
+        en=np.sqrt(signal.fftconvolve(mono**2,np.ones(441)/441,'same').clip(0)); w=en[int(.08*sr):int(.9*sr)]; atk=float(np.argmax(en>en[:int(.5*sr)].max()*.5))/sr
+        b=f0fine(mono,sr,e); votes.append(max(b)[1]); out.append(dict(e=e,b=b,x=x,sr=sr,v=int(g.get('v') or 1),rr=int(g.get('r') or 1),rms=float(np.sqrt((w**2).mean()) if len(w) else en.max()),atk=atk,f=os.path.basename(f)))
+    oc=octv if octv is not None else max(set(votes),key=votes.count); vals=sorted({s['v'] for s in out})
+    for s in out: s['m']=s['e']+12*oc; s['c']=float([b for b in s['b'] if b[1]==oc][0][2]); s['v']=vals.index(s['v']); del s['b']
+    pickle.dump(out,open(cf,'wb')); print(name,len(out),'octave',oc,'votes',{v:votes.count(v) for v in set(votes)},'midi',min(s['m'] for s in out),max(s['m'] for s in out),'layers',len(vals),'cents',sorted(int(s['c']) for s in out)[::max(1,len(out)//8)],'atk %.3f'%np.median([s['atk'] for s in out]),flush=True); return out
+N=r'(?P<n>[A-G]#?)(?P<o>\d)'; n=r'(?P<n>[a-g]b?)(?P<o>\d)'
+B={'tsus':('vsco/Brass/Trumpet/sus/*',N+r'_v(?P<v>\d)_rr(?P<r>\d)'),'tvib':('vsco/Brass/Trumpet/susvib/*',N+r'_v(?P<v>\d)_rr(?P<r>\d)'),'tstac':('vsco/Brass/Trumpet/stac/*',N+r'_v(?P<v>\d)_rr(?P<r>\d)'),
+ 'hsus':('vsco/Brass/F Horn/sus/*',N+r'_v(?P<v>\d)'),'bsus':('vsco/Brass/Tenor Trombone/sus/*',N+r'_v(?P<v>\d)'),'bstac':('vsco/Brass/Tenor Trombone/stac/*',N+r'_v(?P<v>\d)_rr?(?P<r>\d)'),
+ 'vln':('vsco/Strings/Violin Section/susVib/*',N+r'_v(?P<v>\d)'),'vla':('vsco/Strings/Viola Section/susvib/*',N+r'_v(?P<v>\d)'),'vc':('vsco/Strings/Cello Section/susvib/*',N+r'_v(?P<v>\d)'),'glk':('vsco/Percussion/Glock/*',N),
+ 'gtr':('karoryfer_shinyguitar/Samples/acoustic/*',r'^'+n+r'_vl(?P<v>\d)_rr(?P<r>\d)'),'bass':('karoryfer_growlybass/sustain/*',r'^'+n+r'_(?P<vn>pp|p|f|ff)_rr(?P<r>\d)')}
+B['egt']=('karoryfer_black-and-green-guitars/Samples/green/ord/*',r'twang_'+n+r'_(?P<vn>p|mf|f)_rr(?P<r>\d)')
+B['pno']=('vsco/Keys/Upright Nr1/*',r'UR1_'+N+r'_(?P<vn>pp|mf|f)_RR(?P<r>\d)')
+B['vpz']=('vsco/Strings/Violin Section/Pizz/*',N+r'_v(?P<v>\d)_rr(?P<r>\d)')
+B['upr']=('vsco/Keys/Upright Piano/*',r'dyn(?P<v>\d)_rr(?P<r>\d)_(?P<i>\d+)')
+VN={'bass':['pp','p','f','ff'],'egt':['p','mf','f']}
+def get(k):
+    L=load(k,*B[k])
+    if k in VN:
+        for s in L: s['v']=VN[k].index(re.search('_('+'|'.join(sorted(VN[k],key=len,reverse=True))+')_',s['f'])[1])
+    return L
+if __name__=='__main__':
+    import sys; [get(k) for k in sys.argv[1:]]
