@@ -395,7 +395,8 @@
     any: { pro: ['sunday-kickoff', 'front-page', 'two-minute-drill', 'gameday-parade', 'blue-chip', 'city-grid', 'under-the-lights', 'chess-match', 'long-road-home'],
       casual: ['good-company', 'long-weekend', 'gameday-parade', 'blue-chip', 'front-page', 'good-company', 'sunday-kickoff', 'long-weekend', 'two-minute-drill'] },
   };
-  const songFor = (show) => { if (show.song) return show.song; if (show.champion) return 'confetti'; const set = TUNES[(show.holiday || {}).kind] || TUNES.any, L = set[show.o.studio === 'casual' ? 'casual' : 'pro']; return L[show.o.week % L.length]; };
+  const SEASON = { winter: 'christmas', coldsnap: 'christmas' }; // (from the week after Thanksgiving, it's Christmas)
+  const songFor = (show) => { if (show.song) return show.song; if (show.champion) return 'confetti'; const kind = (show.holiday || {}).kind, set = TUNES[SEASON[kind] || kind] || TUNES.any, L = set[show.o.studio === 'casual' ? 'casual' : 'pro']; return L[show.o.week % L.length]; };
   // the sound, mixed ahead of time: a song from the desk's songbook, dipped under each sting
   async function mix(show, cues, sec) {
     if (!window.DeskMusic || !DeskMusic._render) return null; if (!window.DeskSynth) await script('desk-synth.js?v=2'); const song = await DeskMusic._render({ song: songFor(show), seconds: Math.ceil(sec), energy: 0.7 }), names = [...new Set(cues.map((c) => c.n))], fx = {};
