@@ -77,7 +77,9 @@ def chords(): # what the harmony is and for how long: (at, length, the bass note
     for bi,b in enumerate(bars):
         here=[(a,c[0]['len'],c) for a,c in sorted(ps.items()) if bi*16<=a<bi*16+16] or ([] if any(a<bi*16<a+c[0]['len'] for a,c in ps.items()) else [(bi*16,16,[e for e in cs if bi*16<=e['at']<bi*16+16])]) # (not every section has its chords written out: from what's played, then)
         for at,ln,c in here:
-            r=[e for e in bs if at<=e['at']<at+ln]; low=min(r,key=lambda e:e['at'])['m'] if r else min(e['m'] for e in c)-12; pc={e['m']%12 for e in c}
+            r=[e for e in bs if at<=e['at']<at+ln]
+            if not r and not c: continue
+            low=min(r,key=lambda e:e['at'])['m'] if r else min(e['m'] for e in c)-12; pc={e['m']%12 for e in c}
             root=next((q for q in sorted(pc,key=lambda q:q!=low%12) if (q+7)%12 in pc and ((q+3)%12 in pc or (q+4)%12 in pc)),low%12); out.append((at,ln,low,40+(root-40)%12,b['mode']))
     return out
 def drive(x,k,cab=4600): y=np.tanh(x/(rms(x)*3)*k)*rms(x); return signal.sosfilt(signal.butter(3,cab,'lp',fs=SR,output='sos'),y,axis=0).astype(np.float32) # an amp being pushed, and its speaker

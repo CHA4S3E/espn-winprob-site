@@ -43,14 +43,14 @@ button.main { background: #1f6fff; border-color: transparent; } #big { font-size
 <script src="config.js"></script>
 <script src="wp-chart.js?v=2"></script>
 <script src="desk-playoffs.js?v=5"></script>
-<script src="desk-songs.js?v=6"></script>
-<script src="desk-music.js?v=21"></script>
+<script src="desk-songs.js?v=7"></script>
+<script src="desk-music.js?v=22"></script>
 <script src="desk-looks.js?v=2"></script>
 <script src="desk-weather.js?v=8"></script>
 <script src="desk-wxpast.js?v=2"></script>
 <script src="desk-set.js?v=39"></script>
 <script src="week-plan.js?v=1"></script>
-<script src="recap-video.js?v=20"></script>
+<script src="recap-video.js?v=21"></script>
 <script src="season-film.js?v=8"></script>
 <script>
 (async function () {
@@ -62,13 +62,17 @@ button.main { background: #1f6fff; border-color: transparent; } #big { font-size
   const close = () => { if (player) player.stop(); if (M) M.stop(); parent.postMessage('recap-close', location.origin); };
   if (inside) { $('close').hidden = false; $('close').onclick = close; } addEventListener('keydown', (e) => { if (e.key === 'Escape' && inside) close(); });
   const label = () => { $('play').textContent = !player ? 'Play' : paused ? 'Play' : 'Pause'; };
-  function music(on) { if (!M) return; if (on && sound) { if (M.running) return void M.play(RecapVideo.songFor(show)); M.setStyle(show.o.studio, 'night', !!show.champion); if (M.setHoliday) M.setHoliday(show.holiday && show.holiday.big ? show.holiday.kind : null); M.play(RecapVideo.songFor(show)); M.start(); } else if (!on && M.running) M.stop(); }
+  function music(on) { if (!M) return; if (on && sound) { M.setStyle(show.o.studio, 'night', !!show.champion); if (M.setHoliday) M.setHoliday(show.holiday && show.holiday.big ? show.holiday.kind : null); M.play(RecapVideo.songFor(show)); if (!M.running) M.start(); } else if (!on && M.running) M.stop(); }
+  // (it's made first and then played, so it never stops in the middle: watch() in recap-video.js. Only a browser that can't do that draws it as it goes.)
+  let live = false;
   function go() {
-    if (player) player.stop(); paused = false; msg(null); music(true); player = RecapVideo.play($('cv'), show, { dress: true, onCue: (c) => { if (M && M.running) M.sting(c); }, onTime: (a, b) => { $('time').firstElementChild.style.width = Math.min(100, a / b * 100) + '%'; }, onEnd: () => { player = null; label(); setTimeout(() => { if (!player) music(false); }, 1500); msg(name(), show.o.name, 'Watch again'); } }); ready(true); label();
+    if (player) player.stop(); paused = false; live = false; msg(null); $('time').firstElementChild.style.width = '0'; ready(false); $('play').textContent = 'Getting ready'; player = RecapVideo.watch($('frame'), show, { muted: !sound, onStart: () => { ready(true); label(); }, onLive: () => { live = true; music(true); }, onCue: (c) => { if (M && M.running) M.sting(c); }, onTime: (a, b) => { $('time').firstElementChild.style.width = Math.min(100, a / b * 100) + '%'; }, onEnd: () => { const p = player; player = null; done = p.blob || done; p.stop(); label(); if (live) setTimeout(() => { if (!player) music(false); }, 1500); msg(name(), show.o.name, 'Watch again'); } });
   }
-  $('big').onclick = $('again').onclick = go; $('play').onclick = () => { if (!player) return go(); paused = player.pause(); music(!paused); label(); };
-  $('sound').onclick = () => { sound = !sound; $('sound').textContent = sound ? 'Sound on' : 'Sound off'; music(sound && !!player && !paused); };
+  let done = null;
+  $('big').onclick = $('again').onclick = go; $('play').onclick = () => { if (!player) return go(); paused = player.pause(); if (live) music(!paused); label(); };
+  $('sound').onclick = () => { sound = !sound; $('sound').textContent = sound ? 'Sound on' : 'Sound off'; if (player) player.mute(!sound); if (live) music(sound && !!player && !paused); };
   $('save').onclick = async () => {
+    if (!saving) { const b = player && player.blob || done; if (b) return void RecapVideo.give(show, b, 'mp4', {}); } /* (it's made already) */
     if (saving) { stopIt = true; return; } saving = true; stopIt = false; if (player) player.stop(); player = null; music(false); ready(false); $('save').disabled = false; $('save').textContent = 'Cancel'; $('sound').disabled = true; msg('Making the video', 'Keep this tab open.', null, true); const bar = $('prog').firstElementChild; bar.style.width = '0';
     try { await RecapVideo.save(show, { dress: true, stopped: () => stopIt, onProgress: (p, t) => { bar.style.width = p * 100 + '%'; $('say').textContent = t + '. Keep this tab open.'; } }); msg('Saved', 'It’s in your downloads.', 'Watch again'); } catch (e) { if (!stopIt) console.warn(e); msg(stopIt ? 'Cancelled' : 'That didn’t work', stopIt ? '' : 'This browser couldn’t make the video. Chrome or Edge on a computer works best.', film ? 'Watch it' : 'Watch the recap'); }
     saving = false; $('save').textContent = 'Save video'; $('sound').disabled = false; ready(true); label();

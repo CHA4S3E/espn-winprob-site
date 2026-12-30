@@ -3912,7 +3912,7 @@
     return out;
   }
 
-  function stopRecap() { if (!recapPlayer) return; recapPlayer.stop(); recapPlayer = null; filming = false; filmEnd = 0; setAir = null; const el = $('recapFilm'); if (el) { el.id = ''; el.className = 'recap-out'; setTimeout(() => el.remove(), 600); } if (setOn()) { DeskSet.energy(0.3); if (window.DeskFx && DeskFx.party) DeskSet.festive(partyNow(), { soon: true }); } } // (the stadium goes back to the show; the next screen says where)
+  function stopRecap() { if (!recapPlayer) return; recapPlayer.stop(); recapPlayer = null; filming = false; filmEnd = 0; setAir = null; if (M && M.play) M.play(null); /* (the desk's own music again) */ const el = $('recapFilm'); if (el) { el.id = ''; el.className = 'recap-out'; setTimeout(() => el.remove(), 600); } if (setOn()) { DeskSet.energy(0.3); if (window.DeskFx && DeskFx.party) DeskSet.festive(partyNow(), { soon: true }); } } // (the stadium goes back to the show; the next screen says where)
   // Scores that changed since the last draw roll up to the new number (with a
   // quick flash in the team's color) instead of just swapping.
   const dykSeen = new Set(); // "did you know?" facts already on air this session
@@ -4755,7 +4755,7 @@
   async function champFilm(L, show) {
     if (!show) return false; const o = champReel(L); busy = true; stopRecap();
     if (L !== cur && lock === 'auto') { busy = false; await handoff(L, { held: true }); busy = true; }
-    clearTimeout(segTimer); let ended = false; const mine = rollFilm(o, show, () => { ended = true; }), until = Date.now() + show.duration * 1.5 + 15000; while (!ended && recapPlayer === mine && Date.now() < until) await sleep(250);
+    clearTimeout(segTimer); let ended = false; const mine = rollFilm(o, show, () => { ended = true; }), lim = Date.now() + 12 * 60000; let until = 0; while (!ended && recapPlayer === mine && Date.now() < (until || lim)) { if (!until && !mine.making) until = Date.now() + show.duration * 1.5 + 15000; await sleep(250); }
     if (recapPlayer === mine) stopRecap(); busy = false; lastBreakingAt = Date.now(); document.body.classList.remove('held'); applyStudio(cur); segPlan = planFor(cur); segIdx = 0; clearTimeout(segTimer); segTimer = setTimeout(nextSegment, 250); return true;
   }
   const titleGame = (L) => { const f = (bracketOf(L) || {}).final; return f ? L.matchups.find((x) => (x.home === f.a && x.away === f.b) || (x.home === f.b && x.away === f.a)) : null; };
@@ -4840,17 +4840,17 @@
     const at = $('recapWait'); if (!at || !window.RecapVideo) return;
     try {
       const show = await make(); if ($('recapWait') !== at || filming) return; if (!show) { clearTimeout(segTimer); segTimer = setTimeout(nextSegment, 250); return; }
-      rollFilm(o, show, () => { clearTimeout(segTimer); segTimer = setTimeout(nextSegment, 250); });
-      clearTimeout(segTimer); segTimer = setTimeout(nextSegment, show.duration * 1.5 + 10000); // (only if it never says it's done)
+      const last = (ms) => { clearTimeout(segTimer); segTimer = setTimeout(nextSegment, ms); }; last(12 * 60000); // (only if it never says it's done)
+      rollFilm(o, show, () => last(250), () => last(show.duration * 1.5 + 10000));
     } catch (e) { console.warn('film unavailable', e); if ($('recapWait') === at) { clearTimeout(segTimer); segTimer = setTimeout(nextSegment, 250); } }
   }
   // the whole screen is the film, with the stadium to itself until it's done
-  function rollFilm(o, show, onEnd) {
-    stopRecap(); const el = document.createElement('div'); el.id = 'recapFilm'; el.innerHTML = '<canvas width="1920" height="1080"></canvas><button type="button">Save the video</button>'; $('frame').append(el);
+  function rollFilm(o, show, onEnd, ready) {
+    stopRecap(); const el = document.createElement('div'); el.id = 'recapFilm'; el.innerHTML = '<div class="rf-pic"></div><button type="button">Save the video</button>'; $('frame').append(el);
     el.lastChild.onclick = () => window.open(RecapVideo.url(o), '_blank', 'noopener'); // (made on its own page, so the show goes on)
     if (setOn()) { DeskSet.graphics(null); DeskSet.tense(false); } filming = true; sceneSeg = null;
-    if (M.play && RecapVideo.songFor) M.play(RecapVideo.songFor(show));
-    return (recapPlayer = RecapVideo.play(el.firstChild, show, { dress: true, onScene: (k) => { if (!k) setTimeout(() => el.classList.add('show'), 120); }, onLine: (t) => say(t), onCue: (c) => M.sting(c), onEnd }));
+    // (made first, with a screen and music for the wait, and then it's a video: see watch() in recap-video.js)
+    return (recapPlayer = RecapVideo.watch(el.firstChild, show, { desk: true, patience: 240, volume: () => Number($('vol').value) / 100, onWait: () => el.classList.add('show'), onStart: () => { el.classList.add('show'); if (ready) ready(); }, onLive: () => { if (M.play) M.play(RecapVideo.songFor(show)); }, onLine: (t) => say(t), onCue: (c) => M.sting(c), onEnd }));
   }
 
   // ------------------------------------------------------------------ handoff
