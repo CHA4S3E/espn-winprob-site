@@ -197,6 +197,8 @@
 #lk .dk-s span { font-size: 29px; } #lk[data-studio="casual"] .callout.rdn b { text-transform: none; }
 #lk #segBody.fit, #lk #segBody.fit * { animation: none !important; transition: none !important; }
 #lk table.st:not(.rec) td:nth-child(2) > span { display: flex; align-items: center; gap: 14px; min-width: 0; }
+#lk #kickCd:not([hidden]) ~ #clock { margin-left: 26px; } /* (it sits with the clock, not out in the middle) */
+#lk .sit-tag.fit { box-sizing: border-box; padding: 0 var(--fr) 0 var(--fl); } #lk .sit-tag :is(i, u) { font-style: normal; text-decoration: none; } #lk .sit-tag.fit span { font-size: 24px; line-height: 27px; } #lk .sit-tag.fit i { display: block; white-space: nowrap; } #lk .sit-tag.fit u, #lk .sit-tag.one i ~ i { display: none; } #lk .sit-tag.fit b { flex: none; } /* (up in the bar with the plates: fitTag() in desk.js) */
 #lk #kickCd { flex-direction: row; } #lk #kickCd b { font-style: normal; } #lk #kickCd.prime { box-shadow: none; } #lk #kickCd.prime b, #lk #kickCd.prime small { color: var(--k-gold); }
 #lk .bk-slot { grid-template-columns: 26px 48px minmax(0, 1fr) auto; } #lk .bk-slot.k-p .bk-nm { color: #fff; } #lk .bk-slot.lose { opacity: 1; } #lk .bk-trophy { border-radius: var(--k-r2) !important; border-width: 3px !important; }
 #lk .lede-nx .ic { width: 390px; height: 310px; } #lk .lede-vs { height: 610px; }

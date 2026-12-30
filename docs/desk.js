@@ -251,6 +251,15 @@
     holidayMusic(); musicStyle(); musicMood();
     renderTop(); renderSide();
   }
+  // On a big screen the line over the matchup shares the top of the picture with the name, the countdown and the clock. It's in the
+  // middle when there's room for it there, and between them on two lines when there isn't.
+  const tagNote = (s) => String(s).split(' · ').map((x) => `<i>${esc(x)}</i>`).join('<u> · </u>'); // (it breaks between one thing and the next)
+  function fitTag() {
+    const el = document.querySelector('body.hero #segBody .gm > .sit-tag'); if (!el) return; el.classList.remove('fit', 'one'); el.style.height = ''; const box = el.getBoundingClientRect(), k = box.width / Math.max(1, el.offsetWidth), a = el.firstElementChild.getBoundingClientRect(), z = el.lastElementChild.getBoundingClientRect();
+    const on = ['brandMark', 'brandShow', 'np', 'kickCd', 'live', 'clock'].map((id) => $(id)).filter((q) => q && getComputedStyle(q).visibility !== 'hidden').map((q) => q.getBoundingClientRect()).filter((r) => r.width > 4 && r.top < box.bottom && r.bottom > box.top), mid = (box.left + box.right) / 2, gap = 26 * k, L = Math.max(box.left, ...on.filter((r) => r.right < mid).map((r) => r.right + gap)), R = Math.min(box.right, ...on.filter((r) => r.right >= mid).map((r) => r.left - gap));
+    if (a.left >= L && z.right <= R) return; const h = el.offsetHeight; el.style.height = h + 'px'; el.style.setProperty('--fl', (L - box.left) / k + 'px'); el.style.setProperty('--fr', (box.right - R) / k + 'px'); el.classList.add('fit'); if (el.lastElementChild.getBoundingClientRect().right > R + 1 || el.firstElementChild.getBoundingClientRect().left < L - 1) el.classList.add('one'); // (tighter still: only the first)
+  }
+  let fitT = 0; const fitSoon = () => { cancelAnimationFrame(fitT); fitT = requestAnimationFrame(fitTag); };
   function renderTop() {
     if (!cur) return;
     const live = cur.matchups.filter((m) => onAir(cur, m)).length, going = cur.matchups.filter((m) => inPlay(cur, m)).length, waiting = cur.matchups.filter((m) => !m.done && !begun(cur, m)).length, half = cur.matchups.some((m) => halfway(cur, m));
@@ -1841,7 +1850,7 @@
       const hasPlayers = L.lineups.size > 0;
       const sit = gameSituation(L, m, h, a);
       const html = `
-        ${sit ? `<div class="sit-tag ${sit.cls}"><b>${esc(sit.tag)}</b><span>${esc(sit.note)}</span></div>` : ''}
+        ${sit ? `<div class="sit-tag ${sit.cls}"><b>${esc(sit.tag)}</b><span>${tagNote(sit.note)}</span></div>` : ''}
         <div class="big-vs">
           <div class="tm-big" style="--c:${esc(h.color)}">${icon(h)}<div style="min-width:0"><div class="nm" style="font-size:${nameSize(h.name)}px">${esc(h.name)}</div><div class="sc" data-roll="${esc(m.id)}h">${fmt(m.hs)}</div><div class="px">Projected ${fmt(m.hx)}${m.leg && m.leg.left ? ' this week' : ''}</div></div></div>
           <div class="mid-wp"><div class="p" style="color:${esc(leadH ? h.color : a.color)}">${pctText(Math.max(m.wp, 100 - m.wp))}</div><div class="l">${m.done ? 'Final' : notYet ? 'Pregame odds' : 'Win probability'}</div></div>
@@ -2111,7 +2120,7 @@
       const side = (t, sc, px, k, up) => `<div class="gm-t ${k}${up || notYet ? '' : ' dn'}" style="--c:${esc(t.color)}">${icon(t)}<div class="gm-n"><b>${esc(t.name)}</b><span>${m.done ? '' : half || Math.abs(px - sc) < 0.05 ? '' : `Projected ${fmt(px)}${m.leg && m.leg.left ? ' this week' : ''}`}</span></div><div class="gm-s" data-roll="${esc(m.id)}${k}">${fmt(sc)}</div></div>`;
       const html = `
         <div class="gm">
-          ${sit ? `<div class="sit-tag ${sit.cls}"><b>${esc(sit.tag)}</b><span>${esc(sit.note)}</span></div>` : ''}
+          ${sit ? `<div class="sit-tag ${sit.cls}"><b>${esc(sit.tag)}</b><span>${tagNote(sit.note)}</span></div>` : ''}
           <div class="gm-top">${side(h, m.hs, m.hx, 'h', m.hs >= m.as)}
             <div class="gm-mid"><b>${m.done ? 'Final' : half ? 'Half' : 'VS'}</b>${m.done ? '' : half ? `<span>Week ${L.week + 1} next</span>` : notYet ? '' : live ? '<span>Live</span>' : ''}</div>
             ${side(a, m.as, m.ax, 'a', m.as >= m.hs)}</div>
@@ -4157,7 +4166,7 @@
     // matchup later rolls up from the number viewers last saw, not just in-place refreshes.
     const pre = (seg.leagueId || '') + ':';
     body.querySelectorAll('[data-roll]').forEach((el) => { const v = parseFloat(el.textContent); if (isFinite(v)) shownScores.set((el.dataset.lg || currentSeg && currentSeg.leagueId || '') + ':' + el.dataset.roll, v); });
-    currentSeg = seg; musicScene();
+    currentSeg = seg; musicScene(); setTimeout(fitSoon, 60); setTimeout(fitSoon, 900);
     const big = seg.key === 'bigfield'; fvPin = big ? { L: seg.leagueId, m: seg.matchup.id } : null; if (big) bigFieldAt = Date.now();
     document.body.classList.toggle('bigf', big); if (animate) { setTimeout(renderSide, 60); setTimeout(renderSide, 750); } /* (and once the card has finished changing size, so the rundown holds only what fits) */ // (the side card goes with what's on)
     if (scenePlaced !== seg) setScene(seg, animate); setLayout(seg); // (before the content goes in: it's measured to fit)
@@ -4571,7 +4580,7 @@
     const s = nextSlate(), now = Date.now();
     if (!s || s.at - now > 48 * 3600000) { el.hidden = true; return; }
     const ms = Math.max(0, s.at - now), h = Math.floor(ms / 3600000), mm = Math.floor(ms / 60000) % 60, ss = Math.floor(ms / 1000) % 60;
-    el.hidden = false; el.classList.toggle('prime', s.prime);
+    if (el.hidden) fitSoon(); el.hidden = false; el.classList.toggle('prime', s.prime);
     el.querySelector('small').textContent = s.prime ? 'Prime time' : D.anyLive() ? 'Next window' : 'Next kickoff';
     el.querySelector('b').textContent = ms > 24 * 3600000 ? (() => { const p = etParts(s.at); return `${p.weekday.slice(0, 3).toUpperCase()} ${Number(p.hour) % 12 || 12}:${p.minute} ${Number(p.hour) >= 12 ? 'PM' : 'AM'}`; })()
       : ms === 0 ? 'NOW' : (h ? h + ':' : '') + String(mm).padStart(2, '0') + ':' + String(ss).padStart(2, '0');
@@ -5833,7 +5842,7 @@
     checkMode(true);
     if (recordsReady) checkRecords(false);
     if (playoffsReady) checkPlayoffs(false);
-    renderTop(); renderSide();
+    renderTop(); renderSide(); fitSoon();
     refreshSegment(); musicMood(); storyCheck(); fieldCheck();
   }
 
