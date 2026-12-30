@@ -14,7 +14,7 @@
 (function () {
   'use strict';
   const BOOK = window.DeskSongs, HERE = (document.currentScript && document.currentScript.src || '').replace(/[^/]*$/, ''), SYNTH = HERE + 'desk-synth.js?v=2';
-  const STYLES = { 'pro-day': 'Studio Daylight', 'pro-night': 'Primetime', 'casual-day': 'Front Porch', 'casual-night': 'Couch Lo-Fi', champ: 'Championship Anthem' };
+  const STYLES = { 'pro-day': 'Studio Daylight', 'pro-night': 'Primetime', 'casual-day': 'Family Room', 'casual-night': 'After Hours', champ: 'Championship Anthem' };
   let ctx = null, master, comp, limiter, toneLP, musicBus, recBus, duckGain, sfxBus, revSend, dlySend, dlyNode, strips = {};
   const REC_GAIN = 0.62; // (measured: brings a recording, -16 LUFS, level with the band)
   let running = false, timer = null, waiting = false, waitFrom = 0, volume = 0.55;
@@ -247,7 +247,7 @@
   function setHoliday(kind) { kind = kind || null; if (kind === holiday) return; holiday = kind; turn = 0; if (running && !waiting) next = null; }
   function choose(key, at) {
     const hs = holiday ? BOOK.SONGS.filter((s) => s.holiday === holiday && s.styles.includes(key)) : [], k = turn++ % 3, hol = hs.length > 0 && (key === 'champ' || hs.length < 2 ? k === 1 : k < 2) /* (never the same one twice running) */;
-    const all = hol ? hs : BOOK.SONGS.filter((s) => s.style === key), mk = hol ? holiday : key, mem = recent[mk] || (recent[mk] = []), hrs = new Map(all.map((s) => [s.id, BOOK.suits ? BOOK.suits(s.id, at) : 1])), now = all.filter((s) => hrs.get(s.id) >= 1).length, fresh = all.filter((s) => !mem.includes(s.id)), pool = fresh.length ? fresh : all, e = mood();
+    const own = BOOK.SONGS.filter((s) => s.style === key && (!key.startsWith('casual') || BOOK.RECORDED[s.id])), all = hol ? hs : own.length < 4 && key.startsWith('casual') ? own.concat(BOOK.SONGS.filter((s) => s.style === key.replace('casual', 'pro'))) : own /* (the Family League's own songs are being rewritten: the Branford League's fill in until there are enough) */, mk = hol ? holiday : key, mem = recent[mk] || (recent[mk] = []), hrs = new Map(all.map((s) => [s.id, BOOK.suits ? BOOK.suits(s.id, at) : 1])), now = all.filter((s) => hrs.get(s.id) >= 1).length, fresh = all.filter((s) => !mem.includes(s.id)), pool = fresh.length ? fresh : all, e = mood();
     const w = pool.map((s) => (Math.exp(-(((s.energy - e) / 0.4) ** 2)) + 0.15) * hrs.get(s.id)); let r = Math.random() * w.reduce((a, b) => a + b, 0), got = pool[pool.length - 1]; for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r <= 0) { got = pool[i]; break; } }
     mem.push(got.id); while (mem.length > Math.max(1, Math.min(all.length - 2, now - 2))) mem.shift(); // (never twice running, and the hour's own songs come round again before one from the wrong end of the day does)
     const s = arrange(got); s.style = key; return s;
@@ -421,7 +421,7 @@
     const make = (keys) => { for (const k of keys) if (!store.get(k)) { const [n, m, r] = k.split('|'); keep(k, window.DeskSynth.make(n, m ? Number(m) : null, Number(r))); } };
     try {
       const sr = 44100, oc = new OfflineAudioContext(2, Math.round(sr * o.seconds), sr); ctx = null; buildGraph(oc); master.gain.value = 0.8; energy = o.energy != null ? o.energy : 0.55; held = false;
-      const def = BOOK.SONGS.find((s) => s.id === o.song) || BOOK.SONGS.find((s) => s.style === (o.style || 'pro-day')); song = arrange(def, { shift: o.shift != null ? o.shift : 0, form: o.form, notes: o.notes }); song.style = def.style; styleKey = def.style; step = 0; if (o.only) for (const b of song.bars) b.ev = b.ev.filter((e) => e.role === o.only); next = song; running = true; waiting = false;
+      const def = BOOK.SONGS.find((s) => s.id === o.song) || BOOK.SONGS.find((s) => s.style === (o.style || 'pro-day')) || BOOK.SONGS[0]; song = arrange(def, { shift: o.shift != null ? o.shift : 0, form: o.form, notes: o.notes }); song.style = def.style; styleKey = (o.sting || o.bed) && o.style || def.style; step = 0; if (o.only) for (const b of song.bars) b.ev = b.ev.filter((e) => e.role === o.only); next = song; running = true; waiting = false;
       if (o.sting || o.bed) { make(CORE); if (o.sting === 'thunder') thunder(1); else if (o.sting) sting(o.sting); else bed(o.bed); }
       else if (song.rec) { // (round again if it's wanted for longer than it lasts, each time as the last one rings out)
         const every = song.rec.lead + song.bars.length * song.meter * 15 / song.tempo; for (let t = 0.05; t < o.seconds; t += every) { song.on = false; step = 0; startRec(t); } playing = null; }
