@@ -247,8 +247,9 @@
   // the next piece: one that suits the time of day (BOOK.suits: what's on when) and the mood, and hasn't been on lately
   const recent = {};
   // In a holiday's own week its songs come on two times in three (one in three in championship week), and the channel's own fill the rest.
-  let holiday = null, turn = 0;
-  function setHoliday(kind) { kind = kind || null; if (kind === holiday) return; holiday = kind; turn = 0; if (running && !waiting) next = null; }
+  // (soon: the weeks that lead up to it. The ambient set brings one in now and then, and nothing else changes yet)
+  let holiday = null, soonOnly = false, turn = 0;
+  function setHoliday(kind, soon) { kind = kind && !(soon && !AMBIENT) ? kind : null; soon = !!(kind && soon); if (kind === holiday && soon === soonOnly) return; holiday = kind; soonOnly = soon; turn = 0; if (running && !waiting) next = null; }
   // The ambient set. What's on when: a few turns of the piece the hour and the show call for, then one of something near it
   let scene = '', turnAt = 0; const etNow = (at) => { const q = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(at || new Date()).map((x) => [x.type, x.value])); return { h: Number(q.hour) + Number(q.minute) / 60, day: q.weekday }; };
   function fits(key, at) {
@@ -260,7 +261,7 @@
     else if (scene === 'whip' || day === 'Sun' && h >= 8 && h < 19 && !games) r = ['early-window', 'early-window', 'early-window', 'stand-by'];
     else if (games || scene === 'pregame' && h >= 19) r = ['floodlights', 'floodlights', 'floodlights', 'stand-by'];
     else r = ['stand-by', 'stand-by', h >= 18 ? 'floodlights' : 'early-window'];
-    const hol = holiday && !/^(night-shift|small-hours)$/.test(r[0]) && !(key.startsWith('champ') && games) ? Object.keys(BOOK.PAIRS).filter((id) => BOOK.PAIRS[id].holiday === holiday) : []; if (hol.length) r = key.startsWith('champ') ? [r[0], hol[0], r[0]] : games ? [r[0], hol[0], r[0], r[0], hol[hol.length - 1], r[0]] : [hol[0], r[0], hol[hol.length - 1]]; // (in a holiday's week: its own two times in three, one in three during games or championship week, and never over a title game)
+    const hol = holiday && !/^(night-shift|small-hours)$/.test(r[0]) && !(key.startsWith('champ') && games) ? Object.keys(BOOK.PAIRS).filter((id) => BOOK.PAIRS[id].holiday === holiday) : []; if (hol.length) r = soonOnly ? r.concat(hol[0], r, hol[hol.length - 1]) : key.startsWith('champ') ? [r[0], hol[0], r[0]] : games ? [r[0], hol[0], r[0], r[0], hol[hol.length - 1], r[0]] : [hol[0], r[0], hol[hol.length - 1]]; // (in a holiday's week: its own two times in three, one in three during games or championship week, and never over a title game. In the weeks before it, one in four or so)
     return r.filter((id) => !unplayable.has(id));
   }
   function choosePair(key, at) { const f = fits(key, at); if (!f.length) return null; const was = running && song && song.pair && key !== styleKey ? song.def.id : ''; if (f.some((q) => q !== was)) while (f[turnAt % f.length] === was) turnAt++; /* (a change of league is a change of music, even when both have a holiday's) */ const id = f[turnAt++ % f.length], P = BOOK.PAIRS[id], s = arrange({ id, pair: P, title: P.title, bpm: P.bpm, band: { mel: ['synp'] } }); s.style = key; return s; }
