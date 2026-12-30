@@ -298,8 +298,8 @@
   // Start a recording so that its first bar falls where the count says (it has a drum fill or a breath before it)
   let playing = null;
   function startRec(t) {
-    const s = store.get(song.rec.key), six = 15 / song.tempo; song.on = true; if (!s) return; const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = s.b; src.connect(g); g.connect(recBus);
-    if (step) { const at = song.rec.lead + step * six; if (at >= s.b.duration) return; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + 0.4); src.start(t, at); } else { src.start(t); nextStepTime = t + song.rec.lead; }
+    const s = store.get(song.rec.key), six = 15 / song.tempo, lv = AMBIENT && !(ctx instanceof OfflineAudioContext) ? 0.75 : 1; /* (nearer the ambient set's level when it comes in among them) */ song.on = true; if (!s) return; const src = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = lv; src.buffer = s.b; src.connect(g); g.connect(recBus);
+    if (step) { const at = song.rec.lead + step * six; if (at >= s.b.duration) return; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(lv, t + 0.4); src.start(t, at); } else { src.start(t); nextStepTime = t + song.rec.lead; }
     const me = (playing = { src, g }); src.onended = () => { src.disconnect(); g.disconnect(); if (playing === me) playing = null; };
   }
   // A piece of the ambient set: it and its layer start on the same instant and go round together
@@ -360,7 +360,7 @@
   const DUCK = { cut: [0.3, 0.6], card: [1, 0.3], kickoff: [6, 0.05], primetime: [7.5, 0.05], tick: [0.4, 0.7], champIntro: [4.4, 0.06], champion: [5, 0.05], jingle: [1.8, 0.12], replay: [1.4, 0.3], record: [3.4, 0.1], breaking: [3.4, 0.08], upset: [3.4, 0.08], final: [3.2, 0.12], td: [1.9, 0.22], bad: [1.8, 0.25], lead: [2, 0.2], handoff: [2.4, 0.3], alert: [1.2, 0.4], bump: [0.6, 0.6], dev: [1, 0.4], stamp: [1.6, 0.25], open: [6, 0.08] };
   function sting(kind) {
     if (!running || !ctx || waiting) return;
-    const t = ctx.currentTime + 0.03, pro = styleKey.startsWith('pro') || styleKey === 'champ', casual = !pro, pc = song ? song.root : 0, R = pc <= 5 ? 60 + pc : 48 + pc, third = song && song.minor ? 3 : 4;
+    const t = ctx.currentTime + 0.03, pro = styleKey.startsWith('pro') || styleKey === 'champ', casual = !pro && !(song && song.rec && !song.pair) /* (over a band's recording, both studios have the brass) */, pc = song ? song.root : 0, R = pc <= 5 ? 60 + pc : 48 + pc, third = song && song.minor ? 3 : 4;
     const [len, to] = DUCK[kind] || [1.5, 0.4]; duck(len, to); if (AMBIENT) { if (LIFTS[kind]) bring(...LIFTS[kind]); else if (kind === 'final') up.until = 0; } const syn = casual && !!(song && song.pair); // (the Family League's piece is all synths, and so are its stings)
     const up = { alert: 2.6, bad: 1.7, bump: 1.8, dev: 2.4, handoff: 2.1, jingle: 1.6, replay: 2.1, lead: 1.3, tick: 1.6, cut: 1.25 }[kind] || 1; // (the small ones are a note or two: lifted, so they carry over the music)
     const N = (inst, at, m, d, v = 1) => sound(t + at, inst, m, d, v * up, 'sting', true), D = (inst, at, v = 1, sec) => sound(t + at, inst, null, sec, v * Math.sqrt(up), 'drums', true, 0);
@@ -414,8 +414,9 @@
   // One song by name (the recap's): it's what start() begins with, or it comes in on the next bar line if the band's already
   // playing. The usual rotation carries on after it.
   let wish = null;
-  function play(id) {
-    const def = BOOK.SONGS.find((s) => s.id === id); if (!def) return false; const s = arrange(def, { shift: 0 }); s.style = pending || styleKey;
+  function play(id) { // (no name: the recap's over, so back to the desk's own)
+    if (!id) { if (!AMBIENT || !running || !song) return false; if (song.pair && song.def.id !== 'green-room') { if (next && (!next.pair || next.def.id === 'green-room')) { next = null; pending = null; } return true; } if (waiting) return false; pending = styleKey; next = choose(styleKey); ask(needs(next)); return true; }
+    const P = BOOK.PAIRS && BOOK.PAIRS[id], def = P ? { id, pair: P, title: P.title, bpm: P.bpm, band: { mel: ['synp'] } } : BOOK.SONGS.find((s) => s.id === id); if (!def || unplayable.has(id) && P) return false; const s = arrange(def, { shift: 0 }); s.style = pending || styleKey;
     if (!running) { wish = s; return true; }
     if (waiting) { song = s; waitFrom = ctx.currentTime; } else { next = s; pending = s.style; } ask(needs(s)); return true;
   }
@@ -475,7 +476,7 @@
   // ---- test hooks: play something into a file-like buffer, faster than real time (needs desk-synth.js on the page)
   async function _render(o) { // { song, seconds, from (bar), form, energy } or { sting, style, root } or { bed }
     { const d = BOOK.SONGS.find((q) => q.id === o.song), k = d && !o.notes && needs(arrange(d, { shift: 0 }))[0]; if (k && k.startsWith('rec|') && !store.get(k)) await fetchRec(k); }
-    const keepAll = { ctx, master, comp, limiter, toneLP, musicBus, recBus, duckGain, sfxBus, revSend, dlySend, dlyNode, strips, song, next, step, running, waiting, styleKey, energy, held };
+    const keepAll = { ctx, master, comp, limiter, toneLP, musicBus, recBus, duckGain, sfxBus, revSend, dlySend, dlyNode, strips, song, next, step, nextStepTime, running, waiting, styleKey, energy, held, playing };
     const make = (keys) => { for (const k of keys) if (!store.get(k)) { const [n, m, r] = k.split('|'); keep(k, window.DeskSynth.make(n, m ? Number(m) : null, Number(r))); } };
     try {
       const sr = 44100, oc = new OfflineAudioContext(2, Math.round(sr * o.seconds), sr); ctx = null; buildGraph(oc); master.gain.value = 0.8; energy = o.energy != null ? o.energy : 0.55; held = false;
@@ -484,8 +485,8 @@
       else if (song.rec) { // (round again if it's wanted for longer than it lasts, each time as the last one rings out)
         const every = song.rec.lead + song.bars.length * song.meter * 15 / song.tempo; for (let t = 0.05; t < o.seconds; t += every) { song.on = false; step = 0; startRec(t); } playing = null; }
       else { make(needs(song)); song.e = energy; for (const b of song.bars) for (const e of b.ev) strip(e.role, e.inst); tune(); next = null; step = (o.from || 0) * song.meter; next = { style: 'x', needs: ['none'] }; let t = 0.05; while (t < o.seconds && step < song.bars.length * song.meter) { scheduleStep(t); t += 15 / song.tempo; step++; } }
-      return await oc.startRendering();
-    } finally { ({ ctx, master, comp, limiter, toneLP, musicBus, recBus, duckGain, sfxBus, revSend, dlySend, dlyNode, strips, song, next, step, running, waiting, styleKey, energy, held } = keepAll); }
+      return oc.startRendering(); // (not waited for here: the live band has its things back before its next beat)
+    } finally { ({ ctx, master, comp, limiter, toneLP, musicBus, recBus, duckGain, sfxBus, revSend, dlySend, dlyNode, strips, song, next, step, nextStepTime, running, waiting, styleKey, energy, held, playing } = keepAll); }
   }
   // The weather outside, very quietly under the music: rain as it falls, wind that comes and goes. Two loops of noise, made once.
   // Thunder a long way off: a low roll that swells and tumbles away over five or six seconds. Never a crack.

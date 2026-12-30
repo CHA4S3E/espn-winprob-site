@@ -348,7 +348,7 @@
       draw(x, d, ms) { t += d; if (live && !D.on()) { live = false; pic = null; } if (live) { try { pic = D.advance(d, ms); } catch (e) { pic = null; } } if (pic && pic.width > 8) { const k = Math.max(W / pic.width, H / pic.height), w = pic.width * k, h = pic.height * k; x.drawImage(pic, (W - w) / 2, (H - h) / 2, w, h); return; }
         x.fillStyle = K.bg[1]; x.fillRect(0, 0, W, H); [[tint[0], 0.18 + 0.05 * Math.sin(t * 0.16), 0.2], [tint[1], 0.82 - 0.05 * Math.sin(t * 0.13), 0.3], [K.bg[0], 0.5, 1.1]].forEach(([c, X, Y]) => { const g = x.createRadialGradient(W * X, H * Y, 20, W * X, H * Y, 1050); g.addColorStop(0, rgba(c, 0.75)); g.addColorStop(1, rgba(c, 0)); x.fillStyle = g; x.fillRect(0, 0, W, H); });
         x.save(); x.globalAlpha = 0.06; x.strokeStyle = '#fff'; x.lineWidth = 2; for (let i = -4; i < 22; i++) { const X = ((i * 120 + t * 14) % (W + 480)) - 240; x.beginPath(); x.moveTo(X, 0); x.lineTo(X - 300, H); x.stroke(); } x.restore(); },
-      start() { if (live) { D.drive(o.w ? { w: o.w, h: o.h } : {}); if (o.dress && D.festive) D.festive(show.holiday, { soon: true }); /* (that week's decorations, whatever today's are) */ } }, end() { st.dead = true; if (live) { D.finale && D.quiet(0); D.drive(null); } } };
+      start() { if (live) { D.drive(o.w ? { w: o.w, h: o.h } : {}); if (o.dress && D.festive) D.festive(show.holiday, { soon: true }); /* (that week's decorations, whatever today's are) */ } }, end() { if (st.dead) return; st.dead = true; if (live) { D.finale && D.quiet(0); D.drive(null); } } };
     return st;
   }
   // the wipe: a slab in the league's colors, edge first. It covers the picture, waits there until the next one's ready, and goes on out.
@@ -363,7 +363,7 @@
   // ready. Playing it and making the file both go through here, so they're the same film.
   function reel(canvas, show, st, h = {}) {
     const x = canvas.getContext('2d', { alpha: false }), S = show.scenes; let i = -1, t = 0, fired = 0; const clean = () => { x.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0); x.globalAlpha = 1; };
-    async function enter(k) { i = k; t = 0; fired = 0; const s = S[k]; try { await s.set(st); } catch (e) { console.warn('recap scene', e); } if (s.cue) st.cue(s.cue); if (h.onScene) h.onScene(k, s); }
+    async function enter(k) { i = k; t = 0; fired = 0; const s = S[k]; try { await Promise.race([s.set(st), new Promise((r) => setTimeout(r, h.limit || 12000))]); /* (whatever it's waiting for, the film goes on) */ } catch (e) { console.warn('recap scene', e); } if (s.cue) st.cue(s.cue); if (h.onScene) h.onScene(k, s); }
     return { get at() { return S.slice(0, Math.max(0, i)).reduce((a, s) => a + s.dur, 0) + t; }, get i() { return i; },
       async step(d, ms) {
         if (i < 0) await enter(0); else { t += d * 1000; if (t >= S[i].dur) { if (i === S.length - 1) return false; const over = t - S[i].dur; await enter(i + 1); t = Math.min(over, 40); } }
@@ -388,10 +388,12 @@
   const script = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('could not load ' + src)); document.head.appendChild(s); });
   // Every week's recap has a song of its own: a different carol each week of December (and never the same one in both leagues
   // that week), the holiday's own songs in theirs, and a turn through the studio's songs the rest of the year.
+  // All of them are recordings of a real band (docs/songs): the live desk has its synths, and the recap has these.
   const TUNES = {
-    christmas: { pro: ['sleigh-to-the-stadium', 'jingle-bells', 'deck-the-halls', 'carol-of-the-bells', 'god-rest-ye', 'merry-christmas'], casual: ['god-rest-ye', 'deck-the-halls', 'merry-christmas', 'jingle-bells', 'sleigh-to-the-stadium', 'carol-of-the-bells'] },
-    thanksgiving: { pro: ['long-table'], casual: ['simple-gifts'] }, halloween: { pro: ['mountain-king'], casual: ['cobweb-waltz'] },
-    any: { pro: ['sunday-kickoff', 'front-page', 'two-minute-drill', 'gameday-parade', 'blue-chip'], casual: ['two-minute-drill', 'gameday-parade', 'blue-chip', 'sunday-kickoff', 'front-page'] } /* (the Family League's are being rewritten; never the same one in both leagues in a week) */,
+    christmas: { pro: ['sleigh-to-the-stadium', 'jingle-bells', 'deck-the-halls', 'god-rest-ye'], casual: ['god-rest-ye', 'deck-the-halls', 'jingle-bells', 'sleigh-to-the-stadium'] },
+    thanksgiving: { pro: ['long-table'], casual: ['simple-gifts'] }, halloween: { pro: ['mountain-king'], casual: ['midnight-graveyard-shift'] },
+    any: { pro: ['sunday-kickoff', 'front-page', 'two-minute-drill', 'gameday-parade', 'blue-chip', 'city-grid', 'under-the-lights', 'chess-match', 'long-road-home'],
+      casual: ['good-company', 'long-weekend', 'gameday-parade', 'blue-chip', 'front-page', 'good-company', 'sunday-kickoff', 'long-weekend', 'two-minute-drill'] },
   };
   const songFor = (show) => { if (show.song) return show.song; if (show.champion) return 'confetti'; const set = TUNES[(show.holiday || {}).kind] || TUNES.any, L = set[show.o.studio === 'casual' ? 'casual' : 'pro']; return L[show.o.week % L.length]; };
   // the sound, mixed ahead of time: a song from the desk's songbook, dipped under each sting
@@ -403,12 +405,12 @@
   }
   // Every frame is drawn and encoded in turn, so a slow computer takes longer and the film is still smooth.
   async function save(show, o = {}) {
-    const say = (p, t) => o.onProgress && o.onProgress(p, t), w = o.w || 1920, h = o.h || 1080, fps = o.fps || 30; if (!window.VideoEncoder) return record(show, o);
-    const vids = [['avc1.640028', 'avc'], ['avc1.4d0028', 'avc'], ['hvc1.1.6.L120.B0', 'hevc'], ['vp09.00.40.08', 'vp9']], base = { width: w, height: h, bitrate: o.bitrate || 12e6, framerate: fps }; let vid = null; for (const [codec, kind] of vids) { try { if ((await VideoEncoder.isConfigSupported({ ...base, codec })).supported) { vid = { codec, kind }; break; } } catch (e) { /* next */ } } if (!vid) return record(show, o);
+    const say = (p, t) => o.onProgress && o.onProgress(p, t), w = o.w || 1920, h = o.h || 1080, fps = o.fps || 30, cant = () => { if (o.only) throw new Error('no encoder'); return record(show, o); }; if (!window.VideoEncoder) return cant();
+    const vids = [['avc1.640028', 'avc'], ['avc1.4d0028', 'avc'], ['hvc1.1.6.L120.B0', 'hevc'], ['vp09.00.40.08', 'vp9']], base = { width: w, height: h, bitrate: o.bitrate || 12e6, framerate: fps }; let vid = null; for (const [codec, kind] of vids) { try { if ((await VideoEncoder.isConfigSupported({ ...base, codec })).supported) { vid = { codec, kind }; break; } } catch (e) { /* next */ } } if (!vid) return cant();
     let aud = null; if (window.AudioEncoder) for (const [codec, kind] of [['mp4a.40.2', 'aac'], ['opus', 'opus']]) { try { if ((await AudioEncoder.isConfigSupported({ codec, sampleRate: 48000, numberOfChannels: 2, bitrate: 160000 })).supported) { aud = { codec, kind }; break; } } catch (e) { /* next */ } }
     if (!window.Mp4Muxer) await script('https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.1/build/mp4-muxer.min.js'); const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const st = stageOf(show, { ...o, w, h }), cues = []; let bad = null; const M = Mp4Muxer, target = new M.ArrayBufferTarget(), mux = new M.Muxer({ target, fastStart: 'in-memory', video: { codec: vid.kind, width: w, height: h, frameRate: fps }, audio: aud ? { codec: aud.kind, sampleRate: 48000, numberOfChannels: 2 } : undefined });
-    const enc = new VideoEncoder({ output: (c, m) => mux.addVideoChunk(c, m), error: (e) => { bad = e; } }); enc.configure({ ...base, codec: vid.codec }); const total = Math.min(o.limit || Infinity, Math.ceil(show.duration / 1000 * fps)); let n = 0, t0 = performance.now(); st.start();
-    try { const r = reel(cv, show, st); for (; n < total; n++) { if (o.stopped && o.stopped()) throw new Error('stopped'); if (bad) throw bad; if (!(await r.step(1 / fps))) break; for (const c of st.cues.splice(0)) cues.push({ n: c, t: n / fps }); const f = new VideoFrame(cv, { timestamp: Math.round(n * 1e6 / fps), duration: Math.round(1e6 / fps) }); enc.encode(f, { keyFrame: n % (fps * 2) === 0 }); f.close(); while (enc.encodeQueueSize > 6) await new Promise((q) => setTimeout(q, 4)); if (n % 10 === 0) { const left = (performance.now() - t0) / (n + 1) * (total - n) / 1000; say(n / total * 0.94, n > 40 ? `About ${left < 60 ? Math.max(5, Math.round(left / 5) * 5) + ' seconds' : Math.round(left / 60) + ' min'} left` : 'Making the video'); await new Promise((q) => setTimeout(q)); } } await enc.flush(); } finally { st.end(); try { enc.close(); } catch (e) { /* already */ } }
+    const enc = new VideoEncoder({ output: (c, m) => mux.addVideoChunk(c, m), error: (e) => { bad = e; } }); enc.configure({ ...base, codec: vid.codec }); const total = Math.min(o.limit || Infinity, Math.ceil(show.duration / 1000 * fps)); let n = 0, t0 = performance.now(); if (o.onStage) o.onStage(st); st.start();
+    try { const r = reel(cv, show, st, { limit: 60000 }); for (; n < total; n++) { if (o.stopped && o.stopped()) throw new Error('stopped'); if (bad) throw bad; if (!(await r.step(1 / fps))) break; for (const c of st.cues.splice(0)) cues.push({ n: c, t: n / fps }); const f = new VideoFrame(cv, { timestamp: Math.round(n * 1e6 / fps), duration: Math.round(1e6 / fps) }); enc.encode(f, { keyFrame: n % (fps * 2) === 0 }); f.close(); while (enc.encodeQueueSize > 6) await new Promise((q) => setTimeout(q, 4)); if (n % 10 === 0) { const left = (performance.now() - t0) / (n + 1) * (total - n) / 1000; if (o.patience && n >= 240 && left > o.patience) throw new Error('slow'); say(n / total * 0.94, n > 40 ? `About ${left < 60 ? Math.max(5, Math.round(left / 5) * 5) + ' seconds' : Math.round(left / 60) + ' min'} left` : 'Making the video'); await new Promise((q) => setTimeout(q)); } } await enc.flush(); } finally { st.end(); try { enc.close(); } catch (e) { /* already */ } }
     if (aud) { say(0.95, 'Adding the music'); await new Promise((q) => setTimeout(q, 30)); const b = await mix(show, cues, n / fps).catch((e) => { console.warn('recap sound', e); return null; });
       if (b) { let err = null; const ae = new AudioEncoder({ output: (c, m) => mux.addAudioChunk(c, m), error: (e) => { err = e; } }); ae.configure({ codec: aud.codec, sampleRate: 48000, numberOfChannels: 2, bitrate: 160000 }); const L = b.getChannelData(0), R = b.getChannelData(1), Z = 4800; for (let i = 0; i < L.length; i += Z) { const k = Math.min(Z, L.length - i), d = new Float32Array(k * 2); d.set(L.subarray(i, i + k), 0); d.set(R.subarray(i, i + k), k); const a = new AudioData({ format: 'f32-planar', sampleRate: 48000, numberOfFrames: k, numberOfChannels: 2, timestamp: Math.round(i / 48000 * 1e6), data: d }); ae.encode(a); a.close(); } await ae.flush(); ae.close(); if (err) console.warn('recap sound', err); } }
     mux.finalize(); say(1, 'Done'); return give(show, new Blob([target.buffer], { type: 'video/mp4' }), 'mp4', o);
@@ -422,6 +424,51 @@
   }
   function give(show, blob, ext, o) { const name = `${show.o.name.replace(/[^\w]+/g, '-')}-${show.file || `week-${show.o.week}-recap`}.${ext}`; if (!o.keep) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 8000); } return { blob, name }; }
 
+  // ================================================================ watching it: made first, then played
+  // The whole film is made before any of it's shown, so there's nothing left to load in the middle and it can't stop. It's kept in
+  // this browser, so it's only made once. The wait has a screen of its own and its own music ("Green Room", or a song of the
+  // viewer's, picked once on each device and never sent anywhere). A browser that can't make video, or would take far too
+  // long, gets the film drawn as it plays.
+  const db = () => new Promise((ok, no) => { const r = indexedDB.open('desk-films', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  const kv = async (how, fn) => { try { const d = await db(); return await new Promise((ok, no) => { const t = d.transaction('kv', how), q = fn(t.objectStore('kv')); t.oncomplete = () => { ok(q && q.result); d.close(); }; t.onerror = t.onabort = () => { no(t.error); d.close(); }; }); } catch (e) { return null; } };
+  const keyOf = (show) => ['film', 1, show.o.leagueId, show.o.year, show.o.film || show.file || show.o.week, songFor(show), Math.round(show.duration), show.sup ? Math.round(show.sup.total * 10) : ''].join('|');
+  async function stash(key, blob) { const list = ((await kv('readonly', (s) => s.get('films'))) || []).filter((k) => k !== key).concat(key), drop = list.splice(0, Math.max(0, list.length - 4)); await kv('readwrite', (s) => { drop.forEach((k) => s.delete(k)); s.put(blob, key); return s.put(list, 'films'); }); } // (the last four)
+  function watch(host, show, o = {}) {
+    const M = window.DeskMusic, K = LOOK[show.o.studio] || LOOK.pro, key = keyOf(show), cv = document.createElement('canvas'), wait = document.createElement('div'); cv.width = W; cv.height = H; let dead = false, skip = false, stage = null, live = null, vid = null, url = '', own = null, ownUrl = '', unhook = null, paused = false, muted = !!o.muted, blob = null;
+    const me = { making: true, get blob() { return blob; }, get at() { return live ? live.at : vid ? vid.currentTime * 1000 : 0; }, stop() { if (dead) return; dead = true; me.making = false; if (stage) stage.end(); if (live) live.stop(); quietWait(); if (vid) { vid.pause(); vid.removeAttribute('src'); vid.load(); vid.remove(); } if (unhook) unhook(); if (o.desk && M && M.release) M.release(1.2); if (url) URL.revokeObjectURL(url); wait.remove(); cv.remove(); },
+      pause(b) { paused = b == null ? !paused : !!b; if (live) live.pause(paused); else if (vid) paused ? vid.pause() : vid.play().catch(() => {}); return paused; }, mute(b) { muted = !!b; if (vid) vid.muted = muted || !!(o.desk && !unhook); if (own) own.muted = muted; if (me.making && !own) waitMusic(); } };
+    wait.className = 'rv-wait' + (show.o.studio === 'casual' ? ' cs' : ''); wait.innerHTML = '<b></b><span></span><div><i></i></div><p></p><nav><button type="button">Watch now without waiting</button><button type="button">Use your own song</button><input type="file" accept="audio/*" hidden></nav>';
+    const [h, sub, bar, note] = ['b', 'span', 'i', 'p'].map((q) => wait.querySelector(q)), [now, pick, file] = wait.querySelectorAll('nav > *'); wait.style.cssText = `--a:${K.a};--b:${K.b};--g:${K.bg[0]};--h:${K.bg[1]}`; h.textContent = show.title || `Week ${show.o.week} recap`; sub.textContent = show.o.name; note.textContent = 'Getting it ready';
+    if (!document.getElementById('rvCss')) { const s = document.createElement('style'); s.id = 'rvCss'; s.textContent = `.rv-wait { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 1.6em; font: 600 clamp(15px, 1.5vw, 26px)/1.25 'Barlow Condensed', 'Inter', sans-serif; color: #fff; background: radial-gradient(90% 90% at 50% 20%, var(--g), var(--h)); }
+      .rv-wait b { font: italic 800 3.9em/1 'Barlow Condensed', sans-serif; text-transform: uppercase; } .rv-wait span { font-size: 1.45em; opacity: .85; margin-top: -1em; } .rv-wait div { width: min(32em, 74%); height: .5em; background: rgba(255,255,255,.16); overflow: hidden; } .rv-wait i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--a), var(--b)); transition: width .4s linear; } .rv-wait p { margin: 0; min-height: 1.3em; font-size: 1.15em; opacity: .9; }
+      .rv-wait nav { display: flex; gap: .8em; flex-wrap: wrap; justify-content: center; } .rv-wait nav button { position: static !important; opacity: 1 !important; font: 600 1em 'Barlow Condensed', 'Inter', sans-serif !important; color: #fff; background: rgba(255,255,255,.12) !important; border: 1px solid rgba(255,255,255,.25); border-radius: 999px; padding: .55em 1.3em !important; min-height: 44px; cursor: pointer; } #recapFilm .rv-wait { font-size: 40px; } .rv-wait.cs { font-family: 'Nunito', sans-serif; font-weight: 700; } .rv-wait.cs b { font: 800 3.4em/1 'Baloo 2', sans-serif; text-transform: none; } .rv-wait.cs div { border-radius: 9px; } #recapFilm .rv-wait nav { opacity: 0; transition: opacity .3s; } body.ui #recapFilm .rv-wait nav, #recapFilm .rv-wait nav:focus-within { opacity: 1; }
+      .rv-film { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; background: #04070f; display: block; }`; document.head.appendChild(s); }
+    // the wait's music
+    function quietWait() { if (own) { own.pause(); own = null; } if (ownUrl) { URL.revokeObjectURL(ownUrl); ownUrl = ''; } }
+    async function waitMusic(fresh) {
+      if (dead || !me.making) return; const mine = fresh || await kv('readonly', (s) => s.get('own')); if (dead || !me.making) return; pick.textContent = mine ? 'Change your song' : 'Use your own song'; if (o.desk && !(M && M.running)) return; // (the desk's sound is off)
+      if (mine) { quietWait(); ownUrl = URL.createObjectURL(mine); own = new Audio(ownUrl); own.loop = true; own.muted = muted; own.volume = Math.max(0, Math.min(1, 0.5 * (o.desk ? o.volume() / 0.55 : 1))); if (M && M.running) M.hold(0.8); own.play().catch(() => {}); return; }
+      if (!M || muted && !M.running) return; if (!M.running) { M.play('green-room'); M.start(); } else if (muted) M.stop(); else M.play('green-room');
+    }
+    pick.onclick = () => file.click(); file.onchange = async () => { const f = file.files[0]; if (!f) return; await kv('readwrite', (s) => s.put(f, 'own')); waitMusic(f); };
+    now.onclick = () => { skip = true; if (stage) stage.end(); };
+    const starts = []; { let t = 0; for (const s of show.scenes) { starts.push(t); t += s.dur; } }
+    const finish = () => { if (dead) return; if (o.onEnd) o.onEnd(); };
+    function asItPlays() { if (dead) return; me.making = false; quietWait(); cv.className = 'rv-film'; host.appendChild(cv); if (M && M.running && o.desk) M.release(0.6); if (o.onLive) o.onLive(); live = play(cv, show, { dress: true, onLine: o.onLine, onScene: (k) => { if (!k) wait.remove(); }, onCue: o.onCue, onTime: o.onTime, onEnd: finish }); if (o.onStart) o.onStart(me); }
+    function asAFilm() {
+      vid = document.createElement('video'); vid.className = 'rv-film'; vid.playsInline = true; url = URL.createObjectURL(blob); vid.src = url; vid.muted = muted; let said = -1; host.appendChild(vid);
+      vid.onerror = () => { if (dead || !vid || live) return; console.warn('recap film', vid.error); kv('readwrite', (s) => s.delete(key)); vid.remove(); vid = null; asItPlays(); };
+      vid.ontimeupdate = () => { if (dead || !vid) return; const t = vid.currentTime * 1000; let k = starts.length - 1; while (k > 0 && starts[k] > t + 40) k--; if (k !== said) { said = k; if (o.onLine) o.onLine(show.scenes[k].line); } if (o.onTime) o.onTime(t, show.duration); }; vid.onended = finish;
+      vid.oncanplay = () => { vid.oncanplay = null; if (dead) return; me.making = false; quietWait(); if (o.desk) { if (M && M.running) { M.hold(0.6); unhook = M.media ? M.media(vid, 0.95) : null; } vid.muted = !unhook; } else if (M && M.running) M.stop(); vid.play().then(() => wait.remove()).catch(() => { vid.muted = true; vid.play().catch(() => {}); wait.remove(); }); if (o.onStart) o.onStart(me); };
+    }
+    (async () => {
+      blob = await kv('readonly', (s) => s.get(key)); if (dead) return; if (blob && blob.size > 1e5) return asAFilm(); blob = null; host.appendChild(wait); waitMusic(); if (o.onWait) o.onWait();
+      try { const r = await save(show, { dress: true, only: true, keep: true, bitrate: 8e6, patience: o.patience || 300, stopped: () => dead || skip, onStage: (s) => { stage = s; }, onProgress: (p, t) => { bar.style.width = (p * 100).toFixed(1) + '%'; note.textContent = t === 'Making the video' ? 'Getting it ready' : t; } }); stage = null; if (dead) return; blob = r.blob; stash(key, blob); asAFilm(); }
+      catch (e) { stage = null; if (dead) return; if (!skip) console.warn('recap: played as it\u2019s drawn', e.message); asItPlays(); }
+    })();
+    return me;
+  }
+
   // ================================================================ from other pages: the player page, over this one
   const url = (o) => `recap.html?league=${encodeURIComponent(o.leagueId)}&year=${o.year}${o.film ? `&show=${o.film}` : `&week=${o.week}`}`;
   function openModal(sb, o) {
@@ -431,5 +478,5 @@
 
   // (season-film.js makes its films with the same kit)
   const lib = { W, H, LOOK, TD, kit, fetchAll, optional, loadImage, photoOf, by, lineOf, turnsOf, clamp, lerp, out, inOut, fmt, pct, rgba, lastName, clock };
-  window.RecapVideo = { emblem, air, lib, songFor, build, play, save, openModal, url, _reel: reel, _stage: stageOf, _mix: mix };
+  window.RecapVideo = { emblem, air, lib, songFor, build, play, watch, give, save, openModal, url, _reel: reel, _stage: stageOf, _mix: mix };
 })();
