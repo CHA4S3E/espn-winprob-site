@@ -82,8 +82,8 @@
   }
   const META = {
     champion: (D, pro) => ({ title: 'The champions', sub: `${D.L.year} champions`, file: `${D.L.year}-champions`, song: 'one-trophy' }),
-    season: (D, pro) => ({ title: D.champion ? 'The season' : 'The season so far', sub: `The ${D.L.year} season`, file: `${D.L.year}-season`, song: pro ? 'blue-chip' : 'cornhole-champs' }),
-    awards: (D, pro) => ({ title: 'Awards night', sub: `${D.L.year} awards night`, file: `${D.L.year}-awards`, song: pro ? 'front-page' : 'lemonade-stand' }),
+    season: (D, pro) => ({ title: D.champion ? 'The season' : 'The season so far', sub: `The ${D.L.year} season`, file: `${D.L.year}-season`, song: pro ? 'blue-chip' : 'sunday-kickoff' }),
+    awards: (D, pro) => ({ title: 'Awards night', sub: `${D.L.year} awards night`, file: `${D.L.year}-awards`, song: pro ? 'front-page' : 'gameday-parade' }),
   };
 
   // ================================================================ the awards: three nominees each, the winner first

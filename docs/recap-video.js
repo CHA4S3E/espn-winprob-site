@@ -391,7 +391,7 @@
   const TUNES = {
     christmas: { pro: ['sleigh-to-the-stadium', 'jingle-bells', 'deck-the-halls', 'carol-of-the-bells', 'god-rest-ye', 'merry-christmas'], casual: ['god-rest-ye', 'deck-the-halls', 'merry-christmas', 'jingle-bells', 'sleigh-to-the-stadium', 'carol-of-the-bells'] },
     thanksgiving: { pro: ['long-table'], casual: ['simple-gifts'] }, halloween: { pro: ['mountain-king'], casual: ['cobweb-waltz'] },
-    any: { pro: ['sunday-kickoff', 'front-page', 'two-minute-drill', 'gameday-parade', 'blue-chip'], casual: ['front-porch', 'cornhole-champs', 'lemonade-stand', 'whistle-past', 'porch-swing-waltz'] },
+    any: { pro: ['sunday-kickoff', 'front-page', 'two-minute-drill', 'gameday-parade', 'blue-chip'], casual: ['two-minute-drill', 'gameday-parade', 'blue-chip', 'sunday-kickoff', 'front-page'] } /* (the Family League's are being rewritten; never the same one in both leagues in a week) */,
   };
   const songFor = (show) => { if (show.song) return show.song; if (show.champion) return 'confetti'; const set = TUNES[(show.holiday || {}).kind] || TUNES.any, L = set[show.o.studio === 'casual' ? 'casual' : 'pro']; return L[show.o.week % L.length]; };
   // the sound, mixed ahead of time: a song from the desk's songbook, dipped under each sting
