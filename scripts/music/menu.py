@@ -48,3 +48,7 @@ MC={}
 def machine(b,what,at,v,gain=1.,pan=0.,det=0.,cut=None): # an old drum machine: every hit the same, which is the point
     if what not in MC: x,sr=sf.read(R+'fp/synthesizer-percussion/samples/'+what+'.flac',dtype='float32',always_2d=True) if os.path.exists(R+'fp/synthesizer-percussion/samples/'+what+'.flac') else sf.read(glob.glob(R+'fp/synthesizer-percussion/**/'+what+'.flac',recursive=True)[0],dtype='float32',always_2d=True); MC[what]=((x if x.shape[1]==2 else np.repeat(x,2,1))/np.abs(x).max(),sr)
     x,sr=MC[what]; add(b,render(dict(m=0,c=0,sr=sr,x=x,g=1.,atk=0),det,cut or 3.,.05,0,.0003),T(at),gain*v**1.3,pan)
+def tick(b,at,v,f=3600,pan=0.): # a tiny digital click: a blip and a grain of noise, gone in a hundredth of a second
+    n=int(.03*SR); t=np.arange(n)/SR; y=(np.sin(2*np.pi*f*t)*np.exp(-t*420)+.5*rng.normal(0,1,n)*np.exp(-t*900))*.5; y[:20]*=np.linspace(0,1,20); add(b,np.stack([y,y],1).astype(np.float32),T(at),v,pan)
+def around(name,bars_n,out): # the piece as a loop: what rings on past the end comes round to the start
+    x,_=sf.read(R+name+'_new.wav'); a=int(LEAD*SR); n=int(round(bars_n*16*S16*SR)); y=x[a:a+n].copy(); t=x[a+n:]; y[:len(t)]+=t; y[-a:]+=x[:a]; sf.write(R+out,y,SR,subtype='FLOAT'); print('loop',len(y)/SR)
