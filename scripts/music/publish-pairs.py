@@ -4,7 +4,7 @@
 # The version numbers are in PAIRS, in docs/desk-songs.js: raise one when its file changes.
 import subprocess,sys,re,os,numpy as np,soundfile as sf
 HERE=os.path.dirname(os.path.abspath(__file__)); OUT=os.path.join(HERE,'..','..','docs','songs'); R=os.path.join(os.environ.get('MUSIC_DIR','.'),'')
-LEVEL={'stand-by':-23,'lineup-card':-22.5,'early-window':-23,'whip-around':-22.5,'floodlights':-23,'final-drive':-22.5,'night-shift':-26,'porch-light':-23,'full-house':-22.5,'backyard':-23,'block-party':-22.5,'string-lights':-23,'past-bedtime':-22.5,'first-snow':-23,'sleigh-lane':-22.5} # (a layer sits level with the piece it goes over)
+LEVEL={'stand-by':-23,'lineup-card':-22.5,'early-window':-23,'whip-around':-22.5,'floodlights':-23,'final-drive':-22.5,'night-shift':-26,'porch-light':-23,'full-house':-22.5,'backyard':-23,'block-party':-22.5,'string-lights':-23,'past-bedtime':-22.5,'first-snow':-23,'sleigh-lane':-22.5,'candlelight':-23,'carolers':-22.5,'midnight-hall':-23,'trick-or-treat':-22.5,'golden-hour':-23,'second-helping':-22.5,'last-light':-23,'midnight-toast':-22.5} # (a layer sits level with the piece it goes over)
 def ff(*a): return subprocess.run(['ffmpeg','-hide_banner','-nostats','-y',*a],capture_output=True,text=True).stderr
 for N in sys.argv[1:] or LEVEL:
     x,sr=sf.read(R+N+'_loop.wav'); p=sr//2; w=R+N+'_site.wav'; l=float(re.search(r'I:\s+(-?[\d.]+)',ff('-i',R+N+'_loop.wav','-af','ebur128','-f','null','-').split('Summary')[1])[1])

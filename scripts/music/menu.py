@@ -81,3 +81,7 @@ def sway(amount,per=1): # a lilt: every other sixteenth comes a little late (per
     def T(s): x=s/per; k=np.floor(x/2)*2; r=x-k; r=r*(1+amount) if r<1 else 1+amount+(r-1)*(1-amount); return T_((k+r)*per)
 def glow(m,sec,rate=4.6,dec=1.5,top=.18): # soft round keys that waver from side to side
     n=int((sec+.6)*SR); t=np.arange(n)/SR; f=440*2**((m-69)/12); x=(np.sin(2*np.pi*f*t+.5*np.exp(-t*5)*np.sin(2*np.pi*f*t))+top*np.sin(4*np.pi*f*t)*np.exp(-t/.4)+.06*np.sin(8*np.pi*f*t)*np.exp(-t/.1))*np.minimum(1,t/.014)*np.exp(-t/dec)*np.clip((sec+.6-t)/.6,0,1)*.28; w=.22*np.sin(2*np.pi*rate*t); return np.stack([x*(1+w),x*(1-w)],1).astype(np.float32)
+def reeds(m,sec,hs,atk=.3,rel=.7): # a held tone with chosen partials, two of them a hair apart, breathing slightly
+    n=int((sec+rel)*SR); t=np.arange(n)/SR; f=440*2**((m-69)/12); o=[]
+    for d,p in ((-4,.0),(4,1.7)): ph=2*np.pi*f*2**(d/1200)*t+p; o.append(sum(a*np.sin(h*ph+h) for h,a in hs if f*h<9000)*(1+.06*np.sin(2*np.pi*.35*t+p)))
+    e=np.minimum(1,t/atk)*np.clip((sec+rel-t)/rel,0,1)**1.5*.16; return np.stack([(o[0]*.75+o[1]*.35)*e,(o[0]*.35+o[1]*.75)*e],1).astype(np.float32)

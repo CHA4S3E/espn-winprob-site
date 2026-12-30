@@ -258,7 +258,7 @@
     else if (scene === 'whip' || day === 'Sun' && h >= 8 && h < 19 && !games) r = ['early-window', 'early-window', 'early-window', 'stand-by'];
     else if (games || scene === 'pregame' && h >= 19) r = ['floodlights', 'floodlights', 'floodlights', 'stand-by'];
     else r = ['stand-by', 'stand-by', h >= 18 ? 'floodlights' : 'early-window'];
-    const hol = holiday && r[0] !== 'night-shift' ? Object.keys(BOOK.PAIRS).filter((id) => BOOK.PAIRS[id].holiday === holiday) : []; if (hol.length) r = games ? [r[0], hol[0], r[0]] : [hol[0], r[0], hol[hol.length - 1]]; // (in a holiday's week: its own two times in three, one in three during games)
+    const hol = holiday && r[0] !== 'night-shift' ? Object.keys(BOOK.PAIRS).filter((id) => BOOK.PAIRS[id].holiday === holiday) : []; if (hol.length) r = games ? [r[0], hol[0], r[0], r[0], hol[hol.length - 1], r[0]] : [hol[0], r[0], hol[hol.length - 1]]; // (in a holiday's week: its own two times in three, one in three during games)
     return r.filter((id) => !unplayable.has(id));
   }
   function choosePair(key, at) { const f = fits(key, at); if (!f.length) return null; const id = f[turnAt++ % f.length], P = BOOK.PAIRS[id], s = arrange({ id, pair: P, title: P.title, bpm: P.bpm, band: { mel: ['synp'] } }); s.style = key; return s; }

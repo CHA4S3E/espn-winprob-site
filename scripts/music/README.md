@@ -26,6 +26,6 @@ The recordings aren't kept here. All are public domain (CC0), cloned from GitHub
 
 `menu.py` is for the groove and ambient pieces (`lineup-card.py`, `stand-by.py`): they write their own notes instead of taking them from the songbook.
 
-The ambient set loops, in pairs: a base and a layer of the same length on the same chords (`stand-by.py` and `lineup-card.py`, `early-window.py` and `whip-around.py`, `floodlights.py` and `final-drive.py`, `porch-light.py` and `full-house.py`, `backyard.py` and `block-party.py`, `string-lights.py` and `past-bedtime.py`, `first-snow.py` and `sleigh-lane.py`; `night-shift.py` is alone). Run the base first, then the layer, then `publish-pairs.py`. `SET.on` in `docs/desk-songs.js` puts the set on the air.
+The ambient set loops, in pairs: a base and a layer of the same length on the same chords (`stand-by.py` and `lineup-card.py`, `early-window.py` and `whip-around.py`, `floodlights.py` and `final-drive.py`, `porch-light.py` and `full-house.py`, `backyard.py` and `block-party.py`, `string-lights.py` and `past-bedtime.py`, `first-snow.py` and `sleigh-lane.py`, `candlelight.py` and `carolers.py`, `midnight-hall.py` and `trick-or-treat.py`, `golden-hour.py` and `second-helping.py`, `last-light.py` and `midnight-toast.py`; `night-shift.py` is alone). Run the base first, then the layer, then `publish-pairs.py`. `SET.on` in `docs/desk-songs.js` puts the set on the air.
 
 The newer ones start from `loop.py`.

@@ -27,3 +27,7 @@ def trim(kit=True): # the usual tidying of the drums
     for k,f in (('msn',(('hp',200,0,0),('lp',7500,0,0))),('clp',(('hp',500,0,0),('lp',7000,0,0))),('mhh',(('hp',7000,0,0),)),('shm',(('hp',6000,0,0),))):
         if k in Z: Z[k]=eq(Z[k],*f)
 CHORDS=lambda base: next(l for l in open(os.path.join(HERE,base+'.py')).read().split('\n') if l.startswith('CH='))
+BL=[]
+def jingle(at,g): # small bells, shaken (a tambourine, cut short)
+    if not BL: BL.extend(sf.read(f,dtype='float32',always_2d=True) for f in sorted(glob.glob(R+'vsco/Percussion/Tamb1-Hit*')))
+    x,sr=BL[int(rng.integers(len(BL)))]; x=x if x.shape[1]==2 else np.repeat(x,2,1); x=x/np.abs(x).max(); w=np.abs(x).max(1); on=int(np.argmax(w>.2)); x=x[max(0,on-60):on+int(.45*sr)].copy(); x[-2000:]*=np.linspace(1,0,2000)[:,None]; add('slg',x if sr==SR else signal.resample_poly(x,SR//100,sr//100,axis=0).astype(np.float32),T(at)+rng.normal(0,.002),g*rng.uniform(.85,1.1),.35)

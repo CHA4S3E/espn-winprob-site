@@ -255,6 +255,10 @@
     backyard: { title: 'Backyard', bpm: 96, bars: 32, tonic: 'F', layer: 'block-party', v: [1, 1] },
     'string-lights': { title: 'String Lights', bpm: 72, bars: 32, tonic: 'Eb', layer: 'past-bedtime', v: [1, 1] },
     'first-snow': { title: 'First Snow', bpm: 84, bars: 32, tonic: 'C', layer: 'sleigh-lane', v: [1, 1], holiday: 'christmas' },
+    candlelight: { title: 'Candlelight', bpm: 80, bars: 32, tonic: 'Am', layer: 'carolers', v: [1, 1], holiday: 'christmas' },
+    'midnight-hall': { title: 'Midnight Hall', bpm: 84, bars: 32, tonic: 'Am', layer: 'trick-or-treat', v: [1, 1], holiday: 'halloween' },
+    'golden-hour': { title: 'Golden Hour', bpm: 76, bars: 32, tonic: 'D', layer: 'second-helping', v: [1, 1], holiday: 'thanksgiving' },
+    'last-light': { title: 'Last Light', bpm: 90, bars: 32, tonic: 'C', layer: 'midnight-toast', v: [1, 1], holiday: 'newyear' },
     'night-shift': { title: 'Night Shift', bpm: 60, bars: 24, tonic: 'Ab', layer: null, v: [1] },
   };
 

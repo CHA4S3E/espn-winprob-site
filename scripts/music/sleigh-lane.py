@@ -4,9 +4,6 @@ import os
 NAME='sleigh-lane'; KEYS=['lat','sbr','fmp']; TEMPO=168; FORM='ABAC'; PER=2; BASE='first-snow'
 HERE_=os.path.join(os.path.dirname(os.path.abspath(__file__)),''); exec(next(l for l in open(HERE_+BASE+'.py').read().split('\n') if l.startswith('CH=')))
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'loop.py')).read())
-import glob as G_
-SL=[sf.read(f,dtype='float32',always_2d=True) for f in sorted(G_.glob(R+'vsco/Percussion/*leigh*'))+sorted(G_.glob(R+'vcsl/**/*leigh*ell*.wav',recursive=True))][:12]; TM=[sf.read(f,dtype='float32',always_2d=True) for f in sorted(G_.glob(R+'vsco/Percussion/Tamb1-Hit*'))]; BL=SL or TM; print('sleigh bells' if SL else 'tambourine',len(BL))
-def jingle(at,g): x,sr=BL[int(rng.integers(len(BL)))]; x=x if x.shape[1]==2 else np.repeat(x,2,1); x=x/np.abs(x).max(); w=np.abs(x).max(1); on=int(np.argmax(w>.2)); x=x[max(0,on-60):on+int(.45*sr)].copy(); x[-2000:]*=np.linspace(1,0,2000)[:,None]; add('slg',x if sr==SR else signal.resample_poly(x,SR//100,sr//100,axis=0).astype(np.float32),T(at)+rng.normal(0,.002),g*rng.uniform(.85,1.1),.35)
 for ci,s,ph,at,v,lo in bars_(56,74):
     h=ci%2
     for q,iv,l in (((6,0,3),(12,12,3),(20,0,4),(28,12,3)) if h==0 else ((6,12,3),(12,0,4),(20,7,3),(28,12,3))): m=lo+iv; e=pick(I['lat'],m,1); add('bass',tone(render(e,m,l*S16,.07,0,.008),1700 if iv else 1000),T(at+q),(.8 if iv else 1.)*rng.uniform(.94,1.04))
