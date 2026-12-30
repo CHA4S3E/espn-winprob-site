@@ -311,7 +311,7 @@
     me.src = { stop: (at) => me.srcs.forEach((q) => q.stop(at)) }; me.srcs[0].onended = () => { me.srcs.forEach((q) => q.disconnect()); if (me.up) me.up.disconnect(); g.disconnect(); if (playing === me) playing = null; }; playing = me; up.on = false; up.ramp = [0, 0, 0, 0];
   }
   function endRec(t, sec) { if (!playing) return; const { src, g } = playing; if (playing.up && up.on) { up.log.push([up.at, t]); up.on = false; up.off = t; } playing = null; g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, sec / 3); src.stop(t + sec * 1.5); }
-  function begin(s, t) { if (playing && song && step < song.bars.length * song.meter) endRec(t, song.pair ? 3 : 0.9); /* (cut short: the studio changed. At its end it rings out by itself) */ song = s; next = null; step = 0; song.e = mood(); tune(); tidy(); }
+  function begin(s, t) { if (playing && song && song.pair) endRec(Math.max(ctx.currentTime, t - 0.9), 0.9); /* (a looping piece never ends by itself, and it's all but gone before the next one's first beat) */ else if (playing && song && step < song.bars.length * song.meter) endRec(t, 0.9); /* (cut short: the studio changed. At its end it rings out by itself) */ song = s; next = null; step = 0; song.e = mood(); tune(); tidy(); }
   function tune() { // set the board for this song
     const six = 15 / song.tempo, d = song.def.band.dly; dlyNode.delayTime.value = Math.min(1.4, six * 3); sfxBus.gain.setTargetAtTime(song.pair ? 0.36 : 0.55, ctx.currentTime, 0.3); /* (the set is quieter, so what's played over it is too) */ for (const k in strips) if (strips[k].dly) strips[k].dly.gain.value = d ? 0.2 : 0;
   }
