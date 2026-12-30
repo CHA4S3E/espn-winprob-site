@@ -100,16 +100,6 @@
         for (const s of sides) { const a = s.i ? X0 : -50, b = s.i ? 50 : X0, w = b - a, k = Math.min(1, w / 33); s.p.position.x = s.i ? Math.max((a + b) / 2, 24) : Math.min((a + b) / 2, -24); /* (clear of what's at midfield) */ s.p.scale.setScalar(Math.max(0.001, k)); s.p.visible = w > 13; s.mt.opacity = ease((t - 0.8) / 1) * back; } }, free: K.free };
   }
 
-  // The best three players, on stands: rows: [{ im, name, sub, pts, color, em }], the best first (he stands in the middle, tallest)
-  function stars(THREE, o) {
-    const K = kit(THREE, o), { X, g, canvas, lamps, say, shell, glow, stand, under, mix } = K, { box } = X, L = o.rows.slice(0, 3), at = o.title ? [[-17.5, 1, 6.6], [14.6, -3, 5], [27.6, 5, 3.8]] : [[0, 1, 6.8], [-18, -2, 5], [18, -2, 4]], W = [15, 11.4, 11.4], up = [];
-    L.forEach((q, i) => { const [x, z, h] = at[i], w = W[i], p = new THREE.Group(), f = canvas(1024, Math.round(1024 * h / w)), hi = mix(q.color, '#05070c', 0.14), lo = mix(q.color, '#05070c', 0.66), edge = glow(mix(q.color, '#ffffff', 0.32)), b = new THREE.Mesh(box(w, h, 6.5, 0.25), shell); b.position.y = h / 2; b.castShadow = true; p.add(b);
-      const gr = f.x.createLinearGradient(0, 0, f.w, f.h); gr.addColorStop(0, hi); gr.addColorStop(1, lo); f.x.fillStyle = gr; f.x.fillRect(0, 0, f.w, f.h); f.x.fillStyle = 'rgba(255,255,255,.14)'; f.x.fillRect(0, 0, f.w, 12); const nm = String(q.name).toUpperCase(); say(f.x, nm, f.w / 2, f.h * 0.3, f.h * 0.42, f.w - 70); say(f.x, `${Number(q.pts).toFixed(1)} POINTS`, f.w / 2, f.h * 0.72, f.h * 0.36, f.w - 70, '#ffe08a'); f.t.needsUpdate = true;
-      const face = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.6, h - 0.6), lamps(f.t, 256, Math.round(256 * h / w))); face.position.set(0, h / 2, 3.28); p.add(face); for (const s of [-1, 1]) { const l = new THREE.Mesh(box(0.16, h - 0.3, 0.16, 0.04), edge); l.position.set(s * (w / 2 - 0.02), h / 2, 3.23); p.add(l); } const cap = new THREE.Mesh(box(w + 0.35, 0.3, 6.85, 0.1), edge); cap.position.y = h + 0.1; p.add(cap); let top = h;
-      if (q.em) { const e = stand(q.em, w * 0.5, w * 0.5); e.position.set(-w * 0.31, h + 0.3 + e.userData.h / 2, -1.6); p.add(e); } if (q.im) { const e = stand(q.im, w * 1.18, w * 0.86); e.position.set(q.em ? w * 0.08 : 0, h + 0.24 + e.userData.h / 2, 0.8); p.add(e); top += e.userData.h; }
-      p.position.set(x, 0, z); p.rotation.y = -x * 0.012; g.add(p); under(x, z, w * 1.5, 13); up.push({ p, h: top + 3, i }); });
-    return { g, set() {}, tick(t, gone) { const back = 1 - gone * gone; for (const { p, h, i } of up) { const e = ease((t - 0.2 - (L.length - 1 - i) * 0.55) / 1.4) * back; p.position.y = -(1 - e) * h; p.visible = e > 0.002; } K.shade.opacity = ease((t - 0.3) / 1.4) * back; }, free: K.free };
-  }
-  const KINDS = { race, field, stars };
+  const KINDS = { race, field };
   window.DeskAR = { build: (THREE, o) => (KINDS[o.kind] || build)(THREE, o) };
 })();
