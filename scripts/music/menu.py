@@ -52,3 +52,9 @@ def tick(b,at,v,f=3600,pan=0.): # a tiny digital click: a blip and a grain of no
     n=int(.03*SR); t=np.arange(n)/SR; y=(np.sin(2*np.pi*f*t)*np.exp(-t*420)+.5*rng.normal(0,1,n)*np.exp(-t*900))*.5; y[:20]*=np.linspace(0,1,20); add(b,np.stack([y,y],1).astype(np.float32),T(at),v,pan)
 def around(name,bars_n,out): # the piece as a loop: what rings on past the end comes round to the start
     x,_=sf.read(R+name+'_new.wav'); a=int(LEAD*SR); n=int(round(bars_n*16*S16*SR)); y=x[a:a+n].copy(); t=x[a+n:]; y[:len(t)]+=t; y[-a:]+=x[:a]; sf.write(R+out,y,SR,subtype='FLOAT'); print('loop',len(y)/SR)
+def round_off(x,ms=14,amt=.75): # takes the point off each strike: turns down whatever jumps ahead of its own recent level
+    k=np.abs(x).max(1); H=64; m=len(k)//H; p=np.sqrt((k[:m*H].reshape(m,H)**2).mean(1))+1e-6; slow=np.copy(p); c=np.exp(-H/SR/(ms/1000*4)); y=0.
+    for i in range(m): y=max(p[i]*0+y*c+(1-c)*p[i],p[i]*.0); slow[i]=y
+    g=np.minimum(1,(slow*1.6+1e-6)/p)**amt; g=np.convolve(g,np.ones(5)/5,'same'); return (x*np.interp(np.arange(len(x)),np.arange(m)*H,g)[:,None]).astype(np.float32)
+def soften(x,g=.45): # rounds the strikes off in the brights only, so the warmth stays where it is
+    lo_=signal.sosfiltfilt(signal.butter(2,1300,'lp',fs=SR,output='sos'),x,axis=0).astype(np.float32); return round_off(lo_,20,.4)+round_off(x-lo_,14,1.)*g

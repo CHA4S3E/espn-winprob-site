@@ -51,10 +51,6 @@ Z['tune']=echo(eq(Z['tune'],('hp',250,0,0),('hs',3000,.7,-2)),6,.36,.42,3800); Z
 Z['shk']=eq(Z['shk'],('hp',7000,0,0)); Z['mhh']=eq(Z['mhh'],('hp',8000,0,0)); Z['mkk']=eq(Z['mkk'],('hp',55,0,0),('lp',400,0,0))
 #        level   room  hall
 LV.update({'ep':(-20.5,.03,.42),'sheen':(-31.,.02,.5),'warm':(-27.,.03,.2),'bass':(-19.,.02,0),'sub':(-19.5,0,0),'swp':(-26.,0,.45),'sst':(-28.5,0,.55),'cry':(-34.,.01,.7),'twk':(-33.,.02,.6),'casc':(-33.5,0,.95),'pulse':(-36.5,.01,.5),'tune':(-24.5,.02,.42),'gtr2':(-22.5,.04,.34),'shk':(-33.,.03,.05),'mhh':(-34.,.02,.06),'tck':(-37.,.03,.2),'mkk':(-27.,.02,0)})
-def round_off(x,ms=14,amt=.75): # takes the point off each strike: turns down whatever jumps ahead of its own recent level
-    k=np.abs(x).max(1); H=64; m=len(k)//H; p=np.sqrt((k[:m*H].reshape(m,H)**2).mean(1))+1e-6; slow=np.copy(p); c=np.exp(-H/SR/(ms/1000*4)); y=0.
-    for i in range(m): y=max(p[i]*0+y*c+(1-c)*p[i],p[i]*.0); slow[i]=y
-    g=np.minimum(1,(slow*1.6+1e-6)/p)**amt; g=np.convolve(g,np.ones(5)/5,'same'); return (x*np.interp(np.arange(len(x)),np.arange(m)*H,g)[:,None]).astype(np.float32)
 for k,g in (('ep',.36),('gtr2',.5)): lo_=signal.sosfiltfilt(signal.butter(2,1300,'lp',fs=SR,output='sos'),Z[k],axis=0).astype(np.float32); Z[k]=round_off(lo_,20,.4)+round_off(Z[k]-lo_,14,1.)*g
 WIDE={'cry','casc','pulse','tune','gtr2','twk','sheen'}
 for k in Z:
