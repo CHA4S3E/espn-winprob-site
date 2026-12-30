@@ -73,7 +73,7 @@ html[data-studio="casual"] #tv::before { background: radial-gradient(circle at 1
 #live.off { background: var(--panel-2); color: var(--muted); } #live.off i { background: var(--muted); animation: none; }
 @keyframes blink { 50% { opacity: .2; } }
 #clock { font: 700 34px/1 var(--font-head); letter-spacing: .04em; min-width: 150px; text-align: right; }
-#np { position: absolute; right: 48px; top: 100px; font: 600 17px var(--font-body); color: var(--muted); opacity: .8; }
+#np { display: none; }
 
 /* ---- main stage + side column ---- */
 #stage { position: absolute; left: 48px; top: 130px; width: 1210px; height: 700px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 20px 60px rgba(0,0,0,.15), var(--glow); overflow: hidden; }
@@ -1718,18 +1718,17 @@ html:not([data-set="on"]) .tr-top { grid-template-columns: minmax(0, 1fr) 170px 
 html[data-set="on"] body.house.ar :is(.hse-row, .hse-bar) { visibility: hidden; } html[data-set="on"] body.house.ar .hse-top { order: 3; margin-bottom: 0; } /* (they're standing on the field: desk-ar.js) */
 @media (prefers-reduced-motion: reduce) { .hse-t, .hse-top, .hse-bar { animation: none !important; } }
 </style>
-<link rel="stylesheet" href="desk-look.css?v=3">
+<link rel="stylesheet" href="desk-look.css?v=4">
 </head>
 <body>
 <div id="loading">Warming up the studio…</div>
 <div id="tv"><div id="aurora" aria-hidden="true"><i></i><i></i><i></i></div><div id="frame"><div id="tintFx" aria-hidden="true"></div><div id="coldOpen" aria-hidden="true"><div class="co-day"></div><div class="co-title"></div><div class="co-lines"></div></div>
   <div id="top">
-    <div id="brand"><div id="brandMark">—</div><div><div id="brandShow"></div><div id="brandSub"></div></div></div>
+    <div id="brand"><div id="brandMark">—</div><div><div id="brandShow"></div><div id="brandSub"></div><div id="np" aria-hidden="true"><div><i></i><i></i><i></i><b></b></div></div></div></div>
     <div id="kickCd" hidden><small></small><b></b></div>
     <div id="live" class="off"><i></i><span>LIVE</span></div>
     <div id="clock"></div>
   </div>
-  <div id="np"></div>
   <div id="stage"><div id="segLabel"></div><div id="segBody"></div><div id="segProgress"></div><div id="bump"><b></b><small></small></div></div>
   <div id="side">
     <div class="card" id="rundown"><h3>Rundown <small id="rundownSub"></small></h3><div id="rundownList"></div></div>
@@ -1790,6 +1789,6 @@ html[data-set="on"] body.house.ar :is(.hse-row, .hse-bar) { visibility: hidden; 
 <script src="desk-cine.js?v=5"></script>
 <script src="recap-video.js?v=20"></script>
 <script src="season-film.js?v=8"></script>
-<script src="desk.js?v=243"></script>
+<script src="desk.js?v=244"></script>
 </body>
 </html>

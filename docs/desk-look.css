@@ -41,7 +41,6 @@
 /* under them: the desk's line */
 #lk #anchor { left: 48px; top: 894px; width: 1824px; height: 106px; } #lk #anchorTag { width: 200px; background: var(--k-metal); color: var(--k-ink); font: 800 italic 34px/.98 'Barlow Condensed', sans-serif; clip-path: polygon(0 0, 100% 0, calc(100% - 22px) 100%, 0 100%) !important; border-radius: 0; } #lk[data-studio="casual"] #anchorTag { font: 800 29px/1 'Baloo 2', sans-serif; text-transform: none; letter-spacing: 0; clip-path: none !important; border-radius: 30px 0 0 30px; }
 #lk #anchorText { margin-left: -22px; padding: 0 40px 0 56px; background: linear-gradient(90deg, rgb(12,20,38), rgba(12,20,38,.86)) !important; border: 0; border-image: none !important; border-radius: 0; color: #fff; font: 600 38px/1.16 var(--font-body); } #lk[data-studio="casual"] #anchorText { margin-left: 0; padding-left: 34px; background: linear-gradient(90deg, rgb(58,30,14), rgba(58,30,14,.88)) !important; border-radius: 0 30px 30px 0; font: 700 32px/1.2 'Nunito', sans-serif; } #lk #anchorText.long { font-size: 33px; } #lk #anchorText.xlong { font-size: 28px; } #lk[data-studio="casual"] #anchorText.long { font-size: 27px; } #lk[data-studio="casual"] #anchorText.xlong { font-size: 23px; }
-#lk #np { top: 88px; right: 48px; font: 600 19px var(--font-body); }
 
 /* ---- plates: a team's row or card is in the team's color, with its emblem standing off it */
 #lk .k-p { --b: color-mix(in srgb, var(--c, #33486e) 66%, #06090f); --d: color-mix(in srgb, var(--c, #33486e) 34%, #06090f); --l: color-mix(in srgb, var(--c, #33486e) 62%, #fff);
@@ -305,7 +304,15 @@
 #lk body.hero .gm-bar { position: relative; } #lk .gm-bar i { background: var(--c); } #lk body.hero .gm-bar.on { height: 60px; margin-top: 40px; border-radius: var(--k-r); overflow: hidden; box-shadow: 0 12px 30px rgba(0,0,0,.45); } #lk .gm-bar.on i { background: linear-gradient(180deg, color-mix(in srgb, var(--c) 78%, #04070d), color-mix(in srgb, var(--c) 58%, #04070d)); } #lk .gm-bar.on i + i { box-shadow: -4px 0 0 #fff; }
 #lk .gm-bar b { position: absolute; left: 22px; top: 0; font: 800 46px/60px var(--k-num); color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.7); white-space: nowrap; } #lk .gm-bar b.r { left: auto; right: 22px; } #lk .gm-bar small { font: 700 28px/1 var(--font-body); }
 #lk body.hero .gm-mid b { font-size: 76px; text-transform: var(--k-tt); } #lk[data-studio="casual"] body.hero .gm-mid b { font-size: 64px; }
-#lk #np { display: none; }
+/* what's playing: a third plate that slides out from behind the name when a new piece starts, and back in a few seconds later */
+#lk #np { display: grid; grid-template-columns: 0fr; margin-left: -14px; height: 58px; visibility: hidden; transition: grid-template-columns .7s cubic-bezier(.3,.8,.3,1), visibility 0s .7s; } #lk #np.on { grid-template-columns: 1fr; visibility: visible; transition: grid-template-columns .7s cubic-bezier(.3,.8,.3,1), visibility 0s; }
+#lk body:is(.hero, .house, .bigf, .back) #np { grid-template-columns: 0fr; visibility: hidden; transition: grid-template-columns .2s, visibility 0s .2s; }
+#lk #np > div { min-width: 0; overflow: hidden; display: flex; align-items: center; gap: 5px; background: linear-gradient(90deg, #26324c, #1b2540); clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%); }
+#lk #np i { flex: none; width: 5px; height: 24px; border-radius: 0; background: var(--accent); transform-origin: 50% 100%; transform: scaleY(.4); } #lk #np i:first-child { margin-left: 34px; }
+#lk #np.on i { animation: npBar var(--np, 1.6s) ease-in-out infinite alternate; } #lk #np.on i:nth-child(2) { animation-duration: calc(var(--np, 1.6s) * .75); animation-delay: -.5s; } #lk #np.on i:nth-child(3) { animation-duration: calc(var(--np, 1.6s) * 1.25); animation-delay: -.9s; } @keyframes npBar { from { transform: scaleY(.3); } to { transform: scaleY(1); } }
+#lk #np b { flex: none; padding: 0 36px 0 11px; font: 600 27px/58px 'Barlow Condensed', sans-serif; letter-spacing: .03em; color: #e6ecf7; white-space: nowrap; }
+#lk[data-studio="casual"] #np { height: 46px; margin: 8px 0 0 18px; } #lk[data-studio="casual"] #np > div { clip-path: none; border-radius: 23px; background: rgba(58,30,14,.92); } #lk[data-studio="casual"] #np i { border-radius: 3px; height: 20px; } #lk[data-studio="casual"] #np i:first-child { margin-left: 22px; } #lk[data-studio="casual"] #np b { font: 700 24px/46px 'Nunito', sans-serif; letter-spacing: 0; color: #fff2dc; padding-right: 24px; }
+@media (prefers-reduced-motion: reduce) { #lk #np, #lk #np.on { transition: none; } #lk #np.on i { animation: none; transform: scaleY(.7); } }
 #lk[data-studio="casual"] body.hero .gm-mid span { font-size: 23px; letter-spacing: .03em; }
 #lk .lede-nx { height: 100%; box-sizing: border-box; }
 /* a look back: a strip along the bottom, and the old stadium has the rest of the picture */
