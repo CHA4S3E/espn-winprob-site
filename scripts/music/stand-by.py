@@ -1,9 +1,9 @@
 import json,os
 # Room tone with chords in it: one low note a bar that hardly moves, colours drifting over it, a shimmer of hats, and a lot of air.
 # At 86 it's half the speed of the lively ones, so either can be laid over the other
-NAME='stand-by'; KEYS=['fmp','upr','emi','lat','swp','cry','sst']; TEMPO=86; FORM='AABA'; SOFT=True
+NAME='stand-by'; KEYS=['fmp','upr','emi','lat','swp','cry','sst']; TEMPO=86; FORM='AABA'; SOFT=STRICT=True
 CH={'A':'Dmaj7/G Cmaj9/G Bm7/G Fmaj7/G Dmaj7/G Cmaj9/G Am9/D Cmaj7/D','B':'Bbmaj7/C Gm9/C Ebmaj7/F Cm9/F Abmaj7/Bb Ebmaj9/Bb Am9/D Cmaj7/D'} # (every chord sits on a note that isn't its own)
-json.dump(dict(tempo=TEMPO,swing=.05,bars=[dict(s=s,mode='m',b=b,n=8,ev=[]) for s in FORM for b in range(8)]),open(os.path.join(os.environ.get('MUSIC_DIR','.'),NAME+'_song.json'),'w'))
+json.dump(dict(tempo=TEMPO,swing=0,bars=[dict(s=s,mode='m',b=b,n=8,ev=[]) for s in FORM for b in range(8)]),open(os.path.join(os.environ.get('MUSIC_DIR','.'),NAME+'_song.json'),'w'))
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'menu.py')).read()); exec(open(HERE+'setup.py').read()); exec(open(HERE+'parts.py').read())
 for s in I['upr']: s['c']=0. if abs(s['c'])>18 else s['c']
 exec(open(HERE+'drums.py').read())
@@ -11,13 +11,13 @@ prev=None; chs=[c for s in FORM for c in CH[s].split()]; hb=Player(0,.006)
 for bi,c in enumerate(chs):
     s=FORM[bi//8]; b=bi%8; at=bi*16; r,bs,ns=parse(c); prev=v=voiced(ns,prev,58,76)
     # the electric piano: a chord let go and left to ring, then a note or two of it as it fades
-    for j,m in enumerate(v): e=pick(I['fmp'],m,.35); tt=T(at)+hb()+j*.022; add('ep',tone(render(e,m,(13 if b%2==0 else 9)*S16,1.1,.012,.022,rng.normal(0,3)),4200),tt,rng.uniform(.8,.95),-.25+.16*j); q_=pick(I['cry'],m+12,1); add('sheen',tone(render(q_,m+12,7*S16,1.2,.02,.06),5200),tt+.003,.85,.25-.16*j)
+    for j,m in enumerate(v): e=pick(I['fmp'],m,.35); tt=T(at)+hb()+j*.022; first=bi==0; add('ep',tone(render(e,m,(13 if b%2==0 else 9)*S16,1.1,.012 if not first else .05,.022 if not first else .5,rng.normal(0,3)),4200 if not first else 2200),tt,rng.uniform(.8,.95)*(.75 if first else 1),-.25+.16*j); q_=pick(I['cry'],m+12,1); add('sheen',0*render(q_,m+12,1,.1) if first else tone(render(q_,m+12,7*S16,1.2,.02,.06),5200),tt+.003,.85,.25-.16*j)
     for q,k,g in (((7,3,.55),(10,1,.42)) if b%2==0 else ((6,2,.5),(11,3,.5),(14,0,.36))): e=pick(I['fmp'],v[k]+(12 if v[k]<67 else 0),.2); add('ep',tone(render(e,v[k]+(12 if v[k]<67 else 0),5*S16,.9,.012,.02),2800),T(at+q)+hb(),g,.3 if q%2 else -.2)
     w=48+(bs-48)%12
     for m,g in ((w,.8),): e=pick(I['fmp'],m,.3); add('warm',tone(render(e,m,12*S16,1.2,0,.01),1400),T(at)+.01,g,-.1)
     # one deep note, and sometimes the breath before it
     lo=28+(bs-28)%12; lo=lo+12 if lo<31 else lo
-    for q,l,g in ((0,7,1.),)+(((14,1.6,.45),) if b%2 else ((10,2.5,.5),) if b%4==2 else ()): e=pick(I['lat'],lo,1); add('bass',tone(render(e,lo,l*S16,.18,0,.006),900),T(at+q),g); add('sub',sub(lo,l*S16),T(at+q),g)
+    for q,l,g in ((0,7,1.),)+(((14,1.6,.45),) if b%2 else ((10,2.5,.5),) if b%4==2 else ()): e=pick(I['lat'],lo,1); add('bass',tone(render(e,lo,l*S16,.18,0,.02 if at+q else .12),700 if at+q else 300),T(at+q),g); add('sub',sub(lo,l*S16),T(at+q),g)
     # air: a slow sweep and a thin line of strings, coming and going like breathing
     for m,pn in ((v[0],-.35),(v[2],.35)): e=pick(I['swp'],m,1); add('swp',shape(render(e,m,16*S16,1.4,0,.9),16*S16,.5,1.,.55),T(at)-.15,1.,pn)
     if bi>=4:
