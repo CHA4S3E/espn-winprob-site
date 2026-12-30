@@ -10,6 +10,8 @@
 //   DeskMusic.start()                  call from a click (browsers require it)
 //   DeskMusic.setStyle('pro', 'night') studio: pro|casual, daypart: day|night, third argument: championship
 //   DeskMusic.sting('breaking')        breaking|upset|final|td|bad|lead|handoff|alert|kickoff|primetime|tick...
+//   DeskMusic.setScene('whip')         the show that's on, which decides the piece when the ambient set is on (BOOK.SET)
+//   DeskMusic.lift(20)                 its livelier layer, for so many seconds; keepLift(true|false) for as long as something lasts
 //   DeskMusic.setVolume(0..1), DeskMusic.stop(), DeskMusic.nowPlaying()
 (function () {
   'use strict';
@@ -17,6 +19,7 @@
   const STYLES = { 'pro-day': 'Studio Daylight', 'pro-night': 'Primetime', 'casual-day': 'Family Room', 'casual-night': 'After Hours', champ: 'Championship Anthem' };
   let ctx = null, master, comp, limiter, toneLP, musicBus, recBus, duckGain, sfxBus, revSend, dlySend, dlyNode, strips = {};
   const REC_GAIN = 0.62; // (measured: brings a recording, -16 LUFS, level with the band)
+  const Q = (/[?&]music=(new|old)\b/.exec(window.location ? window.location.search : '') || [])[1], AMBIENT = !!(BOOK.SET && (Q ? Q === 'new' : BOOK.SET.on)), PAD = 0.5; // (the ambient set; how far into its files the loop starts)
   let running = false, timer = null, waiting = false, waitFrom = 0, volume = 0.55;
   let styleKey = 'pro-day', pending = null, song = null, next = null, step = 0, nextStepTime = 0, late = 0;
   const rand = (a, b) => a + Math.random() * (b - a), pick = (a) => a[Math.floor(Math.random() * a.length)], clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -66,6 +69,7 @@
   function arrange(def, o = {}) {
     const rec = !o.notes && BOOK.RECORDED && BOOK.RECORDED[def.id]; // [seconds before its first bar, how many bars, version]
     if (rec && !unplayable.has(def.id)) { const ton = chordOf(def.tonic); return { def, rec: { lead: rec[0], key: 'rec|' + def.id + '|' + rec[2] }, bars: Array.from({ length: rec[1] }, () => ({ sec: { mode: 'm' }, ev: [] })), meter: def.meter || 16, tempo: def.bpm, swing: 0, root: ton.root, minor: ton.minor, keyName: NAMES[ton.root] + (ton.minor ? ' minor' : ' major'), form: 'recorded' }; }
+    if (def.pair) { const P = def.pair, ton = chordOf(P.tonic); return { def, pair: P, pass: 0, rec: { lead: PAD, key: `rec|${def.id}|${P.v[0]}`, layer: P.layer ? `rec|${P.layer}|${P.v[1]}` : null }, bars: Array.from({ length: P.bars }, () => ({ sec: { mode: 'm' }, ev: [] })), meter: 16, tempo: P.bpm, swing: 0, root: ton.root, minor: ton.minor, keyName: NAMES[ton.root] + (ton.minor ? ' minor' : ' major'), form: 'loop' }; }
     const M = def.meter || 16, sh = o.shift != null ? o.shift : pick(def.shifts), map = (o.form || pick(def.forms || BOOK.FORM[def.form])).split(/\s+/), band = def.band, bars = [], G = BOOK.GROOVES[def.groove];
     const ch = {}, tune = {}; for (const s in def.chords) { ch[s] = def.chords[s].split('|').map((b) => b.trim().split(/\s+/).map(chordOf)); tune[s] = tuneOf(def.tune[s], M); }
     const chordAt = (s, b, i) => { const c = ch[s][b % ch[s].length]; return c[Math.min(c.length - 1, Math.floor(i / M * c.length))]; };
@@ -171,7 +175,7 @@
   // A recording: fetched and unpacked off to the side. If it can't be had, the piece is played from its notes instead
   function fetchRec(key) {
     const [, id, ver] = key.split('|'); return fetch(HERE + 'songs/' + id + '.mp3?v=' + ver).then((q) => { if (!q.ok) throw new Error(q.status); return q.arrayBuffer(); }).then((b) => (ctx || new OfflineAudioContext(2, 1, 44100)).decodeAudioData(b)).then((b) => { asked.delete(key); store.set(key, { b }); })
-      .catch((e) => { console.warn('song', id, e); asked.delete(key); unplayable.add(id); const again = (q) => { const z = arrange(q.def, { shift: 0 }); z.style = q.style; ask(needs(z)); return z; }; if (next && next.rec && next.def.id === id) next = again(next); if (song && song.rec && song.def.id === id && !song.on) { song = again(song); step = 0; } });
+      .catch((e) => { console.warn('song', id, e); asked.delete(key); if (BOOK.PAIRS && Object.values(BOOK.PAIRS).some((P) => P.layer === id)) { store.set(key, { b: null }); return; } /* (a layer that can't be had: the piece goes on without it) */ unplayable.add(id); const again = (q) => { if (q.pair) { const z = choose(q.style); ask(needs(z)); return z; } const z = arrange(q.def, { shift: 0 }); z.style = q.style; ask(needs(z)); return z; }; if (next && next.rec && next.def.id === id) next = again(next); if (song && song.rec && song.def.id === id && !song.on) { song = again(song); step = 0; } });
   }
   function ask(keys) {
     for (const key of keys) {
@@ -183,10 +187,10 @@
       if (worker) { const id = ++nId; worker.ids.set(id, key); worker.postMessage({ id, name, midi: m ? Number(m) : null, rr: Number(rr) }); } else localQ.push(key);
     }
   }
-  function needs(s) { if (s.needs) return s.needs; if (s.rec) return (s.needs = [s.rec.key]); const k = new Set(); for (const b of s.bars) for (const e of b.ev) { if (DRUMS.has(e.inst)) for (let r = 0; r < (TAKES[e.inst] || 1); r++) k.add(keyOf(e.inst, 0, r)); else k.add(keyOf(e.inst, e.m)); } return (s.needs = [...k]); }
+  function needs(s) { if (s.needs) return s.needs; if (s.rec) return (s.needs = [s.rec.key].concat(s.rec.layer || [])); const k = new Set(); for (const b of s.bars) for (const e of b.ev) { if (DRUMS.has(e.inst)) for (let r = 0; r < (TAKES[e.inst] || 1); r++) k.add(keyOf(e.inst, 0, r)); else k.add(keyOf(e.inst, e.m)); } return (s.needs = [...k]); }
   const ready = (s) => needs(s).every((k) => store.has(k));
   // what the stings use, always at hand
-  const CORE = []; { const add = (n, a, b) => { for (let m = a; m <= b; m += 6) CORE.push(keyOf(n, m)); }; for (const d of ['whoosh', 'whooshd', 'boom', 'crash', 'swell', 'kick', 'snare', 'hat', 'clap', 'rim', 'tomh', 'tomm', 'toml', 'taiko', 'roll', 'snap', 'tamb', 'hato']) CORE.push(keyOf(d, 0, 0)); add('brass', 42, 78); add('trumpet', 60, 84); add('strings', 42, 78); add('horn', 42, 66); add('celesta', 66, 90); add('marimba', 54, 90); add('uke', 54, 78); add('timp', 36, 48); add('pbass', 30, 48); add('piano', 42, 78); }
+  const CORE = []; { const add = (n, a, b) => { for (let m = a; m <= b; m += 6) CORE.push(keyOf(n, m)); }; for (const d of ['whoosh', 'whooshd', 'boom', 'crash', 'swell', 'kick', 'snare', 'hat', 'clap', 'rim', 'tomh', 'tomm', 'toml', 'taiko', 'roll', 'snap', 'tamb', 'hato']) CORE.push(keyOf(d, 0, 0)); add('brass', 42, 78); add('trumpet', 60, 84); add('strings', 42, 78); add('horn', 42, 66); add('celesta', 66, 90); add('marimba', 54, 90); add('uke', 54, 78); add('timp', 36, 48); add('pbass', 30, 48); add('piano', 42, 78); if (AMBIENT) { add('synp', 48, 78); add('lead', 48, 84); } }
   const coreSet = new Set(CORE);
   function tidy() { const want = new Set([...(song ? needs(song) : []), ...(next ? needs(next) : [])]); for (const k of store.keys()) if (!want.has(k) && !coreSet.has(k)) store.delete(k); }
   function find(inst, m) { const s = store.get(keyOf(inst, m)); if (s) return [s, m - grid(m)]; for (let d = 3; d <= 9; d += 3) for (const q of [d, -d]) { const r = store.get(srcOf(inst) + '|' + (grid(m) + q) + '|0'); if (r) return [r, m - grid(m) - q]; } return null; }
@@ -245,7 +249,43 @@
   // In a holiday's own week its songs come on two times in three (one in three in championship week), and the channel's own fill the rest.
   let holiday = null, turn = 0;
   function setHoliday(kind) { kind = kind || null; if (kind === holiday) return; holiday = kind; turn = 0; if (running && !waiting) next = null; }
+  // The ambient set. What's on when: a few turns of the piece the hour and the show call for, then one of something near it
+  let scene = '', turnAt = 0; const etNow = (at) => { const q = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(at || new Date()).map((x) => [x.type, x.value])); return { h: Number(q.hour) + Number(q.minute) / 60, day: q.weekday }; };
+  function fits(key, at) {
+    const { h, day } = etNow(at), games = /^(prime|whip|showdown)$/.test(scene); let r;
+    if (key === 'champ') return []; // (championship week has its own songs)
+    if (!games && (h >= 23.75 || h < 6)) r = ['night-shift']; else if (key.startsWith('casual')) r = ['porch-light'];
+    else if (scene === 'whip' || day === 'Sun' && h >= 8 && h < 19 && !games) r = ['early-window', 'early-window', 'early-window', 'stand-by'];
+    else if (games || scene === 'pregame' && h >= 19) r = ['floodlights', 'floodlights', 'floodlights', 'stand-by'];
+    else r = ['stand-by', 'stand-by', h >= 18 ? 'floodlights' : 'early-window'];
+    return r.filter((id) => !unplayable.has(id));
+  }
+  function choosePair(key, at) { const f = fits(key, at); if (!f.length) return null; const id = f[turnAt++ % f.length], P = BOOK.PAIRS[id], s = arrange({ id, pair: P, title: P.title, bpm: P.bpm, band: { mel: ['synp'] } }); s.style = key; return s; }
+  // The desk says which show is on (and calls again as time passes): if what's playing isn't for this, the right one comes in on a bar line
+  function setScene(name) {
+    scene = name || ''; if (!AMBIENT || !running || waiting || pending || !song || !song.pair) return; const f = fits(styleKey); if (!f.length || f.includes(song.def.id)) { if (next && next.now) next = null; return; }
+    if (next && next.now && f.includes(next.def.id)) return; turnAt = 0; next = choosePair(styleKey); next.now = true; ask(needs(next));
+  }
+  // Its livelier layer: always playing along, heard when it's wanted. It comes in on the first beat of a bar and leaves over a whole one.
+  const up = { on: false, at: 0, until: 0, off: -999, keep: false, log: [], ramp: [0, 0, 0, 0] };
+  const upAt = (t) => { const [t0, a, t1, b] = up.ramp; return t <= t0 ? a : t >= t1 ? b : a + (b - a) * (t - t0) / (t1 - t0); };
+  const barAfter = (t) => { const b = 240 / song.tempo; return playing.t0 + Math.max(0, Math.ceil((t - playing.t0) / b)) * b; };
+  function slide(to, t0, t1) { const g = playing.up.gain, a = upAt(t0), n = ctx.currentTime, v = upAt(n); g.cancelScheduledValues(n); g.setValueAtTime(v, n); /* (whatever it was in the middle of, it stays there till then) */ g.linearRampToValueAtTime(a, Math.max(n + 0.005, t0)); g.linearRampToValueAtTime(to, t1); up.ramp = [t0, a, t1, to]; }
+  const hasUp = () => running && !waiting && !!(song && song.pair && playing && playing.up);
+  function rise(hit) { const b = 240 / song.tempo, t = barAfter(ctx.currentTime + 0.08); if (hit) slide(1, t - 0.04, t); else slide(1, t, t + b); up.on = true; up.at = t; }
+  function fall() { const b = 240 / song.tempo, t = barAfter(ctx.currentTime + 0.05); slide(0, t, t + b); up.on = false; up.off = t + b; if (!up.kept) up.log.push([up.at, t + b]); up.kept = false; }
+  // small: one of the many (a touchdown on a Sunday). It waits its turn: a rest between them, a third of the time at most, and never on and on.
+  function bring(sec = 20, small) {
+    if (!hasUp()) return false; const n = ctx.currentTime;
+    if (small && !up.on) { up.log = up.log.filter((q) => n - q[1] < 600); if (n - up.off < 75 || up.log.reduce((s, q) => s + q[1] - Math.max(q[0], n - 600), 0) > 200) return false; }
+    const was = up.on; if (!was) { rise(true); up.until = 0; } up.until = Math.max(up.until, small && was ? Math.min(n + sec, up.at + 45) : Math.max(n, up.at) + sec); return true;
+  }
+  function keepLift(v) { up.keep = !!v; }
+  function upTick() { if (!hasUp()) return; if (up.keep) { up.kept = true; if (!up.on) rise(false); } else if (up.on && ctx.currentTime >= up.until) fall(); }
+  const LIFTS = { td: [20, 1], lead: [20, 1], record: [16, 1], upset: [30], breaking: [30] }; // (what brings it in, along with the sting)
+
   function choose(key, at) {
+    if (AMBIENT) { const p = choosePair(key, at); if (p) return p; }
     const hs = holiday ? BOOK.SONGS.filter((s) => s.holiday === holiday && s.styles.includes(key)) : [], k = turn++ % 3, hol = hs.length > 0 && (key === 'champ' || hs.length < 2 ? k === 1 : k < 2) /* (never the same one twice running) */;
     const own = BOOK.SONGS.filter((s) => s.style === key && (!key.startsWith('casual') || BOOK.RECORDED[s.id])), all = hol ? hs : own.length < 4 && key.startsWith('casual') ? own.concat(BOOK.SONGS.filter((s) => s.style === key.replace('casual', 'pro'))) : own /* (the Family League's own songs are being rewritten: the Branford League's fill in until there are enough) */, mk = hol ? holiday : key, mem = recent[mk] || (recent[mk] = []), hrs = new Map(all.map((s) => [s.id, BOOK.suits ? BOOK.suits(s.id, at) : 1])), now = all.filter((s) => hrs.get(s.id) >= 1).length, fresh = all.filter((s) => !mem.includes(s.id)), pool = fresh.length ? fresh : all, e = mood();
     const w = pool.map((s) => (Math.exp(-(((s.energy - e) / 0.4) ** 2)) + 0.15) * hrs.get(s.id)); let r = Math.random() * w.reduce((a, b) => a + b, 0), got = pool[pool.length - 1]; for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r <= 0) { got = pool[i]; break; } }
@@ -259,17 +299,32 @@
     if (step) { const at = song.rec.lead + step * six; if (at >= s.b.duration) return; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + 0.4); src.start(t, at); } else { src.start(t); nextStepTime = t + song.rec.lead; }
     const me = (playing = { src, g }); src.onended = () => { src.disconnect(); g.disconnect(); if (playing === me) playing = null; };
   }
-  function endRec(t, sec) { if (!playing) return; const { src, g } = playing; playing = null; g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, sec / 3); src.stop(t + sec * 1.5); }
-  function begin(s, t) { if (playing && song && step < song.bars.length * song.meter) endRec(t, 0.9); /* (cut short: the studio changed. At its end it rings out by itself) */ song = s; next = null; step = 0; song.e = mood(); tune(); tidy(); }
+  // A piece of the ambient set: it and its layer start on the same instant and go round together
+  function startPair(t) {
+    const s = store.get(song.rec.key), l = song.rec.layer && store.get(song.rec.layer), six = 15 / song.tempo, len = song.bars.length * 16 * six; song.on = true; if (!s || !s.b) return;
+    const g = ctx.createGain(), me = { g, srcs: [], up: null, t0: t - step * six }; g.connect(recBus); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(BOOK.SET.gain, t + 1.6);
+    const add = (b, to) => { const q = ctx.createBufferSource(); q.buffer = b; q.loop = true; q.loopStart = PAD; q.loopEnd = PAD + len; q.connect(to); q.start(t, PAD + step * six); me.srcs.push(q); }; add(s.b, g);
+    if (l && l.b) { me.up = ctx.createGain(); me.up.gain.value = 0; me.up.connect(g); add(l.b, me.up); }
+    me.src = { stop: (at) => me.srcs.forEach((q) => q.stop(at)) }; me.srcs[0].onended = () => { me.srcs.forEach((q) => q.disconnect()); if (me.up) me.up.disconnect(); g.disconnect(); if (playing === me) playing = null; }; playing = me; up.on = false; up.ramp = [0, 0, 0, 0];
+  }
+  function endRec(t, sec) { if (!playing) return; const { src, g } = playing; if (playing.up && up.on) { up.log.push([up.at, t]); up.on = false; up.off = t; } playing = null; g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, sec / 3); src.stop(t + sec * 1.5); }
+  function begin(s, t) { if (playing && song && step < song.bars.length * song.meter) endRec(t, song.pair ? 3 : 0.9); /* (cut short: the studio changed. At its end it rings out by itself) */ song = s; next = null; step = 0; song.e = mood(); tune(); tidy(); }
   function tune() { // set the board for this song
-    const six = 15 / song.tempo, d = song.def.band.dly; dlyNode.delayTime.value = Math.min(1.4, six * 3); for (const k in strips) if (strips[k].dly) strips[k].dly.gain.value = d ? 0.2 : 0;
+    const six = 15 / song.tempo, d = song.def.band.dly; dlyNode.delayTime.value = Math.min(1.4, six * 3); sfxBus.gain.setTargetAtTime(song.pair ? 0.36 : 0.55, ctx.currentTime, 0.3); /* (the set is quieter, so what's played over it is too) */ for (const k in strips) if (strips[k].dly) strips[k].dly.gain.value = d ? 0.2 : 0;
   }
 
   function scheduleStep(t) {
     const M = song.meter; let bi = Math.floor(step / M), i = step % M;
     if (i === 0 && pending && next && next.style === pending && ready(next)) { styleKey = pending; pending = null; begin(next, t); return scheduleStep(t); } // (the studio changed: the new band comes in on the bar line)
+    if (song.pair && i === 0) { // round again, until it's had its turn (four times through)
+      if (pending && !next) { next = choose(pending); ask(needs(next)); }
+      if (!pending && next && ready(next) && (next.now || bi >= song.bars.length)) { begin(next, t); return scheduleStep(t); }
+      if (bi >= song.bars.length) { step = 0; bi = 0; song.pass++; }
+      if (!pending && !next && song.pass >= 3 && bi === song.bars.length - 16) { const n = choose(styleKey); if (n.def.id === song.def.id) song.pass = -1; else { next = n; ask(needs(n)); } }
+    }
     if (bi >= song.bars.length) { if (next && ready(next) && !pending) { begin(next, t); return scheduleStep(t); } if (!next) { next = choose(pending || styleKey); ask(needs(next)); } return; }
-    if (i === 0) { song.e = mood(); toneLP.frequency.setTargetAtTime(Math.min(17000, (song.def.tone || 14500) * (0.86 + song.e * 0.3)), t, 0.4); if (!next && bi >= song.bars.length - 16) { next = choose(styleKey); ask(needs(next)); } }
+    if (i === 0) { song.e = mood(); toneLP.frequency.setTargetAtTime(Math.min(17000, (song.def.tone || 14500) * (0.86 + song.e * 0.3)), t, 0.4); if (!next && !song.pair && bi >= song.bars.length - 16) { next = choose(styleKey); ask(needs(next)); } }
+    if (song.pair) { if (!song.on) startPair(t); return; }
     if (song.rec) { if (!song.on) startRec(t); return; }
     const six = 15 / song.tempo, e = song.e, tt = t + (i % 2 ? six * song.swing * 2 : 0), tr = song.def.trim || 1;
     for (const n of song.bars[bi].ev) {
@@ -286,7 +341,7 @@
   function tick() {
     if (!running || !ctx) return;
     if (waiting) { const n = needs(song), have = n.filter((k) => store.has(k)).length; if (have < n.length && !(ctx.currentTime - waitFrom > 8 && have > n.length * 0.7)) return; waiting = false; nextStepTime = ctx.currentTime + 0.12; tune(); ask(CORE); }
-    const six = 15 / song.tempo;
+    upTick(); const six = 15 / song.tempo;
     // Notes are planned a full second ahead, so a busy page never makes one late. If it fell behind anyway (tab asleep), skip ahead instead of firing a burst.
     if (nextStepTime < ctx.currentTime + 0.02) { late++; while (nextStepTime < ctx.currentTime + 0.05) { nextStepTime += six; step++; } }
     while (nextStepTime < ctx.currentTime + LOOKAHEAD) { scheduleStep(nextStepTime); nextStepTime += 15 / song.tempo; step++; if (step > song.bars.length * song.meter && !(next && ready(next))) step = song.bars.length * song.meter; }
@@ -303,10 +358,10 @@
   function sting(kind) {
     if (!running || !ctx || waiting) return;
     const t = ctx.currentTime + 0.03, pro = styleKey.startsWith('pro') || styleKey === 'champ', casual = !pro, pc = song ? song.root : 0, R = pc <= 5 ? 60 + pc : 48 + pc, third = song && song.minor ? 3 : 4;
-    const [len, to] = DUCK[kind] || [1.5, 0.4]; duck(len, to);
+    const [len, to] = DUCK[kind] || [1.5, 0.4]; duck(len, to); if (AMBIENT) { if (LIFTS[kind]) bring(...LIFTS[kind]); else if (kind === 'final') up.until = 0; } const syn = casual && !!(song && song.pair); // (the Family League's piece is all synths, and so are its stings)
     const up = { alert: 2.6, bad: 1.7, bump: 1.8, dev: 2.4, handoff: 2.1, jingle: 1.6, replay: 2.1, lead: 1.3, tick: 1.6, cut: 1.25 }[kind] || 1; // (the small ones are a note or two: lifted, so they carry over the music)
     const N = (inst, at, m, d, v = 1) => sound(t + at, inst, m, d, v * up, 'sting', true), D = (inst, at, v = 1, sec) => sound(t + at, inst, null, sec, v * Math.sqrt(up), 'drums', true, 0);
-    const lead = casual ? 'marimba' : 'trumpet', body = casual ? 'uke' : 'brass', low = casual ? 'piano' : 'horn';
+    const lead = syn ? 'lead' : casual ? 'marimba' : 'trumpet', body = syn ? 'synp' : casual ? 'uke' : 'brass', low = casual ? 'piano' : 'horn';
     const ch = (at, notes, d, v = 0.55, inst = body) => notes.forEach((n, j) => N(inst, at + (inst === 'uke' ? j * 0.014 : 0), R + n, d, v)), bass = (at, d, v = 0.9) => { N(casual ? 'piano' : 'pbass', at, R - (R > 60 ? 24 : 12), d, v); };
     // the signature: 5 1 2 5, on whatever instrument, with its last note held
     const sig = (at, beat, inst, v = 0.95, up = 0, last = 1) => { [[0, -5, 1], [1, 0, 1], [2, 2, 2], [4, 7, 0]].forEach(([b, iv, l]) => N(inst, at + b * beat, R + iv + up, l ? l * beat * 0.92 : last, v)); return at + 4 * beat; };
@@ -321,10 +376,10 @@
       case 'final': { const e = sig(0, 0.13, lead, 0.85, 0, 1.3); ch(e, [-12, -5, 0, 4], 1.4, 0.5); if (pro) ch(e, [-12, -5, 4], 1.4, 0.35, 'horn'); bass(e, 1.4); D('crash', e, 0.8); D('kick', e, 1); N('celesta', e + 0.12, R + 19, 1, 0.5); N('celesta', e + 0.24, R + 24, 1, 0.5); break; }
       case 'td': { // touchdown: up in a flash, two punches
         [0, 4, 7, 12].forEach((iv, i) => N(lead, i * 0.065, R + iv, i === 3 ? 0.12 : 0.06, 0.8)); D('snare', 0.13, 0.5); D('snare', 0.195, 0.7);
-        ch(0.33, [-5, 0, 4, 9], 0.16, 0.6, casual ? 'uke' : 'brass'); ch(0.52, [-5, 2, 7, 11], 0.75, 0.6, casual ? 'uke' : 'brass'); N(lead, 0.52, R + 14, 0.7, 0.8); D('kick', 0.33, 0.9); D('clap', 0.33, 0.8); D('kick', 0.52, 1); D('crash', 0.52, 0.8); bass(0.52, 0.7); break; }
+        ch(0.33, [-5, 0, 4, 9], 0.16, 0.6, body); ch(0.52, [-5, 2, 7, 11], 0.75, 0.6, body); N(lead, 0.52, R + 14, 0.7, 0.8); D('kick', 0.33, 0.9); D('clap', 0.33, 0.8); D('kick', 0.52, 1); D('crash', 0.52, 0.8); bass(0.52, 0.7); break; }
       case 'bad': N(low, 0, R, 0.24, 0.8); N(low, 0.26, R - 1, 0.24, 0.75); N(low, 0.52, R - 2, 0.9, 0.75); N('strings', 0.52, R - 7, 0.9, 0.45); N('timp', 0.52, 43 + ((pc - 10 - 43) % 12 + 12) % 12 - 6, 1, 0.7); break;
       case 'lead': D('whoosh', 0, 0.8, 0.42); N(lead, 0.4, R + 2, 0.1, 0.8); N(lead, 0.52, R + 7, 0.7, 0.95); ch(0.52, [-5, 0, 4], 0.6, 0.45); D('kick', 0.52, 0.9); D('snare', 0.52, 0.5); D('crash', 0.52, 0.45); break;
-      case 'handoff': { D('whooshd', 0, 0.75, 0.7); const e = sig(0.45, 0.12, casual ? 'uke' : 'celesta', 0.8, casual ? 0 : 12, 0.9); ch(e, [-12, 0, 4], 0.9, 0.35, casual ? 'uke' : 'strings'); break; }
+      case 'handoff': { D('whooshd', 0, 0.75, 0.7); const e = sig(0.45, 0.12, casual ? body : 'celesta', 0.8, casual ? 0 : 12, 0.9); ch(e, [-12, 0, 4], 0.9, 0.35, casual ? body : 'strings'); break; }
       case 'jingle': { const e = sig(0, 0.14, 'marimba', 0.9, 0, 0.4); sig(0, 0.14, 'uke', 0.5, 0, 0.4); D('snap', 0.28, 0.8); D('snap', e, 0.9); N('marimba', e + 0.14, R + 9, 0.2, 0.8); N('marimba', e + 0.28, R + 7, 0.2, 0.8); N('marimba', e + 0.42, R + 12, 0.4, 1); ch(e + 0.42, [0, 4, 7], 0.4, 0.5, 'uke'); D('clap', e + 0.42, 0.7); break; } // commercial break: the signature, with a tail
       case 'replay': D('whooshd', 0, 0.9, 0.5); N(lead, 0.42, R + 7, 0.14, 0.75); N(lead, 0.57, R + 2, 0.14, 0.7); N(lead, 0.72, R, 0.5, 0.8); D('rim', 0.42, 0.7); break; // (the signature running backwards)
       case 'cut': D('kick', 0, 0.75); D('hat', 0, 0.8); D('rim', 0.01, 0.45); break;
@@ -446,5 +501,5 @@
       airG = { rain: node(r, 'lowpass', 5200, 0.3), wind: node(wd, 'bandpass', 380, 0.7) }; const lf = ctx.createOscillator(), dp = ctx.createGain(); lf.frequency.value = 0.09; dp.gain.value = 130; lf.connect(dp); dp.connect(airG.wind.e.frequency); lf.start(); }
     for (const [k, v] of [['rain', rain * 0.2], ['wind', wind * 0.3]]) if (Math.abs(v - airWas[k]) > 0.002) { airWas[k] = v; airG[k].g.gain.setTargetAtTime(v, ctx.currentTime, 1.4); }
   }
-  window.DeskMusic = { weather, _thunder: () => { ensureCtx(); thunder(1); }, play, setEnergy, pulse, get energy() { return +mood().toFixed(2); }, start, stop, setStyle, setHoliday, sting, bed, hold, release, media, setVolume, nowPlaying, tap, _choose: choose, _arrange: arrange, _tuneOf: tuneOf, _chordOf: chordOf, _render, _drums: DRUMS, _pending: () => ({ asked: asked.size, stored: store.size, waiting, pending, missing: song ? needs(song).filter((k) => !store.has(k)).length : null }), get _late() { return late; }, get running() { return running; }, get playing() { return running && !waiting; } };
+  window.DeskMusic = { weather, setScene, lift: bring, keepLift, get ambient() { return AMBIENT; }, _set: () => ({ id: song && song.def.id, up: up.on, level: ctx ? +upAt(ctx.currentTime).toFixed(2) : 0, pass: song && song.pass, step, t0: playing && playing.t0, now: ctx && ctx.currentTime, bar: song && 240 / song.tempo, next: next && next.def.id }), _fits: (key, sc, at) => { const w = scene; scene = sc; const r = fits(key, at); scene = w; return r; }, _thunder: () => { ensureCtx(); thunder(1); }, play, setEnergy, pulse, get energy() { return +mood().toFixed(2); }, start, stop, setStyle, setHoliday, sting, bed, hold, release, media, setVolume, nowPlaying, tap, _choose: choose, _arrange: arrange, _tuneOf: tuneOf, _chordOf: chordOf, _render, _drums: DRUMS, _pending: () => ({ asked: asked.size, stored: store.size, waiting, pending, missing: song ? needs(song).filter((k) => !store.has(k)).length : null }), get _late() { return late; }, get running() { return running; }, get playing() { return running && !waiting; } };
 })();

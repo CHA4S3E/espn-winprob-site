@@ -4162,7 +4162,7 @@
     // matchup later rolls up from the number viewers last saw, not just in-place refreshes.
     const pre = (seg.leagueId || '') + ':';
     body.querySelectorAll('[data-roll]').forEach((el) => { const v = parseFloat(el.textContent); if (isFinite(v)) shownScores.set((el.dataset.lg || currentSeg && currentSeg.leagueId || '') + ':' + el.dataset.roll, v); });
-    currentSeg = seg;
+    currentSeg = seg; musicScene();
     const big = seg.key === 'bigfield'; fvPin = big ? { L: seg.leagueId, m: seg.matchup.id } : null; if (big) bigFieldAt = Date.now();
     document.body.classList.toggle('bigf', big); if (animate) { setTimeout(renderSide, 60); setTimeout(renderSide, 750); } /* (and once the card has finished changing size, so the rundown holds only what fits) */ // (the side card goes with what's on)
     if (scenePlaced !== seg) setScene(seg, animate); setLayout(seg); // (before the content goes in: it's measured to fit)
@@ -5276,6 +5276,7 @@
     el.querySelector('.meter').hidden = true;
     el.classList.add('board');
     el.classList.remove('out'); el.classList.add('show');
+    if (st.type === 'news' && M.lift) M.lift(30);
     if (!fx) M.sting(st.type === 'injury' || st.type === 'bad' ? 'bad' : st.type === 'news' || st.type === 'correction' ? 'alert' : stingFor(st.kind || 'player_rush_td'));
     say(w.line);
     await sleep(9000 + 1300 * Math.min(4, st.impacts.length - 1));
@@ -5320,6 +5321,7 @@
       setTimeout(() => { const [i1, i2] = meter.children; i1.style.width = m.wp + '%'; i2.style.width = (100 - m.wp) + '%'; }, 700);
     } else { teams.innerHTML = ''; meter.hidden = true; }
     el.classList.remove('out'); el.classList.add('show');
+    if (/^txn/.test(ev.kind) && M.lift) M.lift(30); // (a trade: the music lifts for as long as it's told)
     if (!fx) M.sting(stingFor(ev.kind));
     say(w.line);
     await sleep(fx ? 7000 : 9000);
@@ -5772,7 +5774,20 @@
   }
   // a holiday's own songs, in its own week (and Auld Lang Syne around New Year's)
   function holidayMusic() { if (!M.setHoliday) return; const [mo, d] = DTF('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric' }).format(new Date()).split('/').map(Number), p = window.DeskFx && DeskFx.party ? DeskFx.party() : null; M.setHoliday(mo === 12 && d >= 30 || mo === 1 && d <= 2 ? 'newyear' : p && p.big ? p.kind : null); }
+  // The longer moments that keep the music's livelier layer in: the last quarter of an hour before a kickoff, a matchup going down to the
+  // wire, and a few screens (the week's winners, who can still come back, Sunday morning's late news)
+  function musicKeeps() {
+    const now = Date.now(), s = nextSlate(), playing = D.nfl.games.some((g) => g.state === 'in'), key = currentSeg && currentSeg.key; if (bowlOn()) return cur.matchups.some((m) => m.bowl && m.bowl.live);
+    if (!playing && s && s.at > now && s.at - now < 15 * 60000) return true;
+    const starters = (m) => [m.home, m.away].flatMap((id) => (cur.lineups.get(id) || []).filter((p) => !p.bench));
+    if (cur.matchups.some((m) => { if (!onAir(cur, m) || !(m.wp > 20 && m.wp < 80)) return false; const ps = starters(m); return !ps.some((p) => p.g === 'pre') && ps.reduce((t, p) => t + D.pointsLeft(p), 0) < 10; })) return true;
+    if (mode === 'awards') return ['mvps', 'champion', 'recap'].includes(key);
+    const p = etParts(now), h = Number(p.hour) % 24 + Number(p.minute) / 60; if (mode === 'between' && p.weekday === 'Monday') return ['need', 'scenarios', 'outcomes'].includes(key);
+    return p.weekday === 'Sunday' && h >= 11.5 && h < 13 && !playing && key === 'news';
+  }
+  function musicScene() { if (!M || !M.ambient || !cur) return; M.setScene(mode); let k = false; try { k = musicKeeps(); } catch (e) { console.warn('music', e); } M.keepLift(k); }
   function musicMood() {
+    musicScene();
     if (!M || !M.setEnergy || !cur) { setMood(0.4); return; }
     const L = cur, now = Date.now(), live = L.matchups.filter((m) => inPlay(L, m));
     const close = live.filter((m) => m.wp > 25 && m.wp < 75).length;

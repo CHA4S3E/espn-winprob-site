@@ -25,3 +25,5 @@ The recordings aren't kept here. All are public domain (CC0), cloned from GitHub
 | `fp` | freepats: lately-bass, sweep-pad, synth-crystal, synth-strings-1, synth-brass-2, synth-calliope, synth-bass-lead, synthesizer-percussion | synths and a drum machine |
 
 `menu.py` is for the groove and ambient pieces (`lineup-card.py`, `stand-by.py`): they write their own notes instead of taking them from the songbook.
+
+The ambient set loops, in pairs: a base and a layer of the same length on the same chords (`stand-by.py` and `lineup-card.py`, `early-window.py` and `whip-around.py`, `floodlights.py` and `final-drive.py`, `porch-light.py` and `full-house.py`; `night-shift.py` is alone). Run the base first, then the layer, then `publish-pairs.py`. `SET.on` in `docs/desk-songs.js` puts the set on the air.
