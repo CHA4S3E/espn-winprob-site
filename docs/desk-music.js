@@ -19,7 +19,7 @@
   const STYLES = { 'pro-day': 'Studio Daylight', 'pro-night': 'Primetime', 'casual-day': 'Family Room', 'casual-night': 'After Hours', champ: 'Championship Anthem' };
   let ctx = null, master, comp, limiter, toneLP, musicBus, recBus, duckGain, sfxBus, revSend, dlySend, dlyNode, strips = {};
   const REC_GAIN = 0.62; // (measured: brings a recording, -16 LUFS, level with the band)
-  const Q = (/[?&]music=(new|old)\b/.exec(window.location ? window.location.search : '') || [])[1], AMBIENT = !!(BOOK.SET && (Q ? Q === 'new' : BOOK.SET.on)), PAD = 0.5; // (the ambient set; how far into its files the loop starts)
+  const Q = (/[?&]music=(new|old)\b/.exec(window.location ? window.location.search : '') || [])[1], PAD = 0.5; const setDue = () => !!(BOOK.SET && (Q ? Q === 'new' : Date.now() >= BOOK.SET.from)); let AMBIENT = setDue(); // (the ambient set; how far into its files the loop starts)
   let running = false, timer = null, waiting = false, waitFrom = 0, volume = 0.55;
   let styleKey = 'pro-day', pending = null, song = null, next = null, step = 0, nextStepTime = 0, late = 0;
   const rand = (a, b) => a + Math.random() * (b - a), pick = (a) => a[Math.floor(Math.random() * a.length)], clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -190,7 +190,7 @@
   function needs(s) { if (s.needs) return s.needs; if (s.rec) return (s.needs = [s.rec.key].concat(s.rec.layer || [])); const k = new Set(); for (const b of s.bars) for (const e of b.ev) { if (DRUMS.has(e.inst)) for (let r = 0; r < (TAKES[e.inst] || 1); r++) k.add(keyOf(e.inst, 0, r)); else k.add(keyOf(e.inst, e.m)); } return (s.needs = [...k]); }
   const ready = (s) => needs(s).every((k) => store.has(k));
   // what the stings use, always at hand
-  const CORE = []; { const add = (n, a, b) => { for (let m = a; m <= b; m += 6) CORE.push(keyOf(n, m)); }; for (const d of ['whoosh', 'whooshd', 'boom', 'crash', 'swell', 'kick', 'snare', 'hat', 'clap', 'rim', 'tomh', 'tomm', 'toml', 'taiko', 'roll', 'snap', 'tamb', 'hato']) CORE.push(keyOf(d, 0, 0)); add('brass', 42, 78); add('trumpet', 60, 84); add('strings', 42, 78); add('horn', 42, 66); add('celesta', 66, 90); add('marimba', 54, 90); add('uke', 54, 78); add('timp', 36, 48); add('pbass', 30, 48); add('piano', 42, 78); if (AMBIENT) { add('synp', 48, 78); add('lead', 48, 84); } }
+  const CORE = []; { const add = (n, a, b) => { for (let m = a; m <= b; m += 6) CORE.push(keyOf(n, m)); }; for (const d of ['whoosh', 'whooshd', 'boom', 'crash', 'swell', 'kick', 'snare', 'hat', 'clap', 'rim', 'tomh', 'tomm', 'toml', 'taiko', 'roll', 'snap', 'tamb', 'hato']) CORE.push(keyOf(d, 0, 0)); add('brass', 42, 78); add('trumpet', 60, 84); add('strings', 42, 78); add('horn', 42, 66); add('celesta', 66, 90); add('marimba', 54, 90); add('uke', 54, 78); add('timp', 36, 48); add('pbass', 30, 48); add('piano', 42, 78); add('synp', 48, 78); add('lead', 48, 84); }
   const coreSet = new Set(CORE);
   function tidy() { const want = new Set([...(song ? needs(song) : []), ...(next ? needs(next) : [])]); for (const k of store.keys()) if (!want.has(k) && !coreSet.has(k)) store.delete(k); }
   function find(inst, m) { const s = store.get(keyOf(inst, m)); if (s) return [s, m - grid(m)]; for (let d = 3; d <= 9; d += 3) for (const q of [d, -d]) { const r = store.get(srcOf(inst) + '|' + (grid(m) + q) + '|0'); if (r) return [r, m - grid(m) - q]; } return null; }
@@ -286,7 +286,7 @@
   const LIFTS = { td: [20, 1], lead: [20, 1], record: [16, 1], upset: [30], breaking: [30] }; // (what brings it in, along with the sting)
 
   function choose(key, at) {
-    if (AMBIENT) { const p = choosePair(key, at); if (p) return p; }
+    if (!AMBIENT) AMBIENT = setDue(); /* (a desk left on through the change picks it up at its next song) */ if (AMBIENT) { const p = choosePair(key, at); if (p) return p; }
     const hs = holiday ? BOOK.SONGS.filter((s) => s.holiday === holiday && s.styles.includes(key)) : [], k = turn++ % 3, hol = hs.length > 0 && (key === 'champ' || hs.length < 2 ? k === 1 : k < 2) /* (never the same one twice running) */;
     const own = BOOK.SONGS.filter((s) => s.style === key && (!key.startsWith('casual') || BOOK.RECORDED[s.id])), all = hol ? hs : own.length < 4 && key.startsWith('casual') ? own.concat(BOOK.SONGS.filter((s) => s.style === key.replace('casual', 'pro'))) : own /* (the Family League's own songs are being rewritten: the Branford League's fill in until there are enough) */, mk = hol ? holiday : key, mem = recent[mk] || (recent[mk] = []), hrs = new Map(all.map((s) => [s.id, BOOK.suits ? BOOK.suits(s.id, at) : 1])), now = all.filter((s) => hrs.get(s.id) >= 1).length, fresh = all.filter((s) => !mem.includes(s.id)), pool = fresh.length ? fresh : all, e = mood();
     const w = pool.map((s) => (Math.exp(-(((s.energy - e) / 0.4) ** 2)) + 0.15) * hrs.get(s.id)); let r = Math.random() * w.reduce((a, b) => a + b, 0), got = pool[pool.length - 1]; for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r <= 0) { got = pool[i]; break; } }
