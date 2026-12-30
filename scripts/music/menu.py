@@ -58,3 +58,24 @@ def round_off(x,ms=14,amt=.75): # takes the point off each strike: turns down wh
     g=np.minimum(1,(slow*1.6+1e-6)/p)**amt; g=np.convolve(g,np.ones(5)/5,'same'); return (x*np.interp(np.arange(len(x)),np.arange(m)*H,g)[:,None]).astype(np.float32)
 def soften(x,g=.45): # rounds the strikes off in the brights only, so the warmth stays where it is
     lo_=signal.sosfiltfilt(signal.butter(2,1300,'lp',fs=SR,output='sos'),x,axis=0).astype(np.float32); return round_off(lo_,20,.4)+round_off(x-lo_,14,1.)*g
+def warm(m,sec,atk=.03,rel=.5,c1=1800,c2=700,dec=.6): # an old analog synth: three saws a hair apart, the filter closing from c1 to c2 after each strike
+    n=int((sec+rel)*SR); t=np.arange(n)/SR; y=np.zeros((n,2),np.float32); f=440*2**((m-69)/12); k=np.exp(-t/dec)
+    for i,(d,p) in enumerate(((-7,.15),(0,.5),(7,.85))):
+        ph=2*np.pi*f*2**(d/1200)*(t+.0009*np.sin(2*np.pi*(.6+.13*i)*t+i*2)); x=np.zeros(n)
+        for h in range(1,25):
+            a,b=[np.exp(-(h*f/c)**2*.7)/h for c in (c1,c2)]
+            if a<.002 and b<.002: break
+            x+=np.sin(h*ph+i)*(b+(a-b)*k)
+        y[:,0]+=x*np.cos(p*np.pi/2); y[:,1]+=x*np.sin(p*np.pi/2)
+    e=np.minimum(1,t/atk)*np.clip((sec+rel-t)/rel,0,1)**1.6; return (y*e[:,None]*.14).astype(np.float32)
+def bubble(m,sec=.5): # a small round note, gone almost as it's heard
+    n=int((sec+.25)*SR); t=np.arange(n)/SR; f=440*2**((m-69)/12); ph=2*np.pi*(f*t-f*.02*.012*np.exp(-t/.012)); y=(np.sin(ph)+.22*np.sin(2*ph)*np.exp(-t/.08)+.12*np.sin(3*ph)*np.exp(-t/.05))*np.minimum(1,t/.006)*np.exp(-t/.17)*np.clip((sec+.25-t)/.1,0,1)*.3; return np.stack([y,y],1).astype(np.float32)
+def glide(L,b,gain,pan=0.): # a soft hollow lead that slides from note to note
+    L=sorted(L,key=lambda e:e['at'])
+    for i,e in enumerate(L):
+        pv=L[i-1] if i else None; sec=T(e['at']+e['len'])-T(e['at']); n=int((sec+.3)*SR); t=np.arange(n)/SR; f=440*2**((e['m']-69)/12); g=440*2**((pv['m']-69)/12) if pv and pv['at']+pv['len']>=e['at'] else f*.97
+        fr=(f+(g-f)*np.exp(-t/.035))*(1+.004*np.sin(2*np.pi*4.8*t)*np.clip((t-.35)/.5,0,1)); ph=2*np.pi*np.cumsum(fr)/SR; x=sum(np.sin(h*ph)/h*np.exp(-(h*f/2300)**2) for h in (1,3,5,7))+.12*np.sin(2*ph); y=(x*np.minimum(1,t/.03)*np.clip((sec+.3-t)/.3,0,1)**1.5*.25).astype(np.float32); add(b,np.stack([y,y],1),T(e['at']),gain*e['v'],pan)
+def sway(amount,per=1): # a lilt: every other sixteenth comes a little late (per: steps to a sixteenth, so two pieces on different grids lean together)
+    global T
+    if 'T_' not in globals(): globals()['T_']=T
+    def T(s): x=s/per; k=np.floor(x/2)*2; r=x-k; r=r*(1+amount) if r<1 else 1+amount+(r-1)*(1-amount); return T_((k+r)*per)

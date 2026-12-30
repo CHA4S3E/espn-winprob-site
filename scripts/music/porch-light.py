@@ -1,32 +1,34 @@
 import json,os
-# The Family League: the calm half (full-house.py goes over it). Two guitars picked across each other, a warm bass, a harmonica and a
-# clean electric taking turns with the tune
-NAME='porch-light'; KEYS=['gtr','egt','bass','hmc','hmv','kpn']; TEMPO=80; FORM='ABAC'; SOFT=STRICT=True
+# The Family League: the calm half (full-house.py goes over it). Synths with the sun on them: warm chords breathing, small round notes
+# bubbling up through them, a hollow lead that slides, and a lilt none of the others have
+NAME='porch-light'; KEYS=['sst']; TEMPO=80; FORM='ABAC'; SOFT=STRICT=True; SWAY=.22
 CH={'A':'Gmaj7/D Cmaj9/D Gmaj7/D Cmaj9/D Am7/G Gmaj7/B Cmaj9/D D6/C','B':'Em7/G D6/G Cmaj9/G Gmaj7/D Em7/A Am7/D Cmaj9/D Cmaj9/D','C':'Fmaj7/G Cmaj9/G Fmaj7/G Cmaj9/G Ebmaj7/F Bbmaj7/C Am7/D Cmaj9/D'}
 json.dump(dict(tempo=TEMPO,swing=0,bars=[dict(s=s,mode='m',b=b,n=8,ev=[]) for s in FORM for b in range(8)]),open(os.path.join(os.environ.get('MUSIC_DIR','.'),NAME+'_song.json'),'w'))
-exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'menu.py')).read()); exec(open(HERE+'setup.py').read()); exec(open(HERE+'parts.py').read()); exec(open(HERE+'drums.py').read())
-prev=None; chs=[c for s in FORM for c in CH[s].split()]; h1=Player(0,.005); h2=Player(.003,.006)
-P1=[(0,0),(3,2),(4,1),(6,3),(8,0),(10,2),(12,3),(14,1)]; P2=[(2,3),(5,1),(8,2),(11,3),(14,0)]
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'menu.py')).read()); exec(open(HERE+'setup.py').read()); exec(open(HERE+'parts.py').read()); sway(SWAY)
+prev=None; chs=[c for s in FORM for c in CH[s].split()]
+UP=[[(0,0),(3,1),(6,2),(8,3),(11,2),(14,1)],[(2,1),(4,2),(7,3),(10,1),(12,0),(15,2)]]
 for bi,c in enumerate(chs):
     b=bi%8; at=bi*16; r,bs,ns=parse(c); prev=v=voiced(ns,prev,55,73); lo=28+(bs-28)%12; lo=lo+12 if lo<31 else lo; first=bi==0
-    for q,k in P1: # one low on the left, thumb and three fingers
-        m=v[k]-(12 if k==0 and v[0]-12>=43 else 0); e=pick(I['gtr'],m,.25); add('pk1',tone(render(e,m,6*S16,.35,.003 if not(first and q==0) else .02,.006 if not(first and q==0) else .1),3400 if at+q>4 else 1500),T(at+q)+h1(),(.7 if at+q<5 else .85 if q%8==0 else .6)*rng.uniform(.88,1.08),-.5)
-    if bi>=4:
-        for q,k in P2: m=v[k]+12; m=m-12 if m>81 else m; e=pick(I['gtr'],m,.2); add('pk2',tone(render(e,m,5*S16,.4,.003,.006),3600),T(at+q)+h2(),rng.uniform(.5,.72),.5)
-    for q,m,l,g in ((0,lo,9,1.),)+(((12,lo+7 if lo+7<=45 else lo,3,.6),) if b%2 else ((10,lo,4,.55),)): e=pick(I['bass'],m,.35); add('bass',tone(render(e,m,l*S16,.15,0,.01 if at+q else .08),900),T(at+q),g)
-    if bi>=8 and b%2==0: # a chord on an old upright, let go
-        for j,m in enumerate(v): e=pick(I['kpn'],m,.2); add('kpn',tone(render(e,m,20*S16,1.2,.003,.02),2400),T(at)+j*.02,.8,-.2+.13*j)
+    for j,m in enumerate(v): # the chord, and a softer push of it late in the bar
+        add('chd',warm(m,9.5*S16,.05 if not first else .5,.9,2300 if not first else 1300,850,.8),T(at),.85,-.2+.13*j)
+        if not first: add('chd',warm(m,4*S16,.04,.6,1800,800,.45),T(at+(11 if b%2 else 10)),.55,-.2+.13*j)
+    for q,k in UP[b%2]:
+        if first and q<4: continue
+        m=v[k]+12; add('bub',bubble(m),T(at+q),(.85 if q%8==0 else .6)*rng.uniform(.85,1.1)*min(1,(bi*16+q)/48+.4),(-.55,.35,-.2,.55)[k])
+    for q,iv,l,g in ((0,0,7,1.),)+(((11,12,1.6,.5),(14,0,1.8,.6)) if b%2 else ((10,0,4,.7),)): m=lo+iv; add('bass',warm(m,l*S16*.95,.012 if at+q else .15,.12,420 if at+q else 220,220,.25),T(at+q),g); add('sub',sub(m,l*S16*.9),T(at+q),g)
+    if bi>=4 and b%2==0:
+        for m,pn in ((v[3],.3),(v[1]+12,-.3)): e=pick(I['sst'],m,1); add('sst',tone(shape(render(e,m,31*S16,1.8,0,1.4,rng.normal(0,4)),31*S16,.35,1.,.5),3600),T(at)-.1,1.,pn)
     if bi>=8:
-        for i in range(0,16,2): shake(at+i,(.4 if i%8==4 else .24 if i%4==0 else .15)*rng.uniform(.82,1.12),1.,-.3)
-        hit('kick',at,.24,.7,.1,0,0); hit('kick',at+10,.16,.6,.1,0,0); wood(at+12,.4,'claves_pp*',1.,.2)
+        for i in range(16): machine('shm','Shaker04',at+i,(.55 if i%8==4 else .4 if i%4==0 else .26 if i%2==0 else .2)*rng.uniform(.9,1.08),1.,-.3)
+        machine('mkk','Kick06',at,.55,1.,0,2,.18); machine('mkk','Kick06',at+10,.36,1.,0,2,.18); tick('tck',at+12,.8,2200,.25)
 LT={1:'r:4 B4:4 D5:8 | A4:10 B4:6 | E5:12 r:4 | D5:8 B4:8 | r:4 E5:4 G5:8 | E5:6 C5:10 | r:4 D5:4 E5:4 G5:4 | D5:14 r:2',2:'r:8 D5:4 G5:4 | E5:12 r:4 | r:8 D5:4 B5:4 | G5:12 r:4 | r:4 A5:4 G5:4 E5:4 | D5:12 r:4 | r:4 E5:4 D5:4 B4:4 | A4:14 r:2',3:'C5:6 E5:10 | G5:12 r:4 | r:4 A5:4 G5:4 E5:4 | D5:12 r:4 | r:4 D5:4 G5:8 | F5:10 D5:6 | r:4 E5:4 C5:4 A4:4 | B4:14 r:2'}
 for si,x in LT.items():
-    L=tune(x,si*8,'tune')
-    if si==2: reed(L,'hmc','tune',Player(.004,.008),.85,-.05,cut=3400)
-    else: pluck(L,'egt','tune',Player(.004,.007),1.,.08,1.,3400,.4)
-exec(open(HERE+'mixdown.py').read()); hall=room(2.6,.025,.8,101); small=room(.8,.012,.85,102)
-Z['pk1']=soften(eq(Z['pk1'],('hp',95,0,0),('pk',250,.8,-3),('hs',2500,.7,-2)),.42); Z['pk2']=soften(eq(Z['pk2'],('hp',240,0,0),('hs',2500,.7,-2)),.42); Z['bass']=squash(eq(Z['bass'],('hp',36,0,0),('ls',95,.8,2)),-26,2.5,.01,.12); Z['kpn']=soften(eq(Z['kpn'],('hp',220,0,0),('pk',380,.8,-3)),.6); Z['tune']=soften(echo(eq(Z['tune'],('hp',260,0,0),('hs',3000,.7,-2)),6,.28,.3,2800),.7); Z['shk']=eq(Z['shk'],('hp',5000,0,0)); Z['wood']=eq(Z['wood'],('hp',500,0,0),('lp',3000,0,0))
-LV.update({'pk1':(-21.5,.07,.14),'pk2':(-25.5,.07,.2),'bass':(-19.,.04,.02),'kpn':(-27.5,.06,.3),'tune':(-23.,.05,.28),'shk':(-34.,.05,.05),'wood':(-41.,.1,.3),'kick':(-28.,.05,.02),'over':(-40.,.05,.05)})
+    L=tune(x,si*8,'tune'); glide(L,'tune',1.,.05)
+    if si==2: [add('dbl',bubble(n['m']+12,.7),T(n['at'])+.006,n['v'],-.3) for n in L] # (the second time, the small notes go along with it)
+exec(open(HERE+'mixdown.py').read()); hall=room(3.,.03,.8,121); small=room(.7,.01,.85,122)
+br=1-.2*np.exp(-((np.arange(len(Z['chd']))/SR-T_(0))%(8*S16))/.16)*(np.arange(len(Z['chd']))/SR>T(8*16)) # the chords give way a little on each kick, and come back
+Z['chd']=(eq(Z['chd'],('hp',180,0,0),('pk',380,.8,-3))*br[:,None]).astype(np.float32); Z['bub']=echo(eq(Z['bub'],('hp',350,0,0),('hs',2500,.7,3)),6,.36,.4,4200); Z['bass']=eq(Z['bass'],('hp',36,0,0)); Z['sst']=eq(Z['sst'],('hp',450,0,0)); Z['tune']=echo(eq(Z['tune'],('hp',250,0,0)),6,.3,.32,2800); Z['dbl']=echo(eq(Z['dbl'],('hp',600,0,0)),6,.3,.4,3000); Z['shm']=eq(Z['shm'],('hp',6000,0,0)); Z['mkk']=eq(Z['mkk'],('hp',50,0,0),('lp',500,0,0))
+LV.update({'chd':(-20.5,.03,.24),'bub':(-26.,.03,.35),'bass':(-20.,.02,0),'sub':(-20.,0,0),'sst':(-29.,0,.5),'tune':(-24.,.03,.32),'dbl':(-33.,.02,.45),'shm':(-34.,.03,.06),'tck':(-38.,.03,.2),'mkk':(-25.,.02,0)})
 for k in Z:
-    if k!='bass': c=Z[k].mean(1,keepdims=True); Z[k]=(c+(Z[k]-c)*.75).astype(np.float32)
+    if k not in('bass','sub'): c=Z[k].mean(1,keepdims=True); Z[k]=(c+(Z[k]-c)*.75).astype(np.float32)
 finish(); around(NAME,len(bars),NAME+'_loop.wav')
