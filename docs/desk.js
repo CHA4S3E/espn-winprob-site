@@ -5776,8 +5776,8 @@
     t.style.setProperty('--tc', color || '#e11d2e'); t.classList.remove('go'); void t.offsetWidth; t.classList.add('go');
     if (flashPanels) for (const id of ['rundown', 'otherStudio', 'stage']) { const el = $(id); if (!el) continue; el.style.setProperty('--fc', color || '#e11d2e'); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
   }
-  // a holiday's own songs, in its own week (and Auld Lang Syne around New Year's)
-  function holidayMusic() { if (!M.setHoliday) return; const [mo, d] = DTF('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric' }).format(new Date()).split('/').map(Number), p = window.DeskFx && DeskFx.party ? DeskFx.party() : null; M.setHoliday(mo === 12 && d >= 30 || mo === 1 && d <= 2 ? 'newyear' : p && p.big ? p.kind : null); }
+  // a holiday's own songs, in its own week (and Auld Lang Syne around New Year's; Christmas's now and then from Thanksgiving on)
+  function holidayMusic() { if (!M.setHoliday) return; const [mo, d] = DTF('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric' }).format(new Date()).split('/').map(Number), p = window.DeskFx && DeskFx.party ? DeskFx.party() : null; if (p && /^(winter|coldsnap)$/.test(p.kind)) return M.setHoliday('christmas', true); /* (from the week after Thanksgiving) */ M.setHoliday(mo === 12 && d >= 30 || mo === 1 && d <= 2 ? 'newyear' : p && p.big ? p.kind : null); }
   // The longer moments that keep the music's livelier layer in: the last quarter of an hour before a kickoff, a matchup going down to the
   // wire, and a few screens (the week's winners, who can still come back, Sunday morning's late news)
   function musicKeeps() {
