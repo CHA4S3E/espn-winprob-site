@@ -7,13 +7,13 @@ def chord_ends(): # the pedal comes up where the harmony moves
     ts=sorted({e['at'] for e in ev if e['role']=='pad'}|{b*16 for b in range(len(bars)+1)}); return ts
 PED=chord_ends()
 def pedal(at): return next((t for t in PED if t>at),at+16)
-def piano(L,b,pl,gain,pan=0.,ped=True,soft=0.,lo=9000,spread=.006):
+def piano(L,b,pl,gain,pan=0.,ped=True,soft=0.,lo=9000,spread=.006,key='upr',det=0.):
     prev={}
     for at,c in at_groups(L):
         c=sorted(c,key=lambda e:e['m']); roll=abs(rng.normal(0,spread)); t=T(at)+pl()
         for j,e in enumerate(c):
             v=float(np.clip(e['v']*LIFT[e['mode']]*rng.uniform(.93,1.05)-soft,.1,1.1)); end=pedal(at) if ped else at+e['len']; sec=max(.12,(max(end,at+e['len'])-at)*S16-.03)
-            s=pick(I['upr'],e['m'],np.clip((v-.25)/.8,0,1)); y=render(s,e['m'],min(sec,4.),.14 if ped else .09,0,.0008); add(b,tone(y,lo*(.55+.5*v)),t+j*roll,gain*v**1.5,pan+(e['m']-64)*.007)
+            s=pick(I[key],e['m'],np.clip((v-.25)/.8,0,1)); y=render(s,e['m'],min(sec,4.),.14 if ped else .09,0,.0008,det); add(b,tone(y,lo*(.55+.5*v)),t+j*roll,gain*v**1.5,pan+(e['m']-64)*.007)
 def bow(L,k,b,pl,gain,pan,oct_=0,det=0.):
     L=sorted(L,key=lambda e:e['at'])
     for i,e in enumerate(L):

@@ -275,6 +275,7 @@
     'city-grid': [0.838, 46, 1],
     'confetti': [0.875, 46, 1],
     'front-page': [0.767, 47, 1],
+    'front-porch': [0.25, 46, 1],
     'gameday-parade': [0.786, 47, 1],
     'long-road-home': [0.25, 46, 1],
     'one-trophy': [0.932, 46, 1],
