@@ -246,7 +246,7 @@
 
   // The ambient set: pieces that go round and round (docs/songs, made by scripts/music/publish-pairs.py), each with a livelier layer
   // that plays along with it, silent until something happens. It goes on the air, in place of the songs above, at SET.from; ?music=new (or
-  // ?music=old) on the address tries it either way. Championship week keeps its own songs.
+  // ?music=old) on the address tries it either way.
   const SET = { from: Date.parse('2027-01-05T06:00:00-05:00'), gain: 1.3 }, PAIRS = { // v: the versions of the two files. What's on when: fits(), in desk-music.js
     'stand-by': { title: 'Stand By', bpm: 86, bars: 32, tonic: 'G', layer: 'lineup-card', v: [1, 1] },
     'early-window': { title: 'Early Window', bpm: 92, bars: 32, tonic: 'A', layer: 'whip-around', v: [1, 1] },
@@ -259,6 +259,10 @@
     'midnight-hall': { title: 'Midnight Hall', bpm: 84, bars: 32, tonic: 'Am', layer: 'trick-or-treat', v: [1, 1], holiday: 'halloween' },
     'golden-hour': { title: 'Golden Hour', bpm: 76, bars: 32, tonic: 'D', layer: 'second-helping', v: [1, 1], holiday: 'thanksgiving' },
     'last-light': { title: 'Last Light', bpm: 90, bars: 32, tonic: 'C', layer: 'midnight-toast', v: [1, 1], holiday: 'newyear' },
+    'one-night': { title: 'One Night', bpm: 76, bars: 32, tonic: 'Eb', layer: 'hoist', v: [1, 1] },
+    'neutral-site': { title: 'Neutral Site', bpm: 94, bars: 32, tonic: 'E', layer: 'road-win', v: [1, 1] },
+    'red-carpet': { title: 'Red Carpet', bpm: 82, bars: 32, tonic: 'Bb', layer: 'standing-ovation', v: [1, 1] },
+    'small-hours': { title: 'Small Hours', bpm: 64, bars: 24, tonic: 'G', layer: null, v: [1] },
     'night-shift': { title: 'Night Shift', bpm: 60, bars: 24, tonic: 'Ab', layer: null, v: [1] },
   };
 

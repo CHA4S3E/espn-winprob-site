@@ -248,7 +248,7 @@
     $('brandShow').textContent = bowlOn() ? 'Bowl season' : champName || (tag ? tag + ' \u00b7 ' : '') + (L.week ? `Week ${L.week}` : mn || showName(L));
     $('tickerLabel').textContent = L.studio === 'pro' ? 'SCORES' : 'THE SCOOP';
     $('anchorTag').innerHTML = L.studio === 'pro' ? 'The<br>Desk' : 'Couch<br>Talk';
-    holidayMusic(); M.setStyle(L.studio, night() ? 'night' : 'day', root.dataset.champ === 'on'); musicMood();
+    holidayMusic(); M.setStyle(L.studio, night() ? 'night' : 'day', root.dataset.champ === 'on' && !(M.ambient && ph === 'champion' && !titleGlow())); musicMood(); // (once the title's been celebrated the ambient set goes back to its everyday pieces)
     renderTop(); renderSide();
   }
   function renderTop() {
@@ -5785,7 +5785,7 @@
     const p = etParts(now), h = Number(p.hour) % 24 + Number(p.minute) / 60; if (mode === 'between' && p.weekday === 'Monday') return ['need', 'scenarios', 'outcomes'].includes(key);
     return p.weekday === 'Sunday' && h >= 11.5 && h < 13 && !playing && key === 'news';
   }
-  function musicScene() { if (!M || !M.ambient || !cur) return; M.setScene(mode); let k = false; try { k = musicKeeps(); } catch (e) { console.warn('music', e); } M.keepLift(k); }
+  function musicScene() { if (!M || !M.ambient || !cur) return; M.setScene(bowlOn() ? (cur.matchups.some((m) => m.bowl && m.bowl.live) ? 'bowl live' : 'bowl') : mode); let k = false; try { k = musicKeeps(); } catch (e) { console.warn('music', e); } M.keepLift(k); }
   function musicMood() {
     musicScene();
     if (!M || !M.setEnergy || !cur) { setMood(0.4); return; }

@@ -252,9 +252,11 @@
   // The ambient set. What's on when: a few turns of the piece the hour and the show call for, then one of something near it
   let scene = '', turnAt = 0; const etNow = (at) => { const q = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(at || new Date()).map((x) => [x.type, x.value])); return { h: Number(q.hour) + Number(q.minute) / 60, day: q.weekday }; };
   function fits(key, at) {
-    const { h, day } = etNow(at), games = /^(prime|whip|showdown)$/.test(scene); let r;
-    if (key === 'champ') return []; // (championship week has its own songs)
-    if (!games && (h >= 23.75 || h < 6)) r = ['night-shift']; else if (key.startsWith('casual')) r = scene === 'whip' || day === 'Sun' && h >= 8 && h < 19 && !games ? ['backyard', 'backyard', 'backyard', 'porch-light'] : games || h >= 18 ? ['string-lights', 'string-lights', 'string-lights', 'porch-light'] : ['porch-light', 'porch-light', 'string-lights'];
+    const { h, day } = etNow(at), games = /^(prime|whip|showdown)$/.test(scene) || scene === 'bowl live'; let r;
+    const base = key.startsWith('casual') ? 'porch-light' : 'stand-by';
+    if (!games && (h >= 23.75 || h < 6)) r = ['night-shift', 'small-hours']; else if (key === 'champ') r = ['one-night', 'one-night', 'floodlights'];
+    else if (scene.startsWith('bowl')) r = ['neutral-site', 'neutral-site', base]; else if (scene === 'awards') r = ['red-carpet', base];
+    else if (key.startsWith('casual')) r = scene === 'whip' || day === 'Sun' && h >= 8 && h < 19 && !games ? ['backyard', 'backyard', 'backyard', 'porch-light'] : games || h >= 18 ? ['string-lights', 'string-lights', 'string-lights', 'porch-light'] : ['porch-light', 'porch-light', 'string-lights'];
     else if (scene === 'whip' || day === 'Sun' && h >= 8 && h < 19 && !games) r = ['early-window', 'early-window', 'early-window', 'stand-by'];
     else if (games || scene === 'pregame' && h >= 19) r = ['floodlights', 'floodlights', 'floodlights', 'stand-by'];
     else r = ['stand-by', 'stand-by', h >= 18 ? 'floodlights' : 'early-window'];
