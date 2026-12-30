@@ -22,3 +22,6 @@ The recordings aren't kept here. All are public domain (CC0), cloned from GitHub
 | `dsmolken_double-bass` | sfzinstruments/dsmolken.double-bass | upright bass |
 | `karoryfer_emilyguitar` | sfzinstruments/karoryfer.emilyguitar | electric guitar, for tunes |
 | `vcsl` | sgossner/VCSL | harmonica, ocarina, strumstick, marimba, vibraphone, cajon, claps, shaker |
+| `fp` | freepats: lately-bass, sweep-pad, synth-crystal, synth-strings-1, synth-brass-2, synth-calliope, synth-bass-lead, synthesizer-percussion | synths and a drum machine |
+
+`menu.py` is for the groove and ambient pieces (`lineup-card.py`, `stand-by.py`): they write their own notes instead of taking them from the songbook.

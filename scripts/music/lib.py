@@ -1,7 +1,7 @@
 import numpy as np, soundfile as sf, glob, os, re, pickle
 from scipy import signal
 SR=44100; R=os.path.join(os.environ.get('MUSIC_DIR','.'),'')  # the folder the recordings and song files are in
-NN={'c':0,'c#':1,'db':1,'d':2,'d#':3,'eb':3,'e':4,'f':5,'f#':6,'gb':6,'g':7,'g#':8,'ab':8,'a':9,'a#':10,'bb':10,'b':11}
+NN={'cb':-1,'c':0,'c#':1,'db':1,'d':2,'d#':3,'eb':3,'e':4,'f':5,'f#':6,'gb':6,'g':7,'g#':8,'ab':8,'a':9,'a#':10,'bb':10,'b':11}
 def midi(n,o): return NN[n.lower()]+12*(int(o)+1)
 def f0fine(x,sr,exp):
     a=int(.12*sr); y=x[a:a+int(1.1*sr)]
@@ -68,6 +68,7 @@ B['mr3']=(ID+'Marimba/*',r'Outrigger_'+N+r'_(?P<vn>soft|med|loud)_'); B['vib']=(
 B['stk']=('vcsl/Chordophones/Composite Chordophones/Strumstick/Finger/*',r'Main_'+N+r'_vl(?P<v>\d)')
 B['kpn']=('vcsl/Chordophones/Zithers/Upright Piano, Knight/Sustains/*',r'_vl(?P<v>\d)_rr\d_'+N+r'\.'); B['xyl']=(ID+'Xylophone/Hard Mallets/*',r'Hard_'+N+r'_(?P<vn>pp|ff)_')
 B['fmp']=('vcsl/Electrophones/TX81Z/FM Piano/*',N+r'_vl(?P<v>\d)')
+for k,q in dict(lat='lately-bass',swp='sweep-pad',cry='synth-crystal',sst='synth-strings-1',sbr='synth-brass-2',cal='synth-calliope',sbl='synth-bass-lead').items(): B[k]=('fp/'+q+'/samples/*',r'^(?P<n>[A-G][#b]?)(?P<o>\d)\.')
 VN={'xyl':['pp','ff'],'mr3':['soft','med','loud'],'svn':['p','f'],'emi':['p','mp','mf','f'],'ubs':['p','m','f'],'bass':['pp','p','f','ff'],'egt':['p','mf','f']}
 def steady(s): # a section with vibrato: its average pitch over the whole note, not wherever one moment caught it
     x=s['x'].mean(1); sr=s['sr']; f0=440*2**((s['m']-69)/12); n=1<<17; c=[]

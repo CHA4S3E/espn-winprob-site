@@ -30,7 +30,7 @@ def pick(L,m,v,far=9):
     lay=max(s['v'] for s in L); want=int(np.clip(round(v*lay+rng.normal(0,.12)),0,lay))
     c=sorted(L,key=lambda s:(abs(s['m']-m)+1.6*abs(s['v']-want)+(2.2 if used.get(id(L))==s['f'] else 0)+rng.random()*.5)); s=c[0]; used[id(L)]=s['f']; return s
 def render(s,m,sec,rel,off=0.,atk=0.002,det=0.):
-    st=(m-s['m'])-s['c']/100+det/100; k=2**(st/12)*s['sr']/SR; need=int((sec+rel+.02)*SR); a=int(off*s['sr']); x=s['x'][a:a+int(need*k)+64]
+    st=(m-s['m'])-s['c']/100+det/100; k=2**(st/12)*s['sr']/SR; left=len(s['x'])/k/SR-off*s['sr']/SR/k; sec=max(.05,min(sec,left-rel-.02)) if left<sec+rel else sec; need=int((sec+rel+.02)*SR); a=int(off*s['sr']); x=s['x'][a:a+int(need*k)+64]
     n=min(need,int(len(x)/k)-2); p=np.arange(n)*k; i=p.astype(int); f=(p-i)[:,None].astype(np.float32); i=np.clip(i,1,len(x)-3)
     a0,a1,a2,a3=x[i-1],x[i],x[i+1],x[i+2]; y=a1+.5*f*(a2-a0+f*(2*a0-5*a1+4*a2-a3+f*(3*(a1-a2)+a3-a0)))
     e=np.ones(n,np.float32); q=max(1,int(atk*SR)); e[:q]=np.sin(np.linspace(0,np.pi/2,q))[:n]**2 if q<=n else 1

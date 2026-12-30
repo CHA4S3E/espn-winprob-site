@@ -32,3 +32,19 @@ SAW=[(h,1/h**1.6) for h in range(1,9)]
 def pad(m,sec): return tone_(m,sec,SAW[:6],.05,.18,.5,(-7,-2,3,8))*.12
 def bell(m,sec): return tone_(m,sec,[(1,1),(2,.5),(3,.22),(4,.16),(6,.07)],5.5,.002,.15,(-3,3))*.3
 def sub(m,sec): return tone_(m,sec,[(1,1),(2,.28),(3,.1)],1.2,.004,.04)*.5
+def fmbass(m,sec,v=1.): # a round electronic bass: one tone bending another, bright only as it starts
+    n=int((sec+.05)*SR); t=np.arange(n)/SR; f=440*2**((m-69)/12); i=(1.9*v)*np.exp(-t*16)+.32; x=np.sin(2*np.pi*f*t+i*np.sin(2*np.pi*f*t))+.35*np.sin(2*np.pi*f*t); e=np.minimum(1,t/.005)*np.exp(-t*1.6)*np.clip((sec+.05-t)/.05,0,1); y=(x*e).astype(np.float32)*.3; return np.stack([y,y],1)
+def cloud(m,sec,atk=.45,rel=1.3,bright=6): # a warm pad: a few voices drifting against each other, opening slowly
+    n=int((sec+rel)*SR); t=np.arange(n)/SR; y=np.zeros((n,2),np.float32); f=440*2**((m-69)/12)
+    for k,d in enumerate((-9,-4,3,8)):
+        w=1+.0012*np.sin(2*np.pi*(.17+.09*k)*t+k*1.7); ph=2*np.pi*f*2**(d/1200)*np.cumsum(w)/SR; x=sum(np.sin(h*ph+k)*(1/h**1.75)*(1-.45*np.exp(-t*1.5) if h>2 else 1) for h in range(1,bright+1) if f*h<9000); p=(.12,.4,.6,.88)[k]; y[:,0]+=x*np.cos(p*np.pi/2); y[:,1]+=x*np.sin(p*np.pi/2)
+    e=np.minimum(1,t/atk)**1.3*np.clip((sec+rel-t)/rel,0,1)**1.5; return (y*e[:,None]*.1).astype(np.float32)
+def whisper(L,b,gain,pan=0.): # a soft lead: near a flute, near a sine, sliding a little into each note
+    L=sorted(L,key=lambda e:e['at'])
+    for i,e in enumerate(L):
+        pv=L[i-1] if i else None; sec=e['len']*S16; n=int((sec+.5)*SR); t=np.arange(n)/SR; f=440*2**((e['m']-69)/12); j=pv is not None and pv['at']+pv['len']>=e['at']; g=440*2**((pv['m']-69)/12) if j else f*.985
+        fr=f+(g-f)*np.exp(-t/.022); fr=fr*(1+.0032*np.sin(2*np.pi*5.1*t)*np.clip((t-.3)/.5,0,1)); ph=2*np.pi*np.cumsum(fr)/SR; x=np.sin(ph)+.22*np.sin(2*ph)+.1*np.sin(3*ph)+.03*np.sin(5*ph); en=np.minimum(1,t/.045)*np.clip((sec+.5-t)/.5,0,1)**1.6*(1-.18*np.clip(t/max(sec,.01),0,1)); y=(x*en*.25).astype(np.float32); add(b,np.stack([y,y],1),T(e['at']),gain*e['v'],pan)
+MC={}
+def machine(b,what,at,v,gain=1.,pan=0.,det=0.,cut=None): # an old drum machine: every hit the same, which is the point
+    if what not in MC: x,sr=sf.read(R+'fp/synthesizer-percussion/samples/'+what+'.flac',dtype='float32',always_2d=True) if os.path.exists(R+'fp/synthesizer-percussion/samples/'+what+'.flac') else sf.read(glob.glob(R+'fp/synthesizer-percussion/**/'+what+'.flac',recursive=True)[0],dtype='float32',always_2d=True); MC[what]=((x if x.shape[1]==2 else np.repeat(x,2,1))/np.abs(x).max(),sr)
+    x,sr=MC[what]; add(b,render(dict(m=0,c=0,sr=sr,x=x,g=1.,atk=0),det,cut or 3.,.05,0,.0003),T(at),gain*v**1.3,pan)
