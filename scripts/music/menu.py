@@ -79,3 +79,5 @@ def sway(amount,per=1): # a lilt: every other sixteenth comes a little late (per
     global T
     if 'T_' not in globals(): globals()['T_']=T
     def T(s): x=s/per; k=np.floor(x/2)*2; r=x-k; r=r*(1+amount) if r<1 else 1+amount+(r-1)*(1-amount); return T_((k+r)*per)
+def glow(m,sec,rate=4.6,dec=1.5,top=.18): # soft round keys that waver from side to side
+    n=int((sec+.6)*SR); t=np.arange(n)/SR; f=440*2**((m-69)/12); x=(np.sin(2*np.pi*f*t+.5*np.exp(-t*5)*np.sin(2*np.pi*f*t))+top*np.sin(4*np.pi*f*t)*np.exp(-t/.4)+.06*np.sin(8*np.pi*f*t)*np.exp(-t/.1))*np.minimum(1,t/.014)*np.exp(-t/dec)*np.clip((sec+.6-t)/.6,0,1)*.28; w=.22*np.sin(2*np.pi*rate*t); return np.stack([x*(1+w),x*(1-w)],1).astype(np.float32)

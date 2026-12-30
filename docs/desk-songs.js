@@ -252,6 +252,9 @@
     'early-window': { title: 'Early Window', bpm: 92, bars: 32, tonic: 'A', layer: 'whip-around', v: [1, 1] },
     floodlights: { title: 'Floodlights', bpm: 100, bars: 32, tonic: 'Em', layer: 'final-drive', v: [1, 1] },
     'porch-light': { title: 'Porch Light', bpm: 80, bars: 32, tonic: 'G', layer: 'full-house', v: [1, 1] },
+    backyard: { title: 'Backyard', bpm: 96, bars: 32, tonic: 'F', layer: 'block-party', v: [1, 1] },
+    'string-lights': { title: 'String Lights', bpm: 72, bars: 32, tonic: 'Eb', layer: 'past-bedtime', v: [1, 1] },
+    'first-snow': { title: 'First Snow', bpm: 84, bars: 32, tonic: 'C', layer: 'sleigh-lane', v: [1, 1], holiday: 'christmas' },
     'night-shift': { title: 'Night Shift', bpm: 60, bars: 24, tonic: 'Ab', layer: null, v: [1] },
   };
 
