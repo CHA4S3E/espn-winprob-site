@@ -248,7 +248,7 @@
     $('brandShow').textContent = bowlOn() ? 'Bowl season' : champName || (tag ? tag + ' \u00b7 ' : '') + (L.week ? `Week ${L.week}` : mn || showName(L));
     $('tickerLabel').textContent = L.studio === 'pro' ? 'SCORES' : 'THE SCOOP';
     $('anchorTag').innerHTML = L.studio === 'pro' ? 'The<br>Desk' : 'Couch<br>Talk';
-    holidayMusic(); M.setStyle(L.studio, night() ? 'night' : 'day', root.dataset.champ === 'on' && !(M.ambient && ph === 'champion' && !titleGlow())); musicMood(); // (once the title's been celebrated the ambient set goes back to its everyday pieces)
+    holidayMusic(); musicStyle(); musicMood();
     renderTop(); renderSide();
   }
   function renderTop() {
@@ -260,8 +260,6 @@
     // TONIGHT only in the evening (it's dark at 6 AM in December too): from 4 PM to 4 AM Eastern
     const etH = Number(DTF('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }).format(new Date())) % 24;
     $('live').querySelector('span').textContent = D.anyLive() ? 'LIVE' : (night() && (etH >= 16 || etH < 4) ? 'TONIGHT' : 'STUDIO');
-    const np = M.running && M.nowPlaying();
-    $('np').textContent = np ? `♪ ${np.title} · ${np.key}` : '';
   }
   function tickClock() {
     tickKickoff();
@@ -5785,6 +5783,19 @@
     const p = etParts(now), h = Number(p.hour) % 24 + Number(p.minute) / 60; if (mode === 'between' && p.weekday === 'Monday') return ['need', 'scenarios', 'outcomes'].includes(key);
     return p.weekday === 'Sunday' && h >= 11.5 && h < 13 && !playing && key === 'news';
   }
+  // What's playing: its name comes out beside the name plate for a few seconds when a new piece starts (not again for a while if the
+  // show's just going back and forth between the leagues, and not while something has the whole picture)
+  const npSeen = new Map(); let npOn = '', npT = 0;
+  function npCheck() {
+    const el = $('np'), np = M && M.playing && M.nowPlaying(), t = np ? np.title : ''; if (!el) return;
+    if (npOn && t !== npOn) { npOn = ''; clearTimeout(npT); el.classList.remove('on'); return; }
+    if (!t || npOn || busy || filming || /(^| )(hero|house|bigf|back|away)( |$)/.test(document.body.className) /* (a big screen has its own line up there) */ || Date.now() - (npSeen.get(t) || 0) < 25 * 60000) return;
+    npSeen.set(t, Date.now()); el.querySelector('b').textContent = t; el.style.setProperty('--np', (120 / np.tempo).toFixed(2) + 's');
+    const a = $('brandShow').getBoundingClientRect(), z = Math.min(...['kickCd', 'live', 'clock'].map((id) => $(id).getBoundingClientRect()).filter((r) => r.width).map((r) => r.left)), k = a.height / Math.max(1, $('brandShow').offsetHeight); if (z - a.right < (el.firstChild.scrollWidth + 30) * k) return; // (no room beside a long name)
+    npOn = t; el.classList.add('on'); npT = setTimeout(() => { el.classList.remove('on'); setTimeout(() => { if (npOn === t) npOn = ''; }, 800); }, 9000);
+  }
+  // which league's music, day or night, or the championship's (once the title's been celebrated the ambient set goes back to its everyday pieces)
+  function musicStyle() { if (!M || !cur) return; const ph = phaseOf(cur); M.setStyle(cur.studio, night() ? 'night' : 'day', (ph === 'championship' || ph === 'champion') && !(M.ambient && ph === 'champion' && !titleGlow())); }
   function musicScene() { if (!M || !M.ambient || !cur) return; M.setScene(bowlOn() ? (cur.matchups.some((m) => m.bowl && m.bowl.live) ? 'bowl live' : 'bowl') : mode); let k = false; try { k = musicKeeps(); } catch (e) { console.warn('music', e); } M.keepLift(k); }
   function musicMood() {
     musicScene();
@@ -5959,14 +5970,14 @@
     // (ESPN's scoreboard beat Sleeper's feed by 6-8 s on every change in a live test; the lag was our own timer)
     setInterval(async () => { if (document.hidden || !D.nfl.games.some((g) => g.state === 'in') || (!liveDrives().length && !fvPick)) return; // (between drives too: a field goal ends one, and its play is gone from the feed within seconds)
       try { await D.refreshNfl(); await liveTick(); renderSide(); fieldCheck(); } catch (e) { /* the regular refresh catches up */ } }, 5000);
-    setInterval(() => { renderTop(); renderSide(); }, 15000);
+    setInterval(() => { renderTop(); renderSide(); }, 15000); setInterval(npCheck, 1000);
 
     startSet(); // (the stadium loads behind the show; the desk is already on air)
 
     // Sound: browsers need one click first.
     const gate = $('soundGate');
     if (params.get('sound') !== 'off') gate.hidden = false;
-    const startSound = () => { M.start(); M.setStyle(cur.studio, night() ? 'night' : 'day'); gate.hidden = true; $('btnSound').textContent = '◉ Sound'; if (window.DeskFx) DeskFx.wake(); renderTop(); };
+    const startSound = () => { musicStyle(); M.start(); musicMood(); gate.hidden = true; $('btnSound').textContent = '◉ Sound'; if (window.DeskFx) DeskFx.wake(); renderTop(); };
     gate.onclick = startSound;
     $('btnSound').onclick = () => { if (M.running) { M.stop(); $('btnSound').textContent = '○ Sound'; } else startSound(); };
     $('vol').oninput = (e) => M.setVolume(e.target.value / 100);
