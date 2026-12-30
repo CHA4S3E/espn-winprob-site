@@ -247,7 +247,7 @@
   // The ambient set: pieces that go round and round (docs/songs, made by scripts/music/publish-pairs.py), each with a livelier layer
   // that plays along with it, silent until something happens. It goes on the air, in place of the songs above, at SET.from; ?music=new (or
   // ?music=old) on the address tries it either way.
-  const SET = { from: Date.parse('2027-01-05T06:00:00-05:00'), gain: 1.3 }, PAIRS = { // v: the versions of the two files. What's on when: fits(), in desk-music.js
+  const SET = { from: Date.parse('2026-12-29T00:00:00-05:00'), gain: 1.3 }, PAIRS = { // v: the versions of the two files. What's on when: fits(), in desk-music.js
     'stand-by': { title: 'Stand By', bpm: 86, bars: 32, tonic: 'G', layer: 'lineup-card', v: [1, 1] },
     'early-window': { title: 'Early Window', bpm: 92, bars: 32, tonic: 'A', layer: 'whip-around', v: [1, 1] },
     floodlights: { title: 'Floodlights', bpm: 100, bars: 32, tonic: 'Em', layer: 'final-drive', v: [1, 1] },
