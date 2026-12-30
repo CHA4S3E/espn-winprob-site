@@ -114,6 +114,11 @@
         B: 'D6:6 C#6:2 A5:8 | C#6:6 B5:2 A5:4 E5 | B5:4 G#5:2 B5 E6:8 | C#6:12 A5:4 | D6:6 C#6:2 A5:8 | C#6:4 E6:2 C#6 A5:8 | F#5:4 A5 B5 D6 | C#6:8 B5' },
       band: { mel: ['clean', 'steel', 'piano'], comp: ['steel', 'X...x.xxX.x.x.xx|X...x.xxX.x.xxx.'], comp2: ['clean', '1.3.2.4.3.2.4.3.'], pad: 'strings', bass: ['pbass', 'R.RR..R.R.R.5.a.|R.RR..R.R.R.R.a.'], fill: 'clean', ctr: 'strings' } },
 
+    { id: 'long-weekend', title: 'Long Weekend', style: 'casual-day', energy: 0.8, bpm: 132, tonic: 'D', shifts: [0, -2, 2], groove: 'drive', form: 'day',
+      chords: { A: 'D | D | G | D | Bm | A | G | A', B: 'G | A | D/F# | Bm | G | A | D | A' },
+      tune: { A: 'A4:2 D5 D5 E5 F#5:4 E5:2 D5 | F#5:6 E5:2 D5:4 A4 | B4:2 D5 D5 E5 F#5:4 G5 | A5:12 r:4 | B5:4 A5:2 F#5 D5:4 F#5 | E5:6 C#5:2 A4:4 C#5 | D5:2 E5 F#5 G5 A5:4 B5 | A5:8 G5:4 E5',
+        B: 'B5:4 D6:2 B5 A5:4 G5 | A5:4 C#6:2 A5 E5:8 | F#5:4 A5:2 F#5 D5:4 E5 | F#5:12 D5:4 | B5:4 D6:2 B5 A5:4 B5 | C#6:6 B5:2 A5:8 | D6:8 A5:4 F#5 | E5:12 r:4' },
+      band: { mel: ['clean', 'steel', 'piano'], comp: ['piano', 'X.x.x.X.x.x.X.x.'], comp2: ['muted', '1.1.1.1.1.1.1.1.'], pad: 'strings', bass: ['pbass', 'R.R.R.R.R.R.R.R.|R.R.R.R.R.R.5.a.'], fill: 'clean', ctr: 'strings' } },
     // ======================================================== the casual studio at night
 
     // ======================================================== championship week
@@ -209,7 +214,7 @@
     'front-page': { on: [[5, 12], [16, 21]], best: [5, 9, 2.5] }, 'gameday-parade': { on: [[7, 13]], best: [8, 12, 2.5, [0, 4, 6]] }, 'blue-chip': { on: [[5, 21]] },
     'sunday-kickoff': { on: [[11, 21]], best: [11, 13.5, 4, [0]] }, 'two-minute-drill': { on: [[12, 21]] },
     'under-the-lights': { on: [[16, 24]], best: [19, 21.5, 4, [0, 1, 4]] }, 'city-grid': { on: [[16, 8]] }, 'chess-match': { on: [[16, 1]] }, 'red-eye': { on: [[22, 8]], best: [0, 5, 2.5] }, 'long-road-home': { on: [[22, 8]], best: [23, 1, 2, [0, 1, 4]] },
-    'good-company': { on: [[5, 21]] },
+    'good-company': { on: [[5, 21]] }, 'long-weekend': { on: [[9, 21]] },
     'one-trophy': { on: [[10, 24]], best: [19, 24, 2] }, confetti: { on: [[11, 24]] }, 'walk-to-midfield': { on: [[22, 14], [18, 20.5]] },
     'jingle-bells': { on: [[7, 20]] }, 'deck-the-halls': { on: [[8, 21]] }, 'merry-christmas': { on: [[8, 22]] }, 'god-rest-ye': { on: [[16, 3]] }, 'carol-of-the-bells': { on: [[7, 10], [16, 24]] }, 'silent-night': { on: [[20, 7]], best: [22, 2, 2] }, 'sleigh-to-the-stadium': { on: [[9, 23]] },
     'mountain-king': { on: [[10, 23]] }, 'cobweb-waltz': { on: [[6, 1]] }, 'midnight-graveyard-shift': { on: [[20, 6]], best: [23, 3, 2] }, 'simple-gifts': { on: [[5, 14], [19, 3]] }, 'long-table': { on: [[11, 23]] },
