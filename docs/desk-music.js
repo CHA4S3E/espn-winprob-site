@@ -16,7 +16,7 @@
 (function () {
   'use strict';
   const BOOK = window.DeskSongs, HERE = (document.currentScript && document.currentScript.src || '').replace(/[^/]*$/, ''), SYNTH = HERE + 'desk-synth.js?v=2';
-  const STYLES = { 'pro-day': 'Studio Daylight', 'pro-night': 'Primetime', 'casual-day': 'Family Room', 'casual-night': 'After Hours', champ: 'Championship Anthem' };
+  const STYLES = { 'pro-day': 'Studio Daylight', 'pro-night': 'Primetime', 'casual-day': 'Family Room', 'casual-night': 'After Hours', champ: 'Championship Anthem', 'champ-pro': 'Championship Anthem', 'champ-casual': 'Championship Anthem' };
   let ctx = null, master, comp, limiter, toneLP, musicBus, recBus, duckGain, sfxBus, revSend, dlySend, dlyNode, strips = {};
   const REC_GAIN = 0.62; // (measured: brings a recording, -16 LUFS, level with the band)
   const Q = (/[?&]music=(new|old)\b/.exec(window.location ? window.location.search : '') || [])[1], PAD = 0.5; const setDue = () => !!(BOOK.SET && (Q ? Q === 'new' : Date.now() >= BOOK.SET.from)); let AMBIENT = setDue(); // (the ambient set; how far into its files the loop starts)
@@ -253,17 +253,17 @@
   let scene = '', turnAt = 0; const etNow = (at) => { const q = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(at || new Date()).map((x) => [x.type, x.value])); return { h: Number(q.hour) + Number(q.minute) / 60, day: q.weekday }; };
   function fits(key, at) {
     const { h, day } = etNow(at), games = /^(prime|whip|showdown)$/.test(scene) || scene === 'bowl live'; let r;
-    const base = key.startsWith('casual') ? 'porch-light' : 'stand-by';
-    if (!games && (h >= 23.75 || h < 6)) r = ['night-shift', 'small-hours']; else if (key === 'champ') r = ['one-night', 'one-night', 'floodlights'];
+    const fam = /casual/.test(key), base = fam ? 'porch-light' : 'stand-by'; // (the two leagues never have the same list: going from one to the other always changes the music)
+    if (!games && (h >= 23.75 || h < 6)) r = [fam ? 'small-hours' : 'night-shift']; else if (key.startsWith('champ')) r = fam ? ['front-row', 'front-row', 'string-lights'] : ['one-night', 'one-night', 'floodlights'];
     else if (scene.startsWith('bowl')) r = ['neutral-site', 'neutral-site', base]; else if (scene === 'awards') r = ['red-carpet', base];
     else if (key.startsWith('casual')) r = scene === 'whip' || day === 'Sun' && h >= 8 && h < 19 && !games ? ['backyard', 'backyard', 'backyard', 'porch-light'] : games || h >= 18 ? ['string-lights', 'string-lights', 'string-lights', 'porch-light'] : ['porch-light', 'porch-light', 'string-lights'];
     else if (scene === 'whip' || day === 'Sun' && h >= 8 && h < 19 && !games) r = ['early-window', 'early-window', 'early-window', 'stand-by'];
     else if (games || scene === 'pregame' && h >= 19) r = ['floodlights', 'floodlights', 'floodlights', 'stand-by'];
     else r = ['stand-by', 'stand-by', h >= 18 ? 'floodlights' : 'early-window'];
-    const hol = holiday && r[0] !== 'night-shift' && !(key === 'champ' && games) ? Object.keys(BOOK.PAIRS).filter((id) => BOOK.PAIRS[id].holiday === holiday) : []; if (hol.length) r = key === 'champ' ? [r[0], hol[0], r[0]] : games ? [r[0], hol[0], r[0], r[0], hol[hol.length - 1], r[0]] : [hol[0], r[0], hol[hol.length - 1]]; // (in a holiday's week: its own two times in three, one in three during games or championship week, and never over a title game)
+    const hol = holiday && !/^(night-shift|small-hours)$/.test(r[0]) && !(key.startsWith('champ') && games) ? Object.keys(BOOK.PAIRS).filter((id) => BOOK.PAIRS[id].holiday === holiday) : []; if (hol.length) r = key.startsWith('champ') ? [r[0], hol[0], r[0]] : games ? [r[0], hol[0], r[0], r[0], hol[hol.length - 1], r[0]] : [hol[0], r[0], hol[hol.length - 1]]; // (in a holiday's week: its own two times in three, one in three during games or championship week, and never over a title game)
     return r.filter((id) => !unplayable.has(id));
   }
-  function choosePair(key, at) { const f = fits(key, at); if (!f.length) return null; const id = f[turnAt++ % f.length], P = BOOK.PAIRS[id], s = arrange({ id, pair: P, title: P.title, bpm: P.bpm, band: { mel: ['synp'] } }); s.style = key; return s; }
+  function choosePair(key, at) { const f = fits(key, at); if (!f.length) return null; const was = running && song && song.pair && key !== styleKey ? song.def.id : ''; if (f.some((q) => q !== was)) while (f[turnAt % f.length] === was) turnAt++; /* (a change of league is a change of music, even when both have a holiday's) */ const id = f[turnAt++ % f.length], P = BOOK.PAIRS[id], s = arrange({ id, pair: P, title: P.title, bpm: P.bpm, band: { mel: ['synp'] } }); s.style = key; return s; }
   // The desk says which show is on (and calls again as time passes): if what's playing isn't for this, the right one comes in on a bar line
   function setScene(name) {
     scene = name || ''; if (!AMBIENT || !running || waiting || pending || !song || !song.pair) return; const f = fits(styleKey); if (!f.length || f.includes(song.def.id)) { if (next && next.now) next = null; return; }
@@ -289,11 +289,12 @@
 
   function choose(key, at) {
     if (!AMBIENT) AMBIENT = setDue(); /* (a desk left on through the change picks it up at its next song) */ if (AMBIENT) { const p = choosePair(key, at); if (p) return p; }
+    const as = key; if (key.startsWith('champ')) key = 'champ';
     const hs = holiday ? BOOK.SONGS.filter((s) => s.holiday === holiday && s.styles.includes(key)) : [], k = turn++ % 3, hol = hs.length > 0 && (key === 'champ' || hs.length < 2 ? k === 1 : k < 2) /* (never the same one twice running) */;
     const own = BOOK.SONGS.filter((s) => s.style === key && (!key.startsWith('casual') || BOOK.RECORDED[s.id])), all = hol ? hs : own.length < 4 && key.startsWith('casual') ? own.concat(BOOK.SONGS.filter((s) => s.style === key.replace('casual', 'pro'))) : own /* (the Family League's own songs are being rewritten: the Branford League's fill in until there are enough) */, mk = hol ? holiday : key, mem = recent[mk] || (recent[mk] = []), hrs = new Map(all.map((s) => [s.id, BOOK.suits ? BOOK.suits(s.id, at) : 1])), now = all.filter((s) => hrs.get(s.id) >= 1).length, fresh = all.filter((s) => !mem.includes(s.id)), pool = fresh.length ? fresh : all, e = mood();
     const w = pool.map((s) => (Math.exp(-(((s.energy - e) / 0.4) ** 2)) + 0.15) * hrs.get(s.id)); let r = Math.random() * w.reduce((a, b) => a + b, 0), got = pool[pool.length - 1]; for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r <= 0) { got = pool[i]; break; } }
     mem.push(got.id); while (mem.length > Math.max(1, Math.min(all.length - 2, now - 2))) mem.shift(); // (never twice running, and the hour's own songs come round again before one from the wrong end of the day does)
-    const s = arrange(got); s.style = key; return s;
+    const s = arrange(got); s.style = as; return s;
   }
   // Start a recording so that its first bar falls where the count says (it has a drum fill or a breath before it)
   let playing = null;
@@ -360,7 +361,7 @@
   const DUCK = { cut: [0.3, 0.6], card: [1, 0.3], kickoff: [6, 0.05], primetime: [7.5, 0.05], tick: [0.4, 0.7], champIntro: [4.4, 0.06], champion: [5, 0.05], jingle: [1.8, 0.12], replay: [1.4, 0.3], record: [3.4, 0.1], breaking: [3.4, 0.08], upset: [3.4, 0.08], final: [3.2, 0.12], td: [1.9, 0.22], bad: [1.8, 0.25], lead: [2, 0.2], handoff: [2.4, 0.3], alert: [1.2, 0.4], bump: [0.6, 0.6], dev: [1, 0.4], stamp: [1.6, 0.25], open: [6, 0.08] };
   function sting(kind) {
     if (!running || !ctx || waiting) return;
-    const t = ctx.currentTime + 0.03, pro = styleKey.startsWith('pro') || styleKey === 'champ', casual = !pro && !(song && song.rec && !song.pair) /* (over a band's recording, both studios have the brass) */, pc = song ? song.root : 0, R = pc <= 5 ? 60 + pc : 48 + pc, third = song && song.minor ? 3 : 4;
+    const t = ctx.currentTime + 0.03, pro = styleKey.startsWith('pro') || /^champ(-pro)?$/.test(styleKey), casual = !pro && !(song && song.rec && !song.pair) /* (over a band's recording, both studios have the brass) */, pc = song ? song.root : 0, R = pc <= 5 ? 60 + pc : 48 + pc, third = song && song.minor ? 3 : 4;
     const [len, to] = DUCK[kind] || [1.5, 0.4]; duck(len, to); if (AMBIENT) { if (LIFTS[kind]) bring(...LIFTS[kind]); else if (kind === 'final') up.until = 0; } const syn = casual && !!(song && song.pair); // (the Family League's piece is all synths, and so are its stings)
     const up = { alert: 2.6, bad: 1.7, bump: 1.8, dev: 2.4, handoff: 2.1, jingle: 1.6, replay: 2.1, lead: 1.3, tick: 1.6, cut: 1.25 }[kind] || 1; // (the small ones are a note or two: lifted, so they carry over the music)
     const N = (inst, at, m, d, v = 1) => sound(t + at, inst, m, d, v * up, 'sting', true), D = (inst, at, v = 1, sec) => sound(t + at, inst, null, sec, v * Math.sqrt(up), 'drums', true, 0);
@@ -427,7 +428,7 @@
   }
   function stop() { running = false; clearInterval(timer); if (ctx) endRec(ctx.currentTime + 0.6, 0.3); if (ctx) master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.2); }
   function setStyle(studio, daypart, champ) {
-    const key = champ ? 'champ' : (studio === 'casual' ? 'casual' : 'pro') + '-' + (daypart === 'night' ? 'night' : 'day');
+    const key = champ ? (AMBIENT ? (studio === 'casual' ? 'champ-casual' : 'champ-pro') : 'champ') : (studio === 'casual' ? 'casual' : 'pro') + '-' + (daypart === 'night' ? 'night' : 'day');
     if (!running) { styleKey = key; return; }
     if (key === (pending || styleKey)) return;
     if (key === styleKey) { pending = null; next = null; return; } // (switched back before the change happened)

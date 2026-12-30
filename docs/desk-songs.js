@@ -270,6 +270,7 @@
     'golden-hour': { title: 'Golden Hour', bpm: 76, bars: 32, tonic: 'D', layer: 'second-helping', v: [1, 1], holiday: 'thanksgiving' },
     'last-light': { title: 'Last Light', bpm: 90, bars: 32, tonic: 'C', layer: 'midnight-toast', v: [1, 1], holiday: 'newyear' },
     'one-night': { title: 'One Night', bpm: 76, bars: 32, tonic: 'Eb', layer: 'hoist', v: [1, 1] },
+    'front-row': { title: 'Front Row', bpm: 84, bars: 32, tonic: 'F', layer: 'victory-lap', v: [1, 1] },
     'neutral-site': { title: 'Neutral Site', bpm: 94, bars: 32, tonic: 'E', layer: 'road-win', v: [1, 1] },
     'red-carpet': { title: 'Red Carpet', bpm: 82, bars: 32, tonic: 'Bb', layer: 'standing-ovation', v: [1, 1] },
     'small-hours': { title: 'Small Hours', bpm: 64, bars: 24, tonic: 'G', layer: null, v: [1] },
