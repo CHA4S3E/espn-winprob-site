@@ -4138,8 +4138,16 @@
   // (the win chance across the field is every other one)
   const STANDS = ['field', 'race', 'field', '']; function standNext(L, m) { if (DeskSet.calm && DeskSet.calm()) return ''; const k = standTurn.get(L.id) || 0; for (let i = 0; i < STANDS.length; i++) { const o = STANDS[(k + i) % STANDS.length]; if (!o || stands[o](L, m)) return o; } return ''; } // (its turn is only used up once it's been on: the show asks ahead)
   const houseGame = (L) => { const last = lastPick && lastPick.league === L.id && lastPick.seg.matchup ? lastPick.seg.matchup.id : currentSeg && currentSeg.matchup ? currentSeg.matchup.id : null, ok = gamesOf(L).filter((m) => m.id !== last && !(m.wp <= 2 || m.wp >= 98 && !m.done)); const br = (m) => (!m.bowl || m.bowl.live ? 0 : m.bowl.started ? 2 : 1); return ok.sort((a, b) => (isPlayoffM(L, b) - isPlayoffM(L, a)) || br(a) - br(b) || (a.bowl && !a.bowl.started && !b.bowl.started ? a.bowl.g.date - b.bowl.g.date : 0) || (houseSeen.get(L.id + a.id) || 0) - (houseSeen.get(L.id + b.id) || 0) || Math.abs(a.wp - 50) - Math.abs(b.wp - 50))[0] || (isChamp(L) && L.matchups.find((m) => isPlayoffM(L, m))) || null; };
+  // If the page froze while the stadium was going up last time (it never said it was all right, and the tab was closed or loaded
+  // again), this time the desk goes on without it, and for the next two hours. ?set=on tries it again.
+  const setGuard = (() => {
+    const KEY = 'deskSetTry', read = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; } }, write = (v) => { try { v ? localStorage.setItem(KEY, JSON.stringify(v)) : localStorage.removeItem(KEY); } catch (e) { /* (private window) */ } };
+    return { off() { const q = read(); if (!q) return false; if (q.off) { if (Date.now() < q.off) return true; write(null); return false; } if (Date.now() - q.at < 20 * 60000) { write({ off: Date.now() + 2 * 3600000 }); return true; } return false; }, clear: () => write(null),
+      watch() { write({ at: Date.now() }); let last = performance.now(), worst = 0, ok = 0; const t = setInterval(() => { const n = performance.now(), gap = document.hidden ? 0 : n - last; last = n; worst = Math.max(worst, gap); if (gap < 2000) ok++; else ok = 0; if (ok >= 40) { clearInterval(t); removeEventListener('pagehide', bye); write(null); } }, 500), bye = () => { if (worst < 6000) write(null); }; addEventListener('pagehide', bye); } };
+  })();
   async function startSet() {
     if (!window.DeskSet || params.get('set') === 'off' || PHONE) return; const forced = params.get('set') === 'on'; if (document.documentElement.dataset.lite && !forced) { const n = navigator.hardwareConcurrency || 8; if (n < 4 || /Mobile|iPhone|iPod/i.test(navigator.userAgent || '')) return; }
+    if (forced) setGuard.clear(); else if (setGuard.off()) { console.warn('the stadium is left out: the page froze on it last time (?set=on to try again)'); return; } setGuard.watch();
     const h = document.createElement('div'); h.id = 'setHost'; h.setAttribute('aria-hidden', 'true'); $('tv').prepend(h); const off = () => { delete document.documentElement.dataset.set; document.body.classList.remove('hero', 'house', 'rdoff', 'away'); h.remove(); if (cur) applyStudio(cur); if (currentSeg) refreshSegment(); };
     if (window.DeskWeather) DeskWeather.start();
     if (window.DeskFx && DeskFx.party) DeskSet.festive(partyNow());
@@ -5934,7 +5942,7 @@
     D.refreshNews().catch(() => {});
     applyStudio(busiest);
     $('loading').remove();
-    deskStart = Date.now();
+    deskStart = Date.now(); for (const L of leagues) champIntroAt.set(L.id, Date.now() - 21 * 60000); /* (straight on air: the title game's film waits till the desk's been up a few minutes) */
     // Record book + last finished week (for the recap show), in the background.
     // The first block is planned the moment the desk opens, before the season analysis, record book and past
     // seasons have loaded -- so its segments that need them were dropped (the other studio, planned minutes

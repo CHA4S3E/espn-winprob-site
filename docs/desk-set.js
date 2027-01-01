@@ -725,7 +725,10 @@
   const titleWork = () => { if (title && !going) title.work(); else workBy = Date.now() + 20000; };
   async function dressTitle(o) {
     if (title) { scene.remove(title.g); title.free(); title = null; } if (!o.title || !window.DeskProps) return;
-    try { if (!window.DeskTitle) await script('desk-title.js?v=8'); if (!running || match !== o && (!match || match.title !== o.title || !same(match.home, o.home)) || title) return; title = DeskTitle.build(THREE, { night, sky, label: o.title, home: lit(o.home.color), away: lit((o.away || o.home).color), R, OV, FY, LOW, UP, AISLES, stage: o.stage }); if (Date.now() < workBy) title.work(); workBy = 0; scene.add(title.g); wasHidden = true; } catch (e) { console.warn('title', e); }
+    try { if (!window.DeskTitle) await script('desk-title.js?v=8'); if (!running || match !== o && (!match || match.title !== o.title || !same(match.home, o.home)) || title) return; const t = DeskTitle.build(THREE, { night, sky, label: o.title, home: lit(o.home.color), away: lit((o.away || o.home).color), R, OV, FY, LOW, UP, AISLES, stage: o.stage });
+      // (its materials are made ready off to the side, and it goes up when they are: all at once, they stopped the page for a long while on some computers)
+      if (gl.compileAsync) { warming++; try { gl.setRenderTarget(post.target()); const p = gl.compileAsync(t.g, cam, scene); gl.setRenderTarget(null); await Promise.race([p, new Promise((r) => setTimeout(r, 12000))]); } catch (e) { /* (drawn as it comes, then) */ } finally { warming = Math.max(0, warming - 1); } }
+      if (!running || title || match !== o && (!match || match.title !== o.title || !same(match.home, o.home))) { t.free(); return; } title = t; if (Date.now() < workBy) title.work(); workBy = 0; scene.add(title.g); wasHidden = true; } catch (e) { console.warn('title', e); }
   }
 
   // The matchup's graphics on the field (desk-ar.js), for a segment that's all picture
